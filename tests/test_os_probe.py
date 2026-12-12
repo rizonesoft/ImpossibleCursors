@@ -665,3 +665,16 @@ def test_fetch_reports_config_io_failure_and_continues(world, monkeypatch, capsy
     assert "Impossible OS:" in summary and "no space" in summary
     assert "fetched 1 of 2 checkouts" in summary
     assert git(consumer, "rev-parse", "origin/main") == expected
+
+
+def test_probe_does_not_inherit_caller_repository(world):
+    brand_git = world["brand"] / ".git"
+    env = {"GIT_DIR": str(brand_git), "GIT_COMMON_DIR": str(brand_git),
+           "GIT_INDEX_FILE": str(brand_git / "index"), "GIT_WORK_TREE": str(world["brand"]),
+           "GIT_OBJECT_DIRECTORY": str(brand_git / "objects"), "GIT_PREFIX": "scripts/"}
+    commit_files(world["os_work"], {"docs/design/brand-contract.json": "{}\n"})
+    git(world["os_work"], "push", "-q", "origin", "main")
+    assert run_probe(world["brand"], "locate", env=env) == (0, str(world["os"]))
+    assert run_probe(world["brand"], "fetch", env=env)[0] == 0
+    assert run_probe(world["brand"], "contract", env=env)[0] == 0
+    assert git(world["os"], "rev-parse", "origin/main") == git(world["os_work"], "rev-parse", "HEAD")

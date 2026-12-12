@@ -45,6 +45,14 @@ DEADLINE_SECONDS = 7.5  # the probe's own clock; the watchdog in main() ends the
 WATCHDOG_SECONDS = 8.0
 CALL_SECONDS = 3.0
 FETCH_SECONDS = 20.0
+# Repository-local environment from git rev-parse --local-env-vars. A hook or automation
+# may export its own checkout, index, object store and command-scoped configuration.
+LOCAL_GIT_ENV = frozenset("""
+    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+    GIT_OBJECT_DIRECTORY GIT_DIR GIT_WORK_TREE GIT_IMPLICIT_WORK_TREE GIT_GRAFT_FILE
+    GIT_INDEX_FILE GIT_NO_REPLACE_OBJECTS GIT_REPLACE_REF_BASE GIT_PREFIX GIT_SHALLOW_FILE
+    GIT_COMMON_DIR GIT_QUARANTINE_PATH GIT_NAMESPACE
+""".split())
 MAIN_REFSPEC = "+refs/heads/main:refs/remotes/origin/main"
 KINDS = ("os", "sdk", "program")
 SET_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -78,7 +86,9 @@ def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):
     if clock is not None:
         clock.check()
         limit = min(limit, clock.left())
-    env = {**os.environ, "GIT_NO_REPLACE_OBJECTS": "1"}
+    env = {key: value for key, value in os.environ.items()
+           if key not in LOCAL_GIT_ENV and not key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))}
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
     if extra_env:
         env.update(extra_env)
     if offline:
@@ -390,7 +400,6 @@ def fetch_origin(checkout, url):
     # The first URL wins, so a command-line override (which appends) cannot pin it.
     # Only a random placeholder goes on disk. Git expands it once to the already resolved URL.
     alias = "brand-" + os.urandom(16).hex()
-    index = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
     with tempfile.NamedTemporaryFile() as config:
         config.write(f'[remote "origin"]\n    url = {alias}\n'.encode())
         if code == 0:
@@ -398,8 +407,8 @@ def fetch_origin(checkout, url):
             config.write(b'[include]\n    path = "' + path + b'"\n')
         config.flush()
         env = {"GIT_CONFIG_SYSTEM": config.name, "GIT_CONFIG_NOSYSTEM": "0",
-               f"GIT_CONFIG_KEY_{index}": f"url.{url}.insteadOf", f"GIT_CONFIG_VALUE_{index}": alias,
-               "GIT_CONFIG_COUNT": str(index + 1)}
+               "GIT_CONFIG_KEY_0": f"url.{url}.insteadOf", "GIT_CONFIG_VALUE_0": alias,
+               "GIT_CONFIG_COUNT": "1"}
         code, _ = run_git(["fetch", "--quiet", "origin", MAIN_REFSPEC], checkout, FETCH_SECONDS,
                           clock, offline=False, extra_env=env)
         return code
