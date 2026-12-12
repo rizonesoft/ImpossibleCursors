@@ -640,3 +640,28 @@ def test_fetch_preserves_non_utf8_destination(world, tmp_path):
     git(world["os"], "remote", "set-url", "origin", str(moved))
     status, message = run_probe(world["brand"], "fetch")
     assert status == 0, message
+
+
+def test_fetch_reports_config_io_failure_and_continues(world, monkeypatch, capsys):
+    import errno
+    import os_probe
+
+    write_consumers(world, [add_consumer(world, "Calc", "program", RULE_BRAND)])
+    consumer = world["brand"].parent / "Calc"
+    expected = git(consumer, "rev-parse", "origin/main")
+    git(consumer, "update-ref", "-d", "refs/remotes/origin/main")
+    create = os_probe.tempfile.NamedTemporaryFile
+    attempts = []
+
+    def fail_first():
+        attempts.append(True)
+        if len(attempts) == 1:
+            raise OSError(errno.ENOSPC, "no space")
+        return create()
+
+    monkeypatch.setattr(os_probe.tempfile, "NamedTemporaryFile", fail_first)
+    assert os_probe.fetch(world["brand"]) == 1
+    summary = capsys.readouterr().out
+    assert "Impossible OS:" in summary and "no space" in summary
+    assert "fetched 1 of 2 checkouts" in summary
+    assert git(consumer, "rev-parse", "origin/main") == expected

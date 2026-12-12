@@ -412,19 +412,23 @@ def fetch(root):
     targets, failures = [], []
     try:
         targets.append(("Impossible OS", os_target(root, Clock(FETCH_SECONDS))))
-    except NotMet as error:
+    except (NotMet, OSError) as error:
         failures.append(f"Impossible OS: {error}")
     try:
         entries = committed_consumers(root, Clock(FETCH_SECONDS))
     except NotCommitted:
         entries = []  # before D04 T01 §1 there is no list: only the OS is fetched
-    except NotMet as error:
+    except (NotMet, OSError) as error:
         entries = []
         failures.append(str(error))
     for entry in entries:
         if entry["kind"] == "os":
             continue
-        target, reason = consumer_checkout(root, entry)
+        try:
+            target, reason = consumer_checkout(root, entry)
+        except OSError as error:
+            failures.append(f"{entry['name']}: {error}, not fetched")
+            continue
         if reason:
             failures.append(f"{entry['name']}: {reason}, not fetched")
         else:
@@ -433,7 +437,7 @@ def fetch(root):
     for name, (checkout, url) in targets:
         try:
             code = fetch_origin(checkout, url)
-        except NotMet as error:
+        except (NotMet, OSError) as error:
             failures.append(f"{name}: {error}")
             continue
         if code != 0:
