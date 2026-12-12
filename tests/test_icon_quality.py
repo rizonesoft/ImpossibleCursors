@@ -23,7 +23,9 @@ def test_stale_export_even_with_updated_hash(tmp_path):
 
 def test_changed_measurement_or_missing_observation():
     names = ["browser", "calendar"]
-    report = f"Measurement SHA-256 `{hashlib.sha256(b'new').hexdigest()}`\n\n- browser | 16 20 24 32 48 64 72 96 128 256 | All sizes on both grounds. Globe clear.\n- calendar | 16 20 24 32 48 64 72 96 128 256 | Dates clear."
+    report = f"Measurement SHA-256 `{hashlib.sha256(b'new').hexdigest()}`\n"
+    report += "\n".join(f"- {name} | {size} px | light pass | dark pass | clear"
+                        for name in names for size in qa.SIZES)
     qa.verify(names, b"new", b"new", report)
     with pytest.raises(ValueError, match="measurements"):
         qa.verify(names, b"new", b"old", report)
@@ -80,4 +82,13 @@ def test_missing_one_observed_size():
     report = (REPO / "docs/quality/apps.md").read_text()
     data = (REPO / "docs/quality/apps.csv").read_bytes()
     with pytest.raises(ValueError, match="observations"):
-        qa.verify(qa.inventory(REPO), data, data, report.replace("- browser | 16 20 24", "- browser | 16 24"))
+        qa.verify(qa.inventory(REPO), data, data, report.replace("- browser | 20 px | light pass", "- browser | 20 px | unchecked"))
+
+
+def test_single_size_prose_cannot_replace_observations():
+    data = (REPO / "docs/quality/apps.csv").read_bytes()
+    names = qa.inventory(REPO)
+    report = f"Measurement SHA-256 `{hashlib.sha256(data).hexdigest()}`\n"
+    report += "\n".join(f"- {name} | 16 20 24 32 48 64 72 96 128 256 | Only 16 px inspected." for name in names)
+    with pytest.raises(ValueError, match="observations"):
+        qa.verify(names, data, data, report)
