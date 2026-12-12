@@ -83,7 +83,11 @@ def outputs(root, cache=None):
             info = read(src / 'hotspots.json')
             if info['grid'] != 32 or set(info['hotspots']) != set(names.values()):
                 raise ValueError(f'{src}: incomplete hotspot map')
-            images = {d: encode(src, d, info['hotspots'][d], cache) for d in sorted(set(names.values()))}
+            centres = set(info.get('pixel_centres', []))
+            if not centres <= info['hotspots'].keys():
+                raise ValueError(f'{src}: unknown pixel-centred drawing')
+            images = {d: encode(src, d, info['hotspots'][d], cache, d in centres)
+                      for d in sorted(set(names.values()))}
         for alias, drawing in sorted(names.items()):
             path = root / folder / alias
             data = images[drawing] if drawn else path.read_bytes()

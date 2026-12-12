@@ -45,15 +45,16 @@ class FrameCache:
 
 
 def render(frame, size, cache):
+    source = frame.read_bytes()
     if cache:
-        digest = hashlib.sha256(cache.version + frame.read_bytes()).digest()
+        digest = hashlib.sha256(cache.version + source).digest()
         path = cache.folder / f'{digest.hex()}-{size}'
         if path.is_file() and not path.is_symlink():
             stored = path.read_bytes()
             pixels = stored[32:]
             if len(pixels) == size*size*4 and stored[:32] == hashlib.sha256(digest + pixels).digest():
                 return pixels
-    png = subprocess.check_output(['rsvg-convert', '-w', str(size), '-h', str(size), frame])
+    png = subprocess.check_output(['rsvg-convert', '-w', str(size), '-h', str(size)], input=source)
     with Image.open(io.BytesIO(png)) as image:
         rgba = image.convert('RGBA')
         if rgba.size != (size, size) or not rgba.getbbox():
@@ -64,7 +65,14 @@ def render(frame, size, cache):
     return pixels
 
 
-def encode(src, drawing, hotspot, cache=None):
+def scale(value, size, pixel_centre):
+    # A pixel index denotes the centre of its unit square. At an exact boundary keep the lower index.
+    if pixel_centre:
+        return ((2 * value + 1) * size - 1) // 64
+    return (value * size + 16) // 32
+
+
+def encode(src, drawing, hotspot, cache=None, pixel_centre=False):
     if len(hotspot) != 2 or any(type(c) is not int or not 0 <= c < 32 for c in hotspot):
         raise ValueError(f'{drawing}: invalid hotspot')
     folder = src / drawing
@@ -81,7 +89,7 @@ def encode(src, drawing, hotspot, cache=None):
     table = bytearray(struct.pack('<4sIII', b'Xcur', 16, 65536, count))
     chunks = bytearray()
     for size in SIZES:
-        x, y = ((v * size + 16) // 32 for v in hotspot)
+        x, y = (scale(v, size, pixel_centre) for v in hotspot)
         for frame, delay in zip(frames, delays):
             pixels = render(frame, size, cache)
             table.extend(struct.pack('<III', IMAGE, size, 16 + 12*count + len(chunks)))

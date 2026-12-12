@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -64,7 +65,8 @@ def test_import(tmp_path):
             if name != next(n for n in names if names[n] == drawing):
                 continue
             src = folder.parent / 'src'
-            x, y = read(src / 'hotspots.json')['hotspots'][drawing]
+            info = read(src / 'hotspots.json')
+            x, y = info['hotspots'][drawing]
             if (src / drawing).is_dir():
                 frames = sorted((src / drawing).glob('*.svg'))
                 delays = read(src / drawing / 'frames.json')['delays_ms']
@@ -75,8 +77,12 @@ def test_import(tmp_path):
                 kind, size, pos = struct.unpack_from('<III', data, header + 12*i)
                 assert kind == 0xfffd0002 and size == (24, 32, 48, 64, 96)[i // len(frames)]
                 index = i % len(frames)
+                if drawing in info.get('pixel_centres', []):
+                    expected = [math.ceil((v + 0.5) * size / 32) - 1 for v in (x, y)]
+                else:
+                    expected = [(v*size+16)//32 for v in (x, y)]
                 assert struct.unpack_from('<9I', data, pos) == (
-                    36, kind, size, 1, size, size, (x*size+16)//32, (y*size+16)//32, delays[index])
+                    36, kind, size, 1, size, size, *expected, delays[index])
                 png = run(src, 'rsvg-convert', '-w', str(size), '-h', str(size), frames[index])
                 rgba = Image.open(io.BytesIO(png)).convert('RGBA')
                 pixels = bytes(v for r, g, b, a in rgba.get_flattened_data()
@@ -274,4 +280,43 @@ def test_rebuild_only_renders_changed_frames(small, monkeypatch):
     shutil.copy(ROOT / 'cursors/mac/src/wait/02.svg', small / 'cursors/mac/src/wait/00.svg')
     pack.pack(small, True)
     assert len(calls) == 5
+    calls.clear()
     pack.pack(small)
+    assert len(calls) == 3 * 2 * 5
+
+
+def test_windows_pixel_centres():
+    for name, centre in [('zoom-in', 37), ('zoom-out', 37), ('crosshair', 49),
+                         ('text', 49), ('vertical-text', 49), ('cell', 49)]:
+        data = (ROOT / 'cursors/windows-11/xcursor' / name).read_bytes()
+        offset = struct.unpack_from('<I', data, 24 + 4*12)[0]
+        assert struct.unpack_from('<II', data, offset+24) == (centre, centre)
+
+
+def test_render_uses_hashed_snapshot(tmp_path, monkeypatch):
+    import pack
+    import xcursor
+    src = tmp_path / 'image.svg'
+    src.write_bytes((ROOT / 'cursors/windows-11/src/arrow.svg').read_bytes())
+    reference = xcursor.render(src, 32, None)
+    cache = xcursor.FrameCache(tmp_path, pack.publish)
+    convert = xcursor.subprocess.check_output
+
+    def replace_between_reads(*args, **kwargs):
+        src.write_bytes((ROOT / 'cursors/windows-11/src/cell.svg').read_bytes())
+        return convert(*args, **kwargs)
+
+    monkeypatch.setattr(xcursor.subprocess, 'check_output', replace_between_reads)
+    assert xcursor.render(src, 32, cache) == reference
+
+
+def test_review_without_history_and_linked_sheet(tmp_path, monkeypatch):
+    from cursor_quality import inspect
+    monkeypatch.setenv('GIT_DIR', os.devnull)
+    assert len(inspect(ROOT, 'windows-11', None).splitlines()) == 471
+    other = tmp_path / 'outside'
+    other.mkdir()
+    (tmp_path / 'linked').symlink_to(other)
+    with pytest.raises(ValueError, match='linked'):
+        inspect(ROOT, 'windows-11', tmp_path / 'linked')
+    assert not list(other.iterdir())

@@ -948,7 +948,7 @@
     {
       "kind": "cursor",
       "name": "cell",
-      "sha256": "6b3e93e103bccd2302d399a7b34269c2f0810c3dd235c7f092d18ca8bcc1c5ea",
+      "sha256": "f46985b04d3b019c2ccefaae4a7fa812ec27b8bc7c2f426528dbaa297804c29a",
       "source": "cursors/windows-11/xcursor/cell",
       "status": "hand-authored"
     },
@@ -976,21 +976,21 @@
     {
       "kind": "cursor",
       "name": "cross",
-      "sha256": "1616b1fd5c0ec564028b7709e999eded3537f8e2a508283e511e19f9ce763b5d",
+      "sha256": "08fb01b33726518a40f47d5bf2c32ad86d0694b5cb0e63964f18dbda523a7006",
       "source": "cursors/windows-11/xcursor/cross",
       "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "cross_reverse",
-      "sha256": "1616b1fd5c0ec564028b7709e999eded3537f8e2a508283e511e19f9ce763b5d",
+      "sha256": "08fb01b33726518a40f47d5bf2c32ad86d0694b5cb0e63964f18dbda523a7006",
       "source": "cursors/windows-11/xcursor/cross_reverse",
       "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "crosshair",
-      "sha256": "1616b1fd5c0ec564028b7709e999eded3537f8e2a508283e511e19f9ce763b5d",
+      "sha256": "08fb01b33726518a40f47d5bf2c32ad86d0694b5cb0e63964f18dbda523a7006",
       "source": "cursors/windows-11/xcursor/crosshair",
       "status": "hand-authored"
     },
@@ -1004,7 +1004,7 @@
     {
       "kind": "cursor",
       "name": "diamond_cross",
-      "sha256": "1616b1fd5c0ec564028b7709e999eded3537f8e2a508283e511e19f9ce763b5d",
+      "sha256": "08fb01b33726518a40f47d5bf2c32ad86d0694b5cb0e63964f18dbda523a7006",
       "source": "cursors/windows-11/xcursor/diamond_cross",
       "status": "hand-authored"
     },
@@ -1221,14 +1221,14 @@
     {
       "kind": "cursor",
       "name": "tcross",
-      "sha256": "1616b1fd5c0ec564028b7709e999eded3537f8e2a508283e511e19f9ce763b5d",
+      "sha256": "08fb01b33726518a40f47d5bf2c32ad86d0694b5cb0e63964f18dbda523a7006",
       "source": "cursors/windows-11/xcursor/tcross",
       "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "text",
-      "sha256": "4cdbdceb7ad7496f56104103ea4c9cc9bd33bd55bd01caf799c661c8deb12a64",
+      "sha256": "2227a9eb8c3c8af1ae8a1a33d85938b35ba17557d55243dc4747eb59090654be",
       "source": "cursors/windows-11/xcursor/text",
       "status": "hand-authored"
     },
@@ -1263,7 +1263,7 @@
     {
       "kind": "cursor",
       "name": "vertical-text",
-      "sha256": "59e7b34e602cbe395d1c308607405a9fdda2052d32ec5528a74cf75adadf36ff",
+      "sha256": "be9dde9cd22b1940f66546593905a6d37dabe23ed60c4c0838c57c5c062515a0",
       "source": "cursors/windows-11/xcursor/vertical-text",
       "status": "hand-authored"
     },
@@ -1291,21 +1291,21 @@
     {
       "kind": "cursor",
       "name": "xterm",
-      "sha256": "4cdbdceb7ad7496f56104103ea4c9cc9bd33bd55bd01caf799c661c8deb12a64",
+      "sha256": "2227a9eb8c3c8af1ae8a1a33d85938b35ba17557d55243dc4747eb59090654be",
       "source": "cursors/windows-11/xcursor/xterm",
       "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "zoom-in",
-      "sha256": "dd5ae6a21a68adc093bdc5a7e52e368c08dc144ec4694c259b6e88d3b3a590b3",
+      "sha256": "241b961b199bbd603f8b6a89029c26ae953bf1216397561187a89310d316fd4e",
       "source": "cursors/windows-11/xcursor/zoom-in",
       "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "zoom-out",
-      "sha256": "680de6158568f4860d875915eef47cca2f67fc6a4ce38907309614116aba2333",
+      "sha256": "cb0fe7f2b23c213bd1014bb6a76a9ce2d56c5eb78a25f1fa1ac403eb992cdfc7",
       "source": "cursors/windows-11/xcursor/zoom-out",
       "status": "hand-authored"
     }

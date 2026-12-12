@@ -6,7 +6,8 @@ import io
 import json
 from pathlib import Path
 import struct
-import subprocess
+from pack import publish
+from xcursor import scale
 from time import perf_counter
 
 from PIL import Image, ImageChops, ImageDraw
@@ -21,7 +22,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def frames(data, drawing, hotspot):
+def frames(data, drawing, hotspot, pixel_centre=False):
     count = 12 if drawing in ('wait', 'progress') else 1
     require(struct.unpack_from('<4sIII', data) == (b'Xcur', 16, 65536, 5*count), drawing)
     for group, size in enumerate(SIZES):
@@ -29,7 +30,7 @@ def frames(data, drawing, hotspot):
         for i in range(count):
             kind, nominal, offset = struct.unpack_from('<III', data, 16 + 12*(group*count+i))
             require((kind, nominal) == (0xfffd0002, size), f'{drawing} {size} table')
-            x, y = ((v*size+16)//32 for v in hotspot)
+            x, y = (scale(v, size, pixel_centre) for v in hotspot)
             delay = 60 if count == 12 else 0
             header = struct.unpack_from('<9I', data, offset)
             require(header == (36, kind, size, 1, size, size, x, y, delay), f'{drawing} {size} frame {i}')
@@ -43,25 +44,31 @@ def frames(data, drawing, hotspot):
 def inspect(root, theme, destination):
     base = root / 'cursors'
     names = json.loads((base / 'names.json').read_bytes())
-    original = subprocess.check_output(['git', 'show', '7fb01f6:cursors/names.json'], cwd=root)
-    require(names == json.loads(original) and len(names) == 59, 'cursor alias map changed')
+    # Fingerprint of the reviewed mapping at 7fb01f6, also usable from a source archive.
+    mapping = hashlib.sha256((base / 'names.json').read_bytes()).hexdigest()
+    require(mapping == '790557d45e979b3b67bd310dd89e44e03b70a6f0fb7dab05fa0bd2eac1f50f05',
+            'cursor alias map changed')
     folder = base / theme
-    hotspots = json.loads((folder / 'src/hotspots.json').read_bytes())['hotspots']
+    info = json.loads((folder / 'src/hotspots.json').read_bytes())
+    hotspots = info['hotspots']
     drawings = {}
     for alias, drawing in sorted(names.items()):
         data = (folder / 'xcursor' / alias).read_bytes()
         require(drawings.setdefault(drawing, data) == data, f'{alias}: alias differs from {drawing}')
     require(set(drawings) == set(hotspots) and len(drawings) == 25, 'incomplete drawing inventory')
-    sheets = {size: Image.new('RGB', (12*104, 8*120)) for size in SIZES}
+    sheets = {size: Image.new('RGB', (12*104, 8*120)) for size in SIZES} if destination else {}
     report = io.StringIO()
     writer = csv.writer(report, lineterminator='\n')
     writer.writerow(('drawing', 'size', 'frame', 'x', 'y', 'ms', 'ground', 'clearance', 'peak_delta',
                      'solid_pixels', 'partial_pixels', 'rgb_sha256', 'result'))
     row = 0
     for drawing, data in sorted(drawings.items()):
-        for size, i, x, y, delay, image in frames(data, drawing, hotspots[drawing]):
+        for size, i, x, y, delay, image in frames(
+                data, drawing, hotspots[drawing], drawing in info.get('pixel_centres', [])):
             alpha = image.getchannel('A')
-            left, top, right, bottom = alpha.getbbox()
+            bounds = alpha.getbbox()
+            require(bounds, f'{drawing} {size} frame {i} blank on both grounds')
+            left, top, right, bottom = bounds
             clearance = min(left, top, size-right, size-bottom)
             histogram = alpha.histogram()
             for ground in GROUNDS:
@@ -73,6 +80,8 @@ def inspect(root, theme, destination):
                 writer.writerow((drawing, size, i, x, y, delay, ground, clearance, peak,
                                  histogram[255], sum(histogram[1:255]),
                                  hashlib.sha256(flat.tobytes()).hexdigest(), 'pass'))
+                if not destination:
+                    continue
                 index = row + i
                 col = index % 6 + 6 * GROUNDS.index(ground)
                 a, b = col * 104, index // 6 * 120
@@ -83,9 +92,14 @@ def inspect(root, theme, destination):
         row += 12 if delay else 1
     require(row == 47, 'expected 47 frames per size')
     if destination:
-        destination.mkdir(parents=True, exist_ok=True)
+        destination = destination.absolute()
+        require(destination.resolve() == destination, 'linked sheet directory')
         for size, sheet in sheets.items():
-            sheet.save(destination / f'{theme}-{size}.png')
+            path = destination / f'{theme}-{size}.png'
+            require(not path.is_symlink(), f'linked sheet {path}')
+            png = io.BytesIO()
+            sheet.save(png, format='PNG')
+            publish(path, png.getvalue())
     return report.getvalue()
 
 
