@@ -104,3 +104,19 @@ def test_decode_once():
 
     assert len(list(qa.render_views(Host(), 'master.jpg'))) == 7
     assert len(calls) == 1
+
+
+def test_missing_master_path(tmp_path):
+    import shutil
+    for file in ('README.md', 'defaults.json', 'design/wallpapers.json', 'pack/manifest.json',
+                 'docs/quality/wallpapers.md', 'docs/quality/wallpapers.json', 'tools/wallpaper_quality.py'):
+        target = tmp_path / file
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / file, target)
+    (tmp_path / 'wallpapers').mkdir()
+    for source in (REPO / 'wallpapers').glob('*.jpg'):
+        (tmp_path / 'wallpapers' / source.name).symlink_to(source)
+    missing = 'wallpapers/strata-light.jpg'
+    (tmp_path / missing).rename(tmp_path / 'wallpapers/renamed.jpg')
+    code, _, err = run_tree([sys.executable, 'tools/wallpaper_quality.py', '--check'], cwd=tmp_path)
+    assert code != 0 and missing in err and 'wallpapers/renamed.jpg' in err

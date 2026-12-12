@@ -94,8 +94,10 @@ def inventory(baseline):
     pack = json.loads((ROOT / 'pack/manifest.json').read_bytes())
     expected = [{'name': name, **{m: f'wallpapers/{name}-{m}.jpg' for m in ('light', 'dark')}} for name in PAIRS]
     files = [row[m] for row in expected for m in ('light', 'dark')]
+    actual = {str(path.relative_to(ROOT)) for path in (ROOT / 'wallpapers').glob('*')}
+    if actual != set(files):
+        raise ValueError(f'wallpapers: missing {sorted(set(files) - actual)}, unexpected {sorted(actual - set(files))}')
     if (catalog['pairs'] != list(PAIRS) or catalog['files'] != files or pack['wallpapers'] != expected
-            or sorted(files) != sorted(str(p.relative_to(ROOT)) for p in (ROOT / 'wallpapers').iterdir())
             or {catalog['default'], pack['defaults']['wallpaper'],
                 json.loads((ROOT / 'defaults.json').read_bytes())['wallpaper']} != {'silk'}):
         raise ValueError('wallpaper inventory or default')
