@@ -2,6 +2,8 @@
 import argparse
 import io
 import json
+import os
+import stat
 from pathlib import Path
 import struct
 import subprocess
@@ -62,12 +64,30 @@ def frames(data, name):
     qa.require(offset == len(data), f'{name}: trailing bytes')
 
 
+def read(path):
+    limit = 1024*1024
+    try:
+        with open(path, 'rb', opener=lambda p,flags: os.open(p,flags|os.O_NOFOLLOW|os.O_NONBLOCK)) as stream:
+            qa.require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode), f'{path}: not a regular file')
+            data = stream.read(limit+1)
+    except OSError as error:
+        raise ValueError(f'{path}: {error}') from error
+    qa.require(len(data) <= limit, f'{path}: too large')
+    return data
+
+
 def build(folder):
+    record = REPORT.with_suffix('.json')
+    known = json.loads(read(record))['files'] if record.exists() else {}
     for name in NAMES:
-        svg = (folder/f'{name}.svg').read_bytes()
-        data = encode([render(svg,n) for n in SIZES])
+        svg = read(folder/f'{name}.svg')
         path = folder/f'{name}.ico'
-        if not path.exists() or path.read_bytes() != data:
+        previous = read(path) if path.exists() or path.is_symlink() else None
+        if (previous and qa.digest(previous) == known.get(path.name)
+                and qa.digest(svg) == known.get(name+'.svg')):
+            continue
+        data = encode([render(svg,n) for n in SIZES])
+        if previous != data:
             with tempfile.TemporaryDirectory(dir=folder) as tmp:
                 staged = Path(tmp)/path.name
                 staged.write_bytes(data)
@@ -76,7 +96,7 @@ def build(folder):
 
 def inventory(folder):
     qa.require(sorted(p.name for p in folder.iterdir()) == sorted(FILES), f'{folder}: expected {FILES}')
-    return {path:(folder/path).read_bytes() for path in FILES}
+    return {path:read(folder/path) for path in FILES}
 
 
 def inspect(assets, folder=None):
@@ -95,6 +115,12 @@ def inspect(assets, folder=None):
     return views
 
 
+def badge_only(svg):
+    # Retain inherited styles and root geometry, omit only the painted ribbons.
+    start = svg.index(b'<g transform=')
+    return svg[:start] + svg[svg.index(BADGE):]
+
+
 def validate_sources(assets, logo, original):
     prefix = logo.removesuffix(b'\n').removesuffix(b'</svg>')
     for name in NAMES:
@@ -102,6 +128,10 @@ def validate_sources(assets, logo, original):
         _, marker, badge = original[path].partition(BADGE)
         qa.require(marker and badge.startswith(name.encode()+b'"') and
                    assets[path] == prefix + marker + badge, f'{path}: logo or pinned badge changed')
+
+        for n in SIZES:
+            qa.require(render(badge_only(assets[path]),n) == render(badge_only(original[path]),n),
+                       f'{path}/{n}: badge paint changed')
 
 
 def replay(assets, original, folder):
@@ -132,11 +162,6 @@ def replay(assets, original, folder):
     return inspect(original, folder/'before' if folder else None)
 
 
-def verify_views(expected, views):
-    for key, row in views.items():
-        qa.require(expected.get(key) == row, f'{key}: stale or missing observation')
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -152,46 +177,39 @@ def main():
         build(ART)
         return
     assets = inventory(ART)
-    original = {p:qa.pinned(ROOT,BASE,'identity/shortcuts/'+p) for p in FILES}
-    validate_sources(assets, (ART.parent/'logo.svg').read_bytes(), original)
+    logo = read(ART.parent/'logo.svg')
     with qa.previews(args.previews) as folder:
         views = inspect(assets, folder)
+        if args.render:
+            original = {p:qa.pinned(ROOT,BASE,'identity/shortcuts/'+p) for p in FILES}
+            validate_sources(assets, logo, original)
+            before = replay(assets, original, folder)
+        files = {k:qa.digest(v) for k,v in assets.items()}
+        if args.check:
+            saved = json.loads(read(REPORT.with_suffix('.json')))
+            for key, row in views.items():
+                qa.require(not row['gaps'], f'{key}: ribbon join')
+                recorded = saved['views'].get(key,{})
+                if args.render:
+                    qa.require(before[key]['gaps'] and recorded.get('original') == before[key], key)
+                qa.require(all(recorded.get(k) == v for k,v in row.items()), f'{key}: stale observation')
+                qa.require(recorded.get('verdict') == ('limited detail' if key.split('/')[1] in ('16','24')
+                           else 'keep') and recorded.get('observation'), f'{key}: verdict')
+            qa.require(files == saved['files'] and qa.digest(logo) == saved['logo'], 'stale inventory')
+            report = read(REPORT)
+            lock = qa.digest(json.dumps(saved['views'],sort_keys=True).encode())
+            qa.require(set(saved['views']) == set(views) and lock.encode() in report, 'unreviewed observations')
+            qa.require(qa.digest(report) == saved['report'], 'stale report')
+        else:
+            if args.render:
+                for key,row in views.items():
+                    row['original'] = before[key]
+            print(json.dumps(dict(files=files, logo=qa.digest(logo), views=views),indent=2))
         if args.render:
             checkout = subprocess.check_output([sys.executable,ROOT/'tools/os_probe.py','locate'],text=True).strip()
             for path in FILES:
                 qa.require(original[path] == qa.pinned(checkout,qa.OS,'resources/brand/shortcuts/'+path),path)
-            before = replay(assets, original, folder)
-        else:
-            before = inspect(original)
-        for key,row in views.items():
-            qa.require(before[key]['gaps'] and not row['gaps'], f'{key}: ribbon join')
-            name,size,ground = key.split('/')
-            row.update(original=before[key], verdict='limited detail' if size in ('16','24') else 'keep',
-                       observation=NOTES[name][SIZES.index(int(size))] + ' ' + GROUNDS[ground])
-        record = dict(files={k:qa.digest(v) for k,v in assets.items()}, views=views,
-                      report=qa.digest(REPORT.read_bytes()))
-        if args.check:
-            saved = json.loads(REPORT.with_suffix('.json').read_bytes())
-            verify_views(saved['views'], views)
-            qa.require(saved == record, 'stale inventory or report')
-        else:
-            print(json.dumps(record,indent=2))
     print(f'{len(views)} views in {time.monotonic()-start:.3f}s',file=sys.stderr)
-
-
-GROUNDS = {'light':'White rim soft against light, coloured edge distinct.',
-           'dark':'White rim distinct against dark, lower blue fold quieter.'}
-NOTES = {
-    'boot-tcg': ['Green dot with pale centre, pins merge.', 'Chip square emerges, pins crowd.',
-                 'Chip centre separate, short pins.', 'All four banks of pins legible.',
-                 'Square core and even pins.', 'Crisp core, even pin spacing and rounded stroke ends.'],
-    'boot-vbox': ['Purple disc, cube faces merge.', 'Outline visible, thin face joins.',
-                  'Three faces resolve.', 'Clear ridge and aligned vertical.',
-                  'Balanced sides and even edges.', 'Smooth joins, separate faces and consistent border.'],
-    'boot-whpx': ['Amber spot, soft bolt tips.', 'Bolt visible, short middle step.',
-                  'Both tips distinguishable.', 'Clean diagonal and notch.',
-                  'Even clearance around tapered bolt.', 'Sharp tips, centered bolt and uninterrupted outline.'],
-}
 
 
 if __name__ == '__main__':

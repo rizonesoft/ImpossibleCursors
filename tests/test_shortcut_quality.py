@@ -86,3 +86,53 @@ def test_directory(offset):
     payload[offset] ^= 1
     with pytest.raises(ValueError,match='boot-tcg'):
         list(tool.frames(payload,'boot-tcg'))
+
+
+def test_local(family,monkeypatch):
+    monkeypatch.setattr(sys,'argv',['qa','--check'])
+    monkeypatch.setenv('PATH','')
+    family.main()
+
+
+def test_measure_has_no_verdict(family,monkeypatch,capsys):
+    monkeypatch.setattr(sys,'argv',['qa','--measure'])
+    family.main()
+    assert all('verdict' not in row and 'observation' not in row
+               for row in json.loads(capsys.readouterr().out)['views'].values())
+
+
+def test_inherited_style(family):
+    assets = family.inventory(family.ART)
+    changed = dict(assets)
+    def hide(svg):
+        return svg.replace(b'<defs>',b'<defs><style>rect{opacity:0}</style>')
+    for name in NAMES:
+        changed[name+'.svg'] = hide(assets[name+'.svg'])
+    with pytest.raises(ValueError, match='boot-tcg.svg'):
+        family.validate_sources(changed, hide((family.ART.parent/'logo.svg').read_bytes()), assets)
+
+
+def test_render_cost(family,monkeypatch):
+    calls = []
+    render = family.render
+    def count(svg,n):
+        calls.append(n)
+        return render(svg,n)
+    monkeypatch.setattr(family,'render',count)
+    family.build(family.ART)
+    assert calls == []
+    (family.ART/'boot-whpx.ico').unlink()
+    family.build(family.ART)
+    assert calls == list(family.SIZES)
+
+
+@pytest.mark.parametrize('damage',['link','oversize'])
+def test_local_asset(family,damage):
+    path = family.ART/'boot-tcg.ico'
+    path.unlink()
+    if damage == 'link':
+        path.symlink_to(ART/path.name)
+    else:
+        path.write_bytes(bytes(1024*1024+1))
+    with pytest.raises(ValueError,match=path.name):
+        family.inventory(family.ART)
