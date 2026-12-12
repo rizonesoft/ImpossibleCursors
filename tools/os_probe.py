@@ -179,7 +179,7 @@ def locate(root, clock=None):
     return os_target(root, clock)[0]
 
 
-def os_target(root, clock=None):
+def os_target(root, clock=None, *, bind=False):
     """The Impossible OS checkout: the configured path, or the one discoverable checkout of rizonesoft/impossible-os."""
     clock = clock or Clock(DEADLINE_SECONDS)
     root = Path(root).resolve()
@@ -195,6 +195,8 @@ def os_target(root, clock=None):
             path = (root / path).resolve()
         if not is_checkout(path):
             raise NotMet(f"paths.impossible_os is not a git checkout: {path}")
+        if bind:
+            path = path.resolve(strict=True)
         try:
             url = origin_url(path, clock)
         except Unreadable as error:
@@ -299,6 +301,7 @@ def consumer_checkout(root, entry, clock=None):
     if not is_checkout(checkout):
         return None, "no checkout"
     try:
+        checkout = checkout.resolve(strict=True)
         url = origin_url(checkout, clock)
     except Unreadable as error:
         return None, f"its git config cannot be read ({error})"
@@ -408,7 +411,7 @@ def fetch_origin(checkout, url):
         config.write(f'[remote "origin"]\n    url = {alias}\n'.encode())
         if code == 0:
             # Git resolves this setting from -C, but includes from the including file.
-            path = os.path.join(os.fsencode(Path(checkout).resolve(strict=True)), system.removesuffix(b"\n"))
+            path = os.path.join(os.fsencode(checkout), system.removesuffix(b"\n"))
             path = path.replace(b'\\', b'\\\\').replace(b'"', b'\\"').replace(b'\n', b'\\n')
             config.write(b'[include]\n    path = "' + path + b'"\n')
         config.flush()
@@ -426,7 +429,7 @@ def fetch(root):
     root = Path(root).resolve()
     targets, failures = [], []
     try:
-        targets.append(("Impossible OS", os_target(root, Clock(FETCH_SECONDS))))
+        targets.append(("Impossible OS", os_target(root, Clock(FETCH_SECONDS), bind=True)))
     except (NotMet, OSError) as error:
         failures.append(f"Impossible OS: {error}")
     try:

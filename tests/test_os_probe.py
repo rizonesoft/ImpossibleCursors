@@ -722,7 +722,9 @@ def test_configured_checkout_system_policy(world, tmp_path, traverse):
     settings.write_text(f'[paths]\nimpossible_os = "{spelling}"\n')
     policy = checkout / "policy.conf"
     policy.write_text('[protocol "file"]\n    allow = never\n')
-    saved = {path: path.read_bytes() for path in (settings, checkout / ".git/config", policy)}
+    allow = checkout / "allow.conf"
+    allow.write_text('[protocol "file"]\n    allow = always\n')
+    saved = {path: path.read_bytes() for path in (settings, checkout / ".git/config", policy, allow)}
     old = git(checkout, "rev-parse", "refs/remotes/origin/main")
     commit_files(world["os_work"], {"docs/design/brand-contract.json": "{}\n"})
     git(world["os_work"], "push", "-q", "origin", "main")
@@ -734,6 +736,31 @@ def test_configured_checkout_system_policy(world, tmp_path, traverse):
     assert status == 1 and "Impossible OS: git fetch failed" in out
     assert git(checkout, "rev-parse", "refs/remotes/origin/main") == old
     assert all(path.read_bytes() == data for path, data in saved.items())
-    assert run_probe(world["brand"], "fetch", env={"GIT_CONFIG_NOSYSTEM": "1"})[0] == 0
+    env["GIT_CONFIG_SYSTEM"] = allow.name
+    assert run_probe(world["brand"], "fetch", env=env)[0] == 0
     assert git(checkout, "rev-parse", "refs/remotes/origin/main") == new
     assert all(path.read_bytes() == data for path, data in saved.items())
+
+
+def test_fetch_keeps_selected_checkout_when_link_changes(world, tmp_path):
+    first = world["os"]
+    second = clone(world["os_bare"], tmp_path / "alternate")
+    link = tmp_path / "active"
+    link.symlink_to(first)
+    settings = world["brand"] / ".conclave" / "local.toml"
+    settings.parent.mkdir()
+    settings.write_text(f'[paths]\nimpossible_os = "{link}"\n')
+    (first / "policy").write_text('[protocol "file"]\n    allow = always\n')
+    (second / "policy").write_text('[protocol "file"]\n    allow = never\n')
+    old = git(second, "rev-parse", "origin/main")
+    commit_files(world["os_work"], {"change": "next"})
+    git(world["os_work"], "push", "-q", "origin", "main")
+    new = git(world["os_bare"], "rev-parse", "main")
+    assert old != new
+    body = (f'case " $* " in *" fetch "*) ln -sfn "{second}" "{link}" || exit 1;; esac\n'
+            f'exec {shutil.which("git")} "$@"\n')
+    env = {**fake_git(tmp_path, body), "GIT_CONFIG_NOSYSTEM": "0", "GIT_CONFIG_SYSTEM": "policy"}
+    assert run_probe(world["brand"], "fetch", env=env)[0] == 0
+    assert link.samefile(second)
+    assert git(second, "rev-parse", "origin/main") == old
+    assert git(first, "rev-parse", "origin/main") == new
