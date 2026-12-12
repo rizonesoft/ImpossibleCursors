@@ -435,8 +435,8 @@ def test_the_watchdog_kills_a_git_still_running_when_it_fires(world, tmp_path):
     pidfile = tmp_path / "late.pid"
     entries = [add_consumer(world, f"P{i:02d}", "program", RULE_BRAND) for i in range(3)]
     write_consumers(world, entries)
-    body = (f'case "$*" in *P02*config*) sleep 300 & echo $! > {pidfile}; wait;; '
-            f'*config*) sleep 2.4; exec {real} "$@";; *) exec {real} "$@";; esac\n')
+    body = (f'case "$*" in *P02*get-url*) sleep 300 & echo $! > {pidfile}; wait;; '
+            f'*get-url*) sleep 2.4; exec {real} "$@";; *) exec {real} "$@";; esac\n')
     env = fake_git(tmp_path, body)
     start = time.monotonic()
     code, out = run_probe(world["brand"], "app-pulls", env=env, timeout=20)
@@ -588,3 +588,25 @@ sys.exit(os_probe.main(["locate"]))
                     kill(pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+
+
+@pytest.mark.parametrize("expected_first", [True, False])
+def test_locator_uses_fetch_url_for_multiple_origins(world, expected_first):
+    checkout = world["os"]
+    expected = str(world["os_bare"])
+    other = str(world["tmp"] / "another/repository.git")
+    first, second = (expected, other) if expected_first else (other, expected)
+    git(checkout, "remote", "set-url", "origin", first)
+    git(checkout, "remote", "set-url", "--add", "origin", second)
+    assert git(checkout, "remote", "get-url", "origin").strip() == first
+    assert run_probe(world["brand"], "locate")[0] == (0 if expected_first else 1)
+    assert run_probe(world["brand"], "fetch")[0] == (0 if expected_first else 1)
+
+
+def test_locator_uses_git_url_rewriting(world):
+    checkout = world["os"]
+    git(checkout, "remote", "set-url", "origin", "alias:os")
+    git(checkout, "config", f"url.{world['os_bare']}.insteadOf", "alias:os")
+    assert git(checkout, "remote", "get-url", "origin").strip() == str(world["os_bare"])
+    assert run_probe(world["brand"], "locate") == (0, str(checkout))
+    assert run_probe(world["brand"], "fetch")[0] == 0

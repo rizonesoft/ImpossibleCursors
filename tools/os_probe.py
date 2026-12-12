@@ -126,20 +126,18 @@ class Unreadable(Exception):
 
 
 def origin_url(checkout, clock=None):
-    """The `remote.origin.url` git itself reads from the checkout's own config (a linked worktree's common config,
-    quotes, escapes, continuations and comments included), or None when there is none; Unreadable when git cannot
-    read the config. git config is the one reader of git's syntax here: a second parser drifts from it."""
+    """Ask Git for the effective fetch URL, including the first URL rule and insteadOf rewriting."""
     try:
-        code, out = run_git(["config", "--local", "--get", "remote.origin.url"], checkout, CALL_SECONDS, clock)
+        code, out = run_git(["remote", "get-url", "origin"], checkout, CALL_SECONDS, clock)
     except NotMet as error:
         if clock is not None and clock.left() <= 0:
             raise  # the probe's time is spent: say so, never "not found"
         raise Unreadable(str(error)) from None
     if code == 0:
-        return out.decode("utf-8", errors="replace").strip()
-    if code == 1:
-        return None  # git's own answer for a key that is not set
-    raise Unreadable(f"git config exited {code}")
+        return out.decode("utf-8", errors="replace").removesuffix("\n")
+    if code == 2:
+        return None  # origin is absent
+    raise Unreadable(f"git remote get-url exited {code}")
 
 
 
