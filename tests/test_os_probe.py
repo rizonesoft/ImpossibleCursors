@@ -706,3 +706,34 @@ def test_relative_system_policy_is_relative_to_checkout(world):
 def test_fetch_appends_after_git_accepted_counts(world, count):
     env = {"GIT_CONFIG_COUNT": count, "GIT_CONFIG_KEY_0": "protocol.file.allow", "GIT_CONFIG_VALUE_0": "always"}
     assert run_probe(world["brand"], "fetch", env=env)[0] == 0
+
+
+@pytest.mark.parametrize("traverse", [False, True])
+def test_configured_checkout_system_policy(world, tmp_path, traverse):
+    checkout = world["os"]
+    link = tmp_path / "link"
+    link.symlink_to(checkout)
+    spelling = link / ".." / checkout.name if traverse else checkout
+    assert spelling.is_absolute() and spelling.samefile(checkout)
+    if traverse:
+        assert Path(os.path.abspath(spelling)) != checkout.resolve()
+    settings = world["brand"] / ".conclave" / "local.toml"
+    settings.parent.mkdir()
+    settings.write_text(f'[paths]\nimpossible_os = "{spelling}"\n')
+    policy = checkout / "policy.conf"
+    policy.write_text('[protocol "file"]\n    allow = never\n')
+    saved = {path: path.read_bytes() for path in (settings, checkout / ".git/config", policy)}
+    old = git(checkout, "rev-parse", "refs/remotes/origin/main")
+    commit_files(world["os_work"], {"docs/design/brand-contract.json": "{}\n"})
+    git(world["os_work"], "push", "-q", "origin", "main")
+    new = git(world["os_bare"], "rev-parse", "refs/heads/main")
+    assert old != new
+    env = {"GIT_CONFIG_NOSYSTEM": "0", "GIT_CONFIG_SYSTEM": policy.name}
+    assert run_probe(world["brand"], "locate", env=env) == (0, str(spelling))
+    status, out = run_probe(world["brand"], "fetch", env=env)
+    assert status == 1 and "Impossible OS: git fetch failed" in out
+    assert git(checkout, "rev-parse", "refs/remotes/origin/main") == old
+    assert all(path.read_bytes() == data for path, data in saved.items())
+    assert run_probe(world["brand"], "fetch", env={"GIT_CONFIG_NOSYSTEM": "1"})[0] == 0
+    assert git(checkout, "rev-parse", "refs/remotes/origin/main") == new
+    assert all(path.read_bytes() == data for path, data in saved.items())

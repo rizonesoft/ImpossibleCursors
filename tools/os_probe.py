@@ -408,7 +408,7 @@ def fetch_origin(checkout, url):
         config.write(f'[remote "origin"]\n    url = {alias}\n'.encode())
         if code == 0:
             # Git resolves this setting from -C, but includes from the including file.
-            path = os.path.join(os.fsencode(os.path.abspath(checkout)), system.removesuffix(b"\n"))
+            path = os.path.join(os.fsencode(Path(checkout).resolve(strict=True)), system.removesuffix(b"\n"))
             path = path.replace(b'\\', b'\\\\').replace(b'"', b'\\"').replace(b'\n', b'\\n')
             config.write(b'[include]\n    path = "' + path + b'"\n')
         config.flush()
