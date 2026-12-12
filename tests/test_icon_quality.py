@@ -143,3 +143,12 @@ def test_system_16_strokes_cover_one_pixel():
             if node.get("stroke", "none") != "none" and float(node.get("stroke-width", "1")) < 3:
                 thin.append((path.name, node.get("stroke-width")))
     assert not thin, thin
+
+
+def test_live_caption_strokes_form_two_open_letters():
+    from PIL import Image
+    drawing = (REPO / "icons/src/live_captions.16.svg").read_text()
+    image = Image.frombytes("RGBA", (16, 16), b"".join(qa.render(drawing, 16))).convert("L")
+    letters = ["".join("#" if image.getpixel((x, y)) < 128 else "." for x in range(7, 14))
+               for y in range(6, 10)]
+    assert letters == ["###.###", "#...#..", "#...#..", "###.###"]
