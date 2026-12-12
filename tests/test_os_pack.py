@@ -327,9 +327,25 @@ def test_mac_target_centres(name):
     # Independent centre of the translated lens (12.5) or shaft intersection (16.5).
     expected = (9, 12, 18, 24, 37) if name.startswith('zoom') else (12, 16, 24, 32, 49)
     data = (ROOT / 'cursors/mac/xcursor' / name).read_bytes()
+    # Approved crops around the intended click pixels in 4538b39, independent of mutable SVGs and metadata.
+    approved = {
+        'zoom-in': '758360e9bab50daa0b7b1917ef9434f275363f4701796cd91ef5fcf0d09b813a',
+        'zoom-out': '68721d907b9b2205fddad8504ac97f0dfb8873d2584ff737b19b3e9e66b84895',
+        'cell': '174e71deabebe3c803936a3cbf3a9e4cb90a4214b3b61454af3f0384537846ee',
+        'crosshair': '79195c3ef6f8186d1846d187223f03769a4c70cb6e37f22ce6ddb490d9531b1e',
+        'text': '23f9384ee282e9757ca34933398e25a74905d3624f4361e64e28ec75b64a0955',
+        'vertical-text': '74d0a3c55ac8423cc3ca27a47d2c226cff7d2e2ab19fb46bc13d10b5ee5648e3',
+    }
+    crop = hashlib.sha256()
     for i, centre in enumerate(expected):
         offset = struct.unpack_from('<I', data, 24 + 12*i)[0]
         assert struct.unpack_from('<II', data, offset+24) == (centre, centre)
+        size = (24, 32, 48, 64, 96)[i]
+        radius = size // 8
+        for line in range(centre-radius, centre+radius+1):
+            start = offset + 36 + 4*(line*size + centre-radius)
+            crop.update(data[start:start+4*(2*radius+1)])
+    assert crop.hexdigest() == approved[name]
 
 
 @pytest.mark.parametrize('name', ['ew-resize', 'row-resize', 'nesw-resize', 'nwse-resize'])
@@ -339,6 +355,15 @@ def test_mac_shadow_below_rotated_shape(name):
     strokes = [p for p in source.iter() if p.get('stroke') == '#FFFFFF']
     shadows = [p for p in source.iter() if p.get('fill-opacity') == '.3']
     assert shadows and [s.get('d') for s in shadows] == [s.get('d') for s in strokes]
+    # The four foreground silhouettes are symmetric. The translucent black shadow adds ink below.
+    data = (ROOT / 'cursors/mac/xcursor' / name).read_bytes()
+    for i, size in enumerate((24, 32, 48, 64, 96)):
+        offset = struct.unpack_from('<I', data, 24 + 12*i)[0]
+        pixels = data[offset+36:offset+36+4*size*size]
+        shadow = [alpha if b == g == r == 0 and alpha <= 90 else 0
+                  for b, g, r, alpha in struct.iter_unpack('4B', pixels)]
+        middle = size*size//2
+        assert sum(shadow[middle:]) > sum(shadow[:middle]), (name, size)
     parents = {child: parent for parent in source.iter() for child in parent}
 
     def transforms(path):
@@ -360,3 +385,12 @@ def test_mac_report_requires_visual_results():
     evidence = (ROOT / 'docs/quality/mac.csv').read_text()
     with pytest.raises(ValueError, match='visual'):
         verify_record('mac', evidence, hashlib.sha256(evidence.encode()).hexdigest())
+
+
+def test_hidden_mac_results():
+    from cursor_quality import verify_record
+    evidence = (ROOT / 'docs/quality/mac.csv').read_text()
+    report = (ROOT / 'docs/quality/mac.md').read_text()
+    hidden = report.replace('| Drawing |', '<!--\n| Drawing |').replace('The least peak', '-->\nThe least peak')
+    with pytest.raises(ValueError, match='visual'):
+        verify_record('mac', evidence, hidden)

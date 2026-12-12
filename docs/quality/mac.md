@@ -44,7 +44,7 @@ The translated lens centres are 12.5 grid units and the cross centres are 16.5. 
 
 ## Replay
 
-Use the implementation revision named by the [family review](../reviews/06-art/D06-T02-s2.md). In a clean checkout with the index matching HEAD, run `python3 tools/pack.py check`, `python3 -m pytest -q tests/test_os_pack.py` and `sheets=$(mktemp -d) && python3 tools/cursor_quality.py mac --check --sheets "$sheets"`. Open the five PNGs at native scale. Compare `git diff 11a4576 HEAD -- cursors` with the ten corrections and alias names. The archive test compares pixels to each numbered SVG independently.
+The inspected exports and CSV first landed in `4538b3976e82b47040b2e58aca4a89c383890dae` (tree `3c780461ddf5f1a9da51d3f53e1406f14c792381`). For the final checks use the candidate named in the completion section of the [family review](../reviews/06-art/D06-T02-s2.md), with Pillow, rsvg-convert, pytest and markdown-it-py installed. In a clean checkout with the index matching HEAD, run `python3 tools/pack.py check`, `python3 -m pytest -q tests/test_os_pack.py` and `sheets=$(mktemp -d) && python3 tools/cursor_quality.py mac --check --sheets "$sheets"`. Open the five PNGs at native scale. Compare `git diff 11a4576 HEAD -- cursors` with the ten corrections and alias names. The archive test compares pixels to each numbered SVG independently.
 
 With the new tests on the old exports, `python3 -m pytest -q tests/test_os_pack.py -k 'mac_target_centres or mac_shadow_below'` returned 10 failed, 17 deselected in 0.13s. With corrected sources and exports it returned 10 passed, 17 deselected in 0.02s. The six target failures were coordinate mismatches. The other four put the shadow translation inside the rotation.
 

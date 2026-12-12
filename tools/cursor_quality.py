@@ -107,11 +107,18 @@ def verify_record(theme, evidence, record):
     require(hashlib.sha256(evidence.encode()).hexdigest() in record, 'report does not match measurements')
     if theme == 'mac':
         names = {row['drawing'] for row in csv.DictReader(io.StringIO(evidence))}
+        from markdown_it import MarkdownIt
         reviewed = []
-        for line in record.splitlines():
-            cells = [cell.strip() for cell in line.split('|')]
-            if len(cells) == 5 and cells[2] in ('Pass', 'Fixed') and cells[3]:
-                reviewed.append(cells[1])
+        cells = None
+        for token in MarkdownIt('commonmark').enable('table').parse(record):
+            if token.type == 'tr_open':
+                cells = []
+            elif token.type == 'inline' and cells is not None:
+                cells.append(token.content.strip())
+            elif token.type == 'tr_close':
+                if len(cells) == 3 and cells[1] in ('Pass', 'Fixed') and cells[2]:
+                    reviewed.append(cells[0])
+                cells = None
         require(sorted(reviewed) == sorted(names), 'missing or duplicate Mac visual results')
 
 
