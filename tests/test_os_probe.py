@@ -555,3 +555,36 @@ def test_root_is_accepted_after_the_command(world):
 def test_help_names_the_setting():
     code, out, _ = run_tree([sys.executable, str(PROBE), "--help"])
     assert code == 0 and "paths.impossible_os" in out
+
+
+def test_termination_stops_worker_and_git(tmp_path):
+    pidfile = tmp_path / "pids"
+    code = """
+import os, signal, subprocess, sys
+from pathlib import Path
+import os_probe
+
+parent = os.getpid()
+def stalled(root, clock):
+    git = subprocess.Popen(["sleep", "10"], start_new_session=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    Path(sys.argv[1]).write_text(f"{os.getpid()} {git.pid}")
+    os.kill(parent, signal.SIGTERM)
+    git.wait()
+    return root
+
+os_probe.locate = stalled
+sys.exit(os_probe.main(["locate"]))
+"""
+    try:
+        result, _, _ = run_tree([sys.executable, "-c", code, str(pidfile)], cwd=REPO / "tools", timeout=4)
+        assert result in (-signal.SIGTERM, 128 + signal.SIGTERM)
+        assert not any(alive(int(pid)) for pid in pidfile.read_text().split())
+    finally:
+        if pidfile.exists():
+            worker, child = map(int, pidfile.read_text().split())
+            for kill, pid in ((os.killpg, child), (os.kill, worker)):
+                try:
+                    kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass

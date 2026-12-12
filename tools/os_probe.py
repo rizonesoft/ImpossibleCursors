@@ -431,7 +431,15 @@ def main(argv=None):
         return fetch(getattr(args, "root", ROOT).resolve())
     clock = Clock(DEADLINE_SECONDS)
 
+    cancelled = None
+
+    def cancel(signum, frame):
+        nonlocal cancelled
+        cancelled = signum
+
     def probe():
+        for sig in signals:
+            signal.signal(sig, signal.SIG_DFL)
         result = {}
         try:
             root = getattr(args, "root", ROOT).resolve()  # even resolving the path runs under the watchdog
@@ -461,13 +469,26 @@ def main(argv=None):
         return 1
     started = time.monotonic()
     worker = multiprocessing.get_context("fork").Process(target=probe)
-    worker.start()
-    worker.join(max(0, WATCHDOG_SECONDS - (time.monotonic() - started)))
-    expired = worker.is_alive()
-    if expired:
-        worker.kill()
-        worker.join()
-    reap_descendants()
+    signals = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+    previous = {sig: signal.signal(sig, cancel) for sig in signals}
+    try:
+        worker.start()
+        while not cancelled and worker.is_alive():
+            remaining = WATCHDOG_SECONDS - (time.monotonic() - started)
+            if remaining <= 0:
+                break
+            worker.join(min(.05, remaining))
+        expired = worker.is_alive()
+    finally:
+        if worker.pid is not None:
+            if worker.is_alive():
+                worker.kill()
+            worker.join()
+            reap_descendants()
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+    if cancelled:
+        return 128 + cancelled
     if expired:
         print("deadline: the probe ran out of time")
         return 1

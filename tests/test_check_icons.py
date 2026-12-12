@@ -1,5 +1,5 @@
 """tools/check_icons.py: each refusal fires on its own fixture, each allowance holds, and the staged mode reads the
-index, not the working tree. Only --measure needs rsvg-convert."""
+index, not the working tree. Visibility and --measure use rsvg-convert."""
 import importlib.util
 import subprocess
 from pathlib import Path
@@ -345,3 +345,12 @@ def test_measure_compares_each_small_drawing_with_main(tmp_path, capsys):
     for size, line in zip((16, 24), out.splitlines()):
         assert f"{size} px  drawn 0.00  main shrunk " in line
         assert float(line.split()[-1]) > 0
+
+
+def test_referenced_paint_needs_visible_pixels(tmp_path, capsys):
+    for shape in ('<line x1="6" y1="6" x2="42" y2="42"/>', '<polyline points="6,6 12,12 24,24"/>',
+                  '<path d="M6 6L12 12L18 18"/>', '<rect x="6" y="6" width="12" height="12" fill="transparent"/>'):
+        refused(tmp_path, capsys, "empty: demo.svg", main=(
+            f'<defs><g id="demo-p">{shape}</g></defs><use href="#demo-p"/>'))
+    passes(tmp_path, capsys, main=(
+        '<defs><line id="demo-p" x1="6" y1="6" x2="42" y2="42"/></defs><use href="#demo-p" stroke="black"/>'))

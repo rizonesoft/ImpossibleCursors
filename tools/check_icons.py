@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the icons: python3 tools/check_icons.py [--staged] [--measure] [--root <repo>]
 
---measure compares each small drawing’s blur share with the reduced main drawing. Geometry still decides acceptance.
+--measure compares each small drawing’s blur share with the reduced main drawing. Geometry decides edge alignment. Visible paint is checked on the rendered alpha channel.
 
 Every icon, an app icon in icons/apps/ or a system icon in icons/src/, is three drawings: <name>.svg (the main
 drawing, 48 grid), <name>.24.svg (drawn for 24 px, used at 20 and 24) and <name>.16.svg (drawn for 16 px, used at
@@ -465,6 +465,13 @@ def check_drawing(text, name, owner, size, others):
         if x0 < lo or y0 < lo or x1 > hi or y1 > hi:
             problems.append(f"space: {name}: the art spans x {x0:.1f} to {x1:.1f}, y {y0:.1f} to {y1:.1f}; "
                             f"it must stay inside the live area {area[0]} to {area[1]}")
+    # A path can have segments but zero area. Evaluate actual composited paint, including
+    # clipping, transparent gradients and cancellation of overlapping contours.
+    if painted and not problems:
+        try:
+            painted = any(any(row[3::4]) for row in render(text, size or 256))
+        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+            problems.append(f"render: {name}: {error}")
     if not painted:
         problems.append(f"empty: {name} paints nothing visible")
     return problems, ids
