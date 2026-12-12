@@ -24,6 +24,44 @@ CSV SHA-256 `a4b1d32c289276aefd752dae1e9d38ceda27edf871fc69383d8be5911f530b70`.
 
 At 96 px the magnifiers clicked at (36,36) instead of the centre pixel (37,37) of their three-pixel bars. Cell, crosshair, text and vertical-text likewise clicked at (48,48) instead of (49,49). Their source centres are 12.5 or 16.5 units on both axes. The `pixel_centres` entries in `hotspots.json` scale the centre of the designated pixel, taking the lower pixel for an exact tie. Only the two hotspot fields in the 96 px chunks changed, covering 11 names with aliases. At 24, 32, 48 and 64 px the old and new values coincide.
 
+[See the six changes at 9×](windows-11-detail.png). Each crop shows 17 by 17 source pixels enlarged with nearest-neighbour sampling. The pink dot marks the decoded click pixel. The cyan square follows the stroke centre or symmetry axis from the drawing. They coincide in the corrected column.
+
+## Regression and archive replay
+
+Before the fix, `python3 -m pytest -q tests/test_os_pack.py -k 'pixel_centres or hashed_snapshot or without_history'` reported 3 failed, 14 deselected in 0.13s. The zoom-in assertion got (36, 36) and expected (37, 37). After the fix, `python3 -m pytest -q tests/test_os_pack.py` reported 17 passed in 10.77s. The [original test record](../reviews/06-art/D06-T02-s1.md) also records the later timing run.
+
+To replay separately, use the same corrected test and tools for both sets of exports. Run from the repository root with both Git revisions available.
+
+```sh
+for rev in 4e49381 8499f1d
+do
+    scratch=$(mktemp -d)
+    git archive 8499f1d tests tools | tar -x -C "$scratch"
+    git archive "$rev" cursors | tar -x -C "$scratch"
+    (cd "$scratch" && python3 -m pytest -q tests/test_os_pack.py::test_windows_pixel_centres)
+done
+```
+
+The archived 4e49381 run exited 1 with the same zoom-in mismatch (1 failed in 0.05s). The 8499f1d run exited 0 (1 passed in 0.05s). The first failure ends the test loop, so I also read the fifth image offset at byte 72 in each file and decoded the two little-endian 32-bit coordinates at that offset plus 24. All twelve image headers specified 96 by 96 pixels.
+
+| Drawing | 4e49381 | 8499f1d |
+| --- | --- | --- |
+| cell | 48, 48 | 49, 49 |
+| crosshair | 48, 48 | 49, 49 |
+| text | 48, 48 | 49, 49 |
+| vertical-text | 48, 48 | 49, 49 |
+| zoom-in | 36, 36 | 37, 37 |
+| zoom-out | 36, 36 | 37, 37 |
+
 ## Timing
 
-On this WSL checkout, the native-size sheet render took 0.36 s. The full source check took 3.44 s. A cold pack build took 3.52 s and an unchanged build 0.28 s. Measure with `/usr/bin/time -f %e` before each command. The build caches rendered frames by source bytes, size, encoder, Pillow and renderer versions. Verification renders independently. The changed-frame regression exercises a single edit and expects five renders, one per size.
+Elapsed seconds on WSL, measured once per operation. The original checkout used the implementation recorded in 4e49381. The corrected run used a fresh archive of 8499f1d. These are observations, not performance thresholds.
+
+| Operation | Cache state | 4e49381 | 8499f1d |
+| --- | --- | ---: | ---: |
+| Render all five sheets | Decode exported files directly | 0.36 | 0.37 |
+| Build pack | Cold, empty frame cache | 3.52 | 4.45 |
+| Rebuild pack | Warm, no changes | 0.28 | 0.38 |
+| Check pack | Bypass cache | 3.44 | 3.80 |
+
+Use `/usr/bin/time -f %e` before the sheet command above, `python3 tools/pack.py build` twice in sequence and `python3 tools/pack.py check`. Use a fresh archive to start cold. The cache keys include the SVG bytes, size, encoder, Pillow and renderer versions.
