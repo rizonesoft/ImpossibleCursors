@@ -17,7 +17,7 @@ from check_icons import render
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = (16, 20, 24, 32, 48, 64, 72, 96, 128, 256)
-FAMILIES = {"apps": SIZES, "system-16": (16,), "system-24": (20, 24)}
+FAMILIES = {"apps": SIZES, "system-16": (16,), "system-24": (20, 24), "system-main": SIZES[3:]}
 GROUNDS = {"light": 243, "dark": 32}
 
 
@@ -180,11 +180,65 @@ def observation_digest(measurement, name, size, verdict, note, handoff, aspects)
     return sha256(json.dumps(values).encode()).hexdigest()
 
 
+def check_identity(name, image):
+    """At the mouth, full has white paper and empty has blue shadow.
+    Below the tab, open exposes paper where closed has a yellow front.
+    """
+    if name in ("recycle_bin_empty", "recycle_bin_full"):
+        paper = image.getpixel((image.width // 2, image.height // 4))[0] > 180
+        expected = "recycle_bin_full" if paper else "recycle_bin_empty"
+    elif name in ("folder_closed", "folder_open"):
+        paper = image.getpixel((image.width // 2, int(image.height * .38)))[2] > 160
+        expected = "folder_open" if paper else "folder_closed"
+    else:
+        return
+    if name != expected:
+        raise ValueError(f"{name} at {image.width} px depicts {expected}")
+
+
+def verify_strips(names, sizes, report):
+    required = {(name, ground) for name in names for ground in GROUNDS}
+    aspects = {*ASPECTS, "gradients", "seams", "silhouette", "overshoot"}
+    pending = []
+    for line in report.splitlines():
+        if not line.startswith("- ") or " | " not in line:
+            continue
+        fields = line[2:].split(" | ")
+        if len(fields) not in (4, 6):
+            raise ValueError("incomplete strip observations")
+        name, ground, results, description, *assignment = fields
+        decisions = results.split(", ")
+        if ((name, ground) not in required or len(decisions) != len(sizes)
+                or not describes_view(description) or len(re.findall(r"[a-zA-Z]+", description)) < 2):
+            raise ValueError(f"invalid strip observations: {name} {ground}")
+        required.remove((name, ground))
+        failed = False
+        for size, decision in zip(sizes, decisions, strict=True):
+            if decision == f"{size} pass ok":
+                continue
+            prefix = f"{size} pending "
+            if not decision.startswith(prefix) or not set(decision[len(prefix):].split("+")) <= aspects:
+                raise ValueError(f"invalid strip observations: {name} {size} px {ground}")
+            failed = True
+            pending.append((name, str(size), ground))
+        if failed:
+            if (len(assignment) != 2 or not re.fullmatch(r"owner [\w-]+/[\w-]+", assignment[0])
+                    or not re.fullmatch(r"disposition D[0-9]+ T[0-9]+ §[0-9]+ \S.*", assignment[1])):
+                raise ValueError(f"unassigned strip observations: {name} {ground}")
+        elif assignment:
+            raise ValueError(f"unexpected handoff in strip observations: {name} {ground}")
+    if required:
+        raise ValueError(f"missing strip observations: {sorted(required)}")
+    return pending
+
+
 def verify(names, current, saved, report, sizes=SIZES):
     if current != saved:
         raise ValueError("stale measurements or size coverage")
     if f"Measurement SHA-256 `{sha256(current).hexdigest()}`" not in report.splitlines():
         raise ValueError("inspection does not cover the current measurements")
+    if sizes == FAMILIES["system-main"]:
+        return verify_strips(names, sizes, report)
     measurement = sha256(current).hexdigest()
     reviewed = set(report.splitlines())
     inspections = inspection_record(measurement) if sizes == (20, 24) else {}
@@ -263,14 +317,16 @@ def small_sheets(folder, names, images, sizes):
             page.save(folder / f"{ground}-{start // 44 + 1:02}.png")
 
 
-def sheets(folder, names, images):
+def sheets(folder, names, images, sizes):
     folder.mkdir(parents=True, exist_ok=True)
     for ground, level in GROUNDS.items():
         for start in range(0, len(names), 4):
-            sheet = Image.new("RGB", (sum(SIZES) + 12 * (len(SIZES) + 1), 4 * 264), (level,) * 3)
+            sheet = Image.new("RGB", (sum(sizes) + 12 * (len(sizes) + 1), 4 * 264), (level,) * 3)
             for index, name in enumerate(names[start:start + 4]):
                 x = 12
-                for size in SIZES:
+                if sizes == FAMILIES["system-main"]:
+                    ImageDraw.Draw(sheet).text((12, index * 264 + 8), name, fill=(255-level,)*3)
+                for size in sizes:
                     sheet.paste(composite(images[name, size], level), (x, index * 264 + (264 - size) // 2))
                     x += size + 12
             sheet.save(folder / f"{ground}-{start // 4 + 1:02}.png")
@@ -298,7 +354,7 @@ def main():
     system = args.family != "apps"
     directory = "src" if system else "apps"
     names, digests = inventory(ROOT, args.family), hashes(ROOT)
-    comparison = tuple(sorted({16, *sizes, 48})) if system and (args.sheets or args.family == "system-24") else ()
+    comparison = tuple(sorted({16, *sizes, 48})) if args.family in ("system-16", "system-24") else ()
     states = {size: {} for size in sizes}
     output = io.StringIO()
     images = {}
@@ -310,11 +366,12 @@ def main():
                 ref, picture = measure(ROOT, name, reference, digests, directory)
                 if args.sheets:
                     images[name, reference] = picture
-                if args.family == "system-24":
-                    references[f"reference_{reference}_sha256"] = ref["pixels_sha256"]
+                references[f"reference_{reference}_sha256"] = ref["pixels_sha256"]
         for size in sizes:
             row, image = measure(ROOT, name, size, digests, directory)
             row.update(references)
+            if args.family == "system-main":
+                check_identity(name, image)
             if system and name.startswith("recycle_bin_"):
                 states[size][name] = row["pixels_sha256"]
             if args.sheets:
@@ -335,10 +392,10 @@ def main():
     elif not path.exists() or path.read_bytes() != data:
         save(path, data)
     if args.sheets:
-        if system:
+        if comparison:
             small_sheets(args.sheets, names, images, comparison)
         else:
-            sheets(args.sheets, names, images)
+            sheets(args.sheets, names, images, sizes)
     print(f"{args.family}: {len(names) * len(sizes)} views on each ground in {time.monotonic() - start:.3f}s")
 
 

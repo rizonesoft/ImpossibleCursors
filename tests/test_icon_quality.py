@@ -244,8 +244,8 @@ def test_outside_viewbox(size):
     qa.check_edges(svg.replace('x="-4"', 'x="0"'), size, "camera")
 
 
-@pytest.mark.parametrize("changed", [16, 48])
-def test_changed_reference_invalidates_record(tmp_path, monkeypatch, changed):
+@pytest.mark.parametrize("family,changed", [("system-24", 16), ("system-24", 48), ("system-16", 48)])
+def test_changed_reference_invalidates_record(tmp_path, monkeypatch, family, changed):
     import sys
     (tmp_path / "docs/quality").mkdir(parents=True)
     monkeypatch.setattr(qa, "ROOT", tmp_path)
@@ -257,9 +257,9 @@ def test_changed_reference_invalidates_record(tmp_path, monkeypatch, changed):
         return {"pixels_sha256": name + str(size) + revisions.get(size, "")}, None
 
     monkeypatch.setattr(qa, "measure", measure)
-    monkeypatch.setattr(sys, "argv", ["icon_quality.py", "system-24"])
+    monkeypatch.setattr(sys, "argv", ["icon_quality.py", family])
     qa.main()
-    path = tmp_path / "docs/quality/system-24.csv"
+    path = tmp_path / f"docs/quality/{family}.csv"
     original = path.read_bytes()
     revisions[changed] = "altered"
     qa.main()
@@ -494,3 +494,124 @@ def revise_camera(tmp_path, monkeypatch, size, note=None, clipping=None):
 def test_observations_match_measured_clearance(tmp_path, monkeypatch, size, clipping):
     with pytest.raises(ValueError, match=f"clearance.*camera {size} px light"):
         revise_camera(tmp_path, monkeypatch, size, clipping=clipping)
+
+
+def test_main_reports_require_both_complete_strips():
+    sizes = (32, 48, 64, 72, 96, 128, 256)
+    assert qa.FAMILIES["system-main"] == sizes
+    verdicts = ", ".join(f"{s} pass ok" for s in sizes)
+    header = f"Measurement SHA-256 `{hashlib.sha256(b'fresh').hexdigest()}`\n"
+    light = f"- camera | light | {verdicts} | Blue lens separates from rim"
+    dark = f"- camera | dark | {verdicts} | Silver rim defines body"
+    for broken in [light, light + "\n" + light, light + "\n" + dark.replace("72 pass ok, ", ""),
+                   light + "\n" + dark.replace("48 pass", "48 unchecked"),
+                   light + "\n" + dark.split("Silver")[0]]:
+        with pytest.raises(ValueError, match="observations"):
+            qa.verify(["camera"], b"fresh", b"fresh", header + broken, sizes)
+    report = header + light + "\n" + dark
+    assert qa.verify(["camera"], b"fresh", b"fresh", report, sizes) == []
+    with pytest.raises(ValueError, match="measurements"):
+        qa.verify(["camera"], b"fresh", b"old", report, sizes)
+
+
+@pytest.mark.parametrize("size", [32, 48, 64, 72, 96, 128, 256])
+def test_stale_main_png_with_matching_fingerprint(tmp_path, size):
+    directory = tmp_path / "icons/color" / str(size)
+    directory.mkdir(parents=True)
+    (tmp_path / "icons/src").symlink_to(REPO / "icons/src")
+    image = directory / "camera.png"
+    shutil.copyfile(REPO / f"icons/color/{size}/computer.png", image)
+    digests = qa.hashes(REPO)
+    digests[f"{size}/camera.png"] = hashlib.sha256(image.read_bytes()).hexdigest()
+    with pytest.raises(ValueError, match="stale pixels"):
+        qa.measure(tmp_path, "camera", size, digests, "src")
+
+
+@pytest.mark.parametrize("name,x,y", [
+    ("computer_management", 20, 29), ("system_information", 20, 29),
+    ("settings_system", 24, 34), ("device_manager", 18, 26),
+    ("settings_personalization", 23.257 - 3 * .898, 24 + 7 * .898),
+    ("network", 24, 24.953 + .6 * .9612), ("network_computer", 24, 28),
+    ("store", 17, 16), ("store", 31, 16),
+])
+def test_opaque_joins(name, x, y):
+    for size in qa.FAMILIES["system-main"]:
+        image = qa.Image.open(REPO / f"icons/color/{size}/{name}.png").convert("RGBA")
+        assert image.getpixel((int(x*size/48), int(y*size/48)))[3] == 255, (name, size)
+
+
+def test_registry_cube_faces_meet():
+    # Probe each three-face junction inside the cube, away from the gaps between cubes.
+    tree = qa.ElementTree.parse(REPO / "icons/src/registry_editor.svg")
+    tops = tree.findall(".//{*}polygon[@fill='url(#registry_editor-rfl0) #5EEAD4']")
+    assert len(tops) == 26
+    for size in (96, 128, 256):
+        image = qa.Image.open(REPO / f"icons/color/{size}/registry_editor.png")
+        for top in tops:
+            x, y = map(float, top.get("points").split()[2].split(","))
+            point = tuple(int((offset + (axis - 24)*.99)*size/48) for offset, axis in [(22.715,x), (24,y)])
+            assert image.getpixel(point)[3] == 255, (size, point)
+
+
+@pytest.mark.parametrize("pair", [("folder_closed", "folder_open"), ("recycle_bin_empty", "recycle_bin_full")])
+def test_swapped_state_names(pair):
+    for size in qa.FAMILIES["system-main"]:
+        images = {name: qa.Image.open(REPO / f"icons/color/{size}/{name}.png") for name in pair}
+        for name in pair:
+            qa.check_identity(name, images[name])
+            with pytest.raises(ValueError, match=name):
+                qa.check_identity(name, images[pair[1-pair.index(name)]])
+
+
+def test_native_layout(tmp_path):
+    sizes = qa.FAMILIES["system-main"]
+    names = qa.inventory(REPO, "system-main")
+    images = {(name, size): qa.Image.new("RGBA", (size, size), (i, j, 120, 255))
+              for i, name in enumerate(names) for j, size in enumerate(sizes)}
+    qa.sheets(tmp_path, names, images, sizes)
+    assert len(list(tmp_path.glob("*.png"))) == 44
+    for ground in qa.GROUNDS:
+        for i, name in enumerate(names):
+            with qa.Image.open(tmp_path / f"{ground}-{i//4+1:02}.png") as page:
+                y = i % 4 * 264
+                assert len(page.crop((12, y, 200, y+28)).getcolors()) > 1
+                x = 12
+                for size in sizes:
+                    top = y + (264-size)//2
+                    assert page.crop((x, top, x+size, top+size)).tobytes() == images[name, size].convert("RGB").tobytes()
+                    x += size + 12
+
+
+def test_main_cli_failed_aspect(tmp_path, monkeypatch, capsys):
+    import sys
+    folder = tmp_path / "docs/quality"
+    folder.mkdir(parents=True)
+    names = ["recycle_bin_empty", "recycle_bin_full", "camera"]
+    monkeypatch.setattr(qa, "ROOT", tmp_path)
+    monkeypatch.setattr(qa, "inventory", lambda *_: names)
+    hashes = qa.hashes(REPO)
+    monkeypatch.setattr(qa, "hashes", lambda *_: hashes)
+    measure = qa.measure
+    monkeypatch.setattr(qa, "measure", lambda root, *args: measure(REPO, *args))
+    monkeypatch.setattr(sys, "argv", ["icon_quality.py", "system-main"])
+    qa.main()
+    sys.argv.append("--check")
+    digest = hashlib.sha256((folder / "system-main.csv").read_bytes()).hexdigest()
+    report = folder / "system-main.md"
+    results = ", ".join(f"{s} pass ok" for s in qa.FAMILIES["system-main"])
+    lines = [f"Measurement SHA-256 `{digest}`"]
+    for name in names:
+        for ground in qa.GROUNDS:
+            lines.append(f"- {name} | {ground} | {results} | Clear outer rim")
+    lines[-1] = lines[-1].replace("72 pass ok", "72 pass seams").replace("Clear outer rim", "Broken rim at 72")
+    report.write_text("\n".join(lines))
+    with pytest.raises(ValueError, match="camera 72 px dark"):
+        qa.main()
+    lines[-1] = lines[-1].replace("72 pass", "72 pending")
+    report.write_text("\n".join(lines))
+    with pytest.raises(ValueError, match="unassigned"):
+        qa.main()
+    lines[-1] += " | owner impossible/main | disposition D03 T01 §2 reconcile rim"
+    report.write_text("\n".join(lines))
+    qa.main()
+    assert "Pending repair: camera 72 px on dark" in capsys.readouterr().out
