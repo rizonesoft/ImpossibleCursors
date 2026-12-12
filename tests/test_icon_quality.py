@@ -192,11 +192,22 @@ def test_each_ground_needs_a_result_and_description():
     header += "- camera | 24 px | light pass | Lens clear | dark pass | Centre clear\n"
     row = "- camera | 20 px | light pass | Lens ring clear | dark pending | Lens vanishes"
     handoff = " | owner impossible/main | disposition D03 T01 §2 consumer repair"
+    def reviewed_line(line):
+        name, size, *details = line[2:].split(" | ")
+        sha = hashlib.sha256(b"a").hexdigest()
+        comments = []
+        for i, ground in enumerate(("light", "dark")):
+            digest = qa.observation_digest(sha, name, size.split()[0], *details[2*i:2*i+2], details[4:])
+            comments.append(f"<!-- inspected {name} {size.split()[0]} {ground} {digest} -->")
+        return line + "\n" + "\n".join(comments) + "\n"
+
+    top, other = header.splitlines()
+    header = top + "\n" + reviewed_line(other)
     for bad in [row, row + " | owner impossible/main", (row + handoff).replace("Lens vanishes", "TODO"),
                 row.replace("pending", "pass").replace("Lens ring clear", "...")]:
         with pytest.raises(ValueError, match="observations"):
-            qa.verify(["camera"], b"a", b"a", header + bad, (20, 24))
-    assert qa.verify(["camera"], b"a", b"a", header + row + handoff, (20, 24)) == [("camera", "20", "dark")]
+            qa.verify(["camera"], b"a", b"a", header + reviewed_line(bad), (20, 24))
+    assert qa.verify(["camera"], b"a", b"a", header + reviewed_line(row + handoff), (20, 24)) == [("camera", "20", "dark")]
 
 
 def test_reject_todo_in_shared_note():
@@ -278,3 +289,16 @@ def test_disc_hub_is_open(size, name):
         else:
             assert alpha == 255 and min(r, g, b) > 220
     assert image.getpixel((x-3, y))[0] < 205
+
+
+@pytest.mark.parametrize("old,new,where", [
+    ("Dark body frames blue glass", "Not inspected", "camera 20 px light"),
+    ("Lens rim picks out the centre", "Review scheduled for next week", "camera 20 px dark"),
+    ("Two blue arcs remain distinct", "The wrong drawing", "settings_update 24 px dark"),
+])
+def test_unreviewed_ground_edits(old, new, where):
+    path = REPO / "docs/quality/system-24.csv"
+    data, report = path.read_bytes(), path.with_suffix(".md").read_text()
+    assert old in report
+    with pytest.raises(ValueError, match=where):
+        qa.verify(qa.inventory(REPO, "system-24"), data, data, report.replace(old, new), (20, 24))

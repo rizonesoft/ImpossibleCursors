@@ -110,11 +110,19 @@ def check_states(states):
         raise ValueError("Recycle Bin states have identical rendered pixels")
 
 
+def observation_digest(measurement, name, size, verdict, note, handoff):
+    """Bind a reviewed ground to its pixels, result and any repair assignment."""
+    values = [measurement, name, size, verdict, note, *handoff]
+    return sha256(json.dumps(values).encode()).hexdigest()
+
+
 def verify(names, current, saved, report, sizes=SIZES):
     if current != saved:
         raise ValueError("stale measurements or size coverage")
     if f"Measurement SHA-256 `{sha256(current).hexdigest()}`" not in report.splitlines():
         raise ValueError("inspection does not cover the current measurements")
+    measurement = sha256(current).hexdigest()
+    reviewed = set(report.splitlines())
     observed = []
     pending = []
     for line in report.splitlines():
@@ -130,6 +138,10 @@ def verify(names, current, saved, report, sizes=SIZES):
             raise ValueError("incomplete visual observations")
         unresolved = []
         for ground, verdict, note in (("light", *fields[:2]), ("dark", *fields[2:4])):
+            if sizes == (20, 24):
+                digest = observation_digest(measurement, name, size, verdict, note, fields[4:])
+                if f"<!-- inspected {name} {size} {ground} {digest} -->" not in reviewed:
+                    raise ValueError(f"unreviewed visual observations: {name} {size} px {ground}")
             words = re.findall("[a-z]+", note.lower())
             if (not words or (sizes == (20, 24) and len([w for w in words if len(w) > 1]) < 2)
                     or set(words) & {"todo", "tbd", "placeholder", "tbc"}
