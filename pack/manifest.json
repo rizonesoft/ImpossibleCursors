@@ -1,0 +1,1365 @@
+{
+  "assets": [
+    {
+      "kind": "wallpaper",
+      "name": "silk-light",
+      "sha256": "858d9a67c9eee876a19085d0ac74381c9263adff132a3f1477100f7dbae02f69",
+      "source": "wallpapers/silk-light.jpg",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "wallpaper",
+      "name": "silk-dark",
+      "sha256": "af8261bf3658fd7cec01a1eb12abe57061b743cd83ad265cb5481cbd75b54c77",
+      "source": "wallpapers/silk-dark.jpg",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "wallpaper",
+      "name": "vesper-light",
+      "sha256": "d6591e931f8d8e78dad37ec75ede3dc654d495e8f242633e45aab914698f31f7",
+      "source": "wallpapers/vesper-light.jpg",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "wallpaper",
+      "name": "vesper-dark",
+      "sha256": "dd9096cc8a51b51f5cd340956c80b80a49ea888936c32ef79b4ac31a836a38d4",
+      "source": "wallpapers/vesper-dark.jpg",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "wallpaper",
+      "name": "tideglass-light",
+      "sha256": "005b296881b527dbff9c1171ad1d629e2574f15aa83be523d35f342eb00db7aa",
+      "source": "wallpapers/tideglass-light.jpg",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "wallpaper",
+      "name": "tideglass-dark",
+      "sha256": "6686c37553112631d28ab90ecdf99a8dcfa3048aa63c31d879a555c874b9a387",
+      "source": "wallpapers/tideglass-dark.jpg",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "wallpaper",
+      "name": "faultline-light",
+      "sha256": "cd3bd52479a04c564573280a70d9168447aa3d1979ec7b85a8d4eec012931f0b",
+      "source": "wallpapers/faultline-light.jpg",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "wallpaper",
+      "name": "faultline-dark",
+      "sha256": "a01c570953f27ab014c1bbfc5a7aa990f3898b46ea184bbc890202f8565cf5d7",
+      "source": "wallpapers/faultline-dark.jpg",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "wallpaper",
+      "name": "strata-light",
+      "sha256": "4d4f190405a4d2d0f47ac474c1ba190e44975b6c75f6e8fbbc1c8852121ae937",
+      "source": "wallpapers/strata-light.jpg",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "wallpaper",
+      "name": "strata-dark",
+      "sha256": "05e15cafd1a6aeec7b802488ffc2125e9ffcfd2885f6f2b5f2f1bd819f8c1b47",
+      "source": "wallpapers/strata-dark.jpg",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "alias",
+      "sha256": "0d2b59e0fed076639235644de168e1de06f24e594e75228b8b5319547551b569",
+      "source": "cursors/alias",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "all-scroll",
+      "sha256": "85adac7a2a0cd1bd85bf9814589146f3ed3d62a37c71db0971ce609cc0ecf4d5",
+      "source": "cursors/all-scroll",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "arrow",
+      "sha256": "44c0157202e9dfea5bdcaaac6bc17b1fd049b36359a35b59458b81f2eeffc363",
+      "source": "cursors/arrow",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "bd_double_arrow",
+      "sha256": "abcde6e028e9365bbf08ad4a2da2005ed46aea056adfec42b6e88b7778d64b20",
+      "source": "cursors/bd_double_arrow",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "bottom_left_corner",
+      "sha256": "f1829d5f5e53a2839b001602e036708dc7af995886babee69cced9ae7f92c9e0",
+      "source": "cursors/bottom_left_corner",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "bottom_right_corner",
+      "sha256": "d569bf21d3b989ad75ce26936d268a1761087de24d60e01bd6144e8b54036f3b",
+      "source": "cursors/bottom_right_corner",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "bottom_side",
+      "sha256": "69c97e003f6a94b0d1e2921c3c31a0e9bfe43aaa45cc5b92327dea9d932efb14",
+      "source": "cursors/bottom_side",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "cell",
+      "sha256": "cecede474122711354cb27309ac97dbd8e6aa57782494e10f54654dfa01e68ca",
+      "source": "cursors/cell",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "col-resize",
+      "sha256": "6c5a2915831e062fa685d9e0de4c42bb3bae3905e05eee73294e02985227a2e7",
+      "source": "cursors/col-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "context-menu",
+      "sha256": "d37ba83a6dea5762df1b21db46ad132923829a110ad8e2f7a49b4c7853d13e14",
+      "source": "cursors/context-menu",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "copy",
+      "sha256": "e71894b394e54f63bcac86aaf6c5628dfc2d621bc0695a2ba72a4b3d43b6c561",
+      "source": "cursors/copy",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "cross",
+      "sha256": "1a0ed23264dd03398fb52fcba1b5edd662421561c92428b052721abbf3450dc4",
+      "source": "cursors/cross",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "cross_reverse",
+      "sha256": "1a0ed23264dd03398fb52fcba1b5edd662421561c92428b052721abbf3450dc4",
+      "source": "cursors/cross_reverse",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "crosshair",
+      "sha256": "1a0ed23264dd03398fb52fcba1b5edd662421561c92428b052721abbf3450dc4",
+      "source": "cursors/crosshair",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "default",
+      "sha256": "44c0157202e9dfea5bdcaaac6bc17b1fd049b36359a35b59458b81f2eeffc363",
+      "source": "cursors/default",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "diamond_cross",
+      "sha256": "1a0ed23264dd03398fb52fcba1b5edd662421561c92428b052721abbf3450dc4",
+      "source": "cursors/diamond_cross",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "e-resize",
+      "sha256": "39d6c8650eb5216fa0bcb146ea9273052d1ab443b7353b5a3798f10db214dc9f",
+      "source": "cursors/e-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "ew-resize",
+      "sha256": "71d11ac52d85ad35c1e85103c977ff828e3d9d51d1c62ba0a2ae007433328f0f",
+      "source": "cursors/ew-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "fd_double_arrow",
+      "sha256": "01d1993f00225b35fedf20f3b4820e7f20688542c0bd4c782466b03e58906166",
+      "source": "cursors/fd_double_arrow",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "fleur",
+      "sha256": "6d0b9d5f6ceac9581fd6a94219a7e1866698ca69e60205723482fc3539634977",
+      "source": "cursors/fleur",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "grab",
+      "sha256": "ed44443393eb233fcbcd4e4e093bcf9c720eb932f8dfdbe2d2bf25b2e8ab9c55",
+      "source": "cursors/grab",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "grabbing",
+      "sha256": "f519c9a770c5238d9fa36f2f7aa86d5b29a7d6367931c59f7b4f03a42f71c99a",
+      "source": "cursors/grabbing",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "hand1",
+      "sha256": "ed44443393eb233fcbcd4e4e093bcf9c720eb932f8dfdbe2d2bf25b2e8ab9c55",
+      "source": "cursors/hand1",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "hand2",
+      "sha256": "d70eb9a65f8ef8d20f7ddbe18907a702ddc35868622f44d7578d44af131e264e",
+      "source": "cursors/hand2",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "help",
+      "sha256": "7783cec5e2dbbaa069c0f19bb619963eb86de2f9e8a2af8cdc5c3474068d8da1",
+      "source": "cursors/help",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "left_ptr",
+      "sha256": "44c0157202e9dfea5bdcaaac6bc17b1fd049b36359a35b59458b81f2eeffc363",
+      "source": "cursors/left_ptr",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "left_side",
+      "sha256": "2babdbd7634e65fe2b052c06d98d1d9ca84cc282d7cd9b255c43cc8f31271596",
+      "source": "cursors/left_side",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "move",
+      "sha256": "6d0b9d5f6ceac9581fd6a94219a7e1866698ca69e60205723482fc3539634977",
+      "source": "cursors/move",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "n-resize",
+      "sha256": "984f6544bbb30ed8da5baafbe348646fb77f1497a973429f811fa94ee1940fe3",
+      "source": "cursors/n-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "ne-resize",
+      "sha256": "41df1100b8d7864a848a3807457cc4872d21851df560e3382b25bf86d41841b7",
+      "source": "cursors/ne-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "nesw-resize",
+      "sha256": "01d1993f00225b35fedf20f3b4820e7f20688542c0bd4c782466b03e58906166",
+      "source": "cursors/nesw-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "no-drop",
+      "sha256": "71d1e241b073f152ff99912548d475c7e4e7300823049516968b6795a221b4ce",
+      "source": "cursors/no-drop",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "not-allowed",
+      "sha256": "c9cae8147054a773854024be5a1b1aed5e7f92de5cd19ccf93947e148754014a",
+      "source": "cursors/not-allowed",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "ns-resize",
+      "sha256": "cd6b388ebcea442a275b0981557cbcca8cf7d2eb67f05a9c3483fff43bc1dc89",
+      "source": "cursors/ns-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "nw-resize",
+      "sha256": "ebff6c39e43d396d1dfd7f651f15edbf2081b06a11affb1d5b4cf7d7db54f2ac",
+      "source": "cursors/nw-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "nwse-resize",
+      "sha256": "abcde6e028e9365bbf08ad4a2da2005ed46aea056adfec42b6e88b7778d64b20",
+      "source": "cursors/nwse-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "pointer",
+      "sha256": "d70eb9a65f8ef8d20f7ddbe18907a702ddc35868622f44d7578d44af131e264e",
+      "source": "cursors/pointer",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "progress",
+      "sha256": "7a9a5138a3ad75dc20eb0f1094f4f5ac50105c7ca7cb8ab3c8cfc1c2d2ad9343",
+      "source": "cursors/progress",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "question_arrow",
+      "sha256": "7783cec5e2dbbaa069c0f19bb619963eb86de2f9e8a2af8cdc5c3474068d8da1",
+      "source": "cursors/question_arrow",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "right_side",
+      "sha256": "39d6c8650eb5216fa0bcb146ea9273052d1ab443b7353b5a3798f10db214dc9f",
+      "source": "cursors/right_side",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "row-resize",
+      "sha256": "4bf7ed3e56931141dfbcae31012e75c02f582bf405a2eedf2ca04cf7b8b35949",
+      "source": "cursors/row-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "s-resize",
+      "sha256": "69c97e003f6a94b0d1e2921c3c31a0e9bfe43aaa45cc5b92327dea9d932efb14",
+      "source": "cursors/s-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "sb_h_double_arrow",
+      "sha256": "71d11ac52d85ad35c1e85103c977ff828e3d9d51d1c62ba0a2ae007433328f0f",
+      "source": "cursors/sb_h_double_arrow",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "sb_v_double_arrow",
+      "sha256": "cd6b388ebcea442a275b0981557cbcca8cf7d2eb67f05a9c3483fff43bc1dc89",
+      "source": "cursors/sb_v_double_arrow",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "se-resize",
+      "sha256": "d569bf21d3b989ad75ce26936d268a1761087de24d60e01bd6144e8b54036f3b",
+      "source": "cursors/se-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "sw-resize",
+      "sha256": "f1829d5f5e53a2839b001602e036708dc7af995886babee69cced9ae7f92c9e0",
+      "source": "cursors/sw-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "tcross",
+      "sha256": "1a0ed23264dd03398fb52fcba1b5edd662421561c92428b052721abbf3450dc4",
+      "source": "cursors/tcross",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "text",
+      "sha256": "e5f21d66d1f264917b3823f98672eba4216cf3648303d05cbf50790b9642ec83",
+      "source": "cursors/text",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_left_arrow",
+      "sha256": "44c0157202e9dfea5bdcaaac6bc17b1fd049b36359a35b59458b81f2eeffc363",
+      "source": "cursors/top_left_arrow",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_left_corner",
+      "sha256": "ebff6c39e43d396d1dfd7f651f15edbf2081b06a11affb1d5b4cf7d7db54f2ac",
+      "source": "cursors/top_left_corner",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_right_corner",
+      "sha256": "41df1100b8d7864a848a3807457cc4872d21851df560e3382b25bf86d41841b7",
+      "source": "cursors/top_right_corner",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_side",
+      "sha256": "984f6544bbb30ed8da5baafbe348646fb77f1497a973429f811fa94ee1940fe3",
+      "source": "cursors/top_side",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "vertical-text",
+      "sha256": "e5dc830968beb0d52defb59377cd69ae7b48fff703e5d8cea059bd4335a0490a",
+      "source": "cursors/vertical-text",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "w-resize",
+      "sha256": "2babdbd7634e65fe2b052c06d98d1d9ca84cc282d7cd9b255c43cc8f31271596",
+      "source": "cursors/w-resize",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "wait",
+      "sha256": "cab8d21b2f976a4cca6148c265f9b448f391db85bef16494879f055306e87ab4",
+      "source": "cursors/wait",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "watch",
+      "sha256": "cab8d21b2f976a4cca6148c265f9b448f391db85bef16494879f055306e87ab4",
+      "source": "cursors/watch",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "xterm",
+      "sha256": "e5f21d66d1f264917b3823f98672eba4216cf3648303d05cbf50790b9642ec83",
+      "source": "cursors/xterm",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "zoom-in",
+      "sha256": "435afcea017918c4b284ab0fbbc94c59728a1ba5a8be9a63feb27480543fc3a0",
+      "source": "cursors/zoom-in",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "zoom-out",
+      "sha256": "ecf1062730247eea38783780d6679424d3288494018b89cf74bb34907257bd72",
+      "source": "cursors/zoom-out",
+      "status": "third-party"
+    },
+    {
+      "kind": "cursor",
+      "name": "alias",
+      "sha256": "21794a9e5c012e51abacb52baa36317c7e79ea2bc1654a50087e32af185a51d9",
+      "source": "cursors/mac/xcursor/alias",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "all-scroll",
+      "sha256": "a9375cfb216f76bd5de9cb7b56a2bb5f77fc6e42d0f7969196087a99cf603803",
+      "source": "cursors/mac/xcursor/all-scroll",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "arrow",
+      "sha256": "5938666849345a4bfae9ab598290420d7eaf3485eaf63368101d1ea9fdc634bf",
+      "source": "cursors/mac/xcursor/arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "bd_double_arrow",
+      "sha256": "c98cea4804c6f1f3babd451a1f7ea3d831270d41530fb89db8be3c56a657cdaf",
+      "source": "cursors/mac/xcursor/bd_double_arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "bottom_left_corner",
+      "sha256": "bd9151298db0cc2a6c326e10b4bd2d26eede5ecdc67c67daa34c2bff774a4823",
+      "source": "cursors/mac/xcursor/bottom_left_corner",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "bottom_right_corner",
+      "sha256": "c98cea4804c6f1f3babd451a1f7ea3d831270d41530fb89db8be3c56a657cdaf",
+      "source": "cursors/mac/xcursor/bottom_right_corner",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "bottom_side",
+      "sha256": "555ea65ffd067faf6689184ad496a279efb4e7e03cdd60d88729bfad8338e12f",
+      "source": "cursors/mac/xcursor/bottom_side",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "cell",
+      "sha256": "c0c132297a2c8376ac2130669bd9b30421f551978a28fcdc0a6588f79b898d1d",
+      "source": "cursors/mac/xcursor/cell",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "col-resize",
+      "sha256": "52673e5e96fbf93ae56fe9bc8c4cf25234b7bca02295540576af0949f3a05cdd",
+      "source": "cursors/mac/xcursor/col-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "context-menu",
+      "sha256": "bdb21b3f887ebce9aa86e0d291bc2d7e3d37a4467e8f320fddc3aae7a826434b",
+      "source": "cursors/mac/xcursor/context-menu",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "copy",
+      "sha256": "7b6f2a7e564df6881edd526581de040d766d2fbb2946a644100c19de500b3c5a",
+      "source": "cursors/mac/xcursor/copy",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "cross",
+      "sha256": "18dd2a837eace05e7f35ffd86f750b2c30f973a08c737be0aa2c688738c52e0c",
+      "source": "cursors/mac/xcursor/cross",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "cross_reverse",
+      "sha256": "18dd2a837eace05e7f35ffd86f750b2c30f973a08c737be0aa2c688738c52e0c",
+      "source": "cursors/mac/xcursor/cross_reverse",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "crosshair",
+      "sha256": "18dd2a837eace05e7f35ffd86f750b2c30f973a08c737be0aa2c688738c52e0c",
+      "source": "cursors/mac/xcursor/crosshair",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "default",
+      "sha256": "5938666849345a4bfae9ab598290420d7eaf3485eaf63368101d1ea9fdc634bf",
+      "source": "cursors/mac/xcursor/default",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "diamond_cross",
+      "sha256": "18dd2a837eace05e7f35ffd86f750b2c30f973a08c737be0aa2c688738c52e0c",
+      "source": "cursors/mac/xcursor/diamond_cross",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "e-resize",
+      "sha256": "0d6b8efcd06bc4a3d9908a254daa8eac2f58fc8df1dba3785ff27c4d32ca5da9",
+      "source": "cursors/mac/xcursor/e-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "ew-resize",
+      "sha256": "0d6b8efcd06bc4a3d9908a254daa8eac2f58fc8df1dba3785ff27c4d32ca5da9",
+      "source": "cursors/mac/xcursor/ew-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "fd_double_arrow",
+      "sha256": "bd9151298db0cc2a6c326e10b4bd2d26eede5ecdc67c67daa34c2bff774a4823",
+      "source": "cursors/mac/xcursor/fd_double_arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "fleur",
+      "sha256": "a9375cfb216f76bd5de9cb7b56a2bb5f77fc6e42d0f7969196087a99cf603803",
+      "source": "cursors/mac/xcursor/fleur",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "grab",
+      "sha256": "8e4b1b8071cb03f214bb4b1e107a1d99e3fd69276b61aaf47ec54d6856406463",
+      "source": "cursors/mac/xcursor/grab",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "grabbing",
+      "sha256": "8f179aaa0e621d548048f055f0240d7922506f28dd34da8080906c7d6a7a725b",
+      "source": "cursors/mac/xcursor/grabbing",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "hand1",
+      "sha256": "05fa8b4add4a5dccf26d88ce58921e69f45004a39af518c6c481abe34fb007b1",
+      "source": "cursors/mac/xcursor/hand1",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "hand2",
+      "sha256": "05fa8b4add4a5dccf26d88ce58921e69f45004a39af518c6c481abe34fb007b1",
+      "source": "cursors/mac/xcursor/hand2",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "help",
+      "sha256": "8a47fec4639ac24d7de63b5c52e524041f969376f68455f33e1d1f75f12c2d3e",
+      "source": "cursors/mac/xcursor/help",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "left_ptr",
+      "sha256": "5938666849345a4bfae9ab598290420d7eaf3485eaf63368101d1ea9fdc634bf",
+      "source": "cursors/mac/xcursor/left_ptr",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "left_side",
+      "sha256": "0d6b8efcd06bc4a3d9908a254daa8eac2f58fc8df1dba3785ff27c4d32ca5da9",
+      "source": "cursors/mac/xcursor/left_side",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "move",
+      "sha256": "a9375cfb216f76bd5de9cb7b56a2bb5f77fc6e42d0f7969196087a99cf603803",
+      "source": "cursors/mac/xcursor/move",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "n-resize",
+      "sha256": "555ea65ffd067faf6689184ad496a279efb4e7e03cdd60d88729bfad8338e12f",
+      "source": "cursors/mac/xcursor/n-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "ne-resize",
+      "sha256": "bd9151298db0cc2a6c326e10b4bd2d26eede5ecdc67c67daa34c2bff774a4823",
+      "source": "cursors/mac/xcursor/ne-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "nesw-resize",
+      "sha256": "bd9151298db0cc2a6c326e10b4bd2d26eede5ecdc67c67daa34c2bff774a4823",
+      "source": "cursors/mac/xcursor/nesw-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "no-drop",
+      "sha256": "235d3805ef1b6ab1d78f04365691712b9e1fed2583195c569d7cf29bd9938ef1",
+      "source": "cursors/mac/xcursor/no-drop",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "not-allowed",
+      "sha256": "73759e118b2675ac5858c8c4a0a2ceb6b8710e625fd6f6dc6dc660a1c0a78506",
+      "source": "cursors/mac/xcursor/not-allowed",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "ns-resize",
+      "sha256": "555ea65ffd067faf6689184ad496a279efb4e7e03cdd60d88729bfad8338e12f",
+      "source": "cursors/mac/xcursor/ns-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "nw-resize",
+      "sha256": "c98cea4804c6f1f3babd451a1f7ea3d831270d41530fb89db8be3c56a657cdaf",
+      "source": "cursors/mac/xcursor/nw-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "nwse-resize",
+      "sha256": "c98cea4804c6f1f3babd451a1f7ea3d831270d41530fb89db8be3c56a657cdaf",
+      "source": "cursors/mac/xcursor/nwse-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "pointer",
+      "sha256": "05fa8b4add4a5dccf26d88ce58921e69f45004a39af518c6c481abe34fb007b1",
+      "source": "cursors/mac/xcursor/pointer",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "progress",
+      "sha256": "71aa5f103f60041d540156141d3ceba755f96d331c451ae5790959da08a30c9f",
+      "source": "cursors/mac/xcursor/progress",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "question_arrow",
+      "sha256": "8a47fec4639ac24d7de63b5c52e524041f969376f68455f33e1d1f75f12c2d3e",
+      "source": "cursors/mac/xcursor/question_arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "right_side",
+      "sha256": "0d6b8efcd06bc4a3d9908a254daa8eac2f58fc8df1dba3785ff27c4d32ca5da9",
+      "source": "cursors/mac/xcursor/right_side",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "row-resize",
+      "sha256": "221ae2fe0cecc539fa783c732fbad90590b272560a907886d096ac01485b1506",
+      "source": "cursors/mac/xcursor/row-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "s-resize",
+      "sha256": "555ea65ffd067faf6689184ad496a279efb4e7e03cdd60d88729bfad8338e12f",
+      "source": "cursors/mac/xcursor/s-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "sb_h_double_arrow",
+      "sha256": "0d6b8efcd06bc4a3d9908a254daa8eac2f58fc8df1dba3785ff27c4d32ca5da9",
+      "source": "cursors/mac/xcursor/sb_h_double_arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "sb_v_double_arrow",
+      "sha256": "555ea65ffd067faf6689184ad496a279efb4e7e03cdd60d88729bfad8338e12f",
+      "source": "cursors/mac/xcursor/sb_v_double_arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "se-resize",
+      "sha256": "c98cea4804c6f1f3babd451a1f7ea3d831270d41530fb89db8be3c56a657cdaf",
+      "source": "cursors/mac/xcursor/se-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "sw-resize",
+      "sha256": "bd9151298db0cc2a6c326e10b4bd2d26eede5ecdc67c67daa34c2bff774a4823",
+      "source": "cursors/mac/xcursor/sw-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "tcross",
+      "sha256": "18dd2a837eace05e7f35ffd86f750b2c30f973a08c737be0aa2c688738c52e0c",
+      "source": "cursors/mac/xcursor/tcross",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "text",
+      "sha256": "18c40d6f44f31f217441629b1beb7283b4d2b69e1a2191848eb08491d370baf9",
+      "source": "cursors/mac/xcursor/text",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_left_arrow",
+      "sha256": "5938666849345a4bfae9ab598290420d7eaf3485eaf63368101d1ea9fdc634bf",
+      "source": "cursors/mac/xcursor/top_left_arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_left_corner",
+      "sha256": "c98cea4804c6f1f3babd451a1f7ea3d831270d41530fb89db8be3c56a657cdaf",
+      "source": "cursors/mac/xcursor/top_left_corner",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_right_corner",
+      "sha256": "bd9151298db0cc2a6c326e10b4bd2d26eede5ecdc67c67daa34c2bff774a4823",
+      "source": "cursors/mac/xcursor/top_right_corner",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_side",
+      "sha256": "555ea65ffd067faf6689184ad496a279efb4e7e03cdd60d88729bfad8338e12f",
+      "source": "cursors/mac/xcursor/top_side",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "vertical-text",
+      "sha256": "90f338b870c90e7d92c47b8f68d870f12234d6b01cc16bbb8cb01d44d0564bdd",
+      "source": "cursors/mac/xcursor/vertical-text",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "w-resize",
+      "sha256": "0d6b8efcd06bc4a3d9908a254daa8eac2f58fc8df1dba3785ff27c4d32ca5da9",
+      "source": "cursors/mac/xcursor/w-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "wait",
+      "sha256": "5105a21963633ab98f1b45e7934597a9dbb18277ee40e89ed04203cdafbb6ead",
+      "source": "cursors/mac/xcursor/wait",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "watch",
+      "sha256": "5105a21963633ab98f1b45e7934597a9dbb18277ee40e89ed04203cdafbb6ead",
+      "source": "cursors/mac/xcursor/watch",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "xterm",
+      "sha256": "18c40d6f44f31f217441629b1beb7283b4d2b69e1a2191848eb08491d370baf9",
+      "source": "cursors/mac/xcursor/xterm",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "zoom-in",
+      "sha256": "f5109cd666ccd4132d4003719c8b653e8b5054c4679958655337843d0835df80",
+      "source": "cursors/mac/xcursor/zoom-in",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "zoom-out",
+      "sha256": "0e4753070569979ae9e2e8ed488c7a341f7e8dd71d814f4d00ffa9dd126155f2",
+      "source": "cursors/mac/xcursor/zoom-out",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "alias",
+      "sha256": "1222eb8be39afd467b1cada18570f398867b24c00b8dd802a97ce3c78e34897d",
+      "source": "cursors/windows-11/xcursor/alias",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "all-scroll",
+      "sha256": "6e51cc00d0a1b915456bec20e0fadd5f9b83313cf1c3a75bb563eff9b23a295d",
+      "source": "cursors/windows-11/xcursor/all-scroll",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "arrow",
+      "sha256": "b8c1902797a1ae54791b1561809ecf08362bcfe6226342a8ed035fd3bdb8468a",
+      "source": "cursors/windows-11/xcursor/arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "bd_double_arrow",
+      "sha256": "4e7118abb0dc47f996bcaa5421f61d07ef10b77200ef33fcf138dcc6c56fc372",
+      "source": "cursors/windows-11/xcursor/bd_double_arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "bottom_left_corner",
+      "sha256": "362400c26cfafb365dc31459c5577bf0b667a3fe3ba6918135c223c0c96358dd",
+      "source": "cursors/windows-11/xcursor/bottom_left_corner",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "bottom_right_corner",
+      "sha256": "4e7118abb0dc47f996bcaa5421f61d07ef10b77200ef33fcf138dcc6c56fc372",
+      "source": "cursors/windows-11/xcursor/bottom_right_corner",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "bottom_side",
+      "sha256": "57080276684dd5f40bb340168967b574b8b77ed94873cb4e7ae72a1726eaf0f1",
+      "source": "cursors/windows-11/xcursor/bottom_side",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "cell",
+      "sha256": "6b3e93e103bccd2302d399a7b34269c2f0810c3dd235c7f092d18ca8bcc1c5ea",
+      "source": "cursors/windows-11/xcursor/cell",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "col-resize",
+      "sha256": "eb09bc06eaf3a08f502b3cf4622c5072e51897b8661d41d6e12b8bcb64b52476",
+      "source": "cursors/windows-11/xcursor/col-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "context-menu",
+      "sha256": "d733f1ff86e2ac4e9db91244e73190db661d6659023ea3329f6904d77323a27d",
+      "source": "cursors/windows-11/xcursor/context-menu",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "copy",
+      "sha256": "d0a16bf9a23e4bc20913b786a4ca0768c0cedae8387a732ae23e3931855939b1",
+      "source": "cursors/windows-11/xcursor/copy",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "cross",
+      "sha256": "1616b1fd5c0ec564028b7709e999eded3537f8e2a508283e511e19f9ce763b5d",
+      "source": "cursors/windows-11/xcursor/cross",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "cross_reverse",
+      "sha256": "1616b1fd5c0ec564028b7709e999eded3537f8e2a508283e511e19f9ce763b5d",
+      "source": "cursors/windows-11/xcursor/cross_reverse",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "crosshair",
+      "sha256": "1616b1fd5c0ec564028b7709e999eded3537f8e2a508283e511e19f9ce763b5d",
+      "source": "cursors/windows-11/xcursor/crosshair",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "default",
+      "sha256": "b8c1902797a1ae54791b1561809ecf08362bcfe6226342a8ed035fd3bdb8468a",
+      "source": "cursors/windows-11/xcursor/default",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "diamond_cross",
+      "sha256": "1616b1fd5c0ec564028b7709e999eded3537f8e2a508283e511e19f9ce763b5d",
+      "source": "cursors/windows-11/xcursor/diamond_cross",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "e-resize",
+      "sha256": "df8ad88e76317e3dfab54d194b223ab59548ffde227d0f010bbec5efeaafe879",
+      "source": "cursors/windows-11/xcursor/e-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "ew-resize",
+      "sha256": "df8ad88e76317e3dfab54d194b223ab59548ffde227d0f010bbec5efeaafe879",
+      "source": "cursors/windows-11/xcursor/ew-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "fd_double_arrow",
+      "sha256": "362400c26cfafb365dc31459c5577bf0b667a3fe3ba6918135c223c0c96358dd",
+      "source": "cursors/windows-11/xcursor/fd_double_arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "fleur",
+      "sha256": "6e51cc00d0a1b915456bec20e0fadd5f9b83313cf1c3a75bb563eff9b23a295d",
+      "source": "cursors/windows-11/xcursor/fleur",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "grab",
+      "sha256": "bc3347ff92eaaf69d4ba06b5968e4dd1be9dbaffd40a4ec66248fe61175a26f6",
+      "source": "cursors/windows-11/xcursor/grab",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "grabbing",
+      "sha256": "67fcab344c92aa8b422f0e124f984c78875c6f9e9353a31f0e8859faaa96755e",
+      "source": "cursors/windows-11/xcursor/grabbing",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "hand1",
+      "sha256": "556a75361de84cd1e6ac509badd4b3d350893e8f73fb9423082e6edfa3434a2f",
+      "source": "cursors/windows-11/xcursor/hand1",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "hand2",
+      "sha256": "556a75361de84cd1e6ac509badd4b3d350893e8f73fb9423082e6edfa3434a2f",
+      "source": "cursors/windows-11/xcursor/hand2",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "help",
+      "sha256": "26518b77ae604866cbb4523123ea3c94b2170cf00f4729a283447cefc286280c",
+      "source": "cursors/windows-11/xcursor/help",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "left_ptr",
+      "sha256": "b8c1902797a1ae54791b1561809ecf08362bcfe6226342a8ed035fd3bdb8468a",
+      "source": "cursors/windows-11/xcursor/left_ptr",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "left_side",
+      "sha256": "df8ad88e76317e3dfab54d194b223ab59548ffde227d0f010bbec5efeaafe879",
+      "source": "cursors/windows-11/xcursor/left_side",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "move",
+      "sha256": "6e51cc00d0a1b915456bec20e0fadd5f9b83313cf1c3a75bb563eff9b23a295d",
+      "source": "cursors/windows-11/xcursor/move",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "n-resize",
+      "sha256": "57080276684dd5f40bb340168967b574b8b77ed94873cb4e7ae72a1726eaf0f1",
+      "source": "cursors/windows-11/xcursor/n-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "ne-resize",
+      "sha256": "362400c26cfafb365dc31459c5577bf0b667a3fe3ba6918135c223c0c96358dd",
+      "source": "cursors/windows-11/xcursor/ne-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "nesw-resize",
+      "sha256": "362400c26cfafb365dc31459c5577bf0b667a3fe3ba6918135c223c0c96358dd",
+      "source": "cursors/windows-11/xcursor/nesw-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "no-drop",
+      "sha256": "fc1c2bd9018f0944d2b656e71234dadb87867295add3df427927c90ab44dd291",
+      "source": "cursors/windows-11/xcursor/no-drop",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "not-allowed",
+      "sha256": "7b7a197118a4a95bd0fc7f4c96d0ad872cea2d2189cd38d60235569f809c4311",
+      "source": "cursors/windows-11/xcursor/not-allowed",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "ns-resize",
+      "sha256": "57080276684dd5f40bb340168967b574b8b77ed94873cb4e7ae72a1726eaf0f1",
+      "source": "cursors/windows-11/xcursor/ns-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "nw-resize",
+      "sha256": "4e7118abb0dc47f996bcaa5421f61d07ef10b77200ef33fcf138dcc6c56fc372",
+      "source": "cursors/windows-11/xcursor/nw-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "nwse-resize",
+      "sha256": "4e7118abb0dc47f996bcaa5421f61d07ef10b77200ef33fcf138dcc6c56fc372",
+      "source": "cursors/windows-11/xcursor/nwse-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "pointer",
+      "sha256": "556a75361de84cd1e6ac509badd4b3d350893e8f73fb9423082e6edfa3434a2f",
+      "source": "cursors/windows-11/xcursor/pointer",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "progress",
+      "sha256": "0a82ef6c9aedf3475ab0e11572b3d84db986cf6e39ce30012704143f0ada12cb",
+      "source": "cursors/windows-11/xcursor/progress",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "question_arrow",
+      "sha256": "26518b77ae604866cbb4523123ea3c94b2170cf00f4729a283447cefc286280c",
+      "source": "cursors/windows-11/xcursor/question_arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "right_side",
+      "sha256": "df8ad88e76317e3dfab54d194b223ab59548ffde227d0f010bbec5efeaafe879",
+      "source": "cursors/windows-11/xcursor/right_side",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "row-resize",
+      "sha256": "b9e1d5835dab1ad6e739b69f928a2ee1ebadb092893d0ee6aa0128f07ad65da8",
+      "source": "cursors/windows-11/xcursor/row-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "s-resize",
+      "sha256": "57080276684dd5f40bb340168967b574b8b77ed94873cb4e7ae72a1726eaf0f1",
+      "source": "cursors/windows-11/xcursor/s-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "sb_h_double_arrow",
+      "sha256": "df8ad88e76317e3dfab54d194b223ab59548ffde227d0f010bbec5efeaafe879",
+      "source": "cursors/windows-11/xcursor/sb_h_double_arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "sb_v_double_arrow",
+      "sha256": "57080276684dd5f40bb340168967b574b8b77ed94873cb4e7ae72a1726eaf0f1",
+      "source": "cursors/windows-11/xcursor/sb_v_double_arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "se-resize",
+      "sha256": "4e7118abb0dc47f996bcaa5421f61d07ef10b77200ef33fcf138dcc6c56fc372",
+      "source": "cursors/windows-11/xcursor/se-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "sw-resize",
+      "sha256": "362400c26cfafb365dc31459c5577bf0b667a3fe3ba6918135c223c0c96358dd",
+      "source": "cursors/windows-11/xcursor/sw-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "tcross",
+      "sha256": "1616b1fd5c0ec564028b7709e999eded3537f8e2a508283e511e19f9ce763b5d",
+      "source": "cursors/windows-11/xcursor/tcross",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "text",
+      "sha256": "4cdbdceb7ad7496f56104103ea4c9cc9bd33bd55bd01caf799c661c8deb12a64",
+      "source": "cursors/windows-11/xcursor/text",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_left_arrow",
+      "sha256": "b8c1902797a1ae54791b1561809ecf08362bcfe6226342a8ed035fd3bdb8468a",
+      "source": "cursors/windows-11/xcursor/top_left_arrow",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_left_corner",
+      "sha256": "4e7118abb0dc47f996bcaa5421f61d07ef10b77200ef33fcf138dcc6c56fc372",
+      "source": "cursors/windows-11/xcursor/top_left_corner",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_right_corner",
+      "sha256": "362400c26cfafb365dc31459c5577bf0b667a3fe3ba6918135c223c0c96358dd",
+      "source": "cursors/windows-11/xcursor/top_right_corner",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_side",
+      "sha256": "57080276684dd5f40bb340168967b574b8b77ed94873cb4e7ae72a1726eaf0f1",
+      "source": "cursors/windows-11/xcursor/top_side",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "vertical-text",
+      "sha256": "59e7b34e602cbe395d1c308607405a9fdda2052d32ec5528a74cf75adadf36ff",
+      "source": "cursors/windows-11/xcursor/vertical-text",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "w-resize",
+      "sha256": "df8ad88e76317e3dfab54d194b223ab59548ffde227d0f010bbec5efeaafe879",
+      "source": "cursors/windows-11/xcursor/w-resize",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "wait",
+      "sha256": "d3efb150e897acd8152c01b69c5011677ac4f6ee7b1d7d4555b9a6d31e4d0369",
+      "source": "cursors/windows-11/xcursor/wait",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "watch",
+      "sha256": "d3efb150e897acd8152c01b69c5011677ac4f6ee7b1d7d4555b9a6d31e4d0369",
+      "source": "cursors/windows-11/xcursor/watch",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "xterm",
+      "sha256": "4cdbdceb7ad7496f56104103ea4c9cc9bd33bd55bd01caf799c661c8deb12a64",
+      "source": "cursors/windows-11/xcursor/xterm",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "zoom-in",
+      "sha256": "dd5ae6a21a68adc093bdc5a7e52e368c08dc144ec4694c259b6e88d3b3a590b3",
+      "source": "cursors/windows-11/xcursor/zoom-in",
+      "status": "hand-authored"
+    },
+    {
+      "kind": "cursor",
+      "name": "zoom-out",
+      "sha256": "680de6158568f4860d875915eef47cca2f67fc6a4ce38907309614116aba2333",
+      "source": "cursors/windows-11/xcursor/zoom-out",
+      "status": "hand-authored"
+    }
+  ],
+  "defaults": {
+    "cursor_theme": "windows-11",
+    "wallpaper": "silk"
+  },
+  "schema": 1,
+  "themes": [
+    {
+      "folder": "cursors",
+      "licence": "cursors/COPYING",
+      "name": "linux",
+      "status": "third-party"
+    },
+    {
+      "folder": "cursors/mac/xcursor",
+      "licence": "LICENSE",
+      "name": "mac",
+      "status": "hand-authored"
+    },
+    {
+      "folder": "cursors/windows-11/xcursor",
+      "licence": "LICENSE",
+      "name": "windows-11",
+      "status": "hand-authored"
+    }
+  ],
+  "wallpapers": [
+    {
+      "dark": "wallpapers/silk-dark.jpg",
+      "light": "wallpapers/silk-light.jpg",
+      "name": "silk"
+    },
+    {
+      "dark": "wallpapers/vesper-dark.jpg",
+      "light": "wallpapers/vesper-light.jpg",
+      "name": "vesper"
+    },
+    {
+      "dark": "wallpapers/tideglass-dark.jpg",
+      "light": "wallpapers/tideglass-light.jpg",
+      "name": "tideglass"
+    },
+    {
+      "dark": "wallpapers/faultline-dark.jpg",
+      "light": "wallpapers/faultline-light.jpg",
+      "name": "faultline"
+    },
+    {
+      "dark": "wallpapers/strata-dark.jpg",
+      "light": "wallpapers/strata-light.jpg",
+      "name": "strata"
+    }
+  ]
+}
