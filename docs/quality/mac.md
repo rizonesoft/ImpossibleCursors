@@ -49,3 +49,5 @@ The inspected exports and CSV first landed in `4538b3976e82b47040b2e58aca4a89c38
 With the new tests on the old exports, `python3 -m pytest -q tests/test_os_pack.py -k 'mac_target_centres or mac_shadow_below'` returned 10 failed, 17 deselected in 0.13s. With corrected sources and exports it returned 10 passed, 17 deselected in 0.02s. The six target failures were coordinate mismatches. The other four put the shadow translation inside the rotation.
 
 On WSL, using the encoder at `11a4576` and the corrected art in this report, `/usr/bin/time -f %e` measured 0.47 s for the incremental build with the previous frame cache, 0.29 s for the unchanged build and 0.38 s for native sheets. The independent check always renders from source.
+
+At clean revision `28b49afba3c06a574185f6a80cf1983c1cdcb49c`, `/usr/bin/time -f %e python3 tools/pack.py check` took 5.27 s with no cache reads. The same checkout passed 29 pack tests in 13.89 s and verified the 470 views in 0.080 s.
