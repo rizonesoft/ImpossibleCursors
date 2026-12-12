@@ -35,7 +35,8 @@ def test_missing_font(weight):
 
 
 def test_portable(tmp_path):
-    for item in (*(f'identity/{path}' for path in qa.inputs()), 'tools/os_identity_quality.py','docs/quality/os-identity.json','docs/quality/os-identity.md'):
+    for item in (*(f'identity/{path}' for path in qa.inputs()), 'tools/os_identity_quality.py',
+                 'docs/quality/os-readme-dark.png','docs/quality/os-readme-light.png','docs/quality/os-identity.json','docs/quality/os-identity.md'):
         src, dst = REPO/item, tmp_path/item
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
@@ -61,6 +62,20 @@ def test_portable(tmp_path):
         code, _, err = check()
         assert code and name in err
     path.write_bytes(original)
+    light, dark = [path.with_name(f'os-readme-{mode}.png') for mode in qa.GROUNDS]
+    a, b = light.read_bytes(), dark.read_bytes()
+    for change in ('missing', 'altered', 'swapped'):
+        if change == 'missing':
+            light.unlink()
+        elif change == 'altered':
+            dark.write_bytes(b+b'changed')
+        else:
+            light.write_bytes(b)
+            dark.write_bytes(a)
+        code, _, err = check()
+        assert code and 'os-readme-' in err
+        light.write_bytes(a)
+        dark.write_bytes(b)
     logo = tmp_path/'identity/png/os_logo_16.png'
     Image.new('RGBA', (16, 16)).save(logo)
     code, _, err = check()
@@ -118,7 +133,8 @@ def test_png_transport(tmp_path, monkeypatch):
         raise Staged
     monkeypatch.setattr(qa.subprocess, 'run', inspect_command)
     with pytest.raises(Staged):
-        qa.compiled(lambda path: b'', images, True)
+        assets = {f'resources/logo/{p.name}': p.read_bytes() for p in (tmp_path/'png').iterdir()}
+        qa.compiled(tmp_path/'tree', assets, {}, images, 'staged')
 
 
 def test_pin_isolation(monkeypatch):
@@ -134,3 +150,18 @@ def test_readme_selection(mode):
         qa.selection(mode, source, 419)
     with pytest.raises(ValueError, match=mode):
         qa.selection(mode, 'fallback.png', 420)
+
+
+@pytest.mark.parametrize('stale', ['src/kernel/os_logo.c', 'include/kernel/os_logo.h',
+                                   'resources/brand/logo.svg', 'resources/brand/wordmark-light-bg.png'])
+def test_restored(tmp_path, stale):
+    expected = {stale: b'original'}
+    file = tmp_path/stale
+    file.parent.mkdir(parents=True)
+    for value in (None, b'staged'):
+        if value:
+            file.write_bytes(value)
+        with pytest.raises(ValueError, match=stale):
+            qa.verify_files(tmp_path, expected)
+    file.write_bytes(b'original')
+    qa.verify_files(tmp_path, expected)

@@ -143,10 +143,13 @@ def consumer(images, sources, folder):
     def read(path):
         return pinned(checkout, OS, path)
     check_readme(read('README.md').decode())
-    original = {}
+    original, baseline, candidate = {}, {}, {}
     for path in sources:
         rel = path.replace('png/', 'logo/') if path.startswith('png/') else f'brand/{path}'
-        data = read(f'resources/{rel}')
+        target = f'resources/{rel}'
+        data = read(target)
+        baseline[target] = data
+        candidate[target] = (ART/path).read_bytes()
         before = pinned(ROOT, BASE, f'identity/{path}')
         require(data == before, f'OS resources/{rel} differs from baseline')
         if path.endswith('.png'):
@@ -160,39 +163,71 @@ def consumer(images, sources, folder):
             box = (208, 0, 1317, 208)
             require(image.crop(box).tobytes() == images[name].crop(box).tobytes(), f'{name}: lettering drift')
         print(f'{name}: {count} gaps to zero', file=sys.stderr)
-    for stage in (False, True):
-        compiled(read, images if stage else original, stage)
-
-
-def compiled(read, images, stage):
+    changed = [key for key in baseline if baseline[key] != candidate[key]]
+    require(len(changed) == 10 and not any(p.endswith('.html') for p in changed), 'identity change set')
+    outputs = {key: read(key) for key in ('src/kernel/os_logo.c', 'include/kernel/os_logo.h')}
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp)
-        for path in ['tools/convert_icon.py', 'include/kernel/os_logo.h', 'src/kernel/os_logo.c',
-                     *(f'resources/logo/os_logo_{s}.png' for s in SIZES)]:
-            dest = tree/path
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(read(path))
-        if stage:
-            for size in SIZES:
-                dest = tree/f'resources/logo/os_logo_{size}.png'
-                dest.write_bytes((ART/'png'/dest.name).read_bytes())
-        subprocess.run([sys.executable, 'tools/convert_icon.py'], cwd=tree, check=True, stdout=subprocess.PIPE)
-        for path in ('src/kernel/os_logo.c', 'include/kernel/os_logo.h'):
-            require(stage or (tree/path).read_bytes() == read(path), f'{path}: stale compiled resource')
-        helper = tree/'select.c'
-        helper.write_text('#include "include/kernel/os_logo.h"\n'
-                          'int selected(int h) { return OS_LOGO_SIZE_FOR_HEIGHT(h); }\n'
-                          'const void *logo(int h) { return OS_LOGO_FOR_HEIGHT(h); }\n')
-        subprocess.run(['cc', '-shared', '-fPIC', 'src/kernel/os_logo.c', 'select.c', '-o', 'logos.so'],
-                       cwd=tree, check=True)
-        library = ctypes.CDLL(str(tree/'logos.so'))
-        library.logo.restype = ctypes.c_void_p
-        for size in SIZES:
-            pixels = (ctypes.c_uint32 * (size*size)).in_dll(library, f'os_logo_{size}_pixels')
-            check_array(size, images[f'os_logo_{size}'], bytes(pixels))
-        for height, size in [(2159, 128), (2160, 256)]:
-            require(library.selected(height) == size, f'splash at {height}')
-            check_array(size, images[f'os_logo_{size}'], ctypes.string_at(library.logo(height), size*size*4))
+        (tree/'tools').mkdir()
+        (tree/'tools/convert_icon.py').write_bytes(read('tools/convert_icon.py'))
+        for stage, assets, expected in [('original', baseline, original), ('staged', candidate, images),
+                                        ('restored', baseline, original)]:
+            compiled(tree, assets, outputs, expected, stage)
+
+
+def verify_files(tree, expected):
+    for path, data in expected.items():
+        file = tree/path
+        require(file.is_file() and file.read_bytes() == data, f'{path}: missing or stale')
+
+
+def compiled(tree, assets, outputs, images, stage):
+    for path, data in assets.items():
+        dest = tree/path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+    for path in outputs:
+        dest = tree/path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.unlink(missing_ok=True)
+    subprocess.run([sys.executable, 'tools/convert_icon.py'], cwd=tree, check=True, stdout=subprocess.PIPE)
+    verify_files(tree, assets)
+    if stage == 'staged':
+        require((tree/'src/kernel/os_logo.c').read_bytes() != outputs['src/kernel/os_logo.c'], 'unchanged C')
+        verify_files(tree, {'include/kernel/os_logo.h': outputs['include/kernel/os_logo.h']})
+    else:
+        verify_files(tree, outputs)
+    for path in outputs:
+        print(stage, path, digest((tree/path).read_bytes()), file=sys.stderr)
+    # Use a different path per stage so dlopen cannot reuse the previous mapping.
+    library_name = f'{stage}.so'
+    helper = tree/'select.c'
+    helper.write_text('#include "include/kernel/os_logo.h"\n'
+                      'int selected(int h) { return OS_LOGO_SIZE_FOR_HEIGHT(h); }\n'
+                      'const void *logo(int h) { return OS_LOGO_FOR_HEIGHT(h); }\n')
+    subprocess.run(['cc', '-shared', '-fPIC', 'src/kernel/os_logo.c', 'select.c', '-o', library_name],
+                   cwd=tree, check=True)
+    library = ctypes.CDLL(str(tree/library_name))
+    library.logo.restype = ctypes.c_void_p
+    for size in SIZES:
+        pixels = (ctypes.c_uint32 * (size*size)).in_dll(library, f'os_logo_{size}_pixels')
+        check_array(size, images[f'os_logo_{size}'], bytes(pixels))
+    for height, size in [(2159, 128), (2160, 256)]:
+        require(library.selected(height) == size, f'splash at {height}')
+        check_array(size, images[f'os_logo_{size}'], ctypes.string_at(library.logo(height), size*size*4))
+
+
+def captures():
+    records = {}
+    for mode in GROUNDS:
+        name = f'os-readme-{mode}.png'
+        data = REPORT.with_name(name).read_bytes()
+        with Image.open(io.BytesIO(data)) as image:
+            require(image.size == (420, 67), f'{name}: dimensions')
+            image.verify()
+        records[name] = dict(mode=mode, size=[420,67], sha256=digest(data),
+                             source=f'resources/brand/wordmark-{mode}-bg.png')
+    return records
 
 
 def inputs():
@@ -291,8 +326,11 @@ def main():
     args = parser.parse_args()
     start = time.monotonic()
     sources = inputs()
+    shots = captures()
     if args.check:
         baseline = json.loads(REPORT.with_suffix('.json').read_bytes())
+        for name, shot in shots.items():
+            require(baseline['captures'].get(name) == shot, f'{name}: stale browser capture')
         for path, value in sources.items():
             require(baseline['sources'].get(path) == value, f'{path}: changed source or export')
     images = {Path(path).stem: Image.open(ART/path).convert('RGBA') for path in sources if path.endswith('.png')}
@@ -303,9 +341,9 @@ def main():
         if args.check:
             for key, row in views.items():
                 require(baseline['views'].get(key) == row, f'{key}: missing or stale measurement or decision')
-            require(baseline == dict(sources=sources, views=views, report=digest(REPORT.read_bytes())), 'stale report')
+            require(baseline == dict(sources=sources, captures=shots, views=views, report=digest(REPORT.read_bytes())), 'stale report')
         else:
-            print(json.dumps(dict(sources=sources, views=views, report=digest(REPORT.read_bytes())), indent=2))
+            print(json.dumps(dict(sources=sources, captures=shots, views=views, report=digest(REPORT.read_bytes())), indent=2))
     print(f'{len(sources)} inputs, {len(views)} views in {time.monotonic()-start:.3f}s', file=sys.stderr)
 
 
