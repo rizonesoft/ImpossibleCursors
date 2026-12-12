@@ -692,3 +692,17 @@ def test_locator_and_fetch_preserve_process_rewrite(world):
            "GIT_CONFIG_VALUE_0": "mirror:os", "GIT_DIR": str(world["brand"] / ".git")}
     assert run_probe(world["brand"], "locate", env=env) == (0, str(world["os"]))
     assert run_probe(world["brand"], "fetch", env=env)[0] == 0
+
+
+def test_relative_system_policy_is_relative_to_checkout(world):
+    policy = 'policy with "quotes".conf'
+    (world["os"] / policy).write_text('[protocol "file"]\n    allow = never\n')
+    env = {"GIT_CONFIG_NOSYSTEM": "0", "GIT_CONFIG_SYSTEM": policy}
+    code, out = run_probe(world["brand"], "fetch", env=env)
+    assert code == 1 and "Impossible OS: git fetch failed" in out
+
+
+@pytest.mark.parametrize("count", ["+1", " 1", "001"])
+def test_fetch_appends_after_git_accepted_counts(world, count):
+    env = {"GIT_CONFIG_COUNT": count, "GIT_CONFIG_KEY_0": "protocol.file.allow", "GIT_CONFIG_VALUE_0": "always"}
+    assert run_probe(world["brand"], "fetch", env=env)[0] == 0

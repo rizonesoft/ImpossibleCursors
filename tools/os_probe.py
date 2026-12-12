@@ -399,14 +399,17 @@ def fetch_origin(checkout, url):
     # The first URL wins, so a command-line override (which appends) cannot pin it.
     # Only a random placeholder goes on disk. Git expands it once to the already resolved URL.
     alias = "brand-" + os.urandom(16).hex()
-    count = os.environ.get("GIT_CONFIG_COUNT") or "0"
-    if not count.isascii() or not count.isdecimal() or len(count) > 10:
-        raise NotMet("invalid GIT_CONFIG_COUNT")
-    index = int(count)
+    # Git has already read the caller's numbered entries above. Keep its decimal spellings.
+    try:
+        index = int(os.environ.get("GIT_CONFIG_COUNT") or "0", 10)
+    except ValueError:
+        raise NotMet("invalid GIT_CONFIG_COUNT") from None
     with tempfile.NamedTemporaryFile() as config:
         config.write(f'[remote "origin"]\n    url = {alias}\n'.encode())
         if code == 0:
-            path = system.removesuffix(b"\n").replace(b'\\', b'\\\\').replace(b'"', b'\\"').replace(b'\n', b'\\n')
+            # Git resolves this setting from -C, but includes from the including file.
+            path = os.path.join(os.fsencode(os.path.abspath(checkout)), system.removesuffix(b"\n"))
+            path = path.replace(b'\\', b'\\\\').replace(b'"', b'\\"').replace(b'\n', b'\\n')
             config.write(b'[include]\n    path = "' + path + b'"\n')
         config.flush()
         env = {"GIT_CONFIG_SYSTEM": config.name, "GIT_CONFIG_NOSYSTEM": "0",
