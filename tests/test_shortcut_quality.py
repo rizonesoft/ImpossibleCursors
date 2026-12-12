@@ -136,3 +136,17 @@ def test_local_asset(family,damage):
         path.write_bytes(bytes(1024*1024+1))
     with pytest.raises(ValueError,match=path.name):
         family.inventory(family.ART)
+
+
+def test_two_clean_rebuilds(family, monkeypatch):
+    tool = family
+    assets = tool.inventory(tool.ART)
+    original = {p:tool.qa.pinned(REPO,tool.BASE,'identity/shortcuts/'+p) for p in tool.FILES}
+    real_build = tool.build
+    absent = []
+    def rebuild(folder):
+        absent.append([name for name in NAMES if not (folder/f'{name}.ico').exists()])
+        real_build(folder)
+    monkeypatch.setattr(tool,'build',rebuild)
+    tool.replay(assets,original,None)
+    assert absent == [list(NAMES),list(NAMES)]

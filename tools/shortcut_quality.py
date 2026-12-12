@@ -157,6 +157,8 @@ def replay(assets, original, folder):
                     for (n,a),(_,b) in zip(frames(actual[path],name), frames(rebuilt[path],name), strict=True):
                         qa.require(a.tobytes() == b.tobytes(), f'{name}/{n}: stale frame')
                 qa.verify_files(target, assets, 'rebuild')
+                for name in NAMES:
+                    (target/(name+'.ico')).unlink()
                 build(target)
                 qa.verify_files(target, rebuilt, 'repeat')
     return inspect(original, folder/'before' if folder else None)
