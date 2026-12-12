@@ -70,7 +70,7 @@ class Clock:
             raise NotMet("deadline: the probe ran out of time")
 
 
-def run_git(args, cwd, limit, clock=None, offline=True):
+def run_git(args, cwd, limit, clock=None, offline=True, fetch_url=None):
     """Run git in its own process group; on a timeout kill the whole group. Returns (returncode, stdout bytes).
     A commit id always means its own object (GIT_NO_REPLACE_OBJECTS: `git replace` never substitutes another), and
     offline calls may not fetch a missing object of a partial clone (GIT_NO_LAZY_FETCH)."""
@@ -78,6 +78,15 @@ def run_git(args, cwd, limit, clock=None, offline=True):
         clock.check()
         limit = min(limit, clock.left())
     env = {**os.environ, "GIT_NO_REPLACE_OBJECTS": "1"}
+    if fetch_url is not None:
+        # Bind this fetch to the resolved URL without putting it in argv or writing config.
+        # Git rewrites the private alias once, so a second insteadOf rule cannot redirect the result.
+        alias = "brand-" + os.urandom(16).hex()
+        index = int(env.get("GIT_CONFIG_COUNT") or 0)
+        env[f"GIT_CONFIG_KEY_{index}"] = f"url.{fetch_url}.insteadOf"
+        env[f"GIT_CONFIG_VALUE_{index}"] = alias
+        env["GIT_CONFIG_COUNT"] = str(index + 1)
+        args = [*args, alias, MAIN_REFSPEC]
     if offline:
         env["GIT_NO_LAZY_FETCH"] = "1"
     try:
@@ -164,6 +173,10 @@ def local_settings(root):
 
 
 def locate(root, clock=None):
+    return os_target(root, clock)[0]
+
+
+def os_target(root, clock=None):
     """The Impossible OS checkout: the configured path, or the one discoverable checkout of rizonesoft/impossible-os."""
     clock = clock or Clock(DEADLINE_SECONDS)
     root = Path(root).resolve()
@@ -185,7 +198,7 @@ def locate(root, clock=None):
             raise NotMet(f"paths.impossible_os: cannot read its git config: {error}") from None
         if not names_remote(url, OS_REMOTE):
             raise NotMet(f"paths.impossible_os has no origin named {OS_REMOTE}: {path}")
-        return path
+        return path, url
     seen, found, unreadable = set(), [], []
     candidates = []
     for pattern_root, pattern in ((root.parent, "*"), (root.parent.parent, "*/*")):
@@ -207,12 +220,12 @@ def locate(root, clock=None):
             unreadable.append(f"{resolved} ({error})")
             continue
         if names_remote(url, OS_REMOTE):
-            found.append(resolved)
+            found.append((resolved, url))
     if not found:
         detail = f"; {len(unreadable)} candidate(s) could not be read: {', '.join(unreadable[:3])}" if unreadable else ""
         raise NotMet(f"no Impossible OS checkout found{detail}: set paths.impossible_os in .conclave/local.toml")
     if len(found) > 1:
-        raise NotMet("more than one Impossible OS checkout (" + ", ".join(map(str, found))
+        raise NotMet("more than one Impossible OS checkout (" + ", ".join(str(path) for path, _ in found)
                      + "): set paths.impossible_os in .conclave/local.toml")
     return found[0]
 
@@ -288,14 +301,15 @@ def consumer_checkout(root, entry, clock=None):
         return None, f"its git config cannot be read ({error})"
     if not names_remote(url, entry["remote"]):
         return None, f"origin is not {entry['remote']}"
-    return checkout, None
+    return (checkout, url), None
 
 
 def takes_brand_pulls(entry, root, clock):
     """None when the consumer's committed prompt takes impossible-brand/ pull requests, else the reason."""
-    checkout, reason = consumer_checkout(root, entry, clock)
+    target, reason = consumer_checkout(root, entry, clock)
     if reason:
         return reason
+    checkout, _ = target
     text = show(checkout, f"refs/remotes/origin/main:{PROMPT}", clock)
     if text is None:
         return f"origin/main has no {PROMPT}"
@@ -379,7 +393,7 @@ def fetch(root):
     root = Path(root).resolve()
     targets, failures = [], []
     try:
-        targets.append(("Impossible OS", locate(root, Clock(FETCH_SECONDS))))
+        targets.append(("Impossible OS", os_target(root, Clock(FETCH_SECONDS))))
     except NotMet as error:
         failures.append(f"Impossible OS: {error}")
     try:
@@ -392,15 +406,16 @@ def fetch(root):
     for entry in entries:
         if entry["kind"] == "os":
             continue
-        checkout, reason = consumer_checkout(root, entry)
+        target, reason = consumer_checkout(root, entry)
         if reason:
             failures.append(f"{entry['name']}: {reason}, not fetched")
         else:
-            targets.append((entry["name"], checkout))
+            targets.append((entry["name"], target))
     fetched = 0
-    for name, checkout in targets:
+    for name, (checkout, url) in targets:
         try:
-            code, _ = run_git(["fetch", "--quiet", "origin", MAIN_REFSPEC], checkout, FETCH_SECONDS, offline=False)
+            code, _ = run_git(["fetch", "--quiet", "--no-tags"], checkout, FETCH_SECONDS,
+                              offline=False, fetch_url=url)
         except NotMet as error:
             failures.append(f"{name}: {error}")
             continue

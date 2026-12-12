@@ -81,7 +81,7 @@ def test_fetch_fails_when_the_head_tree_cannot_be_read(world, monkeypatch, capsy
     import os_probe
     real = os_probe.run_git
 
-    def broken_tree(args, cwd, limit, clock=None, offline=True):
+    def broken_tree(args, cwd, limit, clock=None, offline=True, fetch_url=None):
         if args[:1] == ["ls-tree"]:
             return 128, b""
         if args[:1] == ["fetch"]:
@@ -610,3 +610,17 @@ def test_locator_uses_git_url_rewriting(world):
     assert git(checkout, "remote", "get-url", "origin").strip() == str(world["os_bare"])
     assert run_probe(world["brand"], "locate") == (0, str(checkout))
     assert run_probe(world["brand"], "fetch")[0] == 0
+
+
+def test_fetch_uses_validated_destination_even_if_origin_moves_at_launch(world, tmp_path):
+    other, _ = make_remote(tmp_path, "someone/other", {"wrong": "not the OS"})
+    commit_files(world["os_work"], {"docs/design/brand-contract.json": "{}\n"})
+    git(world["os_work"], "push", "-q", "origin", "main")
+    expected = git(world["os_work"], "rev-parse", "HEAD")
+    real = shutil.which("git")
+    body = (f'case " $* " in *" fetch "*) {real} -C "{world["os"]}" remote set-url origin "{other}" || exit 1;; esac\n'
+            f'exec {real} "$@"\n')
+    status, message = run_probe(world["brand"], "fetch", env=fake_git(tmp_path, body))
+    assert git(world["os"], "remote", "get-url", "origin").strip() == str(other)
+    assert status == 0, message
+    assert git(world["os"], "rev-parse", "refs/remotes/origin/main") == expected
