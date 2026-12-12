@@ -189,13 +189,14 @@ def test_caption_counters_at_shared_sizes(size, x, y, w, h):
 
 def test_each_ground_needs_a_result_and_description():
     header = f"Measurement SHA-256 `{hashlib.sha256(b'a').hexdigest()}`\n"
+    header += "- camera | 24 px | light pass | Lens clear | dark pass | Centre clear\n"
     row = "- camera | 20 px | light pass | Lens ring clear | dark pending | Lens vanishes"
     handoff = " | owner impossible/main | disposition D03 T01 §2 consumer repair"
     for bad in [row, row + " | owner impossible/main", (row + handoff).replace("Lens vanishes", "TODO"),
                 row.replace("pending", "pass").replace("Lens ring clear", "...")]:
         with pytest.raises(ValueError, match="observations"):
-            qa.verify(["camera"], b"a", b"a", header + bad, (20,))
-    assert qa.verify(["camera"], b"a", b"a", header + row + handoff, (20,)) == [("camera", "20", "dark")]
+            qa.verify(["camera"], b"a", b"a", header + bad, (20, 24))
+    assert qa.verify(["camera"], b"a", b"a", header + row + handoff, (20, 24)) == [("camera", "20", "dark")]
 
 
 def test_reject_todo_in_shared_note():
@@ -234,3 +235,46 @@ def test_changed_reference_invalidates_record(tmp_path, monkeypatch, changed):
     assert original != path.read_bytes()
     with pytest.raises(ValueError, match="measurements"):
         qa.verify([], path.read_bytes(), original, "")
+
+
+@pytest.mark.parametrize("family", ["apps", "system-16"])
+def test_older_reports_require_both_passes(family):
+    path = REPO / f"docs/quality/{family}.csv"
+    data = path.read_bytes()
+    report = path.with_suffix(".md").read_text()
+    line = next(line for line in report.splitlines() if " | light pass | " in line)
+    changed = line.split(" | light pass")[0] + " | light pending | Rim unclear | dark pass | Rim clear"
+    changed += " | owner impossible/main | disposition D03 T01 §2 check rim"
+    with pytest.raises(ValueError, match="observations"):
+        qa.verify(qa.inventory(REPO, family), data, data, report.replace(line, changed), qa.FAMILIES[family])
+
+
+@pytest.mark.parametrize("placeholder", ["N/A", "n.a.", "not applicable", "None", "pending", "TBC"])
+def test_shared_notes_need_observations(placeholder):
+    path = REPO / "docs/quality/system-24.csv"
+    data = path.read_bytes()
+    report = path.with_suffix(".md").read_text().replace("Dark body frames blue glass", placeholder)
+    with pytest.raises(ValueError, match="observations"):
+        qa.verify(qa.inventory(REPO, "system-24"), data, data, report, (20, 24))
+
+
+def test_edge_check_parses_root_attributes():
+    svg = (REPO / "icons/src/folder_open.24.svg").read_text()
+    qa.check_edges(svg.replace('"', "'"), 24, "folder_open")
+
+
+@pytest.mark.parametrize("size", [20, 24])
+@pytest.mark.parametrize("name", ["drive_optical", "file_disk_image"])
+def test_disc_hub_is_open(size, name):
+    from PIL import Image
+    svg = (REPO / f"icons/src/{name}.24.svg").read_text()
+    image = Image.frombytes("RGBA", (size, size), b"".join(qa.render(svg, size)))
+    optical = name == "drive_optical"
+    x, y = size // 2, (16 if optical else 29) * size // 48
+    for column in (x-1, x):
+        r, g, b, alpha = image.getpixel((column, y))
+        if optical:
+            assert alpha == 0
+        else:
+            assert alpha == 255 and min(r, g, b) > 220
+    assert image.getpixel((x-3, y))[0] < 205

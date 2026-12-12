@@ -9,6 +9,7 @@ from tempfile import NamedTemporaryFile
 from pathlib import Path
 import re
 import time
+from xml.etree import ElementTree
 
 from PIL import Image, ImageChops, ImageDraw, ImageStat
 
@@ -56,9 +57,11 @@ def composite(image, level):
 
 def check_edges(svg, size, name):
     """Keep the pixel scale and expose an extra half-canvas on each side."""
-    expanded = svg.replace('viewBox="0 0 48 48"', 'viewBox="-24 -24 96 96"', 1)
-    if expanded == svg:
+    root = ElementTree.fromstring(svg)
+    if root.get("viewBox") != "0 0 48 48":
         raise ValueError(f"unexpected viewBox for {name}")
+    root.set("viewBox", "-24 -24 96 96")
+    expanded = ElementTree.tostring(root, encoding="unicode")
     image = Image.frombytes("RGBA", (size*2, size*2), b"".join(render(expanded, size*2)))
     x, y, right, bottom = image.getchannel("A").getbbox()
     if min(x, y, size*2-right, size*2-bottom) < size//2:
@@ -127,9 +130,12 @@ def verify(names, current, saved, report, sizes=SIZES):
             raise ValueError("incomplete visual observations")
         unresolved = []
         for ground, verdict, note in (("light", *fields[:2]), ("dark", *fields[2:4])):
-            if not re.search("[a-zA-Z]", note) or re.search(r"(?i)\b(todo|tbd|placeholder)\b", note):
+            words = re.findall("[a-z]+", note.lower())
+            if (not words or (sizes == (20, 24) and len([w for w in words if len(w) > 1]) < 2)
+                    or set(words) & {"todo", "tbd", "placeholder", "tbc"}
+                    or "".join(words) in {"na", "none", "pending", "notapplicable", "notavailable"}):
                 raise ValueError("missing visual observations")
-            if verdict == ground + " pending":
+            if verdict == ground + " pending" and sizes == (20, 24):
                 unresolved.append((name, size, ground))
             elif verdict != ground + " pass":
                 raise ValueError("invalid visual observations")
