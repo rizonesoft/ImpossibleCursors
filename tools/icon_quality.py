@@ -99,7 +99,7 @@ def verify(names, current, saved, report, sizes=SIZES):
         raise ValueError("stale measurements or size coverage")
     if f"Measurement SHA-256 `{sha256(current).hexdigest()}`" not in report.splitlines():
         raise ValueError("inspection does not cover the current measurements")
-    observed = re.findall(r"^- ([a-z0-9_]+) [|] ([0-9]+) px [|] light pass [|] dark pass [|] [^\s].*$",
+    observed = re.findall(r"^- ([a-z0-9_]+) [|] ([0-9]+) px [|] light pass [|] dark pass [|] (?=.*[A-Za-z])\S.*$",
                           report, re.MULTILINE)
     expected = [(name, str(size)) for name in names for size in sizes]
     if sorted(observed) != sorted(expected):

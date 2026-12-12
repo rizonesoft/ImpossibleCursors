@@ -152,3 +152,14 @@ def test_live_caption_strokes_form_two_open_letters():
     letters = ["".join("#" if image.getpixel((x, y)) < 128 else "." for x in range(7, 14))
                for y in range(6, 10)]
     assert letters == ["###.###", "#...#..", "#...#..", "###.###"]
+
+
+@pytest.mark.parametrize("placeholder", [".", " *!? ", "...", "  "])
+def test_missing_visual_note_with_pass_labels(placeholder):
+    path = REPO / "docs/quality/system-16.csv"
+    data = path.read_bytes()
+    lines = path.with_suffix(".md").read_text().splitlines()
+    index = next(i for i, line in enumerate(lines) if line.startswith("- camera |"))
+    lines[index] = lines[index].rsplit(" | ", 1)[0] + " | " + placeholder
+    with pytest.raises(ValueError, match="observations"):
+        qa.verify(qa.inventory(REPO, "system-16"), data, data, "\n".join(lines), (16,))
