@@ -10,12 +10,13 @@ from pathlib import Path
 import re
 import time
 
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageStat
 
 from check_icons import render
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = (16, 20, 24, 32, 48, 64, 72, 96, 128, 256)
+FAMILIES = {"apps": SIZES, "system-16": (16,)}
 GROUNDS = {"light": 243, "dark": 32}
 
 
@@ -29,19 +30,21 @@ def hashes(root):
     return entries
 
 
-def inventory(root):
-    design = json.loads((root / "design/apps.json").read_bytes())
+def inventory(root, family="apps"):
+    directory, file, count, key = ("apps", "apps", 40, "programs") if family == "apps" else (
+        "src", "system-icons", 88, "icons")
+    design = json.loads((root / f"design/{file}.json").read_bytes())
     names = sorted(Path(f).stem for f in design["files"] if f.count(".") == 1)
-    expected = {f"icons/apps/{name}{suffix}.svg" for name in names for suffix in ("", ".16", ".24")}
-    actual = {p.relative_to(root).as_posix() for p in (root / "icons/apps").rglob("*") if p.is_file()}
-    if (len(names) != 40 or len(set(names)) != design["programs"] or sorted(expected) != sorted(design["files"])
+    expected = {f"icons/{directory}/{name}{suffix}.svg" for name in names for suffix in ("", ".16", ".24")}
+    actual = {p.relative_to(root).as_posix() for p in (root / "icons" / directory).rglob("*") if p.is_file()}
+    if (len(names) != count or len(set(names)) != design[key] or sorted(expected) != sorted(design["files"])
             or actual != expected):
-        raise ValueError(f"application inventory differs from the 40 approved triples: {actual ^ expected}")
+        raise ValueError(f"{family} inventory differs from the {count} approved triples: {actual ^ expected}")
     exports = {f"{size}/{name}.png" for name in names for size in SIZES if size != 20}
     folder = root / "icons/color"
     found = {p.relative_to(folder).as_posix() for p in folder.rglob("*.png") if p.stem in names}
     if found != exports:
-        raise ValueError(f"application exports differ: {sorted(found ^ exports)}")
+        raise ValueError(f"{family} exports differ: {sorted(found ^ exports)}")
     return names
 
 
@@ -51,9 +54,9 @@ def composite(image, level):
     return result
 
 
-def measure(root, name, size, digests):
+def measure(root, name, size, digests, directory="apps"):
     suffix = ".16" if size == 16 else ".24" if size <= 24 else ""
-    source = f"apps/{name}{suffix}.svg"
+    source = f"{directory}/{name}{suffix}.svg"
     export = None if size == 20 else f"{size}/{name}.png"
 
     def read(folder, path):
@@ -86,16 +89,36 @@ def measure(root, name, size, digests):
     return row, image
 
 
-def verify(names, current, saved, report):
+def check_states(states):
+    if states["recycle_bin_empty"] == states["recycle_bin_full"]:
+        raise ValueError("Recycle Bin states have identical rendered pixels")
+
+
+def verify(names, current, saved, report, sizes=SIZES):
     if current != saved:
         raise ValueError("stale measurements or size coverage")
     if f"Measurement SHA-256 `{sha256(current).hexdigest()}`" not in report.splitlines():
         raise ValueError("inspection does not cover the current measurements")
     observed = re.findall(r"^- ([a-z0-9_]+) [|] ([0-9]+) px [|] light pass [|] dark pass [|] [^\s].*$",
                           report, re.MULTILINE)
-    expected = [(name, str(size)) for name in names for size in SIZES]
+    expected = [(name, str(size)) for name in names for size in sizes]
     if sorted(observed) != sorted(expected):
         raise ValueError("missing or duplicate visual observations")
+
+
+def small_sheets(folder, names, images, sizes):
+    """Compare native drawings on the left to the shipped 48 px main drawing on the right."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for ground, level in GROUNDS.items():
+        for start in range(0, len(names), 44):
+            page = Image.new("RGB", (960, 11 * 78), (level,) * 3)
+            label = ImageDraw.Draw(page)
+            for i, name in enumerate(names[start:start + 44]):
+                x, y = (i % 4) * 240, (i // 4) * 78
+                label.text((x + 12, y + 2), name, fill=(255-level,) * 3)
+                for j, size in enumerate((*sizes, 48)):
+                    page.paste(composite(images[name, size], level), (x + 12 + j * 64, y + 40 - size // 2))
+            page.save(folder / f"{ground}-{start // 44 + 1:02}.png")
 
 
 def sheets(folder, names, images):
@@ -124,33 +147,47 @@ def save(path, data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("family", choices=["apps"])
+    parser.add_argument("family", choices=FAMILIES)
     parser.add_argument("--check", action="store_true", help="compare measurements and require all observations")
     parser.add_argument("--sheets", type=Path, help="write light and dark inspection sheets here")
     args = parser.parse_args()
     start = time.monotonic()
-    names, digests = inventory(ROOT), hashes(ROOT)
+    sizes = FAMILIES[args.family]
+    system = args.family != "apps"
+    directory = "src" if system else "apps"
+    names, digests = inventory(ROOT, args.family), hashes(ROOT)
+    states = {size: {} for size in sizes}
     output = io.StringIO()
     images = {}
     writer = None
     for name in names:
-        for size in SIZES:
-            row, image = measure(ROOT, name, size, digests)
+        if system and args.sheets:
+            _, images[name, 48] = measure(ROOT, name, 48, digests, directory)
+        for size in sizes:
+            row, image = measure(ROOT, name, size, digests, directory)
+            if system and name.startswith("recycle_bin_"):
+                states[size][name] = row["pixels_sha256"]
             if args.sheets:
                 images[name, size] = image
             if writer is None:
                 writer = csv.DictWriter(output, fieldnames=list(row), lineterminator="\n")
                 writer.writeheader()
             writer.writerow(row)
-    path = ROOT / "docs/quality/apps.csv"
+    if system:
+        for pair in states.values():
+            check_states(pair)
+    path = ROOT / f"docs/quality/{args.family}.csv"
     data = output.getvalue().encode()
     if args.check:
-        verify(names, data, path.read_bytes(), path.with_suffix(".md").read_text())
+        verify(names, data, path.read_bytes(), path.with_suffix(".md").read_text(), sizes)
     elif not path.exists() or path.read_bytes() != data:
         save(path, data)
     if args.sheets:
-        sheets(args.sheets, names, images)
-    print(f"apps: {len(names) * len(SIZES)} views on each ground in {time.monotonic() - start:.3f}s")
+        if system:
+            small_sheets(args.sheets, names, images, sizes)
+        else:
+            sheets(args.sheets, names, images)
+    print(f"{args.family}: {len(names) * len(sizes)} views on each ground in {time.monotonic() - start:.3f}s")
 
 
 if __name__ == "__main__":

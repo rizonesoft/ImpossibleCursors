@@ -1,4 +1,4 @@
-"""Application quality checks use real drawings and the shipped export format."""
+"""Icon quality checks use real drawings and the shipped export format."""
 import hashlib
 import shutil
 
@@ -7,9 +7,10 @@ import icon_quality as qa
 from gitfixtures import REPO
 
 
-def test_stale_export_even_with_updated_hash(tmp_path):
-    source = "apps/browser.16.svg"
-    export = "16/browser.png"
+@pytest.mark.parametrize("directory,name", [("apps", "browser"), ("src", "camera")])
+def test_stale_export_even_with_updated_hash(tmp_path, directory, name):
+    source = f"{directory}/{name}.16.svg"
+    export = f"16/{name}.png"
     for old, new in [("icons/" + source, "icons/" + source),
                      ("icons/color/16/calendar.png", "icons/color/" + export)]:
         path = tmp_path / new
@@ -18,7 +19,7 @@ def test_stale_export_even_with_updated_hash(tmp_path):
     hashes = {key: hashlib.sha256((tmp_path / base / key).read_bytes()).hexdigest()
               for base, key in [("icons", source), ("icons/color", export)]}
     with pytest.raises(ValueError, match="pixels"):
-        qa.measure(tmp_path, "browser", 16, hashes)
+        qa.measure(tmp_path, name, 16, hashes, directory)
 
 
 def test_changed_measurement_or_missing_observation():
@@ -92,3 +93,53 @@ def test_single_size_prose_cannot_replace_observations():
     report += "\n".join(f"- {name} | 16 20 24 32 48 64 72 96 128 256 | Only 16 px inspected." for name in names)
     with pytest.raises(ValueError, match="observations"):
         qa.verify(names, data, data, report)
+
+
+def test_identical_recycle_states():
+    with pytest.raises(ValueError, match="Recycle Bin"):
+        qa.check_states({"recycle_bin_empty": "same", "recycle_bin_full": "same"})
+
+
+@pytest.mark.parametrize("family", ["apps", "system-16"])
+def test_cli_reads_own_report(tmp_path, monkeypatch, family):
+    import sys
+    (tmp_path / "docs/quality").mkdir(parents=True)
+    for path in ("design", "icons"):
+        (tmp_path / path).symlink_to(REPO / path)
+    for name in ("apps", "system-16"):
+        for ext in ("csv", "md"):
+            path = f"docs/quality/{name}.{ext}"
+            shutil.copyfile(REPO / path, tmp_path / path)
+    (tmp_path / f"docs/quality/{family}.md").write_text("missing results")
+    monkeypatch.setattr(qa, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["icon_quality.py", family, "--check"])
+    with pytest.raises(ValueError, match="inspection"):
+        qa.main()
+
+
+def test_missing_system_drawing(tmp_path):
+    (tmp_path / "design").symlink_to(REPO / "design")
+    shutil.copytree(REPO / "icons/src", tmp_path / "icons/src")
+    (tmp_path / "icons/src/camera.16.svg").unlink()
+    with pytest.raises(ValueError, match="camera.16.svg"):
+        qa.inventory(tmp_path, "system-16")
+
+
+def test_system_measurements_and_observations():
+    path = REPO / "docs/quality/system-16.csv"
+    data, report = path.read_bytes(), path.with_suffix(".md").read_text()
+    names = qa.inventory(REPO, "system-16")
+    with pytest.raises(ValueError, match="measurements"):
+        qa.verify(names, data, data[:-1], report, (16,))
+    with pytest.raises(ValueError, match="observations"):
+        qa.verify(names, data, data, report.replace("- camera |", "- xxx |"), (16,))
+
+
+def test_system_16_strokes_cover_one_pixel():
+    from xml.etree import ElementTree
+    thin = []
+    for path in sorted((REPO / "icons/src").glob("*.16.svg")):
+        for node in ElementTree.parse(path).iter():
+            if node.get("stroke", "none") != "none" and float(node.get("stroke-width", "1")) < 3:
+                thin.append((path.name, node.get("stroke-width")))
+    assert not thin, thin
