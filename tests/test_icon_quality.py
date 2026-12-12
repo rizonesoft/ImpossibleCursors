@@ -302,3 +302,18 @@ def test_unreviewed_ground_edits(old, new, where):
     assert old in report
     with pytest.raises(ValueError, match=where):
         qa.verify(qa.inventory(REPO, "system-24"), data, data, report.replace(old, new), (20, 24))
+
+
+@pytest.mark.parametrize("note", ["Not inspected", "No review yet", "Still to do", "Scheduled for later",
+                                  "Inspection skipped", "Dark ground not checked", "Waiting on artwork"])
+def test_uninspected_even_after_digest_refresh(note):
+    path = REPO / "docs/quality/system-24.csv"
+    data, report = path.read_bytes(), path.with_suffix(".md").read_text()
+    def digest(text):
+        return qa.observation_digest(hashlib.sha256(data).hexdigest(), "camera", "20", "light pass", text, [])
+
+    old = "Dark body frames blue glass"
+    edited = report.replace(old, note).replace(digest(old), digest(note))
+    assert digest(note) in edited
+    with pytest.raises(ValueError, match="camera 20 px light"):
+        qa.verify(qa.inventory(REPO, "system-24"), data, data, edited, (20, 24))

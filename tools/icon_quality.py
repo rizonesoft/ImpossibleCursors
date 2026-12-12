@@ -110,6 +110,29 @@ def check_states(states):
         raise ValueError("Recycle Bin states have identical rendered pixels")
 
 
+# Concrete features and colour names describe the picture. Workflow status
+# belongs in the verdict and handoff, even when someone updates the digest.
+VISUAL_TERMS = frozenset("""
+angles aperture arc arch arcs arm arrow arrowheads badge bag band bands bar bars base baseline beam
+bezel block body border box branch brush bullets buttons cable calendar case centre check chevron
+chevrons chip circle clock cog colour colours cone cones contacts contents core corner corners
+counter cradle cross cube curve curves cyan dial diamond disc display door doorway dot dots edge
+edges endpoints envelope face faces field flag flap fold foot fork frame gap gaps gear glass gold
+graph grid grips gutter handle handles hands head headband header highlight hill hole hub icon inset
+interior iris jaw key keys lamp landscape layers lead legs lens letter letters lid line lines lobe
+loop margin margins mark markers matrix mountain mouse mouth neck node nodes note opening pad pads
+page pane panel paper partition peak peaks pins plug point pointer print prompt pull purple rail
+rails ribbon ridge rim ring roof row rows rule rules scraps screen shaft sheet shield shoulders
+sides slash slot space spine spines spokes spot stack stand stem stems stick stripe stripes stroke
+strokes tab teeth tick tile tiles tip tips title traces triangle volume walls wedge wheel window
+wrench zipper
+""".split())
+STATUS_TERMS = frozenset("""
+awaiting deferred incomplete inspection later never none pending planned review scheduled
+skip skipped unchecked unfinished uninspected unreviewed unverified waiting
+""".split())
+
+
 def observation_digest(measurement, name, size, verdict, note, handoff):
     """Bind a reviewed ground to its pixels, result and any repair assignment."""
     values = [measurement, name, size, verdict, note, *handoff]
@@ -143,6 +166,10 @@ def verify(names, current, saved, report, sizes=SIZES):
                 if f"<!-- inspected {name} {size} {ground} {digest} -->" not in reviewed:
                     raise ValueError(f"unreviewed visual observations: {name} {size} px {ground}")
             words = re.findall("[a-z]+", note.lower())
+            if sizes == (20, 24) and (not VISUAL_TERMS.intersection(words)
+                                      or STATUS_TERMS.intersection(words)
+                                      or (verdict.endswith(" pass") and {"not", "no", "missing"}.intersection(words))):
+                raise ValueError(f"expected visual observations: {name} {size} px {ground}")
             if (not words or (sizes == (20, 24) and len([w for w in words if len(w) > 1]) < 2)
                     or set(words) & {"todo", "tbd", "placeholder", "tbc"}
                     or "".join(words) in {"na", "none", "pending", "notapplicable", "notavailable"}):
