@@ -188,6 +188,9 @@ def verify(names, current, saved, report, sizes=SIZES):
     measurement = sha256(current).hexdigest()
     reviewed = set(report.splitlines())
     inspections = inspection_record(measurement) if sizes == (20, 24) else {}
+    if sizes == (20, 24):
+        measured = csv.DictReader(io.StringIO(current.decode()))
+        clearance = {(r["name"], r["size"]): int(r["clearance"]) for r in measured}
     observed = []
     pending = []
     for line in report.splitlines():
@@ -219,11 +222,14 @@ def verify(names, current, saved, report, sizes=SIZES):
                     raise ValueError(f"expected descriptive visual observations: {name} {size} px {ground}")
                 if inspections.pop((name, size, ground), None) != entry:
                     raise ValueError(f"unconfirmed visual observations: {name} {size} px {ground}")
+                expected_clip = "inside" if clearance[name, size] else "edge-contained"
+                if aspects[-1] not in (expected_clip, "failed"):
+                    raise ValueError(f"clearance contradicts visual observations: {name} {size} px {ground}")
             words = re.findall("[a-z]+", note.lower())
             if (not words or (sizes == (20, 24) and len([w for w in words if len(w) > 1]) < 2)
                     or set(words) & {"todo", "tbd", "placeholder", "tbc"}
                     or "".join(words) in {"na", "none", "pending", "notapplicable", "notavailable"}):
-                raise ValueError("missing visual observations")
+                raise ValueError(f"missing visual observations: {name} {size} px {ground}")
             if verdict == ground + " pending" and sizes == (20, 24):
                 unresolved.append((name, size, ground))
             elif verdict != ground + " pass":

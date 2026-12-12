@@ -197,7 +197,8 @@ def test_each_ground_needs_a_result_and_description(tmp_path, monkeypatch):
     monkeypatch.setattr(qa, "ROOT", tmp_path)
     path = tmp_path / "docs/quality/system-24-inspections.csv"
     path.parent.mkdir(parents=True)
-    digest = hashlib.sha256(b"a").hexdigest()
+    data = b"name,size,clearance\ncamera,20,1\ncamera,24,1\n"
+    digest = hashlib.sha256(data).hexdigest()
     path.write_text(
         "measurement,name,size,ground,result,note,owner,disposition,edges,spacing,contrast,identity,weight,alignment,clipping\n"
         f"{digest},camera,24,light,pass,Lens clear,,,{GOOD.replace(' ', ',')}\n"
@@ -205,13 +206,13 @@ def test_each_ground_needs_a_result_and_description(tmp_path, monkeypatch):
         f"{digest},camera,20,light,pass,Lens ring clear,owner impossible/main,disposition D03 T01 §2 consumer repair,{GOOD.replace(' ', ',')}\n"
         f"{digest},camera,20,dark,pending,Lens vanishes,owner impossible/main,disposition D03 T01 §2 consumer repair,{FAILED.replace(' ', ',')}\n"
     )
-    header = f"Measurement SHA-256 `{hashlib.sha256(b'a').hexdigest()}`\n"
+    header = f"Measurement SHA-256 `{hashlib.sha256(data).hexdigest()}`\n"
     header += "- camera | 24 px | light pass | Lens clear | dark pass | Centre clear\n"
     row = "- camera | 20 px | light pass | Lens ring clear | dark pending | Lens vanishes"
     handoff = " | owner impossible/main | disposition D03 T01 §2 consumer repair"
     def reviewed_line(line):
         name, size, *details = line[2:].split(" | ")
-        sha = hashlib.sha256(b"a").hexdigest()
+        sha = hashlib.sha256(data).hexdigest()
         comments = []
         states = [FAILED if "pending" in details[index] else GOOD for index in (0, 2)]
         line += f" | light {states[0]} | dark {states[1]}"
@@ -225,8 +226,8 @@ def test_each_ground_needs_a_result_and_description(tmp_path, monkeypatch):
     for bad in [row, row + " | owner impossible/main", (row + handoff).replace("Lens vanishes", "TODO"),
                 row.replace("pending", "pass").replace("Lens ring clear", "...")]:
         with pytest.raises(ValueError, match="observations"):
-            qa.verify(["camera"], b"a", b"a", header + reviewed_line(bad), (20, 24))
-    assert qa.verify(["camera"], b"a", b"a", header + reviewed_line(row + handoff), (20, 24)) == [("camera", "20", "dark")]
+            qa.verify(["camera"], data, data, header + reviewed_line(bad), (20, 24))
+    assert qa.verify(["camera"], data, data, header + reviewed_line(row + handoff), (20, 24)) == [("camera", "20", "dark")]
 
 
 def test_reject_todo_in_shared_note():
@@ -280,12 +281,9 @@ def test_older_reports_require_both_passes(family):
 
 
 @pytest.mark.parametrize("placeholder", ["N/A", "n.a.", "not applicable", "None", "pending", "TBC"])
-def test_shared_notes_need_observations(placeholder):
-    path = REPO / "docs/quality/system-24.csv"
-    data = path.read_bytes()
-    report = path.with_suffix(".md").read_text().replace("Dark body frames blue glass", placeholder)
-    with pytest.raises(ValueError, match="observations"):
-        qa.verify(qa.inventory(REPO, "system-24"), data, data, report, (20, 24))
+def test_shared_notes_need_observations(tmp_path, monkeypatch, placeholder):
+    with pytest.raises(ValueError, match="(missing|expected descriptive) visual observations: camera 20 px light"):
+        revise_camera(tmp_path, monkeypatch, "20", note=placeholder)
 
 
 def test_edge_check_parses_root_attributes():
@@ -457,3 +455,42 @@ def test_cli_derives_ground_outcome(tmp_path, monkeypatch, capsys):
         else:
             qa.main()
             assert "Pending repair: camera 20 px on light" in capsys.readouterr().out
+
+
+def revise_camera(tmp_path, monkeypatch, size, note=None, clipping=None):
+    """Change the field notes, report and checksum together, preserving measured pixels."""
+    import csv
+    folder = REPO / "docs/quality"
+    record = "system-24-inspections.csv"
+    with (folder / record).open() as source:
+        rows = list(csv.DictReader(source))
+    target = tmp_path / "docs/quality"
+    target.mkdir(parents=True)
+    data = (folder / "system-24.csv").read_bytes()
+    lines = (folder / "system-24.md").read_text().splitlines()
+    row = next(r for r in rows if (r["name"], r["size"], r["ground"]) == ("camera", size, "light"))
+    if note is not None:
+        row["note"] = note
+    if clipping is not None:
+        row["clipping"] = clipping
+    with (target / record).open("w") as f:
+        writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    aspects = [row[key] for key in qa.ASPECTS]
+    digest = qa.observation_digest(row["measurement"], "camera", size, "light pass", row["note"], [], aspects)
+    for i, line in enumerate(lines):
+        if line.startswith(f"- camera | {size} px |"):
+            parts = line.split(" | ")
+            parts[3], parts[-2] = row["note"], "light " + " ".join(aspects)
+            lines[i] = " | ".join(parts)
+        if line.startswith(f"<!-- inspected camera {size} light "):
+            lines[i] = f"<!-- inspected camera {size} light {digest} -->"
+    monkeypatch.setattr(qa, "ROOT", tmp_path)
+    qa.verify(qa.inventory(REPO, "system-24"), data, data, "\n".join(lines), (20, 24))
+
+
+@pytest.mark.parametrize("size,clipping", [("20", "inside"), ("24", "edge-contained")])
+def test_observations_match_measured_clearance(tmp_path, monkeypatch, size, clipping):
+    with pytest.raises(ValueError, match=f"clearance.*camera {size} px light"):
+        revise_camera(tmp_path, monkeypatch, size, clipping=clipping)
