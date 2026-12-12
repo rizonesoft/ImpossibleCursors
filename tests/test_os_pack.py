@@ -28,7 +28,7 @@ def read(path):
 
 def test_import(tmp_path):
     tree = run(ROOT, 'git', 'write-tree').decode().strip()
-    with tarfile.open(fileobj=io.BytesIO(run(ROOT, 'git', 'archive', tree, 'pack', 'cursors', 'wallpapers'))) as archive:
+    with tarfile.open(fileobj=io.BytesIO(run(ROOT, 'git', 'archive', tree, 'pack', 'cursors', 'wallpapers', 'LICENSE'))) as archive:
         archive.extractall(tmp_path, filter='data')
     manifest = read(tmp_path / 'pack/manifest.json')
     assert manifest['schema'] == 1
@@ -47,8 +47,9 @@ def test_import(tmp_path):
     assert {'mac', 'windows-11', 'linux'} <= {t['name'] for t in manifest['themes']}
     for theme in manifest['themes']:
         folder = tmp_path / theme['folder']
-        if theme['name'] == 'linux':
-            assert (tmp_path / theme['licence']).read_bytes() == (ROOT / 'cursors/COPYING').read_bytes()
+        assert theme['status'] == 'hand-authored'
+        assert theme['licence'] == ('cursors/COPYING' if theme['name'] == 'linux' else 'LICENSE')
+        assert (tmp_path / theme['licence']).read_bytes() == (ROOT / theme['licence']).read_bytes()
         seen = {}
         for name, drawing in names.items():
             sources.add((folder / name).relative_to(tmp_path).as_posix())
@@ -89,6 +90,8 @@ def test_import(tmp_path):
         assert asset['name'] == path.stem
         assert asset['kind'] == ('wallpaper' if path.suffix == '.jpg' else 'cursor')
         assert asset['sha256'] == hashlib.sha256(path.read_bytes()).hexdigest()
+        if path.name in ('silk-light.jpg', 'silk-dark.jpg'):
+            assert asset['status'] == 'hand-authored'
         assert asset['status'] in ('hand-authored', 'generated', 'draft')
 
 
@@ -156,7 +159,7 @@ def test_recovery(small, monkeypatch):
     run(small, sys.executable, 'tools/pack.py', 'check')
 
 
-@pytest.mark.parametrize('missing', ['cursors/mac', 'cursors/COPYING', 'wallpapers/silk-light.jpg',
+@pytest.mark.parametrize('missing', ['LICENSE', 'cursors/mac', 'cursors/COPYING', 'wallpapers/silk-light.jpg',
                                      'cursors/mac/xcursor/arrow', 'cursors/windows-11/src/wait/01.svg'])
 def test_missing(small, missing):
     path = small / missing

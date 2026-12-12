@@ -63,8 +63,9 @@ def outputs(root):
             asset(path, 'wallpaper', path.read_bytes(), 'hand-authored')
         wallpapers.append(item)
 
-    if not (cursors / 'COPYING').read_bytes().strip():
-        raise ValueError('empty cursors/COPYING')
+    for licence in (root / 'LICENSE', cursors / 'COPYING'):
+        if not licence.read_bytes().strip():
+            raise ValueError(f'empty {licence}')
     for theme in sorted(folders | {'linux'}):
         drawn = theme != 'linux'
         folder = f'cursors/{name(theme)}/xcursor' if drawn else 'cursors'
