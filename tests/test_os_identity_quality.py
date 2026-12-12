@@ -165,3 +165,47 @@ def test_restored(tmp_path, stale):
             qa.verify_files(tmp_path, expected)
     file.write_bytes(b'original')
     qa.verify_files(tmp_path, expected)
+
+
+@pytest.mark.parametrize('damage', ['truncated', 'oversized', 'link'])
+def test_capture_input(tmp_path, monkeypatch, damage):
+    name = 'os-readme-light.png'
+    path = tmp_path/name
+    original = qa.REPORT.with_name(name)
+    monkeypatch.setattr(qa, 'REPORT', tmp_path/'os-identity.md')
+    if damage == 'link':
+        path.symlink_to(original)
+    else:
+        data = original.read_bytes()
+        path.write_bytes(data[:12] if damage == 'truncated' else data + bytes(262144))
+    with pytest.raises(ValueError, match=name):
+        qa.captures()
+
+
+@pytest.mark.parametrize('failure', [None, 'staged src/kernel/os_logo.c',
+                                    'restored src/kernel/os_logo.c', 'restored include/kernel/os_logo.h'])
+def test_round_trip(monkeypatch, failure):
+    c, h = 'src/kernel/os_logo.c', 'include/kernel/os_logo.h'
+    outputs = {c: b'old', h: b'header'}
+    path = 'resources/logo/os_logo_16.png'
+    calls = []
+    def converter(command, cwd, **kwargs):
+        assert not (cwd/c).exists() and not (cwd/h).exists()
+        data = (cwd/path).read_bytes()
+        calls.append(data)
+        (cwd/c).write_bytes(data)
+        (cwd/h).write_bytes(outputs[h])
+        if failure:
+            stage, file = failure.split()
+            if (stage == 'staged' and len(calls) == 2) or (stage == 'restored' and len(calls) == 3):
+                (cwd/file).write_bytes(b'old' if stage == 'staged' else b'stale')
+    monkeypatch.setattr(qa.subprocess, 'run', converter)
+    monkeypatch.setattr(qa, 'check_library', lambda *args: None, raising=False)
+    def run():
+        qa.rehearse(b'converter', outputs, {path:b'old'}, {path:b'new'}, {}, {})
+    if failure:
+        with pytest.raises(ValueError, match=failure):
+            run()
+    else:
+        run()
+        assert calls == [b'old', b'new', b'old']

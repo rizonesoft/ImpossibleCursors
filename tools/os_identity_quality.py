@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -79,7 +80,7 @@ def picture(browser, folder):
         capture = img.screenshot(scale='css')
         name = f'os-readme-{mode}.png'
         print(source.removeprefix(origin), width, digest(capture), file=sys.stderr)
-        require(capture == REPORT.with_name(name).read_bytes(), f'{mode}: browser capture changed')
+        require(capture == read_capture(name), f'{mode}: browser capture changed')
         if folder:
             (folder/name).write_bytes(capture)
         page.close()
@@ -166,19 +167,23 @@ def consumer(images, sources, folder):
     changed = [key for key in baseline if baseline[key] != candidate[key]]
     require(len(changed) == 10 and not any(p.endswith('.html') for p in changed), 'identity change set')
     outputs = {key: read(key) for key in ('src/kernel/os_logo.c', 'include/kernel/os_logo.h')}
+    rehearse(read('tools/convert_icon.py'), outputs, baseline, candidate, original, images)
+
+
+def rehearse(converter, outputs, baseline, candidate, original, images):
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp)
         (tree/'tools').mkdir()
-        (tree/'tools/convert_icon.py').write_bytes(read('tools/convert_icon.py'))
+        (tree/'tools/convert_icon.py').write_bytes(converter)
         for stage, assets, expected in [('original', baseline, original), ('staged', candidate, images),
                                         ('restored', baseline, original)]:
             compiled(tree, assets, outputs, expected, stage)
 
 
-def verify_files(tree, expected):
+def verify_files(tree, expected, stage='restored'):
     for path, data in expected.items():
         file = tree/path
-        require(file.is_file() and file.read_bytes() == data, f'{path}: missing or stale')
+        require(file.is_file() and file.read_bytes() == data, f'{stage} {path}: missing or stale')
 
 
 def compiled(tree, assets, outputs, images, stage):
@@ -191,14 +196,19 @@ def compiled(tree, assets, outputs, images, stage):
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.unlink(missing_ok=True)
     subprocess.run([sys.executable, 'tools/convert_icon.py'], cwd=tree, check=True, stdout=subprocess.PIPE)
-    verify_files(tree, assets)
+    verify_files(tree, assets, stage)
     if stage == 'staged':
-        require((tree/'src/kernel/os_logo.c').read_bytes() != outputs['src/kernel/os_logo.c'], 'unchanged C')
-        verify_files(tree, {'include/kernel/os_logo.h': outputs['include/kernel/os_logo.h']})
+        c = 'src/kernel/os_logo.c'
+        require((tree/c).is_file() and (tree/c).read_bytes() != outputs[c], f'{stage} {c}: missing or stale')
+        verify_files(tree, {'include/kernel/os_logo.h': outputs['include/kernel/os_logo.h']}, stage)
     else:
-        verify_files(tree, outputs)
+        verify_files(tree, outputs, stage)
     for path in outputs:
         print(stage, path, digest((tree/path).read_bytes()), file=sys.stderr)
+    check_library(tree, images, stage)
+
+
+def check_library(tree, images, stage):
     # Use a different path per stage so dlopen cannot reuse the previous mapping.
     library_name = f'{stage}.so'
     helper = tree/'select.c'
@@ -217,14 +227,27 @@ def compiled(tree, assets, outputs, images, stage):
         check_array(size, images[f'os_logo_{size}'], ctypes.string_at(library.logo(height), size*size*4))
 
 
+def read_capture(name):
+    path = REPORT.with_name(name)
+    limit = 256 * 1024
+    try:
+        with open(path, 'rb', opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as stream:
+            require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode), f'{name}: expected regular file')
+            data = stream.read(limit + 1)
+        require(len(data) <= limit, f'{name}: oversized capture')
+        with Image.open(io.BytesIO(data), formats=['PNG']) as image:
+            require(image.size == (420, 67), f'{name}: dimensions')
+            image.verify()
+        return data
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as error:
+        raise ValueError(f'{name}: {error}') from error
+
+
 def captures():
     records = {}
     for mode in GROUNDS:
         name = f'os-readme-{mode}.png'
-        data = REPORT.with_name(name).read_bytes()
-        with Image.open(io.BytesIO(data)) as image:
-            require(image.size == (420, 67), f'{name}: dimensions')
-            image.verify()
+        data = read_capture(name)
         records[name] = dict(mode=mode, size=[420,67], sha256=digest(data),
                              source=f'resources/brand/wordmark-{mode}-bg.png')
     return records
