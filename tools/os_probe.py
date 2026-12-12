@@ -45,10 +45,10 @@ DEADLINE_SECONDS = 7.5  # the probe's own clock; the watchdog in main() ends the
 WATCHDOG_SECONDS = 8.0
 CALL_SECONDS = 3.0
 FETCH_SECONDS = 20.0
-# Repository-local environment from git rev-parse --local-env-vars. A hook or automation
-# may export its own checkout, index, object store and command-scoped configuration.
+# Forget the calling checkout and object store. Keep command-scoped Git configuration
+# intact because it also carries transport restrictions, remote settings and mirror rules.
 LOCAL_GIT_ENV = frozenset("""
-    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+    GIT_ALTERNATE_OBJECT_DIRECTORIES
     GIT_OBJECT_DIRECTORY GIT_DIR GIT_WORK_TREE GIT_IMPLICIT_WORK_TREE GIT_GRAFT_FILE
     GIT_INDEX_FILE GIT_NO_REPLACE_OBJECTS GIT_REPLACE_REF_BASE GIT_PREFIX GIT_SHALLOW_FILE
     GIT_COMMON_DIR GIT_QUARANTINE_PATH GIT_NAMESPACE
@@ -86,8 +86,7 @@ def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):
     if clock is not None:
         clock.check()
         limit = min(limit, clock.left())
-    env = {key: value for key, value in os.environ.items()
-           if key not in LOCAL_GIT_ENV and not key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))}
+    env = {key: value for key, value in os.environ.items() if key not in LOCAL_GIT_ENV}
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
     if extra_env:
         env.update(extra_env)
@@ -400,6 +399,10 @@ def fetch_origin(checkout, url):
     # The first URL wins, so a command-line override (which appends) cannot pin it.
     # Only a random placeholder goes on disk. Git expands it once to the already resolved URL.
     alias = "brand-" + os.urandom(16).hex()
+    count = os.environ.get("GIT_CONFIG_COUNT") or "0"
+    if not count.isascii() or not count.isdecimal() or len(count) > 10:
+        raise NotMet("invalid GIT_CONFIG_COUNT")
+    index = int(count)
     with tempfile.NamedTemporaryFile() as config:
         config.write(f'[remote "origin"]\n    url = {alias}\n'.encode())
         if code == 0:
@@ -407,8 +410,8 @@ def fetch_origin(checkout, url):
             config.write(b'[include]\n    path = "' + path + b'"\n')
         config.flush()
         env = {"GIT_CONFIG_SYSTEM": config.name, "GIT_CONFIG_NOSYSTEM": "0",
-               "GIT_CONFIG_KEY_0": f"url.{url}.insteadOf", "GIT_CONFIG_VALUE_0": alias,
-               "GIT_CONFIG_COUNT": "1"}
+               f"GIT_CONFIG_KEY_{index}": f"url.{url}.insteadOf", f"GIT_CONFIG_VALUE_{index}": alias,
+               "GIT_CONFIG_COUNT": str(index + 1)}
         code, _ = run_git(["fetch", "--quiet", "origin", MAIN_REFSPEC], checkout, FETCH_SECONDS,
                           clock, offline=False, extra_env=env)
         return code

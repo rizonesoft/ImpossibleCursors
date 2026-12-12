@@ -678,3 +678,17 @@ def test_probe_does_not_inherit_caller_repository(world):
     assert run_probe(world["brand"], "fetch", env=env)[0] == 0
     assert run_probe(world["brand"], "contract", env=env)[0] == 0
     assert git(world["os"], "rev-parse", "origin/main") == git(world["os_work"], "rev-parse", "HEAD")
+
+
+def test_fetch_preserves_process_transport_policy(world):
+    env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "protocol.file.allow", "GIT_CONFIG_VALUE_0": "never"}
+    code, out = run_probe(world["brand"], "fetch", env=env)
+    assert code == 1 and "Impossible OS: git fetch failed" in out
+
+
+def test_locator_and_fetch_preserve_process_rewrite(world):
+    git(world["os"], "remote", "set-url", "origin", "mirror:os")
+    env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{world['os_bare']}.insteadOf",
+           "GIT_CONFIG_VALUE_0": "mirror:os", "GIT_DIR": str(world["brand"] / ".git")}
+    assert run_probe(world["brand"], "locate", env=env) == (0, str(world["os"]))
+    assert run_probe(world["brand"], "fetch", env=env)[0] == 0
