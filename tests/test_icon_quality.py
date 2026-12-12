@@ -532,6 +532,10 @@ def test_stale_main_png_with_matching_fingerprint(tmp_path, size):
     ("settings_system", 24, 34), ("device_manager", 18, 26),
     ("settings_personalization", 23.257 - 3 * .898, 24 + 7 * .898),
     ("network", 24, 24.953 + .6 * .9612), ("network_computer", 24, 28),
+    ("computer_management", 20, 33), ("system_information", 20, 33),
+    ("settings_system", 24, 38.5), ("device_manager", 18, 30),
+    ("settings_personalization", 23.257 - 3 * .898, 24 + 11.5 * .898),
+    ("network", 24, 24.953 + 4.2 * .9612), ("network_computer", 24, 31.6),
     ("store", 17, 16), ("store", 31, 16),
 ])
 def test_opaque_joins(name, x, y):
