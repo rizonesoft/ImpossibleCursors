@@ -1,0 +1,51 @@
+# Mac cursors
+
+The [native and enlarged comparisons](mac-corrections.png) show ten corrections against `11a4576`. Six click targets moved by one pixel on each axis at 96 px. Four shadows now fall down the screen at all five sizes. The aliases bring the total to 30 updated files out of 59. No consumer path, licence or other theme changed.
+
+## Views and coverage
+
+The [470 measurements](mac.csv) cover 25 drawings, including 23 stills and two 12-frame loops, at 24, 32, 48, 64 and 96 px. Each row below applies to every frame, size and ground for that name in the CSV. The CSV pass flag covers visibility and structure. The table records the visual decision. The RGB hashes tie the inspection to the decoded exports on #F3F3F3 and #202020.
+
+CSV SHA-256 `c1e275309d9f89ab555e5e04a8feb8b83ab6228ae1b43c73120605fdfbb6fec4`.
+
+| Drawing | Verdict | Visual evidence on both grounds |
+| --- | --- | --- |
+| alias | Pass | Bent arrow stays inside the badge. The shadow falls below the tail. |
+| arrow | Pass | White rim separates the black tip from dark. The lower shadow clears the canvas. |
+| cell | Fixed | Arms meet at the click centre after the 96 px correction. |
+| col-resize | Pass | Central bar stands clear of both arrows with the shadow beneath. |
+| context-menu | Pass | Three menu lines stay separate and the badge leaves the tip open. |
+| copy | Pass | White plus reads inside the green badge without touching its edge. |
+| crosshair | Fixed | Three-pixel bars at 96 px now intersect over the target. |
+| ew-resize | Fixed | Shadow moved from the left edge to below the shaft. |
+| grab | Pass | Fingers remain distinct and the palm anchor stays inside. |
+| grabbing | Pass | Compact fist differs from the open hand, with a stable palm anchor. |
+| hand | Pass | Index tip remains inside its outline, separated from folded fingers. |
+| help | Pass | Question mark and dot clear the round surround. |
+| move | Pass | Four balanced points remain distinct against the lower shadow. |
+| nesw-resize | Fixed | Lower-left shadow now falls straight down. Both tips stay clear. |
+| no-drop | Pass | Small slash remains distinct from the pointer. |
+| not-allowed | Pass | White edges outline the ring and diagonal without closing the openings. |
+| ns-resize | Pass | Tips align with the central shaft and the lower shadow stays clear. |
+| nwse-resize | Fixed | Lower-right shadow now falls straight down. Tips still align. |
+| progress | Pass | Disc clears the click tip and stays within the canvas through the wrap. |
+| row-resize | Fixed | Bar and both arrows now cast down together without closing the gaps. |
+| text | Fixed | Central notch meets the 96 px hotspot and both ends stay distinct. |
+| vertical-text | Fixed | Rotated notch meets the 96 px hotspot on the horizontal stroke. |
+| wait | Pass | Disc stays centred with a continuous rim and 6 px minimum clearance. |
+| zoom-in | Fixed | Click pixel now bisects both three-pixel bars at 96 px. |
+| zoom-out | Fixed | Click pixel now bisects the minus bar at 96 px. |
+
+The least peak luminance-channel differences were 165 on light (24 px wait) and 180 on dark (24 px ew-resize). Every frame retained at least 24 solid pixels. Small fractional diagonals soften without losing an edge. Rendering each SVG with a padded viewBox of `-4 -4 40 40` at 5/4 size left the outer margin empty on all 235 renders. At 24 px the progress pointer touches the first pixel but its disc is inset. Each loop has 12 distinct frames of 60 ms, advancing 30 degrees per frame through the wrap. Wait holds the 32-grid centre at (16,16). Progress keeps the arrow anchor at (1,1).
+
+## Corrections
+
+The translated lens centres are 12.5 grid units and the cross centres are 16.5. Reading the click pixel containing each centre, choosing the lower pixel for exact ties, gives 9, 12, 18, 24, 37 and 12, 16, 24, 32, 49 respectively on both axes in ascending size order. The 96 px old values were 36 and 48. In the comparison the pink dot and cyan target coincide after correction. The bottom crops show how putting the 1.5-unit shadow offset outside the rotation keeps the light directly above all four resize drawings.
+
+## Replay
+
+Use the implementation revision named by the [family review](../reviews/06-art/D06-T02-s2.md). In a clean checkout with the index matching HEAD, run `python3 tools/pack.py check`, `python3 -m pytest -q tests/test_os_pack.py` and `sheets=$(mktemp -d) && python3 tools/cursor_quality.py mac --check --sheets "$sheets"`. Open the five PNGs at native scale. Compare `git diff 11a4576 HEAD -- cursors` with the ten corrections and alias names. The archive test compares pixels to each numbered SVG independently.
+
+With the new tests on the old exports, `python3 -m pytest -q tests/test_os_pack.py -k 'mac_target_centres or mac_shadow_below'` returned 10 failed, 17 deselected in 0.13s. With corrected sources and exports it returned 10 passed, 17 deselected in 0.02s. The six target failures were coordinate mismatches. The other four put the shadow translation inside the rotation.
+
+On WSL, using the encoder at `11a4576` and the corrected art in this report, `/usr/bin/time -f %e` measured 0.47 s for the incremental build with the previous frame cache, 0.29 s for the unchanged build and 0.38 s for native sheets. The independent check always renders from source.

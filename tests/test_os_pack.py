@@ -320,3 +320,43 @@ def test_review_without_history_and_linked_sheet(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='linked'):
         inspect(ROOT, 'windows-11', tmp_path / 'linked')
     assert not list(other.iterdir())
+
+
+@pytest.mark.parametrize('name', ['zoom-in', 'zoom-out', 'cell', 'crosshair', 'text', 'vertical-text'])
+def test_mac_target_centres(name):
+    # Independent centre of the translated lens (12.5) or shaft intersection (16.5).
+    expected = (9, 12, 18, 24, 37) if name.startswith('zoom') else (12, 16, 24, 32, 49)
+    data = (ROOT / 'cursors/mac/xcursor' / name).read_bytes()
+    for i, centre in enumerate(expected):
+        offset = struct.unpack_from('<I', data, 24 + 12*i)[0]
+        assert struct.unpack_from('<II', data, offset+24) == (centre, centre)
+
+
+@pytest.mark.parametrize('name', ['ew-resize', 'row-resize', 'nesw-resize', 'nwse-resize'])
+def test_mac_shadow_below_rotated_shape(name):
+    import xml.etree.ElementTree as ET
+    source = ET.parse(ROOT / f'cursors/mac/src/{name}.svg')
+    strokes = [p for p in source.iter() if p.get('stroke') == '#FFFFFF']
+    shadows = [p for p in source.iter() if p.get('fill-opacity') == '.3']
+    assert shadows and [s.get('d') for s in shadows] == [s.get('d') for s in strokes]
+    parents = {child: parent for parent in source.iter() for child in parent}
+
+    def transforms(path):
+        chain = []
+        while path in parents:
+            if path.get('transform'):
+                chain.append(path.get('transform'))
+            path = parents[path]
+        return chain[::-1]
+
+    for shadow, stroke in zip(shadows, strokes):
+        foreground = transforms(stroke)
+        assert foreground[0] == 'translate(.5 .5)' and foreground[1].startswith('rotate(')
+        assert transforms(shadow) == [foreground[0], 'translate(0 1.5)', *foreground[1:]]
+
+
+def test_mac_report_requires_visual_results():
+    from cursor_quality import verify_record
+    evidence = (ROOT / 'docs/quality/mac.csv').read_text()
+    with pytest.raises(ValueError, match='visual'):
+        verify_record('mac', evidence, hashlib.sha256(evidence.encode()).hexdigest())

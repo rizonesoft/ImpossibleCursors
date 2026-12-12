@@ -103,6 +103,18 @@ def inspect(root, theme, destination):
     return report.getvalue()
 
 
+def verify_record(theme, evidence, record):
+    require(hashlib.sha256(evidence.encode()).hexdigest() in record, 'report does not match measurements')
+    if theme == 'mac':
+        names = {row['drawing'] for row in csv.DictReader(io.StringIO(evidence))}
+        reviewed = []
+        for line in record.splitlines():
+            cells = [cell.strip() for cell in line.split('|')]
+            if len(cells) == 5 and cells[2] in ('Pass', 'Fixed') and cells[3]:
+                reviewed.append(cells[1])
+        require(sorted(reviewed) == sorted(names), 'missing or duplicate Mac visual results')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('theme', choices=['windows-11', 'mac'])
@@ -116,7 +128,7 @@ if __name__ == '__main__':
             directory = ROOT / 'docs/quality'
             require((directory / f'{args.theme}.csv').read_text() == evidence, 'missing or stale frame measurements')
             record = (directory / f'{args.theme}.md').read_text()
-            require(hashlib.sha256(evidence.encode()).hexdigest() in record, 'report does not match measurements')
+            verify_record(args.theme, evidence, record)
             print(f'{args.theme}: 470 views verified in {perf_counter()-start:.3f}s')
         else:
             print(evidence, end='')

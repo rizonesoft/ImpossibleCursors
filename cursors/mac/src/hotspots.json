@@ -101,5 +101,13 @@
       12,
       12
     ]
-  }
+  },
+  "pixel_centres": [
+    "cell",
+    "crosshair",
+    "text",
+    "vertical-text",
+    "zoom-in",
+    "zoom-out"
+  ]
 }
