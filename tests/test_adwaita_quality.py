@@ -2,7 +2,7 @@
 import shutil
 
 import pytest
-from gitfixtures import REPO
+from gitfixtures import REPO, run_tree
 from tools import adwaita_quality as qa
 
 
@@ -18,9 +18,9 @@ def test_guest_fallback(tmp_path):
     for name in qa.GUEST:
         shutil.copyfile(REPO / 'cursors' / name, tmp_path / name)
     before = qa.selected(tmp_path)
-    assert len(before) == 11 and before['progress'][:3] == (24, 3, 1)
+    assert len(before) == 11 and before['progress'][:4] == (24, 24, 3, 1)
     (tmp_path / 'progress').write_bytes((tmp_path / 'progress').read_bytes()[:100])
-    assert qa.selected(tmp_path) == {**before, 'progress': (11, 5, 8, 'fb_wait')}
+    assert qa.selected(tmp_path) == {**before, 'progress': (11, 16, 5, 8, 'fb_wait')}
 
 
 @pytest.mark.parametrize('failure', ['missing', 'swapped', 'notice'])
@@ -61,3 +61,79 @@ def test_unknown_visual_decision():
 def test_tip_distances():
     for name in ['copy', 'no-drop']:
         assert [qa.geometry(f)[0] for f in qa.frames(name, (REPO / 'cursors' / name).read_bytes())] == [2, 3, 4, 5, 6]
+
+
+def test_missing_installed_shapes(tmp_path):
+    result = qa.selected(tmp_path)
+    assert result['default'] == (12, 19, 0, 0, 'fb_arrow')
+    assert result['text'] == (7, 15, 3, 7, 'fb_text')
+    assert result['progress'] == (11, 16, 5, 8, 'fb_wait')
+    assert len(result) == 11
+
+
+def test_make_isolation(tmp_path, monkeypatch):
+    monkeypatch.setenv('MAKEFLAGS', 'SYSROOT=/other')
+    monkeypatch.setenv('MAKEFILES', 'foreign.mk')
+    monkeypatch.setenv('SYSROOT', '/other')
+    assert not {'MAKEFLAGS', 'MAKEFILES', 'SYSROOT'} & qa.make_env().keys()
+
+
+def test_gnome_attribution(tmp_path):
+    for name in ('cursors', 'pack'):
+        (tmp_path / name).symlink_to(REPO / name)
+    (tmp_path / 'CREDITS.md').write_text((REPO/'CREDITS.md').read_text().replace('GNOME', 'Unknown'))
+    with pytest.raises(ValueError, match='CREDITS'):
+        qa.inventory(tmp_path)
+
+
+def test_empty_observation():
+    data = (REPO/'docs/quality/linux.csv').read_text()
+    report = (REPO/'docs/quality/linux.md').read_text()
+    row = next(line for line in report.splitlines() if line.startswith('| alias |'))
+    with pytest.raises(ValueError, match='alias'):
+        qa.verify(report.replace(row, '| alias | Reviewed | |'), data)
+
+
+def test_sheets(tmp_path):
+    from PIL import Image
+    folder = tmp_path/'previews/new'
+    data = qa.inspect(REPO, folder)
+    assert len(list(folder.glob('*.png'))) == 15
+    with Image.open(folder/'still-24.png') as sheet:
+        sheet.paste(sheet.crop((0, 0, 28, 28)), (28, 0))
+        with pytest.raises(ValueError, match='alias'):
+            qa.verify_sheet(sheet, 24, 'still', data)
+
+
+def test_read_representative_once(monkeypatch):
+    from pathlib import Path
+    saved = Path.read_bytes
+    opened = []
+    def read(path):
+        if path == REPO/'cursors/arrow':
+            opened.append(path)
+        return saved(path)
+    monkeypatch.setattr(Path, 'read_bytes', read)
+    qa.inspect(REPO)
+    assert len(opened) == 1
+
+
+def test_portable_exception_report(tmp_path):
+    import os
+    import sys
+    for name in ('pack', 'cursors', 'CREDITS.md'):
+        (tmp_path/name).symlink_to(REPO/name)
+    quality = tmp_path/'docs/quality'
+    quality.mkdir(parents=True)
+    (tmp_path/'tools').mkdir()
+    shutil.copyfile(REPO/'tools/adwaita_quality.py', tmp_path/'tools/adwaita_quality.py')
+    for ext in ('md', 'csv'):
+        shutil.copyfile(REPO/f'docs/quality/linux.{ext}', quality/f'linux.{ext}')
+    cmd = [sys.executable, 'tools/adwaita_quality.py', '--check']
+    env = dict(os.environ, GIT_DIR=os.devnull)
+    code, _, err = run_tree(cmd, cwd=tmp_path, env=env)
+    assert code == 0, err
+    report = quality/'linux.md'
+    report.write_text(report.read_text().replace('| copy | Upstream |', '| copy | Reviewed |'))
+    code, _, err = run_tree(cmd, cwd=tmp_path, env=env)
+    assert code != 0 and 'copy: contradictory visual decision' in err

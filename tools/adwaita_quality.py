@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -44,8 +45,9 @@ def inventory(root):
     require(files == names | {'COPYING'}, f'cursors: {sorted(files ^ (names | {"COPYING"}))}')
     require(sha((base / 'COPYING').read_bytes()) == NOTICE, 'cursors/COPYING')
     credits = (root / 'CREDITS.md').read_text()
-    require('Adwaita cursor theme' in credits and 'LGPL-3.0 or CC BY-SA 3.0 US' in credits
-            and '[cursors/COPYING](cursors/COPYING)' in credits, 'CREDITS.md')
+    credit = [line for line in credits.splitlines(keepends=True) if line.startswith('| Adwaita cursor theme |')]
+    require(len(credit) == 1 and sha(credit[0].encode()) ==
+            '1d2482bbff951120cc51dd64eec2cb9f87fa0da0c32ca45212184c20cb5215c8', 'CREDITS.md: Adwaita attribution')
     entries = [a for a in manifest['assets'] if Path(a['source']).parent == Path('cursors')]
     require(sorted(a['name'] for a in entries) == sorted(names), 'Adwaita manifest inventory')
     digests = {}
@@ -54,11 +56,12 @@ def inventory(root):
         name = item['name']
         file = base / name
         require(file.is_file() and not file.is_symlink(), f'cursors/{name}')
-        digest = sha(file.read_bytes())
+        data = file.read_bytes()
+        digest = sha(data)
         require(item == dict(kind='cursor', name=name, source=f'cursors/{name}', sha256=digest,
                              status='hand-authored'), f'cursors/{name}: changed bytes or manifest')
         digests[name] = digest
-        groups.setdefault(digest, []).append(name)
+        groups.setdefault(digest, ([], data))[0].append(name)
     require(sha(json.dumps(digests, sort_keys=True).encode()) == FILES, 'approved Adwaita mapping changed')
     return list(groups.values())
 
@@ -107,6 +110,13 @@ def blend(image, ground, guest):
     return Image.merge('RGB', tuple(ImageChops.add(c, background) for c in channels[:3]))
 
 
+FALLBACK = dict(zip(GUEST, (
+    (12, 19, 0, 0, 'fb_arrow'), (12, 17, 5, 1, 'fb_hand'), (7, 15, 3, 7, 'fb_text'),
+    (15, 15, 7, 7, 'fb_move'), (9, 16, 4, 8, 'fb_resize_ns'), (16, 9, 8, 4, 'fb_resize_ew'),
+    (12, 12, 6, 6, 'fb_resize_nwse'), (12, 12, 6, 6, 'fb_resize_nesw'), (11, 16, 5, 8, 'fb_wait'),
+    (15, 15, 7, 7, 'fb_crosshair'), (13, 13, 6, 6, 'fb_forbidden')), strict=True))
+
+
 def selected(folder):
     result = {}
     for name in GUEST:
@@ -120,12 +130,45 @@ def selected(folder):
             _, kind, _, _, w, h, x, y, _ = struct.unpack_from('<9I', data, pos)
             end = pos + 36 + 4*w*h
             require(kind == IMAGE and x < w <= 48 and y < h <= 48 and end <= len(data), name)
-            result[name] = w, x, y, sha(data[pos+36:end])
+            result[name] = w, h, x, y, sha(data[pos+36:end])
         except (OSError, ValueError, struct.error):
-            if name != 'progress':
-                raise ValueError(f'{name}: guest load failed') from None
-            result[name] = (11, 5, 8, 'fb_wait')
+            result[name] = FALLBACK[name]
     return result
+
+
+def make_env():
+    return {'PATH': os.environ['PATH'], 'LC_ALL': 'C'}
+
+
+def compile_driver(root, tree, checkout):
+    for source in ('include/cursor.h', 'src/kernel/drivers/cursor.c'):
+        (tree/Path(source).name).write_bytes(subprocess.check_output(
+            ['git', '-C', checkout, 'show', f'{OS}:{source}']))
+    for name in ('kernel/types.h', 'gfx.h', 'kernel/fs/vfs.h', 'kernel/mm/pmm.h', 'kernel/mm/heap.h',
+                 'kernel/klog.h', 'kernel/drivers/framebuffer.h'):
+        header = tree/name
+        header.parent.mkdir(parents=True, exist_ok=True)
+        header.touch()
+    executable = tree/'host'
+    subprocess.run(['cc', '-I', tree, root/'tools/adwaita_host.c', '-o', executable],
+                   cwd=tree, env=make_env(), check=True)
+    return executable
+
+
+def compare_driver(executable, folder):
+    output = io.BytesIO(subprocess.check_output([executable], cwd=folder))
+    model = selected(folder)
+    for name in GUEST:
+        w, h, x, y, fallback = struct.unpack('<5I', output.read(20))
+        raw = output.read(w*h*4)
+        identity = FALLBACK[name][-1] if fallback else sha(raw)
+        require(model[name] == (w, h, x, y, identity), f'{name}: OS selection differs')
+        image = Image.frombytes('RGBA', (w, h), raw, 'raw', 'BGRA')
+        for ground in (243, 32):
+            actual = Image.frombytes('RGB', (w, h), output.read(w*h*4), 'raw', 'BGRX')
+            require(actual.tobytes() == blend(image, ground, True).tobytes(), f'{name}: OS blend differs')
+    require(not output.read(), 'extra guest shape')
+    return model
 
 
 def guest_check(root):
@@ -140,7 +183,7 @@ def guest_check(root):
             if path != 'Makefile':
                 require(data == (root/'cursors'/file.name).read_bytes(), path)
             file.write_bytes(data)
-        subprocess.run(['make', 'sysroot-cursors'], cwd=tree, check=True)
+        subprocess.run(['make', 'sysroot-cursors'], cwd=tree, env=make_env(), check=True)
         folder = tree/'build/sysroot/Impossible/System/Cursors'
         require({f.name for f in folder.iterdir()} - {'.stamp', 'COPYING'} == set(GUEST), 'guest inventory')
         for name in GUEST:
@@ -150,13 +193,17 @@ def guest_check(root):
             require(sha(notice.read_bytes()) == NOTICE, 'guest COPYING differs')
         else:
             print('OS issue 1797116345912989-447b6a: guest COPYING missing')
-        good = selected(folder)
+        executable = compile_driver(root, tree, checkout)
+        good = compare_driver(executable, folder)
         for name in GUEST:
             frame = next(frames(name, (root/'cursors'/name).read_bytes()))
-            require(good[name] == (24, frame.x, frame.y, sha(frame.image.tobytes('raw', 'BGRA'))), name)
+            require(good[name] == (24, 24, frame.x, frame.y, sha(frame.image.tobytes('raw', 'BGRA'))), name)
         with (folder/'progress').open('r+b') as stream:
             stream.truncate(100)
-        require(selected(folder) == {**good, 'progress': (11, 5, 8, 'fb_wait')}, 'guest fallback')
+        require(compare_driver(executable, folder) == {**good, 'progress': FALLBACK['progress']}, 'guest fallback')
+        empty = tree/'empty'
+        empty.mkdir()
+        require(compare_driver(executable, empty) == FALLBACK, 'missing shape fallbacks')
         print('11 installed selections matched, damaged progress selects fb_wait (5,8)')
 
 
@@ -176,12 +223,13 @@ def inspect(root, destination=None):
     writer = csv.writer(rows, lineterminator='\n')
     writer.writerow('names size frame x y ms ground bbox solid partial hot_alpha distance border peak visible edge_delta rgb_sha256'.split())
     if destination:
-        destination.mkdir(exist_ok=False)
+        require(destination.resolve() == destination.absolute(), 'linked sheet directory')
+        destination.mkdir(parents=True, exist_ok=False)
     sheets = {}
     counters = {}
-    for aliases in groups:
+    for aliases, binary in groups:
         name = aliases[0]
-        for frame in frames(name, (root/'cursors'/name).read_bytes()):
+        for frame in frames(name, binary):
             size, index, x, y, delay, image = frame
             distance, border = geometry(frame)
             alpha = image.getchannel('A')
@@ -200,28 +248,71 @@ def inspect(root, destination=None):
                 writer.writerow((';'.join(aliases), size, index, x, y, delay, ground, bounds,
                                  hist[255], sum(hist[1:255]), alpha.getpixel((x, y)), distance, border, peak, visible, error,
                                  sha(flat.tobytes())))
-                if destination:
-                    key = (size, 'still' if delay == 50 else name)
-                    cell = size + 4
-                    if key not in sheets:
-                        sheets[key] = Image.new('RGB', (16*cell, (4 if delay == 50 else 8)*cell))
-                        counters[key] = 0
-                    slot = counters[key]
-                    pos = ((slot % 16)*cell, (slot // 16)*cell)
-                    sheet = sheets[key]
-                    sheet.paste((ground,)*3, (*pos, pos[0]+cell, pos[1]+cell))
-                    sheet.paste(flat, (pos[0]+2, pos[1]+2))
-                    counters[key] += 1
+                key = (size, 'still' if delay == 50 else name)
+                cell = size + 4
+                if key not in sheets:
+                    sheets[key] = Image.new('RGB', (16*cell, (4 if delay == 50 else 8)*cell))
+                    counters[key] = 0
+                slot = counters[key]
+                pos = ((slot % 16)*cell, (slot // 16)*cell)
+                sheet = sheets[key]
+                sheet.paste((ground,)*3, (*pos, pos[0]+cell, pos[1]+cell))
+                sheet.paste(flat, (pos[0]+2, pos[1]+2))
+                counters[key] += 1
+    evidence = rows.getvalue()
     for (size, category), sheet in sheets.items():
-        sheet.save(destination/f'{category}-{size}.png')
-    return rows.getvalue()
+        png = io.BytesIO()
+        sheet.save(png, format='PNG')
+        png.seek(0)
+        if destination:
+            path = destination/f'{category}-{size}.png'
+            with path.open('xb') as file:
+                file.write(png.getvalue())
+        with Image.open(path if destination else png) as saved:
+            verify_sheet(saved, size, category, evidence)
+    require(len(sheets) == 15, 'missing native sheet')
+    return evidence
+
+
+def verify_sheet(sheet, size, category, data):
+    cell = size + 4
+    height = 4 if category == 'still' else 8
+    require(sheet.size == (16*cell, height*cell), f'{category} {size}: canvas')
+    rows = [r for r in csv.DictReader(io.StringIO(data)) if int(r['size']) == size and
+            ('still' if r['ms'] == '50' else r['names'].split(';')[0]) == category]
+    require(len(rows) == (64 if category == 'still' else 120), f'{category} {size}: count')
+    for i, row in enumerate(rows):
+        x, y = (i % 16)*cell, (i // 16)*cell
+        tile = sheet.crop((x+2, y+2, x+2+size, y+2+size))
+        require(sha(tile.tobytes()) == row['rgb_sha256'] and
+                sheet.getpixel((x, y)) == (int(row['ground']),)*3,
+                f"{row['names']} {size} {row['frame']} {row['ground']}: sheet mismatch")
 
 
 def verify(report, data):
     require(report.count(sha(data.encode())) == 1, 'linux.csv: stale evidence')
-    drawings = {r['names'].split(';')[0] for r in csv.DictReader(io.StringIO(data))}
-    decisions = [line.split('|')[1].strip() for line in report.splitlines() if line.startswith('| ') and ' | Reviewed | ' in line]
-    require(sorted(decisions) == sorted(drawings), 'linux.md: missing or duplicated visual decision')
+    states = {}
+    for row in csv.DictReader(io.StringIO(data)):
+        name = row['names'].split(';')[0]
+        state = 'Upstream' if row['hot_alpha'] == '0' else 'OS' if int(row['edge_delta'] or 0) else 'Reviewed'
+        if state != 'Reviewed' or name not in states:
+            states[name] = state
+    from markdown_it import MarkdownIt
+    seen = set()
+    cells = None
+    for token in MarkdownIt('commonmark').enable('table').parse(report):
+        if token.type == 'tr_open':
+            cells = []
+        elif token.type == 'inline' and cells is not None:
+            cells.append(token.content.strip())
+        elif token.type == 'tr_close':
+            if cells != ['Drawing', 'State', 'Click geometry and native detail']:
+                name = cells[0]
+                require(len(cells) == 3 and name not in seen and name in states and
+                        cells[1] == states[name] and cells[2], f'{name}: contradictory visual decision')
+                seen.add(name)
+            cells = None
+    require(seen == set(states), f'linux.md: missing visual decisions {sorted(set(states)-seen)}')
 
 
 if __name__ == '__main__':
