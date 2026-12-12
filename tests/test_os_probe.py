@@ -3,9 +3,8 @@ programs beside this repository, and HEAD, working trees and origin/main that di
 import json
 import os
 import shutil
-import subprocess
 import sys
-import threading
+import signal
 import time
 from pathlib import Path
 
@@ -447,31 +446,54 @@ def test_the_watchdog_kills_a_git_still_running_when_it_fires(world, tmp_path):
     assert pidfile.exists() and not alive(int(pidfile.read_text()))
 
 
-def test_the_watchdog_itself_kills_a_child_the_worker_still_holds(world, monkeypatch):
-    """The worker starts a child it has not registered and blocks: only the watchdog's cleanup can end the child."""
-    import os_probe
-    started, child = threading.Event(), {}
+@pytest.mark.parametrize("late", [False, True])
+def test_the_watchdog_itself_stops_launches_and_reaps_children(world, tmp_path, late):
+    """Hold the worker before or after child creation. No launch may survive watchdog cleanup."""
+    pidfile = tmp_path / "pid"
+    code = r"""
+import os, subprocess, sys, time
+from pathlib import Path
+import os_probe
 
-    def stuck_locate(root, clock=None):
-        proc = subprocess.Popen(["sleep", "300"], start_new_session=True)
-        child["pid"] = proc.pid
-        started.set()
-        threading.Event().wait()  # blocks like a read on a hung mount
+pidfile = Path(sys.argv[1])
+late = sys.argv[2] == "True"
+def stalled(root, clock):
+    if late:
+        # A launch resumes while the watchdog is printing its deadline message.
+        while not pidfile.with_suffix(".resume").exists():
+            time.sleep(.005)
+    proc = subprocess.Popen(["sleep", "10"], start_new_session=True,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    pidfile.write_text(str(proc.pid))
+    proc.wait()
+    return root
 
-    class Exited(Exception):
-        pass
+def report(*args):
+    if late:
+        pidfile.with_suffix(".resume").touch()
+        time.sleep(.15)
+    print(*args)
 
-    def fake_exit(code):
-        raise Exited(code)
-
-    monkeypatch.setattr(os_probe, "locate", stuck_locate)
-    monkeypatch.setattr(os_probe, "WATCHDOG_SECONDS", 1.0)
-    monkeypatch.setattr(os_probe.os, "_exit", fake_exit)
-    with pytest.raises(Exited):
-        os_probe.main(["--root", str(world["brand"]), "locate"])
-    assert started.is_set()
-    time.sleep(0.2)
-    assert not alive(child["pid"]) or Path(f"/proc/{child['pid']}/stat").read_text().split()[2] == "Z"
+os_probe.locate = stalled
+os_probe.print = report
+os_probe.WATCHDOG_SECONDS = .5
+sys.exit(os_probe.main(["locate"]))
+"""
+    try:
+        status, out, err = run_tree([sys.executable, "-c", code, str(pidfile), str(late)],
+                                    cwd=REPO / "tools", timeout=4)
+        assert status == 1 and "deadline" in out, err
+        if late:
+            assert not pidfile.exists()
+        else:
+            assert pidfile.exists()
+            assert not alive(int(pidfile.read_text()))
+    finally:
+        if pidfile.exists():
+            try:
+                os.killpg(int(pidfile.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
 
 
 def test_many_slow_calls_stop_at_the_whole_probe_deadline(world, tmp_path):

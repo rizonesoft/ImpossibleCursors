@@ -28,7 +28,8 @@ import re
 import signal
 import subprocess
 import sys
-import threading
+import ctypes
+import multiprocessing
 import time
 import tomllib
 from pathlib import Path, PurePosixPath
@@ -47,10 +48,6 @@ MAIN_REFSPEC = "+refs/heads/main:refs/remotes/origin/main"
 KINDS = ("os", "sdk", "program")
 SET_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-
-
-ACTIVE = set()  # git process groups running now; the watchdog kills them before it ends the process
-ACTIVE_LOCK = threading.Lock()
 
 
 class NotMet(Exception):
@@ -88,17 +85,12 @@ def run_git(args, cwd, limit, clock=None, offline=True):
                                 stderr=subprocess.PIPE, start_new_session=True, env=env)
     except OSError as error:
         raise NotMet(f"git could not start: {error}") from None
-    with ACTIVE_LOCK:
-        ACTIVE.add(proc.pid)
     try:
         out, _ = proc.communicate(timeout=limit)
     except subprocess.TimeoutExpired:
         kill_group(proc.pid)
         proc.communicate()
         raise NotMet(f"deadline: git {' '.join(args[:2])} in {cwd} took longer than {limit:.1f} s") from None
-    finally:
-        with ACTIVE_LOCK:
-            ACTIVE.discard(proc.pid)
     return proc.returncode, out
 
 
@@ -109,34 +101,24 @@ def kill_group(pid):
         pass
 
 
-def children():
-    """Every live child of this process, read from /proc by parent pid: a git still being launched, whose pid
-    Popen has not returned yet, is found too."""
-    me, found = str(os.getpid()), []
-    for entry in os.scandir("/proc"):
-        if not entry.name.isdigit():
-            continue
+def reap_descendants():
+    """The single-threaded Linux supervisor owns every orphan after the launcher exits."""
+    children = Path(f"/proc/self/task/{os.getpid()}/children")
+    while True:
         try:
-            with open(f"/proc/{entry.name}/stat", encoding="ascii", errors="replace") as handle:
-                fields = handle.read().rsplit(")", 1)[1].split()
-        except OSError:  # the process ended while the list was read
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            return
+        if pid:
             continue
-        if fields[1] == me:
-            found.append(int(entry.name))
-    return found
-
-
-def end_children():
-    """Kill every child's group, and the child itself in case it has not made its own group yet."""
-    with ACTIVE_LOCK:
-        pids = set(ACTIVE)
-    pids.update(children())
-    for pid in pids:
-        kill_group(pid)
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:  # already gone with its group
-            pass
+        for child in map(int, children.read_text().split()):
+            # A child may still be between fork and setsid. Kill its group and the child.
+            kill_group(child)
+            try:
+                os.kill(child, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        time.sleep(.005)
 
 
 class Unreadable(Exception):
@@ -448,9 +430,9 @@ def main(argv=None):
     if args.command == "fetch":
         return fetch(getattr(args, "root", ROOT).resolve())
     clock = Clock(DEADLINE_SECONDS)
-    result = {}
 
     def probe():
+        result = {}
         try:
             root = getattr(args, "root", ROOT).resolve()  # even resolving the path runs under the watchdog
             if args.command == "locate":
@@ -469,17 +451,27 @@ def main(argv=None):
         except OSError as error:
             result["line"], result["code"] = f"cannot read: {error}", 1
 
+        print(result["line"], flush=True)
+        sys.exit(result["code"])
+
+    # A thread can launch another git between cleanup and exit. Stop the launcher first.
+    # Linux PR_SET_CHILD_SUBREAPER adopts even a git that has not returned from Popen.
+    if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) != 0:
+        print("cannot supervise probe children")
+        return 1
     started = time.monotonic()
-    worker = threading.Thread(target=probe, daemon=True)
+    worker = multiprocessing.get_context("fork").Process(target=probe)
     worker.start()
-    worker.join(WATCHDOG_SECONDS - (time.monotonic() - started))
-    if worker.is_alive():  # a read that blocks below git (a hung mount, a pipe) cannot be timed out in place
-        end_children()  # no git outlives the probe, launched or still launching
+    worker.join(max(0, WATCHDOG_SECONDS - (time.monotonic() - started)))
+    expired = worker.is_alive()
+    if expired:
+        worker.kill()
+        worker.join()
+    reap_descendants()
+    if expired:
         print("deadline: the probe ran out of time")
-        sys.stdout.flush()
-        os._exit(1)
-    print(result["line"])
-    return result["code"]
+        return 1
+    return worker.exitcode
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Check the icons: python3 tools/check_icons.py [--staged] [--root <repo>]
+"""Check the icons: python3 tools/check_icons.py [--staged] [--measure] [--root <repo>]
+
+--measure compares each small drawing’s blur share with the reduced main drawing. Geometry still decides acceptance.
 
 Every icon, an app icon in icons/apps/ or a system icon in icons/src/, is three drawings: <name>.svg (the main
 drawing, 48 grid), <name>.24.svg (drawn for 24 px, used at 20 and 24) and <name>.16.svg (drawn for 16 px, used at
@@ -31,7 +33,10 @@ small icons, and are not edges here.
 deletions and renames included, read from the index, not the working tree. Exit 0 when everything passes, 1 otherwise.
 """
 import argparse
+import io
 import itertools
+import os
+import signal
 import math
 import re
 import subprocess
@@ -374,31 +379,9 @@ def check_drawing(text, name, owner, size, others):
     by_id = {e.get("id"): e for e in root.iter() if e.get("id")}
     every_id = set(by_id)
 
-    def draws(element, style, seen):
-        """Whether an element a <use> points at paints anything: a shape with geometry and visible paint inside it,
-        following nested references once each."""
-        if id(element) in seen:
-            return False
-        seen.add(id(element))
-        style = {**style, **{k: element.get(k) for k in INHERITED if element.get(k) not in (None, "inherit")}}
-        if opacity(element.get("opacity", 1)) == 0:
-            return False
-        tag = element.tag.replace(SVG, "")
-        if tag == "use":
-            target = by_id.get((element.get("href") or element.get(XLINK + "href") or "#")[1:])
-            return target is not None and draws(target, style, seen)
-        if tag in SHAPES:
-            try:
-                subpaths = outline(element)
-            except ValueError:
-                return False
-            fill = style.get("fill", "#000") != "none" and opacity(style.get("fill-opacity", 1)) > 0
-            stroke = style.get("stroke", "none") != "none" and opacity(style.get("stroke-opacity", 1)) > 0
-            return bool(subpaths) and any(s["parts"] for s in subpaths) and (fill or stroke)
-        return any(draws(child, style, seen) for child in element)
     allowed = SMALL_ELEMENTS if size else ELEMENTS
 
-    def walk(element, m, style, alpha, in_defs, depth):
+    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False):
         nonlocal painted
         tag = element.tag.replace(SVG, "")
         if not element.tag.startswith(SVG) or tag not in allowed or (tag == "svg" and depth):
@@ -409,7 +392,7 @@ def check_drawing(text, name, owner, size, others):
             if attr not in ATTRIBUTES or (size and attr in SMALL_FORBIDDEN_ATTRIBUTES):
                 problems.append(f"profile: {attr.replace(XLINK, 'xlink:')}= on <{tag}> in {name}")
         ident = element.get("id")
-        if ident is not None:
+        if ident is not None and not references:
             if not ident.startswith(owner + "-") or any(ident.startswith(o + "-") for o in others):
                 problems.append(f"id: {ident!r} in {name} does not start with {owner + '-'!r}")
             if ident in ids:
@@ -426,7 +409,8 @@ def check_drawing(text, name, owner, size, others):
             return
         style = {**style, **{k: element.get(k) for k in INHERITED if element.get(k) not in (None, "inherit")}}
         alpha *= opacity(element.get("opacity", 1))
-        in_defs = in_defs or tag in CONTAINERS
+        # A symbol paints only as the root of a use instance. Nested definitions stay inert.
+        in_defs = in_defs or (tag in CONTAINERS and not (instance and tag == "symbol")) or tag in ("title", "desc")
         if tag in SHAPES and not in_defs:
             try:
                 subpaths = outline(element)
@@ -447,8 +431,13 @@ def check_drawing(text, name, owner, size, others):
             }
             if tag == "use":
                 target = by_id.get((element.get("href") or element.get(XLINK + "href") or "#")[1:])
-                if target is not None and (paint["fill"] or paint["stroke"]) and draws(target, style, set()):
-                    painted = True
+                if target is not None and target not in references:
+                    try:
+                        offset = (1, 0, 0, 1, float(element.get("x", 0)), float(element.get("y", 0)))
+                    except ValueError:
+                        problems.append(f"profile: {name}: invalid use position")
+                        return
+                    walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True)
             elif subpaths and any(s["parts"] for s in subpaths) and (paint["fill"] or paint["stroke"]):
                 painted = True
                 if size:
@@ -465,7 +454,7 @@ def check_drawing(text, name, owner, size, others):
                             extent[0], extent[1] = min(extent[0], x - grow), min(extent[1], y - grow)
                             extent[2], extent[3] = max(extent[2], x + grow), max(extent[3], y + grow)
         for child in element:
-            walk(child, m, style, alpha, in_defs, depth + 1)
+            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references)
 
     extent = [math.inf, math.inf, -math.inf, -math.inf]
     walk(root, IDENTITY, {}, 1.0, False, 0)
@@ -528,8 +517,68 @@ def from_index(root, where):
     return files, read, touched
 
 
+# The original diagnostic compares straight edges on an eightfold render.
+SCALE, SPREAD = 8, 64
+
+
+def render(svg, size):
+    from PIL import Image
+
+    with subprocess.Popen(["rsvg-convert", "-w", str(size), "-h", str(size)], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, start_new_session=True) as proc:
+        try:
+            data, _ = proc.communicate(svg.encode(), timeout=60)
+        except BaseException:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.communicate()
+            raise
+        if proc.returncode:
+            raise ValueError("rsvg-convert failed")
+    with Image.open(io.BytesIO(data)) as image:
+        pixels = image.convert("RGBA").tobytes()
+    return [pixels[i:i + 4 * size] for i in range(0, len(pixels), 4 * size)]
+
+
+def spread(pixels):
+    """The largest difference in any premultiplied channel across a run of pixels."""
+    return max(max(p[k] for p in pixels) - min(p[k] for p in pixels) for k in range(4))
+
+
+def blur_share(svg, size):
+    """The share of painted pixels at `size` that a horizontal or vertical edge cuts through, on an 8x render.
+
+    Diagonals and curves are anti-aliased by design, as in Windows 11's small icons, so they are not counted. A
+    straight horizontal or vertical edge inside a pixel is what renders soft: in the 8 x 8 block of that pixel the
+    colour changes, while every row (a horizontal edge) or every column (a vertical edge) stays uniform."""
+    rows, painted, cut = render(svg, size * SCALE), 0, 0
+    for by in range(size):
+        for bx in range(size):
+            block = []
+            for y in range(by * SCALE, (by + 1) * SCALE):
+                row = rows[y]
+                line = []
+                for x in range(bx * SCALE, (bx + 1) * SCALE):
+                    r, g, b, a = row[x * 4:x * 4 + 4]
+                    line.append((r * a // 255, g * a // 255, b * a // 255, a))  # premultiplied: transparency counts
+                block.append(line)
+            if not any(p[3] for line in block for p in line):
+                continue
+            painted += 1
+            if spread([p for line in block for p in line]) <= SPREAD:
+                continue
+            flat_rows = all(spread(line) <= SPREAD // 4 for line in block)
+            flat_cols = all(spread([line[i] for line in block]) <= SPREAD // 4 for i in range(SCALE))
+            if flat_rows or flat_cols:
+                cut += 1
+    return cut / painted if painted else 0.0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--measure", action="store_true")
     parser.add_argument("--staged", action="store_true")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args(argv)
@@ -547,12 +596,23 @@ def main(argv=None):
         present = {m[1] for m in map(NAME.fullmatch, files) if m}
         for icon in sorted(icons):
             if icon in present:  # otherwise the whole family was removed in this commit
-                problems += check_family(icon, read)
+                drawings = {f: read(f) for f in (f"{icon}.svg", f"{icon}.16.svg", f"{icon}.24.svg")}
+                problems += check_family(icon, drawings.get)
+                if args.measure and all(drawings.values()):
+                    for size in SMALL:
+                        try:
+                            share = blur_share(drawings[f"{icon}.{size}.svg"], size)
+                            shrunk = blur_share(drawings[f"{icon}.svg"], size)
+                        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+                            problems.append(f"measure: {where}/{icon} at {size} px: {error}")
+                            continue
+                        print(f"{icon:14} {size} px  drawn {share:.2f}  main shrunk {shrunk:.2f}")
         counts[where] = len(icons)
     for problem in problems:
         print(problem)
     detail = ", ".join(f"{n} in {where}" for where, n in counts.items())
-    print(f"check_icons: {sum(counts.values())} icons ({detail}), {len(problems)} problems")
+    if not args.measure:
+        print(f"check_icons: {sum(counts.values())} icons ({detail}), {len(problems)} problems")
     return 1 if problems else 0
 
 if __name__ == "__main__":

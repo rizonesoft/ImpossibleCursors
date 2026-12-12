@@ -1,5 +1,5 @@
 """tools/check_icons.py: each refusal fires on its own fixture, each allowance holds, and the staged mode reads the
-index, not the working tree. No renderer is involved, so no child process outlives a test."""
+index, not the working tree. Only --measure needs rsvg-convert."""
 import importlib.util
 import subprocess
 from pathlib import Path
@@ -160,7 +160,9 @@ def test_small_drawing_language_refuses_what_hides_geometry(tmp_path, capsys):
 
 
 def test_main_drawing_may_use_symbols(tmp_path, capsys):
-    passes(tmp_path, capsys, main='<symbol id="demo-s"><rect x="1" width="6" height="6"/></symbol><use href="#demo-s"/>')
+    symbol = '<symbol id="demo-s"><rect x="1" width="6" height="6"/></symbol>'
+    passes(tmp_path, capsys, main=symbol + '<use href="#demo-s" x="6" y="6"/>')
+    refused(tmp_path, capsys, "space: demo.svg", main=symbol + '<use href="#demo-s"/>')
     refused(tmp_path, capsys, "refers to #demo-missing", main=CRISP + '<use href="#demo-missing"/>')
 
 
@@ -318,3 +320,28 @@ def test_main_art_stays_inside_the_live_area(tmp_path, capsys):
 def test_a_clipped_shape_is_bounded_by_its_clip(tmp_path, capsys):
     passes(tmp_path, capsys, main='<defs><clipPath id="demo-c"><rect x="8" y="8" width="32" height="32"/></clipPath></defs>'
                                   '<rect width="48" height="48" fill="#000" clip-path="url(#demo-c)"/><rect x="8" y="8" width="32" height="32" fill="#000"/>')
+
+
+def test_reference_uses_visible_tree_and_inherited_paint(tmp_path, capsys):
+    rect = '<rect x="6" y="6" width="12" height="12"/>'
+    for tag in ("defs", "clipPath", "symbol"):
+        refused(tmp_path, capsys, "empty: demo.svg", main=(
+            f'<defs><g id="demo-part"><{tag}>{rect}</{tag}></g></defs><use href="#demo-part"/>'))
+    refused(tmp_path, capsys, "empty: demo.svg", main=(
+        f'<defs><g id="demo-part">{rect}</g></defs><use href="#demo-part" fill="none" stroke="red" stroke-width="0"/>'))
+
+
+def test_reference_can_override_use_paint(tmp_path, capsys):
+    passes(tmp_path, capsys, main=(
+        '<defs><symbol id="demo-part"><rect x="6" y="6" width="12" height="12" fill="red"/></symbol></defs>'
+        '<use href="#demo-part" fill="none"/>'))
+
+
+def test_measure_compares_each_small_drawing_with_main(tmp_path, capsys):
+    family(tmp_path, main='<path d="M7 7H41V41H7Z"/>')
+    code, out = run(tmp_path, capsys, "--measure")
+    assert code == 0
+    assert len(out.splitlines()) == 2
+    for size, line in zip((16, 24), out.splitlines()):
+        assert f"{size} px  drawn 0.00  main shrunk " in line
+        assert float(line.split()[-1]) > 0
