@@ -1,10 +1,12 @@
 """Render approved 32-grid drawings to little-endian Xcursor files."""
+import hashlib
 import io
+from pathlib import Path
 import json
 import struct
 import subprocess
 
-from PIL import Image
+from PIL import Image, __version__
 
 IMAGE = 0xfffd0002
 SIZES = (24, 32, 48, 64, 96)
@@ -30,7 +32,39 @@ def validate_os(data, path):
         raise ValueError(f'{path}: invalid frame or selected pixels outside first 524288 bytes') from None
 
 
-def encode(src, drawing, hotspot):
+class FrameCache:
+    """Build acceleration only. Pack verification always renders from source."""
+
+    def __init__(self, root, publish):
+        self.folder = root / 'build/cursor-frames'
+        if self.folder.resolve() != self.folder:
+            raise ValueError('linked cursor cache')
+        self.publish = publish
+        self.version = (Path(__file__).read_bytes() + __version__.encode()
+                        + subprocess.check_output(['rsvg-convert', '--version']))
+
+
+def render(frame, size, cache):
+    if cache:
+        digest = hashlib.sha256(cache.version + frame.read_bytes()).digest()
+        path = cache.folder / f'{digest.hex()}-{size}'
+        if path.is_file() and not path.is_symlink():
+            stored = path.read_bytes()
+            pixels = stored[32:]
+            if len(pixels) == size*size*4 and stored[:32] == hashlib.sha256(digest + pixels).digest():
+                return pixels
+    png = subprocess.check_output(['rsvg-convert', '-w', str(size), '-h', str(size), frame])
+    with Image.open(io.BytesIO(png)) as image:
+        rgba = image.convert('RGBA')
+        if rgba.size != (size, size) or not rgba.getbbox():
+            raise ValueError(f'{frame}: blank or incorrectly sized')
+        pixels = rgba.convert('RGBa').tobytes('raw', 'BGRa')
+    if cache:
+        cache.publish(path, hashlib.sha256(digest + pixels).digest() + pixels)
+    return pixels
+
+
+def encode(src, drawing, hotspot, cache=None):
     if len(hotspot) != 2 or any(type(c) is not int or not 0 <= c < 32 for c in hotspot):
         raise ValueError(f'{drawing}: invalid hotspot')
     folder = src / drawing
@@ -49,12 +83,7 @@ def encode(src, drawing, hotspot):
     for size in SIZES:
         x, y = ((v * size + 16) // 32 for v in hotspot)
         for frame, delay in zip(frames, delays):
-            png = subprocess.check_output(['rsvg-convert', '-w', str(size), '-h', str(size), frame])
-            with Image.open(io.BytesIO(png)) as image:
-                rgba = image.convert('RGBA')
-                if rgba.size != (size, size) or not rgba.getbbox():
-                    raise ValueError(f'{frame}: blank or incorrectly sized')
-                pixels = rgba.convert('RGBa').tobytes('raw', 'BGRa')
+            pixels = render(frame, size, cache)
             table.extend(struct.pack('<III', IMAGE, size, 16 + 12*count + len(chunks)))
             chunks.extend(struct.pack('<9I', 36, IMAGE, size, 1, size, size, x, y, delay))
             chunks.extend(pixels)

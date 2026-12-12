@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 from PIL import Image
-from xcursor import encode, validate_os
+from xcursor import FrameCache, encode, validate_os
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -24,7 +24,7 @@ def name(value):
     return value
 
 
-def outputs(root):
+def outputs(root, cache=None):
     defaults = read(root / 'defaults.json')
     cursors = root / 'cursors'
     names = read(cursors / 'names.json')
@@ -83,7 +83,7 @@ def outputs(root):
             info = read(src / 'hotspots.json')
             if info['grid'] != 32 or set(info['hotspots']) != set(names.values()):
                 raise ValueError(f'{src}: incomplete hotspot map')
-            images = {d: encode(src, d, info['hotspots'][d]) for d in sorted(set(names.values()))}
+            images = {d: encode(src, d, info['hotspots'][d], cache) for d in sorted(set(names.values()))}
         for alias, drawing in sorted(names.items()):
             path = root / folder / alias
             data = images[drawing] if drawn else path.read_bytes()
@@ -112,7 +112,7 @@ def publish(path, data):
 
 
 def pack(root, build=False):
-    files = outputs(root)
+    files = outputs(root, FrameCache(root, publish) if build else None)
     for path in files:
         if path.resolve() != path:
             raise ValueError(f'{path}: linked output path')

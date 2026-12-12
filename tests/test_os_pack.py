@@ -255,3 +255,23 @@ sys.exit(int(os.getenv('FAIL') == 'after'))
     assert len(events) == 3
     assert all(len(k.encode()) <= 100 and len(v[0][-1].encode()) <= 120 for k, v in events.items())
     assert 'é' * 100 in list(events.values())[-1][1]
+
+
+def test_rebuild_only_renders_changed_frames(small, monkeypatch):
+    import pack
+    import xcursor
+    render = xcursor.subprocess.check_output
+    calls = []
+
+    def record(argv, **kwargs):
+        if argv[0] == 'rsvg-convert' and '--version' not in argv:
+            calls.append(argv)
+        return render(argv, **kwargs)
+
+    monkeypatch.setattr(xcursor.subprocess, 'check_output', record)
+    pack.pack(small, True)
+    assert not calls
+    shutil.copy(ROOT / 'cursors/mac/src/wait/02.svg', small / 'cursors/mac/src/wait/00.svg')
+    pack.pack(small, True)
+    assert len(calls) == 5
+    pack.pack(small)
