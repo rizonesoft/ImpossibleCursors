@@ -16,7 +16,7 @@ from check_icons import render
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = (16, 20, 24, 32, 48, 64, 72, 96, 128, 256)
-FAMILIES = {"apps": SIZES, "system-16": (16,)}
+FAMILIES = {"apps": SIZES, "system-16": (16,), "system-24": (20, 24)}
 GROUNDS = {"light": 243, "dark": 32}
 
 
@@ -54,6 +54,17 @@ def composite(image, level):
     return result
 
 
+def check_edges(svg, size, name):
+    """Keep the pixel scale and expose an extra half-canvas on each side."""
+    expanded = svg.replace('viewBox="0 0 48 48"', 'viewBox="-24 -24 96 96"', 1)
+    if expanded == svg:
+        raise ValueError(f"unexpected viewBox for {name}")
+    image = Image.frombytes("RGBA", (size*2, size*2), b"".join(render(expanded, size*2)))
+    x, y, right, bottom = image.getchannel("A").getbbox()
+    if min(x, y, size*2-right, size*2-bottom) < size//2:
+        raise ValueError(f"spill outside {name} at {size} px")
+
+
 def measure(root, name, size, digests, directory="apps"):
     suffix = ".16" if size == 16 else ".24" if size <= 24 else ""
     source = f"{directory}/{name}{suffix}.svg"
@@ -82,6 +93,8 @@ def measure(root, name, size, digests, directory="apps"):
                export_sha256=digests.get(export), pixels_sha256=sha256(image.tobytes()).hexdigest(),
                x=x, y=y, right=right, bottom=bottom, clearance=min(x, y, size-right, size-bottom),
                weight=round(ImageStat.Stat(alpha).mean[0] / 255, 5))
+    if directory == "src" and row["clearance"] == 0:
+        check_edges(data.decode(), size, name)
     for ground, level in GROUNDS.items():
         luma = composite(image, level).convert("L")
         delta = ImageChops.difference(luma, Image.new("L", image.size, level))
@@ -99,15 +112,43 @@ def verify(names, current, saved, report, sizes=SIZES):
         raise ValueError("stale measurements or size coverage")
     if f"Measurement SHA-256 `{sha256(current).hexdigest()}`" not in report.splitlines():
         raise ValueError("inspection does not cover the current measurements")
-    observed = re.findall(r"^- ([a-z0-9_]+) [|] ([0-9]+) px [|] light pass [|] dark pass [|] (?=.*[A-Za-z])\S.*$",
-                          report, re.MULTILINE)
+    observed = []
+    pending = []
+    for line in report.splitlines():
+        match = re.fullmatch(r"- ([a-z0-9_]+) [|] ([0-9]+) px [|] (.*)", line)
+        if not match:
+            continue
+        name, size, details = match.groups()
+        fields = details.split(" | ")
+        if len(fields) == 3 and sizes in (SIZES, (16,)):
+            # Existing app and 16 px reports share one description across grounds.
+            fields.insert(1, fields[-1])
+        if len(fields) not in (4, 6):
+            raise ValueError("incomplete visual observations")
+        unresolved = []
+        for ground, verdict, note in (("light", *fields[:2]), ("dark", *fields[2:4])):
+            if not re.search("[a-zA-Z]", note) or re.search(r"(?i)\b(todo|tbd|placeholder)\b", note):
+                raise ValueError("missing visual observations")
+            if verdict == ground + " pending":
+                unresolved.append((name, size, ground))
+            elif verdict != ground + " pass":
+                raise ValueError("invalid visual observations")
+        if unresolved:
+            if (len(fields) != 6 or not re.fullmatch(r"owner [a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+", fields[4])
+                    or not re.fullmatch(r"disposition D[0-9]+ T[0-9]+ §[0-9]+ .+", fields[5])):
+                raise ValueError("unassigned visual observations")
+            pending.extend(unresolved)
+        elif len(fields) != 4:
+            raise ValueError("unexpected handoff in visual observations")
+        observed.append((name, size))
     expected = [(name, str(size)) for name in names for size in sizes]
     if sorted(observed) != sorted(expected):
         raise ValueError("missing or duplicate visual observations")
+    return pending
 
 
 def small_sheets(folder, names, images, sizes):
-    """Compare native drawings on the left to the shipped 48 px main drawing on the right."""
+    """Compare small drawings in increasing order with the main drawing on the right."""
     folder.mkdir(parents=True, exist_ok=True)
     for ground, level in GROUNDS.items():
         for start in range(0, len(names), 44):
@@ -116,8 +157,8 @@ def small_sheets(folder, names, images, sizes):
             for i, name in enumerate(names[start:start + 44]):
                 x, y = (i % 4) * 240, (i // 4) * 78
                 label.text((x + 12, y + 2), name, fill=(255-level,) * 3)
-                for j, size in enumerate((*sizes, 48)):
-                    page.paste(composite(images[name, size], level), (x + 12 + j * 64, y + 40 - size // 2))
+                for j, size in enumerate(sizes):
+                    page.paste(composite(images[name, size], level), (x + 12 + j * 54, y + 40 - size // 2))
             page.save(folder / f"{ground}-{start // 44 + 1:02}.png")
 
 
@@ -156,15 +197,23 @@ def main():
     system = args.family != "apps"
     directory = "src" if system else "apps"
     names, digests = inventory(ROOT, args.family), hashes(ROOT)
+    comparison = tuple(sorted({16, *sizes, 48})) if system and (args.sheets or args.family == "system-24") else ()
     states = {size: {} for size in sizes}
     output = io.StringIO()
     images = {}
     writer = None
     for name in names:
-        if system and args.sheets:
-            _, images[name, 48] = measure(ROOT, name, 48, digests, directory)
+        references = {}
+        for reference in comparison:
+            if reference not in sizes:
+                ref, picture = measure(ROOT, name, reference, digests, directory)
+                if args.sheets:
+                    images[name, reference] = picture
+                if args.family == "system-24":
+                    references[f"reference_{reference}_sha256"] = ref["pixels_sha256"]
         for size in sizes:
             row, image = measure(ROOT, name, size, digests, directory)
+            row.update(references)
             if system and name.startswith("recycle_bin_"):
                 states[size][name] = row["pixels_sha256"]
             if args.sheets:
@@ -179,12 +228,14 @@ def main():
     path = ROOT / f"docs/quality/{args.family}.csv"
     data = output.getvalue().encode()
     if args.check:
-        verify(names, data, path.read_bytes(), path.with_suffix(".md").read_text(), sizes)
+        pending = verify(names, data, path.read_bytes(), path.with_suffix(".md").read_text(), sizes)
+        for name, size, ground in pending:
+            print(f"Pending repair: {name} {size} px on {ground}")
     elif not path.exists() or path.read_bytes() != data:
         save(path, data)
     if args.sheets:
         if system:
-            small_sheets(args.sheets, names, images, sizes)
+            small_sheets(args.sheets, names, images, comparison)
         else:
             sheets(args.sheets, names, images)
     print(f"{args.family}: {len(names) * len(sizes)} views on each ground in {time.monotonic() - start:.3f}s")

@@ -7,19 +7,19 @@ import icon_quality as qa
 from gitfixtures import REPO
 
 
-@pytest.mark.parametrize("directory,name", [("apps", "browser"), ("src", "camera")])
-def test_stale_export_even_with_updated_hash(tmp_path, directory, name):
-    source = f"{directory}/{name}.16.svg"
-    export = f"16/{name}.png"
+@pytest.mark.parametrize("directory,name,size", [("apps", "browser", 16), ("src", "camera", 16), ("src", "camera", 24)])
+def test_stale_export_even_with_updated_hash(tmp_path, directory, name, size):
+    source = f"{directory}/{name}.{size}.svg"
+    export = f"{size}/{name}.png"
     for old, new in [("icons/" + source, "icons/" + source),
-                     ("icons/color/16/calendar.png", "icons/color/" + export)]:
+                     (f"icons/color/{size}/calendar.png", "icons/color/" + export)]:
         path = tmp_path / new
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / old, path)
     hashes = {key: hashlib.sha256((tmp_path / base / key).read_bytes()).hexdigest()
               for base, key in [("icons", source), ("icons/color", export)]}
     with pytest.raises(ValueError, match="pixels"):
-        qa.measure(tmp_path, name, 16, hashes, directory)
+        qa.measure(tmp_path, name, size, hashes, directory)
 
 
 def test_changed_measurement_or_missing_observation():
@@ -100,13 +100,13 @@ def test_identical_recycle_states():
         qa.check_states({"recycle_bin_empty": "same", "recycle_bin_full": "same"})
 
 
-@pytest.mark.parametrize("family", ["apps", "system-16"])
+@pytest.mark.parametrize("family", list(qa.FAMILIES))
 def test_cli_reads_own_report(tmp_path, monkeypatch, family):
     import sys
     (tmp_path / "docs/quality").mkdir(parents=True)
     for path in ("design", "icons"):
         (tmp_path / path).symlink_to(REPO / path)
-    for name in ("apps", "system-16"):
+    for name in qa.FAMILIES:
         for ext in ("csv", "md"):
             path = f"docs/quality/{name}.{ext}"
             shutil.copyfile(REPO / path, tmp_path / path)
@@ -117,12 +117,13 @@ def test_cli_reads_own_report(tmp_path, monkeypatch, family):
         qa.main()
 
 
-def test_missing_system_drawing(tmp_path):
+@pytest.mark.parametrize("size", [16, 24])
+def test_missing_system_drawing(tmp_path, size):
     (tmp_path / "design").symlink_to(REPO / "design")
     shutil.copytree(REPO / "icons/src", tmp_path / "icons/src")
-    (tmp_path / "icons/src/camera.16.svg").unlink()
-    with pytest.raises(ValueError, match="camera.16.svg"):
-        qa.inventory(tmp_path, "system-16")
+    (tmp_path / f"icons/src/camera.{size}.svg").unlink()
+    with pytest.raises(ValueError, match=f"camera.{size}.svg"):
+        qa.inventory(tmp_path, f"system-{size}")
 
 
 def test_system_measurements_and_observations():
@@ -135,12 +136,13 @@ def test_system_measurements_and_observations():
         qa.verify(names, data, data, report.replace("- camera |", "- xxx |"), (16,))
 
 
-def test_system_16_strokes_cover_one_pixel():
+@pytest.mark.parametrize("size", [16, 24])
+def test_system_strokes_cover_one_pixel(size):
     from xml.etree import ElementTree
     thin = []
-    for path in sorted((REPO / "icons/src").glob("*.16.svg")):
+    for path in sorted((REPO / "icons/src").glob(f"*.{size}.svg")):
         for node in ElementTree.parse(path).iter():
-            if node.get("stroke", "none") != "none" and float(node.get("stroke-width", "1")) < 3:
+            if node.get("stroke", "none") != "none" and float(node.get("stroke-width", "1")) < 48 / size:
                 thin.append((path.name, node.get("stroke-width")))
     assert not thin, thin
 
@@ -163,3 +165,72 @@ def test_missing_visual_note_with_pass_labels(placeholder):
     lines[index] = lines[index].rsplit(" | ", 1)[0] + " | " + placeholder
     with pytest.raises(ValueError, match="observations"):
         qa.verify(qa.inventory(REPO, "system-16"), data, data, "\n".join(lines), (16,))
+
+
+@pytest.mark.parametrize("size", [20, 24])
+def test_shared_system_drawing(size):
+    assert size in qa.FAMILIES["system-24"]
+    row, image = qa.measure(REPO, "camera", size, qa.hashes(REPO), "src")
+    assert image.size == (size, size)
+    assert row["source"] == "src/camera.24.svg"
+    assert row["export"] == ("24/camera.png" if size == 24 else None)
+
+
+@pytest.mark.parametrize("size,x,y,w,h", [(20, 8, 8, 10, 4), (24, 10, 9, 11, 6)])
+def test_caption_counters_at_shared_sizes(size, x, y, w, h):
+    from PIL import Image
+    svg = (REPO / "icons/src/live_captions.24.svg").read_text()
+    im = Image.frombytes("RGBA", (size, size), b"".join(qa.render(svg, size))).convert("L")
+    rows = ["".join("#" if im.getpixel((i, j)) < 140 else "." for i in range(x, x+w))
+            for j in range(y, y+h)]
+    bar, stem = ("####..####", "#.....#...") if size == 20 else ("####...####", "#......#...")
+    assert rows == [bar] * (h//2 - 1) + [stem, stem] + [bar] * (h//2 - 1)
+
+
+def test_each_ground_needs_a_result_and_description():
+    header = f"Measurement SHA-256 `{hashlib.sha256(b'a').hexdigest()}`\n"
+    row = "- camera | 20 px | light pass | Lens ring clear | dark pending | Lens vanishes"
+    handoff = " | owner impossible/main | disposition D03 T01 §2 consumer repair"
+    for bad in [row, row + " | owner impossible/main", (row + handoff).replace("Lens vanishes", "TODO"),
+                row.replace("pending", "pass").replace("Lens ring clear", "...")]:
+        with pytest.raises(ValueError, match="observations"):
+            qa.verify(["camera"], b"a", b"a", header + bad, (20,))
+    assert qa.verify(["camera"], b"a", b"a", header + row + handoff, (20,)) == [("camera", "20", "dark")]
+
+
+def test_reject_todo_in_shared_note():
+    header = f"Measurement SHA-256 `{hashlib.sha256(b'a').hexdigest()}`\n"
+    with pytest.raises(ValueError, match="observations"):
+        qa.verify(["camera"], b"a", b"a", header + "- camera | 16 px | light pass | dark pass | TODO", (16,))
+
+
+@pytest.mark.parametrize("size", [20, 24])
+def test_outside_viewbox(size):
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="-4" width="20" height="24"/></svg>'
+    with pytest.raises(ValueError, match="spill"):
+        qa.check_edges(svg, size, "camera")
+    qa.check_edges(svg.replace('x="-4"', 'x="0"'), size, "camera")
+
+
+@pytest.mark.parametrize("changed", [16, 48])
+def test_changed_reference_invalidates_record(tmp_path, monkeypatch, changed):
+    import sys
+    (tmp_path / "docs/quality").mkdir(parents=True)
+    monkeypatch.setattr(qa, "ROOT", tmp_path)
+    monkeypatch.setattr(qa, "inventory", lambda *_: ["recycle_bin_empty", "recycle_bin_full"])
+    monkeypatch.setattr(qa, "hashes", lambda *_: {})
+    revisions = {}
+
+    def measure(root, name, size, *args):
+        return {"pixels_sha256": name + str(size) + revisions.get(size, "")}, None
+
+    monkeypatch.setattr(qa, "measure", measure)
+    monkeypatch.setattr(sys, "argv", ["icon_quality.py", "system-24"])
+    qa.main()
+    path = tmp_path / "docs/quality/system-24.csv"
+    original = path.read_bytes()
+    revisions[changed] = "altered"
+    qa.main()
+    assert original != path.read_bytes()
+    with pytest.raises(ValueError, match="measurements"):
+        qa.verify([], path.read_bytes(), original, "")
