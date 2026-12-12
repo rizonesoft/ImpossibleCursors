@@ -16,6 +16,7 @@ rendering, as Impossible SDK's banners are.
 import base64
 import glob
 from hashlib import sha256
+from functools import cache
 import json
 import os
 import shutil
@@ -91,17 +92,32 @@ def require_face(faces, actual, wanted):
         raise ValueError(f'Plus Jakarta Sans {wanted} unavailable')
 
 
+def loaded_fonts(weights,responses):
+    for weight in ('700','800'):
+        if weight not in weights:
+            raise ValueError(f'Plus Jakarta Sans {weight} not loaded')
+    expected = '153fc85b70298beeb1d61a5f723331649e7f23bb77302a66e61cb3e2fbdb5e79'
+    fonts = [sha256(r.body()).hexdigest() for r in responses if r.request.resource_type == 'font']
+    if not fonts or set(fonts) != {expected}:
+        raise ValueError('unexpected Plus Jakarta Sans font file')
+
+
 def shoot(browser, html, out, width, height, scale):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         engine = pw.chromium.launch(executable_path=browser, args=[f'--force-device-scale-factor={scale}'])
         try:
             tab = engine.new_page(viewport=dict(width=width,height=height), device_scale_factor=scale)
+            responses = []
+            tab.on("response",lambda response: responses.append(response))
             tab.set_content(html)
             tab.evaluate("""async () => {
                 await document.fonts.ready
                 await Promise.all([...document.images].map(img => img.decode()))
             }""")
+            weights = tab.evaluate("""() => [...document.fonts].filter(f =>
+                f.status === 'loaded' && f.family.includes('Plus Jakarta Sans')).map(f => f.weight)""")
+            loaded_fonts(weights,responses)
             session = tab.context.new_cdp_session(tab)
             session.send('DOM.enable')
             session.send('CSS.enable')
@@ -154,6 +170,7 @@ def pending():
     if not record.is_file():
         return outputs()
     hashes = json.loads(record.read_bytes())['files']
+    @cache
     def same(name):
         local = name in outputs() or name.startswith('icon/')
         file = (HERE if local else ROOT)/name
@@ -206,21 +223,52 @@ def validate(path, size, mode):
         raise ValueError(f'{path.name}: missing render')
     with Image.open(path,formats=['PNG']) as image:
         image.load()
-        if image.size != size or image.mode != mode or not image.getbbox() or image.convert('L').getextrema()[0] == image.convert('L').getextrema()[1]:
+        if image.size != size or image.mode != mode or not image.getbbox():
             raise ValueError(f'{path.name}: invalid render')
+        if mode == 'RGB':
+            # The title, palette and icon strip each need substantial ink.
+            boxes = ([(365,350,920,430),(520,90,760,321),(470,505,810,550)] if size == (1280,640)
+                     else [(220,180,1200,320),(1840,110,2340,610),(220,449,888,537)])
+            for box in boxes:
+                hist = image.crop(box).convert('L').histogram()
+                if min(sum(hist[:168]),sum(hist[185:])) < sum(hist)*0.02:
+                    raise ValueError(f'{path.name}: incomplete region {box}')
 
 
 def publish(folder):
-    for source in sorted(folder.rglob('*')):
-        if source.is_file():
+    # Stage both the new bytes and recovery links before touching any live path.
+    tmp = Path(tempfile.mkdtemp(dir=HERE.parent))
+    changes = []
+    installed = []
+    try:
+        for source in sorted(folder.rglob('*')):
+            if not source.is_file():
+                continue
             dest = HERE/source.relative_to(folder)
             if dest.is_file() and dest.read_bytes() == source.read_bytes():
                 continue
             dest.parent.mkdir(exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
-                staged = Path(tmp)/dest.name
-                shutil.copyfile(source, staged)
-                staged.replace(dest)
+            staged = tmp/f'new-{len(changes)}'
+            backup = tmp/f'old-{len(changes)}'
+            shutil.copyfile(source,staged)
+            if dest.exists():
+                os.link(dest,backup)
+            changes.append((dest,staged,backup))
+        for dest,staged,backup in changes:
+            staged.replace(dest)
+            installed.append((dest,backup))
+    except BaseException:
+        try:
+            for dest,backup in reversed(installed):
+                if backup.exists():
+                    os.replace(backup,dest)
+                else:
+                    dest.unlink()
+        except OSError as error:
+            raise RuntimeError(f'publication rollback failed, recovery files in {tmp}') from error
+        shutil.rmtree(tmp)
+        raise
+    shutil.rmtree(tmp)
 
 
 def main():

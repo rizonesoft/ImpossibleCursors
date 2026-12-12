@@ -92,6 +92,11 @@ def inspect(folder):
                           luma=list(flat.convert('L').getextrema()),decision=decision)
         if folder:
             flat.save(folder/(key.replace('/','_')+'.png'))
+    for path,proof in zip(DRAWINGS,[REPORT.with_name('brand-mark-48.png'),art.HERE/'png/icon-48.png']):
+        with Image.open(proof) as im:
+            qa.require(im.size == (48,48),path)
+            for mode in qa.GROUNDS:
+                add(f'{path}/{mode}',im,mode)
     for n,im in ico(art.HERE/'icon.ico'):
         for mode in qa.GROUNDS:
             add(f'ico/{n}/{mode}',im,mode)
@@ -126,7 +131,9 @@ def replay(markup,folder):
                        f'png/{size}: drawing')
         resize = runpy.run_path(str(ROOT/'scripts/campaign-icon.py'))['resize']
         drawings = {}
-        for src in DRAWINGS:
+        for src, proof in zip(DRAWINGS,[REPORT.with_name('brand-mark-48.png'),art.HERE/'png/icon-48.png']):
+            native = art.run(['rsvg-convert',str(art.HERE/src)])
+            qa.require(native == proof.read_bytes(), f'{src}: stale native proof')
             data = art.run(['rsvg-convert','-w','256',str(art.HERE/src)])
             drawings[src] = Image.open(io.BytesIO(data)).convert('RGBA').tobytes()
         for size,frame in ico(art.HERE/'icon.ico'):
@@ -166,6 +173,8 @@ def main():
     parser.add_argument('--render',action='store_true')
     parser.add_argument('--previews',type=Path)
     args = parser.parse_args()
+    if not args.check and not args.render:
+        parser.error('creating evidence requires --render')
     start = time.monotonic()
     markup = picture((ROOT/'README.md').read_text())
     files = sources()

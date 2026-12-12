@@ -49,7 +49,8 @@ def test_icon_resolution():
             assert art.uri(art.ROOT/f'icons/color/{size}/{name}.png') in html
 
 
-def test_no_rewrite(family):
+def test_no_rewrite(family,monkeypatch):
+    monkeypatch.setattr(art,"pending",lambda: ["png/icon-48.png"])
     before = snapshot(family)
     art.main()
     assert snapshot(family) == before
@@ -90,3 +91,62 @@ def test_offline_no_changes(family,monkeypatch):
     before = snapshot(family)
     art.main()
     assert snapshot(family) == before
+
+
+@pytest.mark.parametrize('failure',['copy','replace'])
+def test_publish_failure(family,monkeypatch,failure):
+    staging = family.parent/'new'
+    staging.mkdir()
+    for name in art.PROMOS:
+        (staging/name).write_bytes(b'changed')
+    before = snapshot(family)
+    owner, attr = (shutil,'copyfile') if failure == 'copy' else (art.Path,'replace')
+    real = getattr(owner,attr)
+    calls = []
+    def failing(*args,**kwargs):
+        calls.append(True)
+        if len(calls)==2:
+            raise OSError('disk')
+        return real(*args,**kwargs)
+    monkeypatch.setattr(owner,attr,failing)
+    with pytest.raises(OSError,match='disk'):
+        art.publish(staging)
+    assert snapshot(family) == before
+
+
+def test_partial(tmp_path):
+    path = tmp_path/'social-preview.png'
+    im = Image.new('RGB',(1280,640),'white')
+    im.putpixel((0,0),(0,0,0))
+    im.save(path)
+    with pytest.raises(ValueError,match=path.name):
+        art.validate(path,im.size,'RGB')
+
+
+def test_loaded():
+    with pytest.raises(ValueError,match='800'):
+        art.loaded_fonts(['700'],[])
+
+
+def test_no_unverified_record(monkeypatch):
+    from tools import brand_quality as qa
+    monkeypatch.setattr(sys,'argv',['qa'])
+    with pytest.raises(SystemExit):
+        qa.main()
+
+
+def test_svg_views():
+    from tools import brand_quality as qa
+    views = qa.inspect(None)
+    assert all(f'{path}/{ground}' in views for path in qa.DRAWINGS for ground in ('light','dark'))
+
+
+def test_once(family,monkeypatch):
+    calls = []
+    real = art.Path.read_bytes
+    def record(self):
+        calls.append(self)
+        return real(self)
+    monkeypatch.setattr(art.Path,'read_bytes',record)
+    art.pending()
+    assert len(calls) == len(set(calls))
