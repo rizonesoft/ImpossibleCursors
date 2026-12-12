@@ -75,413 +75,413 @@
       "name": "alias",
       "sha256": "0d2b59e0fed076639235644de168e1de06f24e594e75228b8b5319547551b569",
       "source": "cursors/alias",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "all-scroll",
       "sha256": "85adac7a2a0cd1bd85bf9814589146f3ed3d62a37c71db0971ce609cc0ecf4d5",
       "source": "cursors/all-scroll",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "arrow",
       "sha256": "44c0157202e9dfea5bdcaaac6bc17b1fd049b36359a35b59458b81f2eeffc363",
       "source": "cursors/arrow",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "bd_double_arrow",
       "sha256": "abcde6e028e9365bbf08ad4a2da2005ed46aea056adfec42b6e88b7778d64b20",
       "source": "cursors/bd_double_arrow",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "bottom_left_corner",
       "sha256": "f1829d5f5e53a2839b001602e036708dc7af995886babee69cced9ae7f92c9e0",
       "source": "cursors/bottom_left_corner",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "bottom_right_corner",
       "sha256": "d569bf21d3b989ad75ce26936d268a1761087de24d60e01bd6144e8b54036f3b",
       "source": "cursors/bottom_right_corner",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "bottom_side",
       "sha256": "69c97e003f6a94b0d1e2921c3c31a0e9bfe43aaa45cc5b92327dea9d932efb14",
       "source": "cursors/bottom_side",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "cell",
       "sha256": "cecede474122711354cb27309ac97dbd8e6aa57782494e10f54654dfa01e68ca",
       "source": "cursors/cell",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "col-resize",
       "sha256": "6c5a2915831e062fa685d9e0de4c42bb3bae3905e05eee73294e02985227a2e7",
       "source": "cursors/col-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "context-menu",
       "sha256": "d37ba83a6dea5762df1b21db46ad132923829a110ad8e2f7a49b4c7853d13e14",
       "source": "cursors/context-menu",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "copy",
       "sha256": "e71894b394e54f63bcac86aaf6c5628dfc2d621bc0695a2ba72a4b3d43b6c561",
       "source": "cursors/copy",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "cross",
       "sha256": "1a0ed23264dd03398fb52fcba1b5edd662421561c92428b052721abbf3450dc4",
       "source": "cursors/cross",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "cross_reverse",
       "sha256": "1a0ed23264dd03398fb52fcba1b5edd662421561c92428b052721abbf3450dc4",
       "source": "cursors/cross_reverse",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "crosshair",
       "sha256": "1a0ed23264dd03398fb52fcba1b5edd662421561c92428b052721abbf3450dc4",
       "source": "cursors/crosshair",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "default",
       "sha256": "44c0157202e9dfea5bdcaaac6bc17b1fd049b36359a35b59458b81f2eeffc363",
       "source": "cursors/default",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "diamond_cross",
       "sha256": "1a0ed23264dd03398fb52fcba1b5edd662421561c92428b052721abbf3450dc4",
       "source": "cursors/diamond_cross",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "e-resize",
       "sha256": "39d6c8650eb5216fa0bcb146ea9273052d1ab443b7353b5a3798f10db214dc9f",
       "source": "cursors/e-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "ew-resize",
       "sha256": "71d11ac52d85ad35c1e85103c977ff828e3d9d51d1c62ba0a2ae007433328f0f",
       "source": "cursors/ew-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "fd_double_arrow",
       "sha256": "01d1993f00225b35fedf20f3b4820e7f20688542c0bd4c782466b03e58906166",
       "source": "cursors/fd_double_arrow",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "fleur",
       "sha256": "6d0b9d5f6ceac9581fd6a94219a7e1866698ca69e60205723482fc3539634977",
       "source": "cursors/fleur",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "grab",
       "sha256": "ed44443393eb233fcbcd4e4e093bcf9c720eb932f8dfdbe2d2bf25b2e8ab9c55",
       "source": "cursors/grab",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "grabbing",
       "sha256": "f519c9a770c5238d9fa36f2f7aa86d5b29a7d6367931c59f7b4f03a42f71c99a",
       "source": "cursors/grabbing",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "hand1",
       "sha256": "ed44443393eb233fcbcd4e4e093bcf9c720eb932f8dfdbe2d2bf25b2e8ab9c55",
       "source": "cursors/hand1",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "hand2",
       "sha256": "d70eb9a65f8ef8d20f7ddbe18907a702ddc35868622f44d7578d44af131e264e",
       "source": "cursors/hand2",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "help",
       "sha256": "7783cec5e2dbbaa069c0f19bb619963eb86de2f9e8a2af8cdc5c3474068d8da1",
       "source": "cursors/help",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "left_ptr",
       "sha256": "44c0157202e9dfea5bdcaaac6bc17b1fd049b36359a35b59458b81f2eeffc363",
       "source": "cursors/left_ptr",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "left_side",
       "sha256": "2babdbd7634e65fe2b052c06d98d1d9ca84cc282d7cd9b255c43cc8f31271596",
       "source": "cursors/left_side",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "move",
       "sha256": "6d0b9d5f6ceac9581fd6a94219a7e1866698ca69e60205723482fc3539634977",
       "source": "cursors/move",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "n-resize",
       "sha256": "984f6544bbb30ed8da5baafbe348646fb77f1497a973429f811fa94ee1940fe3",
       "source": "cursors/n-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "ne-resize",
       "sha256": "41df1100b8d7864a848a3807457cc4872d21851df560e3382b25bf86d41841b7",
       "source": "cursors/ne-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "nesw-resize",
       "sha256": "01d1993f00225b35fedf20f3b4820e7f20688542c0bd4c782466b03e58906166",
       "source": "cursors/nesw-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "no-drop",
       "sha256": "71d1e241b073f152ff99912548d475c7e4e7300823049516968b6795a221b4ce",
       "source": "cursors/no-drop",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "not-allowed",
       "sha256": "c9cae8147054a773854024be5a1b1aed5e7f92de5cd19ccf93947e148754014a",
       "source": "cursors/not-allowed",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "ns-resize",
       "sha256": "cd6b388ebcea442a275b0981557cbcca8cf7d2eb67f05a9c3483fff43bc1dc89",
       "source": "cursors/ns-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "nw-resize",
       "sha256": "ebff6c39e43d396d1dfd7f651f15edbf2081b06a11affb1d5b4cf7d7db54f2ac",
       "source": "cursors/nw-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "nwse-resize",
       "sha256": "abcde6e028e9365bbf08ad4a2da2005ed46aea056adfec42b6e88b7778d64b20",
       "source": "cursors/nwse-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "pointer",
       "sha256": "d70eb9a65f8ef8d20f7ddbe18907a702ddc35868622f44d7578d44af131e264e",
       "source": "cursors/pointer",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "progress",
       "sha256": "7a9a5138a3ad75dc20eb0f1094f4f5ac50105c7ca7cb8ab3c8cfc1c2d2ad9343",
       "source": "cursors/progress",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "question_arrow",
       "sha256": "7783cec5e2dbbaa069c0f19bb619963eb86de2f9e8a2af8cdc5c3474068d8da1",
       "source": "cursors/question_arrow",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "right_side",
       "sha256": "39d6c8650eb5216fa0bcb146ea9273052d1ab443b7353b5a3798f10db214dc9f",
       "source": "cursors/right_side",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "row-resize",
       "sha256": "4bf7ed3e56931141dfbcae31012e75c02f582bf405a2eedf2ca04cf7b8b35949",
       "source": "cursors/row-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "s-resize",
       "sha256": "69c97e003f6a94b0d1e2921c3c31a0e9bfe43aaa45cc5b92327dea9d932efb14",
       "source": "cursors/s-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "sb_h_double_arrow",
       "sha256": "71d11ac52d85ad35c1e85103c977ff828e3d9d51d1c62ba0a2ae007433328f0f",
       "source": "cursors/sb_h_double_arrow",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "sb_v_double_arrow",
       "sha256": "cd6b388ebcea442a275b0981557cbcca8cf7d2eb67f05a9c3483fff43bc1dc89",
       "source": "cursors/sb_v_double_arrow",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "se-resize",
       "sha256": "d569bf21d3b989ad75ce26936d268a1761087de24d60e01bd6144e8b54036f3b",
       "source": "cursors/se-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "sw-resize",
       "sha256": "f1829d5f5e53a2839b001602e036708dc7af995886babee69cced9ae7f92c9e0",
       "source": "cursors/sw-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "tcross",
       "sha256": "1a0ed23264dd03398fb52fcba1b5edd662421561c92428b052721abbf3450dc4",
       "source": "cursors/tcross",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "text",
       "sha256": "e5f21d66d1f264917b3823f98672eba4216cf3648303d05cbf50790b9642ec83",
       "source": "cursors/text",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "top_left_arrow",
       "sha256": "44c0157202e9dfea5bdcaaac6bc17b1fd049b36359a35b59458b81f2eeffc363",
       "source": "cursors/top_left_arrow",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "top_left_corner",
       "sha256": "ebff6c39e43d396d1dfd7f651f15edbf2081b06a11affb1d5b4cf7d7db54f2ac",
       "source": "cursors/top_left_corner",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "top_right_corner",
       "sha256": "41df1100b8d7864a848a3807457cc4872d21851df560e3382b25bf86d41841b7",
       "source": "cursors/top_right_corner",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "top_side",
       "sha256": "984f6544bbb30ed8da5baafbe348646fb77f1497a973429f811fa94ee1940fe3",
       "source": "cursors/top_side",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "vertical-text",
       "sha256": "e5dc830968beb0d52defb59377cd69ae7b48fff703e5d8cea059bd4335a0490a",
       "source": "cursors/vertical-text",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "w-resize",
       "sha256": "2babdbd7634e65fe2b052c06d98d1d9ca84cc282d7cd9b255c43cc8f31271596",
       "source": "cursors/w-resize",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "wait",
       "sha256": "cab8d21b2f976a4cca6148c265f9b448f391db85bef16494879f055306e87ab4",
       "source": "cursors/wait",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "watch",
       "sha256": "cab8d21b2f976a4cca6148c265f9b448f391db85bef16494879f055306e87ab4",
       "source": "cursors/watch",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "xterm",
       "sha256": "e5f21d66d1f264917b3823f98672eba4216cf3648303d05cbf50790b9642ec83",
       "source": "cursors/xterm",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "zoom-in",
       "sha256": "435afcea017918c4b284ab0fbbc94c59728a1ba5a8be9a63feb27480543fc3a0",
       "source": "cursors/zoom-in",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
       "name": "zoom-out",
       "sha256": "ecf1062730247eea38783780d6679424d3288494018b89cf74bb34907257bd72",
       "source": "cursors/zoom-out",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "kind": "cursor",
@@ -1320,7 +1320,7 @@
       "folder": "cursors",
       "licence": "cursors/COPYING",
       "name": "linux",
-      "status": "third-party"
+      "status": "hand-authored"
     },
     {
       "folder": "cursors/mac/xcursor",

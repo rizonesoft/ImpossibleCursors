@@ -1,6 +1,6 @@
 """Announce a verified Brand tag to Impossible OS."""
 import argparse
-import io
+import hashlib
 import os
 import re
 import subprocess
@@ -11,6 +11,10 @@ from pathlib import Path
 from pack import ROOT, pack
 
 
+ORIGIN = re.compile(r'(?:https://github[.]com/|git@github[.]com:|ssh://git@github[.]com/)'
+                    r'rizonesoft/impossiblebrand(?:[.]git)?', re.I)
+
+
 def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT, env={**os.environ, 'GIT_NO_REPLACE_OBJECTS': '1'})
 
@@ -18,15 +22,25 @@ def git(*args):
 def announce(tag, changes):
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', tag) or not changes.strip() or len(changes.splitlines()) != 1:
         raise ValueError('expected a release tag and one line describing the changes')
+    url = git('remote', 'get-url', 'origin').decode().strip()
+    if not ORIGIN.fullmatch(url):
+        raise ValueError('origin must point to github.com/rizonesoft/ImpossibleBrand')
+    subject = f'Brand release {tag}: {changes}'
+    if len(subject.encode()) > 120:
+        subject = subject.encode()[:117].decode('utf8', 'ignore') + '...'
     ref = 'refs/tags/' + tag
     commit = git('rev-parse', '--verify', ref + '^{commit}').decode().strip()
+    body = f'{tag} {commit}\n{changes}\n'
+    if len(body.encode()) > 16384:
+        raise ValueError('release description exceeds Heliograph body limit')
     git('fetch', '--no-tags', 'origin', 'refs/heads/main')
     main = git('rev-parse', 'FETCH_HEAD').decode().strip()
     git('merge-base', '--is-ancestor', commit, main)
     with tempfile.TemporaryDirectory() as directory:
-        archive = git('archive', commit, 'defaults.json', 'design/wallpapers.json', 'wallpapers',
+        archive = Path(directory) / 'release.tar'
+        git('archive', '--format=tar', f'--output={archive}', commit, 'defaults.json', 'design/wallpapers.json', 'wallpapers',
                       'cursors', 'pack/manifest.json', 'LICENSE')
-        with tarfile.open(fileobj=io.BytesIO(archive)) as files:
+        with tarfile.open(archive) as files:
             if any(not (entry.isfile() or entry.isdir()) for entry in files):
                 raise ValueError('release assets must be regular files')
             files.extractall(directory, filter='data')
@@ -36,8 +50,8 @@ def announce(tag, changes):
     if refs.get('refs/heads/main') != main or refs.get(ref + '^{}', refs.get(ref)) != commit:
         raise ValueError('remote main changed or remote tag missing or different')
     subprocess.run(['helio', '--as', 'impossible/brand', 'tell', 'impossible/main',
-                    f'Brand release {tag}: {changes}', '--key', f'impossible/brand release {tag}'],
-                   input=f'{tag} {commit}\n{changes}\n', text=True, check=True, cwd=ROOT)
+                    subject, '--key', 'brand-release-' + hashlib.sha256(tag.encode()).hexdigest()],
+                   input=body, text=True, check=True, cwd=ROOT)
     print(f'Announced {tag} {commit}')
 
 

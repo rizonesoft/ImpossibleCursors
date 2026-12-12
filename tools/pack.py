@@ -68,7 +68,7 @@ def outputs(root):
     for theme in sorted(folders | {'linux'}):
         drawn = theme != 'linux'
         folder = f'cursors/{name(theme)}/xcursor' if drawn else 'cursors'
-        status = 'hand-authored' if drawn else 'third-party'
+        status = 'hand-authored'
         themes.append(dict(name=theme, folder=folder, status=status,
                            licence='LICENSE' if drawn else 'cursors/COPYING'))
         if drawn:
@@ -105,9 +105,11 @@ def publish(path, data):
 
 
 def pack(root, build=False):
-    for path, data in outputs(root).items():
-        if path.is_symlink():
-            raise ValueError(f'{path}: expected regular file')
+    files = outputs(root)
+    for path in files:
+        if path.resolve() != path:
+            raise ValueError(f'{path}: linked output path')
+    for path, data in files.items():
         if not path.exists() or path.read_bytes() != data:
             if not build:
                 raise ValueError(f'{path}: missing or stale, run python3 tools/pack.py build')

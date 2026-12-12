@@ -18,13 +18,16 @@ def validate_os(data, path):
         if magic != b'Xcur' or start < 16 or not 0 < count <= (len(prefix) - start) // 12:
             raise ValueError
         entries = struct.iter_unpack('<III', prefix[start:start+12*count])
-        _, nominal, pos = min((e for e in entries if e[0] == IMAGE), key=lambda e: abs(e[1]-24))
-        header, kind, size, _, w, h, x, y, _ = struct.unpack_from('<9I', prefix, pos)
-        if (header < 36 or kind != IMAGE or nominal != size or not x < w <= 48
-                or not y < h <= 48 or pos + header + w*h*4 > len(prefix)):
-            raise ValueError
+        frames = [(nominal, pos) for kind, nominal, pos in entries if kind == IMAGE]
+        selected = min(frames, key=lambda frame: abs(frame[0] - 24))
+        for nominal, pos in frames:
+            header, kind, size, _, w, h, x, y, _ = struct.unpack_from('<9I', data, pos)
+            limit, end = (48, len(prefix)) if (nominal, pos) == selected else (256, len(data))
+            if (header != 36 or kind != IMAGE or nominal != size or not x < w <= limit
+                    or not y < h <= limit or pos + header + w*h*4 > end):
+                raise ValueError
     except (ValueError, struct.error):
-        raise ValueError(f'{path}: no usable OS cursor in first 524288 bytes') from None
+        raise ValueError(f'{path}: invalid frame or selected pixels outside first 524288 bytes') from None
 
 
 def encode(src, drawing, hotspot):

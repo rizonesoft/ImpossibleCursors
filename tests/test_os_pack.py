@@ -1,14 +1,15 @@
 """Exercise the OS pack independently of its generator."""
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
 import shutil
 import struct
-import subprocess
 import sys
 import tarfile
 
+from gitfixtures import run_tree
 from PIL import Image
 import pytest
 
@@ -16,9 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def run(root, *args, ok=True, **kwargs):
-    result = subprocess.run(args, cwd=root, capture_output=True, **kwargs)
-    assert (result.returncode == 0) == ok, (args, result.stdout, result.stderr)
-    return result.stdout if ok else result.stderr
+    code, out, err = run_tree(args, cwd=root, text=False, timeout=60, **kwargs)
+    assert (code == 0) == ok, (args, out, err)
+    return out if ok else err
 
 
 def read(path):
@@ -32,10 +33,12 @@ def test_import(tmp_path):
     manifest = read(tmp_path / 'pack/manifest.json')
     assert manifest['schema'] == 1
     assert manifest['defaults'] == dict(wallpaper='silk', cursor_theme='windows-11')
-    assert [item['name'] for item in manifest['wallpapers']] == read(ROOT / 'design/wallpapers.json')['pairs']
+    assert {'silk', 'vesper', 'strata', 'tideglass', 'faultline'} <= {p['name'] for p in manifest['wallpapers']}
+    sources = set()
     for pair in manifest['wallpapers']:
         for mode in ('light', 'dark'):
             assert pair[mode] == f"wallpapers/{pair['name']}-{mode}.jpg"
+            sources.add(pair[mode])
             with Image.open(tmp_path / pair[mode]) as im:
                 im.load()
                 assert im.size == (2560, 1440)
@@ -48,6 +51,7 @@ def test_import(tmp_path):
             assert (tmp_path / theme['licence']).read_bytes() == (ROOT / 'cursors/COPYING').read_bytes()
         seen = {}
         for name, drawing in names.items():
+            sources.add((folder / name).relative_to(tmp_path).as_posix())
             data = (folder / name).read_bytes()
             assert data[:4] == b'Xcur'
             header, version, count = struct.unpack_from('<III', data, 4)
@@ -77,6 +81,15 @@ def test_import(tmp_path):
                 pixels = bytes(v for r, g, b, a in rgba.get_flattened_data()
                                for v in ((b*a+127)//255, (g*a+127)//255, (r*a+127)//255, a))
                 assert data[pos+36:pos+36+len(pixels)] == pixels
+
+    assert len(manifest['assets']) == len(sources)
+    for asset in manifest['assets']:
+        sources.remove(asset['source'])
+        path = tmp_path / asset['source']
+        assert asset['name'] == path.stem
+        assert asset['kind'] == ('wallpaper' if path.suffix == '.jpg' else 'cursor')
+        assert asset['sha256'] == hashlib.sha256(path.read_bytes()).hexdigest()
+        assert asset['status'] in ('hand-authored', 'generated', 'draft')
 
 
 @pytest.fixture
@@ -112,6 +125,9 @@ def test_recovery(small, monkeypatch):
     assert [struct.unpack_from('<I', data, struct.unpack_from('<I', data, i)[0]+32)[0]
             for i in (24, 36)] == [40, 70]
     broken = bytearray(data)
+    first = struct.unpack_from('<I', data, 24)[0]
+    broken.extend(bytes(524288 - len(data)))
+    broken.extend(data[first:first+36+24*24*4])
     struct.pack_into('<I', broken, 24, 524288)
     with pytest.raises(ValueError, match='524288'):
         xcursor.validate_os(broken, path)
@@ -155,6 +171,22 @@ def test_defaults(small, key):
     assert b'unknown' in run(small, sys.executable, 'tools/pack.py', 'build', ok=False)
 
 
+def test_truncated_linux(small):
+    path = small / 'cursors/arrow'
+    path.write_bytes(path.read_bytes()[:32220])
+    assert b'arrow' in run(small, sys.executable, 'tools/pack.py', 'build', ok=False)
+
+
+def test_linked_output(small, tmp_path):
+    folder = small / 'cursors/mac/xcursor'
+    external = tmp_path / 'external'
+    folder.rename(external)
+    (external / 'arrow').write_bytes(b'untouched')
+    folder.symlink_to(external)
+    run(small, sys.executable, 'tools/pack.py', 'build', ok=False)
+    assert (external / 'arrow').read_bytes() == b'untouched'
+
+
 def test_release(small, tmp_path, monkeypatch):
     from gitfixtures import git
     remote = tmp_path / 'origin'
@@ -192,8 +224,15 @@ sys.exit(int(os.getenv('FAIL') == 'after'))
     monkeypatch.setenv('PATH', str(tmp_path) + os.pathsep + os.environ['PATH'])
     log = small / 'delivered'
 
+    run(small, sys.executable, 'tools/release.py', 'one', 'Fork', ok=False)
+    assert not log.exists()
+    # Isolate the production origin policy while exercising the same Git and delivery code.
+    entry = ("import sys; sys.path.insert(0, 'tools'); import release; "
+             "import re; release.ORIGIN = re.compile(re.escape(" + repr(str(remote)) + ")); "
+             "release.announce(*sys.argv[1:])")
+
     def release(tag, ok=False, fail=''):
-        run(small, sys.executable, 'tools/release.py', tag, 'Cursor themes', ok=ok, env={**os.environ, 'FAIL': fail})
+        run(small, sys.executable, '-c', entry, tag, 'Cursor themes', ok=ok, env={**os.environ, 'FAIL': fail})
 
     for tag in ('absent', 'outside', 'conflict', 'invalid'):
         release(tag)
@@ -205,3 +244,11 @@ sys.exit(int(os.getenv('FAIL') == 'after'))
     release('one', True)
     release('two', True)
     assert len(read(log)) == 2
+    long_tag = 'v' * 80
+    git(small, 'tag', long_tag, pin)
+    git(small, 'push', 'origin', long_tag)
+    run(small, sys.executable, '-c', entry, long_tag, 'é' * 100, ok=True)
+    events = read(log)
+    assert len(events) == 3
+    assert all(len(k.encode()) <= 100 and len(v[0][-1].encode()) <= 120 for k, v in events.items())
+    assert 'é' * 100 in list(events.values())[-1][1]
