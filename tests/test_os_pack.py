@@ -91,7 +91,7 @@ def test_import(tmp_path):
         assert asset['kind'] == ('wallpaper' if path.suffix == '.jpg' else 'cursor')
         assert asset['sha256'] == hashlib.sha256(path.read_bytes()).hexdigest()
         if path.name in ('silk-light.jpg', 'silk-dark.jpg'):
-            assert asset['status'] == 'hand-authored'
+            assert asset['status'] == 'generated'
         assert asset['status'] in ('hand-authored', 'generated', 'draft')
 
 
@@ -105,7 +105,7 @@ def small(tmp_path):
         shutil.copy(ROOT / f, root / f)
     (root / 'cursors/names.json').write_text('{"arrow":"wait"}')
     (root / 'design').mkdir()
-    (root / 'design/wallpapers.json').write_text('{"pairs":["silk"]}')
+    (root / 'design/wallpapers.json').write_text('{"pairs":["silk"],"status":{"silk":"generated"}}')
     (root / 'wallpapers').mkdir()
     for mode in ('light', 'dark'):
         Image.new('RGB', (3, 3)).save(root / f'wallpapers/silk-{mode}.jpg')

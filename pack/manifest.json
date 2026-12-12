@@ -5,14 +5,14 @@
       "name": "silk-light",
       "sha256": "858d9a67c9eee876a19085d0ac74381c9263adff132a3f1477100f7dbae02f69",
       "source": "wallpapers/silk-light.jpg",
-      "status": "hand-authored"
+      "status": "generated"
     },
     {
       "kind": "wallpaper",
       "name": "silk-dark",
       "sha256": "af8261bf3658fd7cec01a1eb12abe57061b743cd83ad265cb5481cbd75b54c77",
       "source": "wallpapers/silk-dark.jpg",
-      "status": "hand-authored"
+      "status": "generated"
     },
     {
       "kind": "wallpaper",

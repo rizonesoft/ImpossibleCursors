@@ -34,7 +34,10 @@ def outputs(root):
     for alias, drawing in names.items():
         name(alias)
         name(drawing)
-    pairs = read(root / 'design/wallpapers.json')['pairs']
+    catalogue = read(root / 'design/wallpapers.json')
+    pairs = catalogue['pairs']
+    if set(catalogue['status']) != set(pairs):
+        raise ValueError('wallpaper status must cover every pair')
     folders = {p.name for p in cursors.iterdir() if p.is_dir()}
     missing = {'windows-11', 'mac'} - folders
     if missing or 'linux' in folders:
@@ -53,6 +56,9 @@ def outputs(root):
 
     for pair in pairs:
         item = dict(name=name(pair))
+        status = catalogue['status'][pair]
+        if status not in ('hand-authored', 'generated', 'draft'):
+            raise ValueError(f'{pair}: invalid wallpaper status')
         for mode in ('light', 'dark'):
             item[mode] = f'wallpapers/{pair}-{mode}.jpg'
             path = root / item[mode]
@@ -60,7 +66,7 @@ def outputs(root):
                 if image.format != 'JPEG':
                     raise ValueError(f'{path}: expected JPEG')
                 image.load()
-            asset(path, 'wallpaper', path.read_bytes(), 'hand-authored')
+            asset(path, 'wallpaper', path.read_bytes(), status)
         wallpapers.append(item)
 
     for licence in (root / 'LICENSE', cursors / 'COPYING'):
