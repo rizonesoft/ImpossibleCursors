@@ -81,7 +81,7 @@ def test_fetch_fails_when_the_head_tree_cannot_be_read(world, monkeypatch, capsy
     import os_probe
     real = os_probe.run_git
 
-    def broken_tree(args, cwd, limit, clock=None, offline=True, fetch_url=None):
+    def broken_tree(args, cwd, limit, clock=None, offline=True, extra_env=None):
         if args[:1] == ["ls-tree"]:
             return 128, b""
         if args[:1] == ["fetch"]:
@@ -624,3 +624,19 @@ def test_fetch_uses_validated_destination_even_if_origin_moves_at_launch(world, 
     assert git(world["os"], "remote", "get-url", "origin").strip() == str(other)
     assert status == 0, message
     assert git(world["os"], "rev-parse", "refs/remotes/origin/main") == expected
+
+
+def test_fetch_preserves_origin_transport_settings(world):
+    git(world["os"], "config", "remote.origin.uploadpack", "false")
+    status, message = run_probe(world["brand"], "fetch")
+    assert status == 1 and "Impossible OS: git fetch failed" in message
+
+
+def test_fetch_preserves_non_utf8_destination(world, tmp_path):
+    original = world["os_bare"]
+    moved = tmp_path / os.fsdecode(b"raw-\xff") / original.parent.name / original.name
+    moved.parent.mkdir(parents=True)
+    original.rename(moved)
+    git(world["os"], "remote", "set-url", "origin", str(moved))
+    status, message = run_probe(world["brand"], "fetch")
+    assert status == 0, message

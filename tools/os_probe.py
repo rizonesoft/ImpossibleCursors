@@ -31,6 +31,7 @@ import sys
 import ctypes
 import multiprocessing
 import time
+import tempfile
 import tomllib
 from pathlib import Path, PurePosixPath
 
@@ -70,7 +71,7 @@ class Clock:
             raise NotMet("deadline: the probe ran out of time")
 
 
-def run_git(args, cwd, limit, clock=None, offline=True, fetch_url=None):
+def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):
     """Run git in its own process group; on a timeout kill the whole group. Returns (returncode, stdout bytes).
     A commit id always means its own object (GIT_NO_REPLACE_OBJECTS: `git replace` never substitutes another), and
     offline calls may not fetch a missing object of a partial clone (GIT_NO_LAZY_FETCH)."""
@@ -78,15 +79,8 @@ def run_git(args, cwd, limit, clock=None, offline=True, fetch_url=None):
         clock.check()
         limit = min(limit, clock.left())
     env = {**os.environ, "GIT_NO_REPLACE_OBJECTS": "1"}
-    if fetch_url is not None:
-        # Bind this fetch to the resolved URL without putting it in argv or writing config.
-        # Git rewrites the private alias once, so a second insteadOf rule cannot redirect the result.
-        alias = "brand-" + os.urandom(16).hex()
-        index = int(env.get("GIT_CONFIG_COUNT") or 0)
-        env[f"GIT_CONFIG_KEY_{index}"] = f"url.{fetch_url}.insteadOf"
-        env[f"GIT_CONFIG_VALUE_{index}"] = alias
-        env["GIT_CONFIG_COUNT"] = str(index + 1)
-        args = [*args, alias, MAIN_REFSPEC]
+    if extra_env:
+        env.update(extra_env)
     if offline:
         env["GIT_NO_LAZY_FETCH"] = "1"
     try:
@@ -143,7 +137,7 @@ def origin_url(checkout, clock=None):
             raise  # the probe's time is spent: say so, never "not found"
         raise Unreadable(str(error)) from None
     if code == 0:
-        return out.decode("utf-8", errors="replace").removesuffix("\n")
+        return os.fsdecode(out.removesuffix(b"\n"))
     if code == 2:
         return None  # origin is absent
     raise Unreadable(f"git remote get-url exited {code}")
@@ -387,6 +381,30 @@ def probe_designs(root, name, clock):
     return f"met: design set {name} approved {approved}, {len(files)} files committed"
 
 
+def fetch_origin(checkout, url):
+    """Prepend a pinned first origin URL for this process. Git retains origin's transport settings."""
+    clock = Clock(FETCH_SECONDS)
+    code, system = run_git(["var", "GIT_CONFIG_SYSTEM"], checkout, CALL_SECONDS, clock)
+    if code not in (0, 1):
+        raise NotMet("cannot determine Git system configuration")
+    # The first URL wins, so a command-line override (which appends) cannot pin it.
+    # Only a random placeholder goes on disk. Git expands it once to the already resolved URL.
+    alias = "brand-" + os.urandom(16).hex()
+    index = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
+    with tempfile.NamedTemporaryFile() as config:
+        config.write(f'[remote "origin"]\n    url = {alias}\n'.encode())
+        if code == 0:
+            path = system.removesuffix(b"\n").replace(b'\\', b'\\\\').replace(b'"', b'\\"').replace(b'\n', b'\\n')
+            config.write(b'[include]\n    path = "' + path + b'"\n')
+        config.flush()
+        env = {"GIT_CONFIG_SYSTEM": config.name, "GIT_CONFIG_NOSYSTEM": "0",
+               f"GIT_CONFIG_KEY_{index}": f"url.{url}.insteadOf", f"GIT_CONFIG_VALUE_{index}": alias,
+               "GIT_CONFIG_COUNT": str(index + 1)}
+        code, _ = run_git(["fetch", "--quiet", "origin", MAIN_REFSPEC], checkout, FETCH_SECONDS,
+                          clock, offline=False, extra_env=env)
+        return code
+
+
 def fetch(root):
     """Refresh refs/remotes/origin/main of the OS and every committed consumer whose checkout's origin is the listed
     remote; one line per failure or skipped checkout, exit 1 if any."""
@@ -414,8 +432,7 @@ def fetch(root):
     fetched = 0
     for name, (checkout, url) in targets:
         try:
-            code, _ = run_git(["fetch", "--quiet", "--no-tags"], checkout, FETCH_SECONDS,
-                              offline=False, fetch_url=url)
+            code = fetch_origin(checkout, url)
         except NotMet as error:
             failures.append(f"{name}: {error}")
             continue
