@@ -110,6 +110,36 @@ def check_states(states):
         raise ValueError("Recycle Bin states have identical rendered pixels")
 
 
+# A field note states what a subject looks like or where it sits. Subjects
+# are open-ended. Actions, scheduling and reviewer decisions live elsewhere.
+RELATIONS = frozenset("""
+above across against aligned aligns along alongside anchors apart around at balanced behind below
+beneath beside between beyond blurred bounded break breaks bright broken catch centered centred
+clean clear clears clipped closed continuous contrasts covers crisp cropped crosses curved curves
+cuts dark darker defined defines dim disappears discernible distinct distinguish diverge divided
+encloses evenly face faces fades faint fill fills fits flank follow follows fork framed frames
+fused has have hidden holds horizontal in inside intact interrupt interrupts isolated joins keep
+keeps lands leaves left legible lighter links lost marks meet meets merges missing nested occluded
+occludes offsets on open opens outlined outside over overlaps pale picks points pop projects read
+readable reads remain remains resolved resolves rests retain retains right rises round runs
+separate separated separates sets sharp shows sit sits small smooth softer spaced spans split
+square stand stands starts stays stops straight surrounded surrounds survive survives thin through
+touches traces under unobstructed vanish vanishes visible washed wide within without
+""".split())
+WORKFLOW = re.compile(
+    r"\b(?:inspect\w*|review\w*|verif\w*|schedul\w*|await\w*|defer\w*|skip\w*|recheck\w*|"
+    r"un(?:checked|inspected|verified|reviewed|finished)|pending|planned|incomplete|later|"
+    r"need[s]?|will|must|should|would|could|please|todo|tbd|placeholder|tbc|to check|to do)\b",
+    re.IGNORECASE,
+)
+
+
+def describes_view(note):
+    words = re.findall("[a-z]+", note.lower())
+    return (not WORKFLOW.search(note) and not note.rstrip().endswith("?")
+            and bool(RELATIONS.intersection(words[1:])))
+
+
 def inspection_record(measurement):
     """Read the separate field notes. Report maintenance cannot grant a pass."""
     accepted = {}
@@ -160,6 +190,8 @@ def verify(names, current, saved, report, sizes=SIZES):
                     raise ValueError(f"unreviewed visual observations: {name} {size} px {ground}")
                 owner, disposition = fields[4:] or ["", ""]
                 entry = (verdict.removeprefix(ground + " "), note, owner, disposition)
+                if not describes_view(note):
+                    raise ValueError(f"expected descriptive visual observations: {name} {size} px {ground}")
                 if inspections.pop((name, size, ground), None) != entry:
                     raise ValueError(f"unconfirmed visual observations: {name} {size} px {ground}")
             words = re.findall("[a-z]+", note.lower())

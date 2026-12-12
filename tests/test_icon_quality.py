@@ -355,10 +355,18 @@ def test_only_reviewed_descriptions_can_replace_an_inspection(tmp_path, monkeypa
     rows = list(csv.DictReader((REPO / record).read_text().splitlines()))
     monkeypatch.setattr(qa, "ROOT", tmp_path)
     (tmp_path / record).parent.mkdir(parents=True)
-    for note in ("Lens has no clipped edges", "Red shutter remains distinct"):
+    skipped = ("Not inspected", "Need to check lens", "Have to verify the lens is clear",
+               "Should check the red shutter", "Checking later", "To be done", "Review the clear lens",
+               "Skipped because the edge was invisible", "Lens inspection is pending", "I will check it")
+    for note in (*skipped, "Lens has no clipped edges", "Red shutter remains distinct"):
+
         next(r for r in rows if r["name"] == "camera" and r["size"] == "20" and r["ground"] == "light")["note"] = note
         with (tmp_path / record).open("w") as out:
             writer = csv.DictWriter(out, fieldnames=rows[0], lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
-        assert qa.verify(names, data, data, edit(note), (20, 24)) == []
+        if note in skipped:
+            with pytest.raises(ValueError, match="camera 20 px light"):
+                qa.verify(names, data, data, edit(note), (20, 24))
+        else:
+            assert qa.verify(names, data, data, edit(note), (20, 24)) == []
