@@ -110,6 +110,26 @@ def check_states(states):
         raise ValueError("Recycle Bin states have identical rendered pixels")
 
 
+ASPECTS = {
+    "edges": {"clear", "soft-readable"},
+    "spacing": {"separate"},
+    "contrast": {"visible", "subtle-visible"},
+    "identity": {"matches"},
+    "weight": {"light", "normal", "bold"},
+    "alignment": {"centred", "offset"},
+    "clipping": {"inside", "edge-contained"},
+}
+
+
+def judgment(aspects):
+    if len(aspects) != len(ASPECTS):
+        raise ValueError("incomplete visual observations")
+    for (aspect, outcomes), value in zip(ASPECTS.items(), aspects, strict=True):
+        if value != "failed" and value not in outcomes:
+            raise ValueError(f"invalid {aspect} in visual observations")
+    return "pending" if "failed" in aspects else "pass"
+
+
 # Detect process language independently of the subject or vocabulary of the art.
 # A noun like "check" is also a visible tick, so distinguish assignments from icons.
 WORKFLOW = re.compile(
@@ -119,8 +139,9 @@ WORKFLOW = re.compile(
         | (?:wait|depend|work|block)(?:s|ed|ing)?\s+(?:on|for|until|in|by)
         | (?:no|without)\s+(?:result|observation|data|evidence|report|details?|comment|notes?|decision)s?
         | (?:need|require|remain)s?\s+(?:to|checking|work|confirmation|approval)
-        | (?:to|must|should|will|shall|please|can|could|would)\s+(?:be|do|check|follow|look|test|confirm|view|finish|complete)
+        | (?:to|must|should|will|shall|please|could|would)\s+(?:be|do|check|follow|look|test|confirm|view|finish|complete)
         | (?:have|has|had|did|was|were)(?:n['’]t|\s+not)\s+(?:yet\s+)?(?:seen|see|looked|look|checked|check|finished|tested)
+        | (?:come|go|get|circle)\s+back|return\s+to|revisit|follow\s+up
         | pending|planned|incomplete|later|tomorrow|outstanding|todo|tbd|placeholder|tbc|tba
         | (?:check|checking|checked)\s+(?:the|this|that|it|later|soon|tomorrow)
         | (?:not|none)\s+(?:yet|available|applicable|recorded|complete)
@@ -137,19 +158,25 @@ def inspection_record(measurement):
     accepted = {}
     with (ROOT / "docs/quality/system-24-inspections.csv").open(newline="") as source:
         rows = csv.reader(source)
-        if next(rows, []) != ["measurement", "name", "size", "ground", "result", "note", "owner", "disposition"]:
+        if next(rows, []) != ["measurement", "name", "size", "ground", "result", "note", "owner", "disposition", *ASPECTS]:
             raise ValueError("invalid visual observations header")
-        for digest, name, size, ground, result, note, owner, disposition in rows:
+        for digest, name, size, ground, result, note, owner, disposition, *aspects in rows:
             key = name, size, ground
             if key in accepted or digest != measurement:
                 raise ValueError(f"duplicate or stale visual observations: {name} {size} px {ground}")
-            accepted[key] = result, note, owner, disposition
+            try:
+                actual = judgment(aspects)
+            except ValueError as error:
+                raise ValueError(f"{error}: {name} {size} px {ground}") from error
+            if result != actual:
+                raise ValueError(f"contradictory visual observations: {name} {size} px {ground}")
+            accepted[key] = result, note, owner, disposition, aspects
     return accepted
 
 
-def observation_digest(measurement, name, size, verdict, note, handoff):
+def observation_digest(measurement, name, size, verdict, note, handoff, aspects):
     """Bind a reviewed ground to its pixels, result and any repair assignment."""
-    values = [measurement, name, size, verdict, note, *handoff]
+    values = [measurement, name, size, verdict, note, *handoff, aspects]
     return sha256(json.dumps(values).encode()).hexdigest()
 
 
@@ -169,6 +196,8 @@ def verify(names, current, saved, report, sizes=SIZES):
             continue
         name, size, details = match.groups()
         fields = details.split(" | ")
+        if sizes == (20, 24):
+            fields, decisions = fields[:-2], fields[-2:]
         if len(fields) == 3 and sizes in (SIZES, (16,)):
             # Existing app and 16 px reports share one description across grounds.
             fields.insert(1, fields[-1])
@@ -177,11 +206,15 @@ def verify(names, current, saved, report, sizes=SIZES):
         unresolved = []
         for ground, verdict, note in (("light", *fields[:2]), ("dark", *fields[2:4])):
             if sizes == (20, 24):
-                digest = observation_digest(measurement, name, size, verdict, note, fields[4:])
+                decision = decisions[0 if ground == "light" else 1]
+                if not decision.startswith(ground + " "):
+                    raise ValueError(f"missing visual observations: {name} {size} px {ground}")
+                aspects = decision.split()[1:]
+                digest = observation_digest(measurement, name, size, verdict, note, fields[4:], aspects)
                 if f"<!-- inspected {name} {size} {ground} {digest} -->" not in reviewed:
                     raise ValueError(f"unreviewed visual observations: {name} {size} px {ground}")
                 owner, disposition = fields[4:] or ["", ""]
-                entry = (verdict.removeprefix(ground + " "), note, owner, disposition)
+                entry = (verdict.removeprefix(ground + " "), note, owner, disposition, aspects)
                 if not describes_view(note):
                     raise ValueError(f"expected descriptive visual observations: {name} {size} px {ground}")
                 if inspections.pop((name, size, ground), None) != entry:

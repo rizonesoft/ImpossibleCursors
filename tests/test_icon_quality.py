@@ -189,17 +189,21 @@ def test_caption_counters_at_shared_sizes(size, x, y, w, h):
     assert rows == [bar] * (h//2 - 1) + [stem, stem] + [bar] * (h//2 - 1)
 
 
+GOOD = "clear separate visible matches normal centred inside"
+FAILED = GOOD.replace("visible", "failed")
+
+
 def test_each_ground_needs_a_result_and_description(tmp_path, monkeypatch):
     monkeypatch.setattr(qa, "ROOT", tmp_path)
     path = tmp_path / "docs/quality/system-24-inspections.csv"
     path.parent.mkdir(parents=True)
     digest = hashlib.sha256(b"a").hexdigest()
     path.write_text(
-        "measurement,name,size,ground,result,note,owner,disposition\n"
-        f"{digest},camera,24,light,pass,Lens clear,,\n"
-        f"{digest},camera,24,dark,pass,Centre clear,,\n"
-        f"{digest},camera,20,light,pass,Lens ring clear,owner impossible/main,disposition D03 T01 §2 consumer repair\n"
-        f"{digest},camera,20,dark,pending,Lens vanishes,owner impossible/main,disposition D03 T01 §2 consumer repair\n"
+        "measurement,name,size,ground,result,note,owner,disposition,edges,spacing,contrast,identity,weight,alignment,clipping\n"
+        f"{digest},camera,24,light,pass,Lens clear,,,{GOOD.replace(' ', ',')}\n"
+        f"{digest},camera,24,dark,pass,Centre clear,,,{GOOD.replace(' ', ',')}\n"
+        f"{digest},camera,20,light,pass,Lens ring clear,owner impossible/main,disposition D03 T01 §2 consumer repair,{GOOD.replace(' ', ',')}\n"
+        f"{digest},camera,20,dark,pending,Lens vanishes,owner impossible/main,disposition D03 T01 §2 consumer repair,{FAILED.replace(' ', ',')}\n"
     )
     header = f"Measurement SHA-256 `{hashlib.sha256(b'a').hexdigest()}`\n"
     header += "- camera | 24 px | light pass | Lens clear | dark pass | Centre clear\n"
@@ -209,8 +213,10 @@ def test_each_ground_needs_a_result_and_description(tmp_path, monkeypatch):
         name, size, *details = line[2:].split(" | ")
         sha = hashlib.sha256(b"a").hexdigest()
         comments = []
+        states = [FAILED if "pending" in details[index] else GOOD for index in (0, 2)]
+        line += f" | light {states[0]} | dark {states[1]}"
         for i, ground in enumerate(("light", "dark")):
-            digest = qa.observation_digest(sha, name, size.split()[0], *details[2*i:2*i+2], details[4:])
+            digest = qa.observation_digest(sha, name, size.split()[0], *details[2*i:2*i+2], details[4:], states[i].split())
             comments.append(f"<!-- inspected {name} {size.split()[0]} {ground} {digest} -->")
         return line + "\n" + "\n".join(comments) + "\n"
 
@@ -323,7 +329,7 @@ def test_uninspected_even_after_digest_refresh(note):
     path = REPO / "docs/quality/system-24.csv"
     data, report = path.read_bytes(), path.with_suffix(".md").read_text()
     def digest(text):
-        return qa.observation_digest(hashlib.sha256(data).hexdigest(), "camera", "20", "light pass", text, [])
+        return qa.observation_digest(hashlib.sha256(data).hexdigest(), "camera", "20", "light pass", text, [], GOOD.replace("clear", "soft-readable").replace("inside", "edge-contained").split())
 
     old = "Dark body frames blue glass"
     edited = report.replace(old, note).replace(digest(old), digest(note))
@@ -342,7 +348,7 @@ def test_only_reviewed_descriptions_can_replace_an_inspection(tmp_path, monkeypa
 
     def edit(note):
         def digest(text):
-            return qa.observation_digest(measurement, "camera", "20", "light pass", text, [])
+            return qa.observation_digest(measurement, "camera", "20", "light pass", text, [], GOOD.replace("clear", "soft-readable").replace("inside", "edge-contained").split())
         return report.replace(old, note).replace(digest(old), digest(note))
 
     for note in ("Need to check lens", "Inspect the glass later", "Lens belongs to another camera",
@@ -361,10 +367,12 @@ def test_only_reviewed_descriptions_can_replace_an_inspection(tmp_path, monkeypa
                "Waiting on artwork", "Still to do", "No review yet", "Scheduled for later",
                "Inspection skipped", "Dark ground not checked", "Awaiting confirmation",
                "Lens still needs checking", "Not done", "Not yet examined", "To be assessed",
-               "No result yet", "I haven't looked", "Pending signoff", "To follow", "No observation")
+               "No result yet", "I haven't looked", "Pending signoff", "To follow", "No observation",
+               "Come back to this", "Inspection still needed")
     observed = ("Lens has no clipped edges", "Red shutter remains distinct",
                 "Blue glass encircles the pupil", "Faint glint surrounds the lens",
-                "No halo around the shutter", "Small glint does not overlap the outer ring")
+                "No halo around the shutter", "Small glint does not overlap the outer ring",
+                "White check can be seen against green")
     for note in (*skipped, *observed):
         next(r for r in rows if r["name"] == "camera" and r["size"] == "20" and r["ground"] == "light")["note"] = note
         with (tmp_path / record).open("w") as out:
@@ -376,3 +384,76 @@ def test_only_reviewed_descriptions_can_replace_an_inspection(tmp_path, monkeypa
                 qa.verify(names, data, data, edit(note), (20, 24))
         else:
             assert qa.verify(names, data, data, edit(note), (20, 24)) == []
+
+
+@pytest.mark.parametrize("result,aspects", [
+    ("pass", ("clear", "separate", "visible", "matches")),
+    ("pass", ("soft-readable", "separate", "subtle-visible", "matches")),
+    ("pending", ("failed", "separate", "visible", "matches")),
+    ("pending", ("clear", "separate", "failed", "failed")),
+])
+def test_explicit_ground_decision(result, aspects):
+    assert qa.judgment((*aspects, "normal", "centred", "inside")) == result
+
+
+def test_unfinished_or_unknown_decisions():
+    original = GOOD.split()
+    for index in range(len(original)):
+        for bad in ("", "pending", "unseen", "pass", "N/A", "TBD", "Come back to this"):
+            row = original.copy()
+            row[index] = bad
+            with pytest.raises(ValueError, match="observations"):
+                qa.judgment(row)
+    for bad in [original[1:], original + ["clear"], original[::-1]]:
+        with pytest.raises(ValueError, match="observations"):
+            qa.judgment(bad)
+
+
+def test_cli_derives_ground_outcome(tmp_path, monkeypatch, capsys):
+    import csv
+    import sys
+    folder = tmp_path / "docs/quality"
+    folder.mkdir(parents=True)
+    for name in ("icons", "design"):
+        (tmp_path / name).symlink_to(REPO / name)
+    monkeypatch.setattr(qa, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["icon_quality.py", "system-24", "--check"])
+    source = REPO / "docs/quality"
+    shutil.copyfile(source / "system-24.csv", folder / "system-24.csv")
+    record = "system-24-inspections.csv"
+    with (source / record).open() as f:
+        rows = list(csv.DictReader(f))
+    original = (source / "system-24.md").read_text().splitlines()
+    for result in ("pass", "pending"):
+        lines = original.copy()
+        index = next(i for i, line in enumerate(lines) if line.startswith("- camera | 20 px |"))
+        parts = lines[index].split(" | ")[:6]
+        assignments = ["owner impossible/main", "disposition D08 T01 §13 verify consumer"] if result == "pending" else []
+        decisions = []
+        for row in rows:
+            if (row["name"], row["size"]) != ("camera", "20"):
+                continue
+            ground = row["ground"]
+            if ground == "light":
+                row.update(result=result, contrast="failed", note="Lens fades into background")
+            row["owner"], row["disposition"] = assignments or ("", "")
+            aspects = [row[field] for field in qa.ASPECTS]
+            decisions.append(ground + " " + " ".join(aspects))
+            offset = 2 if ground == "light" else 4
+            parts[offset:offset+2] = [ground + " " + row["result"], row["note"]]
+            digest = qa.observation_digest(row["measurement"], "camera", "20", *parts[offset:offset+2],
+                                           assignments, aspects)
+            marker = f"<!-- inspected camera 20 {ground} "
+            lines[next(i for i, line in enumerate(lines) if line.startswith(marker))] = marker + digest + " -->"
+        lines[index] = " | ".join(parts + assignments + decisions)
+        (folder / "system-24.md").write_text("\n".join(lines))
+        with (folder / record).open("w") as f:
+            writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+        if result == "pass":
+            with pytest.raises(ValueError, match="contradictory visual observations: camera 20 px light"):
+                qa.main()
+        else:
+            qa.main()
+            assert "Pending repair: camera 20 px on light" in capsys.readouterr().out
