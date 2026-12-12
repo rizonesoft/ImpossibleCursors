@@ -139,8 +139,18 @@ def test_portable_exception_report(tmp_path):
     assert code != 0 and 'copy: contradictory visual decision' in err
 
 
-def test_stale_frame_location():
+@pytest.mark.parametrize('change', ['changed', 'append', 'duplicate', 'missing', 'moved', 'unknown'])
+def test_stale_frame_location(change):
     data = (REPO/'docs/quality/linux.csv').read_text()
     row = next(line for line in data.splitlines() if line.startswith('progress,48,37,') and ',16,32,' in line)
-    with pytest.raises(ValueError, match='cursors/progress 48 frame 37 ground 32'):
-        qa.check_rows(data.replace(row, row[:-5]+'wrong'), data)
+    stored = {
+        'changed': data.replace(row, row[:-5]+'wrong'),
+        'append': data + row + '\n',
+        'duplicate': data.replace(row, row+'\n'+row),
+        'missing': data.replace(row+'\n', ''),
+        'moved': data.replace(row+'\n', '') + row+'\n',
+        'unknown': data + row.replace('progress,', 'extra,')+'\n',
+    }
+    name = 'extra' if change == 'unknown' else 'progress'
+    with pytest.raises(ValueError, match=f'cursors/{name} 48 frame 37 ground 32'):
+        qa.check_rows(stored[change], data)

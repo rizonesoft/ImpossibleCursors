@@ -290,15 +290,28 @@ def verify_sheet(sheet, size, category, data):
 
 
 def check_rows(stored, measured):
-    from itertools import zip_longest
-    for index, (old, new) in enumerate(zip_longest(stored.splitlines(True), measured.splitlines(True))):
-        if old == new:
-            continue
-        if not index or not new:
-            raise ValueError(f'linux.csv: unexpected header or extra row {index+1}')
-        row = next(csv.reader([new]))
-        paths = ', '.join(f'cursors/{name}' for name in row[0].split(';'))
-        raise ValueError(f'linux.csv: stale {paths} {row[1]} frame {row[2]} ground {row[6]}')
+    from collections import Counter
+    if stored == measured:
+        return
+    old, new = stored.splitlines(True), measured.splitlines(True)
+    require(old[:1] == new[:1], 'linux.csv: missing or unexpected header')
+    # Compare multiplicities before order so one insertion cannot shift every later diagnostic.
+    actual, expected = Counter(old[1:]), Counter(new[1:])
+    def location(line):
+        fields = next(csv.reader([line]))
+        if len(fields) < 7:
+            return 'malformed row'
+        paths = ', '.join(f'cursors/{name}' for name in fields[0].split(';'))
+        return f'{paths} {fields[1]} frame {fields[2]} ground {fields[6]}'
+
+    issues = []
+    for label, diff in [('extra', actual - expected), ('missing', expected - actual)]:
+        if diff:
+            issues.append(f'{label} {location(next(iter(diff)))}')
+    if not issues:
+        found, wanted = next((a, b) for a, b in zip(old, new) if a != b)
+        issues.append(f'out of order {location(found)}, expected {location(wanted)}')
+    raise ValueError('linux.csv: ' + ', '.join(issues))
 
 
 def verify(report, data):
