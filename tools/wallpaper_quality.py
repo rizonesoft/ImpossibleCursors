@@ -22,7 +22,9 @@ VIEWS = {'native': (0, 2560, 1440), 'hd': (0, 1920, 1080), 'fill': (1, 1024, 768
          'tile': (4, 2880, 1620)}
 
 
-def check_board(board):
+def check_board(board, target='README.md#wallpapers'):
+    if target != 'README.md#wallpapers' or board.count('## Wallpapers\n') != 1:
+        raise ValueError('wallpaper board target')
     rows = board.split('## Wallpapers\n', 1)[-1].split('\n## ', 1)[0].strip().splitlines()
     if rows[:2] != ['| Pair | Light | Dark |', '| --- | --- | --- |'] or len(rows) != 7:
         raise ValueError('wallpaper board structure')
@@ -51,21 +53,30 @@ def renderer():
         subprocess.run(['cc', '-shared', '-fPIC', '-O2', '-I', tmp, ROOT / 'tools/wallpaper_host.c',
                         '-o', library, '-lm'], check=True)
         host = ctypes.CDLL(str(library))
-        host.render.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+        host.decode.argtypes = [ctypes.c_char_p, ctypes.c_void_p]
+        host.render.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
         host.labels.argtypes = [ctypes.c_char_p, ctypes.c_void_p]
         mask = np.zeros((256, 128), dtype=np.uint8)
         if host.labels(blob(checkout, OS, 'resources/fonts/selawk.ttf'), mask.ctypes.data):
             raise ValueError('Selawik label mask')
 
         def render(path):
-            for view, (mode, width, height) in VIEWS.items():
-                pixels = np.empty((height, width, 4), dtype=np.uint8)
-                if host.render(os.fsencode(path), mode, width, height, pixels.ctypes.data):
-                    raise ValueError(f'{path}: decode or scale failed')
-                yield view, pixels
+            return render_views(host, path)
 
         render.mask = mask
         yield render
+
+
+def render_views(host, path):
+    import numpy as np
+    source = np.empty((1440, 2560, 4), dtype=np.uint8)
+    if host.decode(os.fsencode(path), source.ctypes.data):
+        raise ValueError(f'{path}: decode failed')
+    for view, (mode, width, height) in VIEWS.items():
+        pixels = np.empty((height, width, 4), dtype=np.uint8)
+        if host.render(source.ctypes.data, mode, width, height, pixels.ctypes.data):
+            raise ValueError(f'{path}: scale failed')
+        yield view, pixels
 
 
 def check_jpeg(path):
@@ -78,8 +89,8 @@ def check_jpeg(path):
 
 
 def inventory(baseline):
-    check_board((ROOT / 'README.md').read_text())
     catalog = json.loads((ROOT / 'design/wallpapers.json').read_bytes())
+    check_board((ROOT / 'README.md').read_text(), catalog.get('board'))
     pack = json.loads((ROOT / 'pack/manifest.json').read_bytes())
     expected = [{'name': name, **{m: f'wallpapers/{name}-{m}.jpg' for m in ('light', 'dark')}} for name in PAIRS]
     files = [row[m] for row in expected for m in ('light', 'dark')]
@@ -169,17 +180,32 @@ def reference(render, path):
     return views
 
 
+ASPECTS = {'sharpness', 'alignment', 'weight', 'spacing', 'clipping', 'crop', 'banding',
+           'compression', 'seam', 'assignment'}
+HEADER = ['', '| Master/view | RGB hash | Y | D | B | F | E | Label ratios | Flags | Owner |',
+          '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
+
+
 def validate(report, baseline, paths):
     names = [f'{path.stem}/{view}' for path in paths for view in VIEWS]
-    lines = report.split('## View measurements\n')[-1].splitlines()[3:]
+    parts = report.split('## View measurements\n')
+    if len(parts) != 2 or parts[1].splitlines()[:3] != HEADER:
+        raise ValueError('missing, duplicate or relabelled measurements')
+    lines = parts[1].splitlines()[3:]
+    notes = hashlib.sha256(parts[0].encode()).hexdigest()
+    if notes != baseline['inspection']:
+        raise ValueError('inspection changed, recheck all views including ' + ', '.join(names))
+    changed = []
     for i, name in enumerate(names):
         if i >= len(lines) or not lines[i].startswith(f'| {name} |'):
             raise ValueError(f'{name}: missing or exchanged view')
         row = lines[i]
-        if hashlib.sha256(row.encode()).hexdigest() != baseline['views'][name]:
-            raise ValueError(f'{name}: evidence differs from inspected view')
         _, view = name.split('/')
         ratios, flags, decision = [part.strip() for part in row.split('|')[-4:-1]]
+        observations = baseline['observations'].get(name, {})
+        if set(observations) != ASPECTS or set(observations.values()) - {'clear', 'defect'}:
+            raise ValueError(f'{name}: incomplete inspection')
+        defects = sorted(k for k, value in observations.items() if value == 'defect')
         issues = []
         if min(map(float, ratios.split('/'))) < 4.5:
             issues.append('C')
@@ -187,10 +213,17 @@ def validate(report, baseline, paths):
             issues.append('T')
         if view == 'stretch':
             issues.append('S')
-        if flags != ('+'.join(issues) or 'ok') or decision != ('OS' if issues else 'pass'):
+        owner = 'pending' if defects else 'OS' if issues else 'pass'
+        if flags != ('+'.join(issues) or 'ok') or decision != owner:
             raise ValueError(f'{name}: contradictory disposition')
-    if len(lines) != len(names) or hashlib.sha256(report.split('## View measurements')[0].encode()).hexdigest() != baseline['inspection']:
-        raise ValueError('unexpected evidence or changed inspection notes')
+        if defects:
+            raise ValueError(f'{name}: pending source decision for {", ".join(defects)}')
+        if hashlib.sha256((notes + row).encode()).hexdigest() != baseline['views'].get(name):
+            changed.append(name)
+    if changed:
+        raise ValueError('evidence differs from inspected views: ' + ', '.join(changed))
+    if len(lines) != len(names) or set(baseline['observations']) != set(names) or set(baseline['views']) != set(names):
+        raise ValueError('unexpected view evidence')
     return lines
 
 

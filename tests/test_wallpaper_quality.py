@@ -26,7 +26,7 @@ def test_jpeg_profile(tmp_path, mode, options):
         qa.check_jpeg(path)
 
 
-def test_reference_views():
+def test_standalone_inspection():
     code, _, err = run_tree([sys.executable, 'tools/wallpaper_quality.py', '--check'], cwd=REPO)
     assert code == 0, err
 
@@ -51,3 +51,56 @@ def test_reject_wrong_decision(tmp_path, mutation):
     code, _, err = run_tree([sys.executable, 'tools/wallpaper_quality.py', '--check', '--report', copy],
                             cwd=REPO, timeout=120)
     assert code != 0 and 'silk-light/native' in err
+    if mutation == "contradiction":
+        assert "contradictory disposition" in err
+
+
+def test_catalogue_target():
+    with pytest.raises(ValueError, match='board'):
+        qa.check_board((REPO / 'README.md').read_text(), 'README.md#missing')
+
+
+@pytest.mark.parametrize('change', ['duplicate', 'columns', 'notes', 'source', 'verdict'])
+def test_inspection_consistency(change):
+    import hashlib
+    import json
+    report = (REPO / 'docs/quality/wallpapers.md').read_text()
+    baseline = json.loads((REPO / 'docs/quality/wallpapers.json').read_text())
+    head, table = report.split('## View measurements\n')
+    key = 'silk-dark/native'
+    row = next(line for line in table.splitlines() if line.startswith(f'| {key} |'))
+    expected = 'measurements'
+    if change == 'duplicate':
+        report += '## View measurements\n' + table
+    elif change == 'columns':
+        report = report.replace('Label ratios', 'Contrast scores')
+    elif change == 'notes':
+        head += 'Visible seam on silk-dark/native.\n'
+        baseline['inspection'] = hashlib.sha256(head.encode()).hexdigest()
+        report = head + '## View measurements\n' + table
+        expected = key
+    elif change == 'source':
+        baseline['observations'][key]['seam'] = 'defect'
+        expected = key
+    else:
+        changed = row.replace('pass', 'OS')
+        baseline['views'][key] = hashlib.sha256((baseline['inspection'] + changed).encode()).hexdigest()
+        report = report.replace(row, changed)
+        expected = 'contradictory disposition'
+    with pytest.raises(ValueError, match=expected):
+        qa.validate(report, baseline, qa.inventory(baseline))
+
+
+def test_decode_once():
+    # Run the complete set with an instrumented decoder.
+    calls = []
+    class Host:
+        def decode(self, *args):
+            calls.append(1)
+            return 0
+
+        def render(self, *args):
+            return 0
+
+    assert len(list(qa.render_views(Host(), 'master.jpg'))) == 7
+    assert len(calls) == 1

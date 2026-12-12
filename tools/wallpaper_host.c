@@ -38,20 +38,25 @@ static int gfx_surface_view(gfx_surface_t *v, const gfx_surface_t *s, uint32_t x
 static void image_free(image_t *img) { free(img->pixels); }
 #include "image_scale.c"
 
-int render(const char *file, int mode, int w, int h, void *pixels) {
+int decode(const char *file, void *pixels) {
     int x, y, channels;
     unsigned char *rgb = stbi_load(file, &x, &y, &channels, 4);
     if (!rgb || x != 2560 || y != 1440) {
         stbi_image_free(rgb);
         return -1;
     }
-    image_t source = {.width=x, .height=y, .pixels=(uint32_t *)rgb}, dst;
+    memcpy(pixels, rgb, x * y * 4);
+    stbi_image_free(rgb);
+    return 0;
+}
+
+int render(uint32_t *pixels, int mode, int w, int h, void *output) {
+    image_t source = {.width=2560, .height=1440, .pixels=pixels}, dst;
     int result = image_scale(&dst, &source, w, h, mode);
     if (!result) {
-        memcpy(pixels, dst.pixels, w * h * 4);
-        free(dst.pixels);
+        memcpy(output, dst.pixels, w * h * 4);
+        image_free(&dst);
     }
-    stbi_image_free(rgb);
     return result;
 }
 
