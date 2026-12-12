@@ -4,7 +4,7 @@ The input was `7fb01f6`. Six drawings needed a 96 px click-target correction. Al
 
 ## Reproduce the inspection
 
-From the commit containing this report run `python3 tools/cursor_quality.py windows-11 --check --sheets /tmp/brand-win-cursors` and open each PNG at 100%. The left and right halves show identical frames on #F3F3F3 and #202020. Use `python3 -m pytest -q tests/test_os_pack.py::test_import` to compare the archived pixels independently with the numbered source frames. Use `git diff 7fb01f6 HEAD -- cursors` to check mappings and other themes at the reviewed revision.
+From the commit containing this report run `sheets=$(mktemp -d) && python3 tools/cursor_quality.py windows-11 --check --sheets "$sheets"` and open each PNG at 100%. The left and right halves show identical frames on #F3F3F3 and #202020. Use `python3 -m pytest -q tests/test_os_pack.py::test_import` to compare the archived pixels independently with the numbered source frames. Use `git diff 7fb01f6 HEAD -- cursors` to check mappings and other themes at the reviewed revision.
 
 [All 470 views](windows-11.csv) record clearance in pixels, hotspot, delay, count of opaque and partly covered pixels, maximum absolute luminance-channel difference on an 8-bit scale and the RGB digest. The result column records visible output after header, alias, frame and cadence checks. It does not rate artistry. The visual findings below apply to every view unless called out.
 
@@ -33,13 +33,34 @@ Before the fix, `python3 -m pytest -q tests/test_os_pack.py -k 'pixel_centres or
 To replay separately, use the same corrected test and tools for both sets of exports. Run from the repository root with both Git revisions available.
 
 ```sh
-for rev in 4e49381 8499f1d
-do
+(
+    set -eu
     scratch=$(mktemp -d)
-    git archive 8499f1d tests tools | tar -x -C "$scratch"
-    git archive "$rev" cursors | tar -x -C "$scratch"
-    (cd "$scratch" && python3 -m pytest -q tests/test_os_pack.py::test_windows_pixel_centres)
-done
+    trap 'rm -rf -- "$scratch"' EXIT
+    mkdir -p "$scratch/tests" "$scratch/cursors/windows-11/xcursor"
+    for file in tests/test_os_pack.py tests/gitfixtures.py
+    do
+        git show "8499f1d:$file" > "$scratch/$file"
+    done
+    for rev in 4e49381 8499f1d
+    do
+        for name in zoom-in zoom-out crosshair text vertical-text cell
+        do
+            file="cursors/windows-11/xcursor/$name"
+            git show "$rev:$file" > "$scratch/$file"
+        done
+        status=0
+        (cd "$scratch" && python3 -m pytest --color=no -q tests/test_os_pack.py::test_windows_pixel_centres) > "$scratch/result" 2>&1 || status=$?
+        cat "$scratch/result"
+        if [ "$rev" = 4e49381 ]; then
+            test "$status" = 1
+            grep -Fq 'assert (36, 36) == (37, 37)' "$scratch/result"
+        else
+            test "$status" = 0
+            grep -Fq '1 passed' "$scratch/result"
+        fi
+    done
+)
 ```
 
 The archived 4e49381 run exited 1 with the same zoom-in mismatch (1 failed in 0.05s). The 8499f1d run exited 0 (1 passed in 0.05s). The first failure ends the test loop, so I also read the fifth image offset at byte 72 in each file and decoded the two little-endian 32-bit coordinates at that offset plus 24. All twelve image headers specified 96 by 96 pixels.
@@ -64,4 +85,4 @@ Elapsed seconds on WSL, measured once per operation. The original checkout used 
 | Rebuild pack | Warm, no changes | 0.28 | 0.38 |
 | Check pack | Bypass cache | 3.44 | 3.80 |
 
-Use `/usr/bin/time -f %e` before the sheet command above, `python3 tools/pack.py build` twice in sequence and `python3 tools/pack.py check`. Use a fresh archive to start cold. The cache keys include the SVG bytes, size, encoder, Pillow and renderer versions.
+Use `/usr/bin/time -f %e` before the sheet command above, `python3 tools/pack.py build` twice in sequence and `python3 tools/pack.py check`. For 4e49381 use a fresh checkout with history including 7fb01f6, which its inspector reads via Git. For 8499f1d use a fresh archive. Start with an empty build cache in each, create a private sheet directory for each run and remove it after inspection. The cache keys include the SVG bytes, size, encoder, Pillow and renderer versions.
