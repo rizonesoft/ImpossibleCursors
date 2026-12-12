@@ -58,7 +58,34 @@ def check_faces(loaded):
         require(weight in loaded, f'Plus Jakarta Sans {weight} unavailable')
 
 
-def wordmarks():
+def selection(mode, source, width):
+    require(source == f'resources/brand/wordmark-{mode}-bg.png' and width == 420,
+            f'{mode}: README selected {source} at {width}')
+
+
+def picture(browser, folder):
+    # The consumer check separately requires this exact opening at the OS pin.
+    origin = 'https://preview.invalid/'
+    for mode, ground in GROUNDS.items():
+        page = browser.new_page(color_scheme=mode, device_scale_factor=1)
+        page.route(origin + 'resources/brand/*', lambda route: route.fulfill(
+            path=ART/Path(route.request.url).name, content_type='image/png'))
+        page.set_content(f'<base href="{origin}"><style>body{{background:rgb({ground},{ground},{ground})}}</style>'
+                         + PICTURE + '</div>')
+        img = page.locator('img')
+        img.evaluate('el => el.decode()')
+        source, width = img.evaluate('el => [el.currentSrc, el.getBoundingClientRect().width]')
+        selection(mode, source.removeprefix(origin), width)
+        capture = img.screenshot(scale='css')
+        name = f'os-readme-{mode}.png'
+        print(source.removeprefix(origin), width, digest(capture), file=sys.stderr)
+        require(capture == REPORT.with_name(name).read_bytes(), f'{mode}: browser capture changed')
+        if folder:
+            (folder/name).write_bytes(capture)
+        page.close()
+
+
+def wordmarks(folder=None):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROME') or pw.chromium.executable_path,
@@ -96,6 +123,7 @@ def wordmarks():
                     require(bounds(canvas,a,b) == expected, f'{name}: untrimmed part at {a}')
                 yield name, canvas.crop(canvas.getbbox())
                 page.close()
+            picture(browser, folder)
         finally:
             browser.close()
 
@@ -191,7 +219,7 @@ def render(images, sources, folder):
         name = f'os_logo_{n}'
         png = subprocess.check_output(['rsvg-convert', '-w', str(n), ART/'logo.svg'])
         require(Image.open(io.BytesIO(png)).convert('RGBA').tobytes() == images[name].tobytes(), f'{name}: SVG disparity')
-    for name, image in wordmarks():
+    for name, image in wordmarks(folder):
         require(image.tobytes() == images[name].tobytes(), f'{name}: HTML disparity')
     consumer(images, sources, folder)
 

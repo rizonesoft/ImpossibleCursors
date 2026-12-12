@@ -124,3 +124,13 @@ def test_png_transport(tmp_path, monkeypatch):
 def test_pin_isolation(monkeypatch):
     monkeypatch.setenv('GIT_DIR', os.devnull)
     assert qa.pinned(REPO, qa.BASE, 'identity/src/wordmark-light-bg.html').startswith(b'<!doctype')
+
+
+@pytest.mark.parametrize('mode', qa.GROUNDS)
+def test_readme_selection(mode):
+    source = f'resources/brand/wordmark-{mode}-bg.png'
+    qa.selection(mode, source, 420)
+    with pytest.raises(ValueError, match=mode):
+        qa.selection(mode, source, 419)
+    with pytest.raises(ValueError, match=mode):
+        qa.selection(mode, 'fallback.png', 420)
