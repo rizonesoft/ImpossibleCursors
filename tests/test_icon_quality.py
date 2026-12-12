@@ -23,7 +23,7 @@ def test_stale_export_even_with_updated_hash(tmp_path):
 
 def test_changed_measurement_or_missing_observation():
     names = ["browser", "calendar"]
-    report = f"Measurement SHA-256 `{hashlib.sha256(b'new').hexdigest()}`\n\n- browser | All sizes on both grounds. Globe clear.\n- calendar | Dates clear."
+    report = f"Measurement SHA-256 `{hashlib.sha256(b'new').hexdigest()}`\n\n- browser | 16 20 24 32 48 64 72 96 128 256 | All sizes on both grounds. Globe clear.\n- calendar | 16 20 24 32 48 64 72 96 128 256 | Dates clear."
     qa.verify(names, b"new", b"new", report)
     with pytest.raises(ValueError, match="measurements"):
         qa.verify(names, b"new", b"old", report)
@@ -37,3 +37,47 @@ def test_twenty_uses_24_without_an_export():
     row, image = qa.measure(REPO, "browser", 20, qa.hashes(REPO))
     assert image.size == (20, 20)
     assert row["source"] == "apps/browser.24.svg" and row["export"] is None
+
+
+def test_colorpicker_wheel_is_solid_inside_its_rim():
+    digests = qa.hashes(REPO)
+    for size in qa.SIZES:
+        _, image = qa.measure(REPO, "colorpicker", size, digests)
+        radius = (21 if size == 16 else 20 if size <= 24 else 19) * size / 48
+        alpha = image.getchannel("A")
+        for x in range(size):
+            for y in range(size):
+                if (x + .5 - size/2)**2 + (y + .5 - size/2)**2 <= (radius - 1)**2:
+                    assert alpha.getpixel((x, y)) == 255, (size, x, y)
+
+
+def test_atomic_measurement_failure(tmp_path, monkeypatch):
+    path = tmp_path / "measure.csv"
+    path.write_bytes(b"complete")
+
+    def fail(*args):
+        raise OSError("full")
+
+    monkeypatch.setattr(qa, "replace", fail)
+    with pytest.raises(OSError):
+        qa.save(path, b"new")
+    assert list(tmp_path.iterdir()) == [path] and path.read_bytes() == b"complete"
+
+
+def test_display_export_is_unexpected(tmp_path):
+    shutil.copytree(REPO / "icons/apps", tmp_path / "icons/apps")
+    shutil.copytree(REPO / "design", tmp_path / "design")
+    shutil.copytree(REPO / "icons/color", tmp_path / "icons/color")
+    assert len(qa.inventory(tmp_path)) == 40
+    extra = tmp_path / "icons/color/20/browser.png"
+    extra.parent.mkdir()
+    extra.write_bytes(b"unexpected")
+    with pytest.raises(ValueError, match="20/browser"):
+        qa.inventory(tmp_path)
+
+
+def test_missing_one_observed_size():
+    report = (REPO / "docs/quality/apps.md").read_text()
+    data = (REPO / "docs/quality/apps.csv").read_bytes()
+    with pytest.raises(ValueError, match="observations"):
+        qa.verify(qa.inventory(REPO), data, data, report.replace("- browser | 16 20 24", "- browser | 16 24"))

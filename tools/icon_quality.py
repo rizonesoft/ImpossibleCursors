@@ -4,6 +4,8 @@ import csv
 from hashlib import sha256
 import io
 import json
+from os import replace
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 import re
 import time
@@ -35,6 +37,11 @@ def inventory(root):
     if (len(names) != 40 or len(set(names)) != design["programs"] or sorted(expected) != sorted(design["files"])
             or actual != expected):
         raise ValueError(f"application inventory differs from the 40 approved triples: {actual ^ expected}")
+    exports = {f"{size}/{name}.png" for name in names for size in SIZES if size != 20}
+    folder = root / "icons/color"
+    found = {p.relative_to(folder).as_posix() for p in folder.rglob("*.png") if p.stem in names}
+    if found != exports:
+        raise ValueError(f"application exports differ: {sorted(found ^ exports)}")
     return names
 
 
@@ -84,7 +91,8 @@ def verify(names, current, saved, report):
         raise ValueError("stale measurements or size coverage")
     if f"Measurement SHA-256 `{sha256(current).hexdigest()}`" not in report.splitlines():
         raise ValueError("inspection does not cover the current measurements")
-    observed = re.findall(r"^- ([a-z0-9_]+) [|] [^\s].*$", report, re.MULTILINE)
+    coverage = " ".join(map(str, SIZES))
+    observed = re.findall(rf"^- ([a-z0-9_]+) [|] {coverage} [|] [^\s].*$", report, re.MULTILINE)
     if sorted(observed) != sorted(names):
         raise ValueError("missing or duplicate visual observations")
 
@@ -102,6 +110,17 @@ def sheets(folder, names, images):
             sheet.save(folder / f"{ground}-{start // 4 + 1:02}.png")
 
 
+def save(path, data):
+    with NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+        staging = Path(temp.name)
+        try:
+            temp.write(data)
+            temp.close()
+            replace(staging, path)
+        finally:
+            staging.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("family", choices=["apps"])
@@ -115,7 +134,9 @@ def main():
     writer = None
     for name in names:
         for size in SIZES:
-            row, images[name, size] = measure(ROOT, name, size, digests)
+            row, image = measure(ROOT, name, size, digests)
+            if args.sheets:
+                images[name, size] = image
             if writer is None:
                 writer = csv.DictWriter(output, fieldnames=list(row), lineterminator="\n")
                 writer.writeheader()
@@ -125,10 +146,10 @@ def main():
     if args.check:
         verify(names, data, path.read_bytes(), path.with_suffix(".md").read_text())
     elif not path.exists() or path.read_bytes() != data:
-        path.write_bytes(data)
+        save(path, data)
     if args.sheets:
         sheets(args.sheets, names, images)
-    print(f"apps: {len(images)} views on each ground in {time.monotonic() - start:.3f}s")
+    print(f"apps: {len(names) * len(SIZES)} views on each ground in {time.monotonic() - start:.3f}s")
 
 
 if __name__ == "__main__":
