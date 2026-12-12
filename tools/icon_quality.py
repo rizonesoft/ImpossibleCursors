@@ -110,34 +110,26 @@ def check_states(states):
         raise ValueError("Recycle Bin states have identical rendered pixels")
 
 
-# A field note states what a subject looks like or where it sits. Subjects
-# are open-ended. Actions, scheduling and reviewer decisions live elsewhere.
-RELATIONS = frozenset("""
-above across against aligned aligns along alongside anchors apart around at balanced behind below
-beneath beside between beyond blurred bounded break breaks bright broken catch centered centred
-clean clear clears clipped closed continuous contrasts covers crisp cropped crosses curved curves
-cuts dark darker defined defines dim disappears discernible distinct distinguish diverge divided
-encloses evenly face faces fades faint fill fills fits flank follow follows fork framed frames
-fused has have hidden holds horizontal in inside intact interrupt interrupts isolated joins keep
-keeps lands leaves left legible lighter links lost marks meet meets merges missing nested occluded
-occludes offsets on open opens outlined outside over overlaps pale picks points pop projects read
-readable reads remain remains resolved resolves rests retain retains right rises round runs
-separate separated separates sets sharp shows sit sits small smooth softer spaced spans split
-square stand stands starts stays stops straight surrounded surrounds survive survives thin through
-touches traces under unobstructed vanish vanishes visible washed wide within without
-""".split())
+# Detect process language independently of the subject or vocabulary of the art.
+# A noun like "check" is also a visible tick, so distinguish assignments from icons.
 WORKFLOW = re.compile(
-    r"\b(?:inspect\w*|review\w*|verif\w*|schedul\w*|await\w*|defer\w*|skip\w*|recheck\w*|"
-    r"un(?:checked|inspected|verified|reviewed|finished)|pending|planned|incomplete|later|"
-    r"need[s]?|will|must|should|would|could|please|todo|tbd|placeholder|tbc|to check|to do)\b",
-    re.IGNORECASE,
+    r"""\b(?:
+        (?:inspect|review|verif|examin|assess|schedul|await|defer|skip|recheck|postpon|reschedul)\w*
+        | (?:un|not\s+(?:yet\s+)?)(?:checked|seen|tested|finished|done|started|viewed|looked|evaluated|inspected|verified|reviewed)
+        | (?:wait|depend|work|block)(?:s|ed|ing)?\s+(?:on|for|until|in|by)
+        | (?:no|without)\s+(?:result|observation|data|evidence|report|details?|comment|notes?|decision)s?
+        | (?:need|require|remain)s?\s+(?:to|checking|work|confirmation|approval)
+        | (?:to|must|should|will|shall|please|can|could|would)\s+(?:be|do|check|follow|look|test|confirm|view|finish|complete)
+        | (?:have|has|had|did|was|were)(?:n['’]t|\s+not)\s+(?:yet\s+)?(?:seen|see|looked|look|checked|check|finished|tested)
+        | pending|planned|incomplete|later|tomorrow|outstanding|todo|tbd|placeholder|tbc|tba
+        | (?:check|checking|checked)\s+(?:the|this|that|it|later|soon|tomorrow)
+        | (?:not|none)\s+(?:yet|available|applicable|recorded|complete)
+    )\b""", re.IGNORECASE | re.VERBOSE,
 )
 
 
 def describes_view(note):
-    words = re.findall("[a-z]+", note.lower())
-    return (not WORKFLOW.search(note) and not note.rstrip().endswith("?")
-            and bool(RELATIONS.intersection(words[1:])))
+    return not WORKFLOW.search(note) and not note.rstrip().endswith("?")
 
 
 def inspection_record(measurement):

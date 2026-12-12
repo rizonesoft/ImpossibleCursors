@@ -357,9 +357,15 @@ def test_only_reviewed_descriptions_can_replace_an_inspection(tmp_path, monkeypa
     (tmp_path / record).parent.mkdir(parents=True)
     skipped = ("Not inspected", "Need to check lens", "Have to verify the lens is clear",
                "Should check the red shutter", "Checking later", "To be done", "Review the clear lens",
-               "Skipped because the edge was invisible", "Lens inspection is pending", "I will check it")
-    for note in (*skipped, "Lens has no clipped edges", "Red shutter remains distinct"):
-
+               "Skipped because the edge was invisible", "Lens inspection is pending", "I will check it",
+               "Waiting on artwork", "Still to do", "No review yet", "Scheduled for later",
+               "Inspection skipped", "Dark ground not checked", "Awaiting confirmation",
+               "Lens still needs checking", "Not done", "Not yet examined", "To be assessed",
+               "No result yet", "I haven't looked", "Pending signoff", "To follow", "No observation")
+    observed = ("Lens has no clipped edges", "Red shutter remains distinct",
+                "Blue glass encircles the pupil", "Faint glint surrounds the lens",
+                "No halo around the shutter", "Small glint does not overlap the outer ring")
+    for note in (*skipped, *observed):
         next(r for r in rows if r["name"] == "camera" and r["size"] == "20" and r["ground"] == "light")["note"] = note
         with (tmp_path / record).open("w") as out:
             writer = csv.DictWriter(out, fieldnames=rows[0], lineterminator="\n")
