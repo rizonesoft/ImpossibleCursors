@@ -9,12 +9,14 @@ drawing with three larger paints, for 64 and below. This writes, beside them:
   banner-light.png, banner-dark.png   the README banners, 2560 x 720
   social-preview.png        GitHub's social preview, 1280 x 640
 
-Needs rsvg-convert and a Chromium (CHROME, or Playwright's headless shell). The wallpaper and the pack icons in the
+Needs Pillow, Python Playwright, rsvg-convert and a Chromium (CHROME, or Playwright's headless shell). The wallpaper and the pack icons in the
 banners are this repository's own; the wordmark's font (Plus Jakarta Sans, OFL) is read from Google Fonts while
 rendering, as Impossible SDK's banners are.
 """
 import base64
 import glob
+from hashlib import sha256
+import json
 import os
 import shutil
 import signal
@@ -22,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE = ROOT / "identity" / "impossible-brand"
@@ -64,7 +67,7 @@ def page(light, width, height, social):
     ink, fill, text = ("#1B1B1B", "linear-gradient(#0067C0,#005FB8)", "#FFFFFF") if light else ("#F5F8FF", "linear-gradient(#66D0FF,#60CDFF)", "#000000")
     veil = "rgba(243,246,252,.92),rgba(243,246,252,.4) 62%,rgba(243,246,252,.2)" if light else "rgba(4,10,30,.85),rgba(4,10,30,.45) 62%,rgba(4,10,30,.25)"
     wall = uri(ROOT / "wallpapers" / f"silk-{'light' if light else 'dark'}.jpg")
-    pack = "".join(f'<img src="{uri(ROOT / "icons/color/64" / (n + ".png"))}" width="44" height="44">' for n in PACK)
+    pack = "".join(f'<img src="{uri(ROOT / ("icons/color/64" if social else "icons/color/96") / (n + ".png"))}" width="44" height="44">' for n in PACK)
     word, gap, tag, icon = (64, 26, 24, 230) if social else (58, 22, 22, 250)
     return f"""<!doctype html><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
@@ -82,33 +85,149 @@ p{{font-size:{tag}px;margin:{gap}px 0 {gap + 4}px;opacity:.86}}.p{{display:flex;
 {'' if social else '<img class="i" src="' + uri(HERE / "icon" / "icon.svg") + '">'}"""
 
 
+def require_face(faces, actual, wanted):
+    if (actual != wanted or len(faces) != 1 or not faces[0]['isCustomFont']
+            or faces[0]['familyName'] != 'Plus Jakarta Sans'):
+        raise ValueError(f'Plus Jakarta Sans {wanted} unavailable')
+
+
 def shoot(browser, html, out, width, height, scale):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        engine = pw.chromium.launch(executable_path=browser, args=[f'--force-device-scale-factor={scale}'])
+        try:
+            tab = engine.new_page(viewport=dict(width=width,height=height), device_scale_factor=scale)
+            tab.set_content(html)
+            tab.evaluate("""async () => {
+                await document.fonts.ready
+                await Promise.all([...document.images].map(img => img.decode()))
+            }""")
+            session = tab.context.new_cdp_session(tab)
+            session.send('DOM.enable')
+            session.send('CSS.enable')
+            root = session.send('DOM.getDocument')['root']['nodeId']
+            result = dict(browser=engine.version)
+            for selector, weight in [('.w','700'),('.w span','800'),('p','400')]:
+                node = session.send('DOM.querySelector', dict(nodeId=root,selector=selector))
+                faces = session.send('CSS.getPlatformFontsForNode',node)['fonts']
+                actual = tab.locator(selector).evaluate('el => getComputedStyle(el).fontWeight')
+                if selector != 'p':
+                    require_face(faces,actual,weight)
+                result[selector] = [faces[0]['familyName'],actual]
+            result['boxes'] = tab.evaluate("""() => [...document.querySelectorAll('.i,.w,.w span,p,.p img')].map(el=>{
+                let {x,y,right,bottom}=el.getBoundingClientRect()
+                return [x,y,right,bottom]
+            })""")
+            if len(result['boxes']) != 10 or any(x < 0 or y < 0 or r > width or b > height or x>=r or y>=b
+                                                 for x,y,r,b in result['boxes']):
+                raise ValueError(f'{out.name}: missing or clipped element')
+            tab.screenshot(path=str(out))
+            return result
+        finally:
+            engine.close()
+
+
+PROMOS = {'banner-light.png': (1280,360,2), 'banner-dark.png': (1280,360,2),
+          'social-preview.png': (1280,640,1)}
+ICO_SIZES = (16,20,24,32,40,48,64,96,128,256)
+
+
+def outputs():
+    return [*(f'png/icon-{size}.png' for size in SIZES), 'icon.ico', *PROMOS]
+
+
+def dependencies(path):
+    common = ['tools/identity.py']
+    master, small = 'icon/icon.svg', 'icon/icon-small.svg'
+    if path == 'icon.ico':
+        return common+[master,small,'scripts/campaign-icon.py']
+    if path in PROMOS:
+        wall = 'light' if path == 'banner-light.png' else 'dark'
+        size = 64 if path == 'social-preview.png' else 96
+        return common+[master,f'wallpapers/silk-{wall}.jpg',*(f'icons/color/{size}/{n}.png' for n in PACK)]
+    size = int(Path(path).stem.split('-')[1])
+    return common+[small if size <= SMALL_UP_TO else master]
+
+
+def pending():
+    record = ROOT/'docs/quality/brand.json'
+    if not record.is_file():
+        return outputs()
+    hashes = json.loads(record.read_bytes())['files']
+    def same(name):
+        local = name in outputs() or name.startswith('icon/')
+        file = (HERE if local else ROOT)/name
+        key = 'identity/impossible-brand/'+name if local else name
+        return file.is_file() and hashes.get(key) == sha256(file.read_bytes()).hexdigest()
+    return [name for name in outputs() if not all(same(p) for p in [name,*dependencies(name)])]
+
+
+def generate(folder, selected=None):
+    if selected is None:
+        selected = outputs()
+    png = folder/'png'
+    png.mkdir()
+    for size in SIZES:
+        if f'png/icon-{size}.png' not in selected:
+            continue
+        source = HERE/'icon'/('icon-small.svg' if size <= SMALL_UP_TO else 'icon.svg')
+        run(['rsvg-convert','-w',str(size),'-h',str(size),str(source),'-o',str(png/f'icon-{size}.png')])
+        validate(png/f'icon-{size}.png',(size,size),'RGBA')
+    if 'icon.ico' in selected:
+        build_ico(folder)
+    results = {}
+    for name,(width,height,scale) in PROMOS.items():
+        if name not in selected:
+            continue
+        html = page(name=='banner-light.png',width,height,name=='social-preview.png')
+        results[name] = shoot(chrome(),html,folder/name,width,height,scale)
+        validate(folder/name,(width*scale,height*scale),'RGB')
+    return results
+
+
+def build_ico(folder):
+    large = folder/'png/icon-256.png'
+    if not large.exists():
+        large = HERE/'png/icon-256.png'
     with tempfile.TemporaryDirectory() as tmp:
-        source = Path(tmp) / "page.html"
-        source.write_text(html, encoding="utf-8")
-        run([browser, "--headless=new", "--no-sandbox", "--hide-scrollbars", "--virtual-time-budget=6000",
-             f"--force-device-scale-factor={scale}", f"--window-size={width},{height}", f"--screenshot={out}", source.as_uri()])
+        small = Path(tmp)/'small-256.png'
+        run(['rsvg-convert','-w','256','-h','256',str(HERE/'icon/icon-small.svg'),'-o',str(small)])
+        run([sys.executable,str(ROOT/'scripts/campaign-icon.py'),'frames',str(large),
+             str(small),str(folder/'icon.ico')])
+    with Image.open(folder/'icon.ico',formats=['ICO']) as icon:
+        if icon.ico.sizes() != {(n,n) for n in ICO_SIZES} or len(icon.ico.entry) != len(ICO_SIZES):
+            raise ValueError('icon.ico: missing or duplicate frame')
+        for size in ICO_SIZES:
+            icon.ico.getimage((size,size)).load()
+
+
+def validate(path, size, mode):
+    if not path.is_file():
+        raise ValueError(f'{path.name}: missing render')
+    with Image.open(path,formats=['PNG']) as image:
+        image.load()
+        if image.size != size or image.mode != mode or not image.getbbox() or image.convert('L').getextrema()[0] == image.convert('L').getextrema()[1]:
+            raise ValueError(f'{path.name}: invalid render')
+
+
+def publish(folder):
+    for source in sorted(folder.rglob('*')):
+        if source.is_file():
+            dest = HERE/source.relative_to(folder)
+            if dest.is_file() and dest.read_bytes() == source.read_bytes():
+                continue
+            dest.parent.mkdir(exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+                staged = Path(tmp)/dest.name
+                shutil.copyfile(source, staged)
+                staged.replace(dest)
 
 
 def main():
-    for tool in ("rsvg-convert",):
-        if not shutil.which(tool):
-            raise SystemExit(f"error: {tool} is not installed")
-    png = HERE / "png"
-    png.mkdir(exist_ok=True)
-    for size in SIZES:
-        source = HERE / "icon" / ("icon-small.svg" if size <= SMALL_UP_TO else "icon.svg")
-        run(["rsvg-convert", "-w", str(size), "-h", str(size), str(source), "-o", str(png / f"icon-{size}.png")])
     with tempfile.TemporaryDirectory() as tmp:
-        small = Path(tmp) / "small-256.png"
-        run(["rsvg-convert", "-w", "256", "-h", "256", str(HERE / "icon" / "icon-small.svg"), "-o", str(small)])
-        run([sys.executable, str(ROOT / "scripts" / "campaign-icon.py"), "frames", str(png / "icon-256.png"), str(small), str(HERE / "icon.ico")])
-    browser = chrome()
-    for light in (True, False):
-        shoot(browser, page(light, 1280, 360, False), HERE / f"banner-{'light' if light else 'dark'}.png", 1280, 360, 2)
-    shoot(browser, page(False, 1280, 640, True), HERE / "social-preview.png", 1280, 640, 1)
-    print("wrote", ", ".join(sorted(p.name for p in HERE.glob("*.png")) + ["icon.ico", f"png/ ({len(SIZES)} sizes)"]))
+        generate(Path(tmp), pending())
+        publish(Path(tmp))
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
