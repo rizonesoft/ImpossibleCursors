@@ -110,27 +110,19 @@ def check_states(states):
         raise ValueError("Recycle Bin states have identical rendered pixels")
 
 
-# Concrete features and colour names describe the picture. Workflow status
-# belongs in the verdict and handoff, even when someone updates the digest.
-VISUAL_TERMS = frozenset("""
-angles aperture arc arch arcs arm arrow arrowheads badge bag band bands bar bars base baseline beam
-bezel block body border box branch brush bullets buttons cable calendar case centre check chevron
-chevrons chip circle clock cog colour colours cone cones contacts contents core corner corners
-counter cradle cross cube curve curves cyan dial diamond disc display door doorway dot dots edge
-edges endpoints envelope face faces field flag flap fold foot fork frame gap gaps gear glass gold
-graph grid grips gutter handle handles hands head headband header highlight hill hole hub icon inset
-interior iris jaw key keys lamp landscape layers lead legs lens letter letters lid line lines lobe
-loop margin margins mark markers matrix mountain mouse mouth neck node nodes note opening pad pads
-page pane panel paper partition peak peaks pins plug point pointer print prompt pull purple rail
-rails ribbon ridge rim ring roof row rows rule rules scraps screen shaft sheet shield shoulders
-sides slash slot space spine spines spokes spot stack stand stem stems stick stripe stripes stroke
-strokes tab teeth tick tile tiles tip tips title traces triangle volume walls wedge wheel window
-wrench zipper
-""".split())
-STATUS_TERMS = frozenset("""
-awaiting deferred incomplete inspection later never none pending planned review scheduled
-skip skipped unchecked unfinished uninspected unreviewed unverified waiting
-""".split())
+def inspection_record(measurement):
+    """Read the separate field notes. Report maintenance cannot grant a pass."""
+    accepted = {}
+    with (ROOT / "docs/quality/system-24-inspections.csv").open(newline="") as source:
+        rows = csv.reader(source)
+        if next(rows, []) != ["measurement", "name", "size", "ground", "result", "note", "owner", "disposition"]:
+            raise ValueError("invalid visual observations header")
+        for digest, name, size, ground, result, note, owner, disposition in rows:
+            key = name, size, ground
+            if key in accepted or digest != measurement:
+                raise ValueError(f"duplicate or stale visual observations: {name} {size} px {ground}")
+            accepted[key] = result, note, owner, disposition
+    return accepted
 
 
 def observation_digest(measurement, name, size, verdict, note, handoff):
@@ -146,6 +138,7 @@ def verify(names, current, saved, report, sizes=SIZES):
         raise ValueError("inspection does not cover the current measurements")
     measurement = sha256(current).hexdigest()
     reviewed = set(report.splitlines())
+    inspections = inspection_record(measurement) if sizes == (20, 24) else {}
     observed = []
     pending = []
     for line in report.splitlines():
@@ -165,11 +158,11 @@ def verify(names, current, saved, report, sizes=SIZES):
                 digest = observation_digest(measurement, name, size, verdict, note, fields[4:])
                 if f"<!-- inspected {name} {size} {ground} {digest} -->" not in reviewed:
                     raise ValueError(f"unreviewed visual observations: {name} {size} px {ground}")
+                owner, disposition = fields[4:] or ["", ""]
+                entry = (verdict.removeprefix(ground + " "), note, owner, disposition)
+                if inspections.pop((name, size, ground), None) != entry:
+                    raise ValueError(f"unconfirmed visual observations: {name} {size} px {ground}")
             words = re.findall("[a-z]+", note.lower())
-            if sizes == (20, 24) and (not VISUAL_TERMS.intersection(words)
-                                      or STATUS_TERMS.intersection(words)
-                                      or (verdict.endswith(" pass") and {"not", "no", "missing"}.intersection(words))):
-                raise ValueError(f"expected visual observations: {name} {size} px {ground}")
             if (not words or (sizes == (20, 24) and len([w for w in words if len(w) > 1]) < 2)
                     or set(words) & {"todo", "tbd", "placeholder", "tbc"}
                     or "".join(words) in {"na", "none", "pending", "notapplicable", "notavailable"}):
@@ -187,7 +180,7 @@ def verify(names, current, saved, report, sizes=SIZES):
             raise ValueError("unexpected handoff in visual observations")
         observed.append((name, size))
     expected = [(name, str(size)) for name in names for size in sizes]
-    if sorted(observed) != sorted(expected):
+    if inspections or sorted(observed) != sorted(expected):
         raise ValueError("missing or duplicate visual observations")
     return pending
 

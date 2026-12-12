@@ -110,6 +110,8 @@ def test_cli_reads_own_report(tmp_path, monkeypatch, family):
         for ext in ("csv", "md"):
             path = f"docs/quality/{name}.{ext}"
             shutil.copyfile(REPO / path, tmp_path / path)
+    record = "docs/quality/system-24-inspections.csv"
+    shutil.copyfile(REPO / record, tmp_path / record)
     (tmp_path / f"docs/quality/{family}.md").write_text("missing results")
     monkeypatch.setattr(qa, "ROOT", tmp_path)
     monkeypatch.setattr(sys, "argv", ["icon_quality.py", family, "--check"])
@@ -187,7 +189,18 @@ def test_caption_counters_at_shared_sizes(size, x, y, w, h):
     assert rows == [bar] * (h//2 - 1) + [stem, stem] + [bar] * (h//2 - 1)
 
 
-def test_each_ground_needs_a_result_and_description():
+def test_each_ground_needs_a_result_and_description(tmp_path, monkeypatch):
+    monkeypatch.setattr(qa, "ROOT", tmp_path)
+    path = tmp_path / "docs/quality/system-24-inspections.csv"
+    path.parent.mkdir(parents=True)
+    digest = hashlib.sha256(b"a").hexdigest()
+    path.write_text(
+        "measurement,name,size,ground,result,note,owner,disposition\n"
+        f"{digest},camera,24,light,pass,Lens clear,,\n"
+        f"{digest},camera,24,dark,pass,Centre clear,,\n"
+        f"{digest},camera,20,light,pass,Lens ring clear,owner impossible/main,disposition D03 T01 §2 consumer repair\n"
+        f"{digest},camera,20,dark,pending,Lens vanishes,owner impossible/main,disposition D03 T01 §2 consumer repair\n"
+    )
     header = f"Measurement SHA-256 `{hashlib.sha256(b'a').hexdigest()}`\n"
     header += "- camera | 24 px | light pass | Lens clear | dark pass | Centre clear\n"
     row = "- camera | 20 px | light pass | Lens ring clear | dark pending | Lens vanishes"
@@ -317,3 +330,35 @@ def test_uninspected_even_after_digest_refresh(note):
     assert digest(note) in edited
     with pytest.raises(ValueError, match="camera 20 px light"):
         qa.verify(qa.inventory(REPO, "system-24"), data, data, edited, (20, 24))
+
+
+def test_only_reviewed_descriptions_can_replace_an_inspection(tmp_path, monkeypatch):
+    import csv
+    path = REPO / "docs/quality/system-24.csv"
+    data, report = path.read_bytes(), path.with_suffix(".md").read_text()
+    names = qa.inventory(REPO, "system-24")
+    old = "Dark body frames blue glass"
+    measurement = hashlib.sha256(data).hexdigest()
+
+    def edit(note):
+        def digest(text):
+            return qa.observation_digest(measurement, "camera", "20", "light pass", text, [])
+        return report.replace(old, note).replace(digest(old), digest(note))
+
+    for note in ("Need to check lens", "Inspect the glass later", "Lens belongs to another camera",
+                 "The report title", "Glass is clear", "Review request for the blue lens"):
+        with pytest.raises(ValueError, match="camera 20 px light"):
+            qa.verify(names, data, data, edit(note), (20, 24))
+
+    # New descriptions are accepted when the independent inspection record agrees.
+    record = "docs/quality/system-24-inspections.csv"
+    rows = list(csv.DictReader((REPO / record).read_text().splitlines()))
+    monkeypatch.setattr(qa, "ROOT", tmp_path)
+    (tmp_path / record).parent.mkdir(parents=True)
+    for note in ("Lens has no clipped edges", "Red shutter remains distinct"):
+        next(r for r in rows if r["name"] == "camera" and r["size"] == "20" and r["ground"] == "light")["note"] = note
+        with (tmp_path / record).open("w") as out:
+            writer = csv.DictWriter(out, fieldnames=rows[0], lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+        assert qa.verify(names, data, data, edit(note), (20, 24)) == []
