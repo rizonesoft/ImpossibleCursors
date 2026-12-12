@@ -5,6 +5,7 @@ The art in `icons/`, `identity/` and `wallpapers/` is original Impossible OS art
 | What | Where | From | Licence |
 | --- | --- | --- | --- |
 | Adwaita cursor theme | `cursors/` | GNOME [adwaita-icon-theme](https://gitlab.gnome.org/GNOME/adwaita-icon-theme), by the GNOME Project (<http://www.gnome.org>) | LGPL-3.0 or CC BY-SA 3.0 US, see [cursors/COPYING](cursors/COPYING) |
+| Inter Bold digit outlines (the launcher icons' number pill) | `scripts/campaign-icon.py` | [Inter](https://github.com/rsms/inter), Copyright 2020 The Inter Project Authors, by way of Impossible OS's `resources/fonts/` | SIL OFL 1.1, see [scripts/licenses/LICENSE-Inter](scripts/licenses/LICENSE-Inter) |
 
 The cursors arrived in Impossible OS at commit `bc842e37a`; `cursors/COPYING` is upstream's notice, copied verbatim, and travels with every copy of the cursors. They stay until our own cursor set replaces them (phase 6 of the [brand split design](docs/specs/2026-11-25-brand-split-design.md)).
 
