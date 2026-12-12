@@ -137,3 +137,10 @@ def test_portable_exception_report(tmp_path):
     report.write_text(report.read_text().replace('| copy | Upstream |', '| copy | Reviewed |'))
     code, _, err = run_tree(cmd, cwd=tmp_path, env=env)
     assert code != 0 and 'copy: contradictory visual decision' in err
+
+
+def test_stale_frame_location():
+    data = (REPO/'docs/quality/linux.csv').read_text()
+    row = next(line for line in data.splitlines() if line.startswith('progress,48,37,') and ',16,32,' in line)
+    with pytest.raises(ValueError, match='cursors/progress 48 frame 37 ground 32'):
+        qa.check_rows(data.replace(row, row[:-5]+'wrong'), data)

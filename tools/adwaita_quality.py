@@ -289,6 +289,18 @@ def verify_sheet(sheet, size, category, data):
                 f"{row['names']} {size} {row['frame']} {row['ground']}: sheet mismatch")
 
 
+def check_rows(stored, measured):
+    from itertools import zip_longest
+    for index, (old, new) in enumerate(zip_longest(stored.splitlines(True), measured.splitlines(True))):
+        if old == new:
+            continue
+        if not index or not new:
+            raise ValueError(f'linux.csv: unexpected header or extra row {index+1}')
+        row = next(csv.reader([new]))
+        paths = ', '.join(f'cursors/{name}' for name in row[0].split(';'))
+        raise ValueError(f'linux.csv: stale {paths} {row[1]} frame {row[2]} ground {row[6]}')
+
+
 def verify(report, data):
     require(report.count(sha(data.encode())) == 1, 'linux.csv: stale evidence')
     states = {}
@@ -326,7 +338,7 @@ if __name__ == '__main__':
         data = inspect(ROOT, args.sheets)
         if args.check:
             directory = ROOT/'docs/quality'
-            require((directory/'linux.csv').read_text() == data, 'linux.csv: stale frame inspection')
+            check_rows((directory/'linux.csv').read_text(), data)
             verify((directory/'linux.md').read_text(), data)
             print(f'59 paths, 34 drawings, {len(data.splitlines())-1} views in {time.monotonic()-start:.3f}s')
         else:
