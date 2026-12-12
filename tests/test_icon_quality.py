@@ -619,3 +619,47 @@ def test_main_cli_failed_aspect(tmp_path, monkeypatch, capsys):
     report.write_text("\n".join(lines))
     qa.main()
     assert "Pending repair: camera 72 px on dark" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["start", "computer", "resource_monitor", "drive_removable"])
+def test_no_background_through_solid_material(name):
+    for size in qa.SIZES:
+        _, image = qa.measure(REPO, name, size, qa.hashes(REPO), "src")
+        alpha = image.getchannel("A")
+        if name == "start":
+            assert alpha.getpixel((size//2, size//2)) == 0
+        for x in range(1, size-1):
+            # Smaller stands leave intentional air between bezel and foot on both sides.
+            if name in ("computer", "resource_monitor") and size <= 24 and abs(x + .5 - size/2) > size/24:
+                continue
+            for y in range(1, size-1):
+                for dx, dy in [(1, 0), (0, 1)]:
+                    if alpha.getpixel((x-dx, y-dy)) == alpha.getpixel((x+dx, y+dy)) == 255:
+                        assert alpha.getpixel((x, y)) == 255, (name, size, x, y)
+
+
+@pytest.mark.parametrize("name", ["empty", "full"])
+def test_glass_outline_continuous(name):
+    image = qa.Image.open(REPO / f"icons/color/256/recycle_bin_{name}.png")
+    for x in (71, 184):
+        assert max(image.getpixel((x, y))[0] for y in range(216, 220)) < 155
+
+
+def test_full_rim_uses_one_gradient():
+    image = qa.Image.open(REPO / "icons/color/256/recycle_bin_full.png")
+    for x in (44, 211):
+        assert all(image.getpixel((x, y))[3] == 255 for y in range(64, 68))
+        assert abs(image.getpixel((x, 65))[0] - image.getpixel((x, 67))[0]) < 15
+
+
+def test_main_caption_separate():
+    for n in qa.FAMILIES["system-main"]:
+        image = qa.Image.open(REPO / f"icons/color/{n}/live_captions.png").convert("L")
+        top, bottom = round(20*n/48), round(28*n/48)
+        columns = [min(image.getpixel((x, y)) for y in range(top, bottom)) < 140
+                   for x in range(round(28*n/48), round(40*n/48))]
+        assert len("".join("#" if ink else " " for ink in columns).split()) == 2, (n, columns)
+        if n == 32:
+            rows = ["".join("#" if image.getpixel((x, y)) < 140 else "." for x in range(19, 26))
+                    for y in range(14, 18)]
+            assert rows == ["###.###", "#...#..", "#...#..", "###.###"]
