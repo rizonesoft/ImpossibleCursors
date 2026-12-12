@@ -496,13 +496,26 @@ def test_observations_match_measured_clearance(tmp_path, monkeypatch, size, clip
         revise_camera(tmp_path, monkeypatch, size, clipping=clipping)
 
 
-def test_main_reports_require_both_complete_strips():
+def save_strip_inspection(folder, digest, lines):
+    records = ["name,ground,digest"]
+    for line in lines:
+        name, ground = line[2:].split(" | ")[:2]
+        key = hashlib.sha256((digest + "\n" + line).encode()).hexdigest()
+        records.append(f"{name},{ground},{key}")
+    (folder / "system-main-inspections.csv").write_text("\n".join(records) + "\n")
+
+
+def test_main_reports_require_both_complete_strips(tmp_path, monkeypatch):
     sizes = (32, 48, 64, 72, 96, 128, 256)
     assert qa.FAMILIES["system-main"] == sizes
     verdicts = ", ".join(f"{s} pass ok" for s in sizes)
     header = f"Measurement SHA-256 `{hashlib.sha256(b'fresh').hexdigest()}`\n"
     light = f"- camera | light | {verdicts} | Blue lens separates from rim"
     dark = f"- camera | dark | {verdicts} | Silver rim defines body"
+    folder = tmp_path / "docs/quality"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(qa, "ROOT", tmp_path)
+    save_strip_inspection(folder, hashlib.sha256(b"fresh").hexdigest(), [light, dark])
     for broken in [light, light + "\n" + light, light + "\n" + dark.replace("72 pass ok, ", ""),
                    light + "\n" + dark.replace("48 pass", "48 unchecked"),
                    light + "\n" + dark.split("Silver")[0]]:
@@ -608,14 +621,17 @@ def test_main_cli_failed_aspect(tmp_path, monkeypatch, capsys):
         for ground in qa.GROUNDS:
             lines.append(f"- {name} | {ground} | {results} | Clear outer rim")
     lines[-1] = lines[-1].replace("72 pass ok", "72 pass seams").replace("Clear outer rim", "Broken rim at 72")
+    save_strip_inspection(folder, digest, lines[1:])
     report.write_text("\n".join(lines))
     with pytest.raises(ValueError, match="camera 72 px dark"):
         qa.main()
     lines[-1] = lines[-1].replace("72 pass", "72 pending")
+    save_strip_inspection(folder, digest, lines[1:])
     report.write_text("\n".join(lines))
     with pytest.raises(ValueError, match="unassigned"):
         qa.main()
     lines[-1] += " | owner impossible/main | disposition D03 T01 §2 reconcile rim"
+    save_strip_inspection(folder, digest, lines[1:])
     report.write_text("\n".join(lines))
     qa.main()
     assert "Pending repair: camera 72 px on dark" in capsys.readouterr().out
@@ -663,3 +679,14 @@ def test_main_caption_separate():
             rows = ["".join("#" if image.getpixel((x, y)) < 140 else "." for x in range(19, 26))
                     for y in range(14, 18)]
             assert rows == ["###.###", "#...#..", "#...#..", "###.###"]
+
+
+def test_replaced_main_observation():
+    path = REPO / "docs/quality/system-main.csv"
+    data = path.read_bytes()
+    report = path.with_suffix(".md").read_text()
+    previous = "Two open Cs fit tightly against the right of the yellow plate"
+    changed = report.replace("Two open Cs separated by yellow", previous)
+    assert changed != report
+    with pytest.raises(ValueError, match="live_captions light"):
+        qa.verify(qa.inventory(REPO, "system-main"), data, data, changed, qa.FAMILIES["system-main"])
