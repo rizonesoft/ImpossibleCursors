@@ -35,13 +35,10 @@ def test_missing_font(weight):
 
 
 def test_portable(tmp_path):
-    for item in ('identity', 'tools/os_identity_quality.py','docs/quality/os-identity.json','docs/quality/os-identity.md'):
+    for item in (*(f'identity/{path}' for path in qa.inputs()), 'tools/os_identity_quality.py','docs/quality/os-identity.json','docs/quality/os-identity.md'):
         src, dst = REPO/item, tmp_path/item
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if src.is_dir():
-            shutil.copytree(src, dst)
-        else:
-            shutil.copyfile(src, dst)
+        shutil.copyfile(src, dst)
     path = tmp_path/'docs/quality/os-identity.json'
     original = path.read_bytes()
     def check():
@@ -82,3 +79,48 @@ def test_ribbon_joins(name):
         for x in range(n//3, 2*n//3):
             assert alpha.getpixel((x, n*64//368)) == 255, (name, i, x)
         alpha = alpha.crop((0, 0, n, n)).transpose(Image.Transpose.ROTATE_90)
+
+
+def test_hidden_picture():
+    for wrap in ['<!--{}-->', '```html\n{}\n```']:
+        with pytest.raises(ValueError, match='README'):
+            qa.check_readme(wrap.format(qa.PICTURE))
+
+
+def test_preview_retry(monkeypatch, tmp_path):
+    dest = tmp_path/'result'
+    monkeypatch.setattr(sys, 'argv', ['qa', '--render', '--previews', str(dest)])
+    def fail(*args):
+        raise ValueError('font unavailable')
+    monkeypatch.setattr(qa, 'render', fail)
+    with pytest.raises(ValueError, match='font unavailable'):
+        qa.main()
+    assert not dest.exists()
+    monkeypatch.setattr(qa, 'render', lambda *args: None)
+    qa.main()
+    assert (dest/'start_open.png').is_file()
+
+
+def test_png_transport(tmp_path, monkeypatch):
+    monkeypatch.setattr(qa, 'ART', tmp_path)
+    (tmp_path/'png').mkdir()
+    images = {}
+    for n in qa.SIZES:
+        name = f'os_logo_{n}'
+        indexed = Image.new('P', (n,n))
+        indexed.save(tmp_path/f'png/{name}.png')
+        images[name] = indexed.convert('RGBA')
+    class Staged(Exception):
+        pass
+    def inspect_command(command, cwd, **kwargs):
+        for path in (tmp_path/'png').iterdir():
+            assert (cwd/'resources/logo'/path.name).read_bytes() == path.read_bytes()
+        raise Staged
+    monkeypatch.setattr(qa.subprocess, 'run', inspect_command)
+    with pytest.raises(Staged):
+        qa.compiled(lambda path: b'', images, True)
+
+
+def test_pin_isolation(monkeypatch):
+    monkeypatch.setenv('GIT_DIR', os.devnull)
+    assert qa.pinned(REPO, qa.BASE, 'identity/src/wordmark-light-bg.html').startswith(b'<!doctype')

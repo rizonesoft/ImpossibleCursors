@@ -1,6 +1,7 @@
 """Verify portable OS identity evidence or replay the source and pinned OS consumer."""
 import argparse
 import ctypes
+from contextlib import contextmanager
 from hashlib import sha256
 import io
 import json
@@ -22,11 +23,17 @@ SIZES = (16, 24, 32, 48, 64, 128, 256)
 GROUNDS = {'light': 243, 'dark': 32}
 FONT = 'https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko20yw.woff2'
 FONT_HASH = '153fc85b70298beeb1d61a5f723331649e7f23bb77302a66e61cb3e2fbdb5e79'
-PICTURE = '''<picture>
+PICTURE = '''<div align="center">
+
+<br>
+
+<a href="https://impossibleos.co/">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="resources/brand/wordmark-dark-bg.png">
     <source media="(prefers-color-scheme: light)" srcset="resources/brand/wordmark-light-bg.png">
     <img alt="Impossible OS" src="resources/brand/wordmark-light-bg.png" width="420">
-  </picture>'''
+  </picture>
+</a>'''
 
 
 def require(ok, message):
@@ -39,7 +46,7 @@ def digest(data):
 
 
 def check_readme(text):
-    require(text.count(PICTURE) == 1 and text.count('resources/brand/wordmark-') == 3, 'OS README mappings')
+    require(text.startswith(PICTURE) and text.count('resources/brand/wordmark-') == 3, 'OS README mappings')
 
 
 def check_array(size, image, data):
@@ -93,16 +100,26 @@ def wordmarks():
             browser.close()
 
 
+def pinned(repo, revision, path):
+    if __package__:
+        from .os_probe import run_git
+    else:
+        from os_probe import run_git
+    code, data = run_git(['show', f'{revision}:{path}'], repo, 5)
+    require(code == 0, f'cannot read {revision}:{path}')
+    return data
+
+
 def consumer(images, sources, folder):
     checkout = subprocess.check_output([sys.executable, ROOT/'tools/os_probe.py', 'locate'], text=True).strip()
     def read(path):
-        return subprocess.check_output(['git', '-C', checkout, 'show', f'{OS}:{path}'])
+        return pinned(checkout, OS, path)
     check_readme(read('README.md').decode())
     original = {}
     for path in sources:
         rel = path.replace('png/', 'logo/') if path.startswith('png/') else f'brand/{path}'
         data = read(f'resources/{rel}')
-        before = subprocess.check_output(['git', '-C', ROOT, 'show', f'{BASE}:identity/{path}'])
+        before = pinned(ROOT, BASE, f'identity/{path}')
         require(data == before, f'OS resources/{rel} differs from baseline')
         if path.endswith('.png'):
             original[Path(path).stem] = Image.open(io.BytesIO(data)).convert('RGBA')
@@ -129,7 +146,8 @@ def compiled(read, images, stage):
             dest.write_bytes(read(path))
         if stage:
             for size in SIZES:
-                images[f'os_logo_{size}'].save(tree/f'resources/logo/os_logo_{size}.png')
+                dest = tree/f'resources/logo/os_logo_{size}.png'
+                dest.write_bytes((ART/'png'/dest.name).read_bytes())
         subprocess.run([sys.executable, 'tools/convert_icon.py'], cwd=tree, check=True, stdout=subprocess.PIPE)
         for path in ('src/kernel/os_logo.c', 'include/kernel/os_logo.h'):
             require(stage or (tree/path).read_bytes() == read(path), f'{path}: stale compiled resource')
@@ -224,6 +242,19 @@ def inspect(images, folder=None):
     return views
 
 
+@contextmanager
+def previews(dest):
+    if dest is None:
+        yield None
+        return
+    require(not dest.exists(), f'{dest} already exists')
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
+        staged = Path(temp)/'views'
+        yield staged
+        staged.rename(dest)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
@@ -237,15 +268,16 @@ def main():
         for path, value in sources.items():
             require(baseline['sources'].get(path) == value, f'{path}: changed source or export')
     images = {Path(path).stem: Image.open(ART/path).convert('RGBA') for path in sources if path.endswith('.png')}
-    views = inspect(images, args.previews)
-    if args.render:
-        render(images, sources, args.previews)
-    if args.check:
-        for key, row in views.items():
-            require(baseline['views'].get(key) == row, f'{key}: missing or stale measurement or decision')
-        require(baseline == dict(sources=sources, views=views, report=digest(REPORT.read_bytes())), 'stale report')
-    else:
-        print(json.dumps(dict(sources=sources, views=views, report=digest(REPORT.read_bytes())), indent=2))
+    with previews(args.previews) as folder:
+        views = inspect(images, folder)
+        if args.render:
+            render(images, sources, folder)
+        if args.check:
+            for key, row in views.items():
+                require(baseline['views'].get(key) == row, f'{key}: missing or stale measurement or decision')
+            require(baseline == dict(sources=sources, views=views, report=digest(REPORT.read_bytes())), 'stale report')
+        else:
+            print(json.dumps(dict(sources=sources, views=views, report=digest(REPORT.read_bytes())), indent=2))
     print(f'{len(sources)} inputs, {len(views)} views in {time.monotonic()-start:.3f}s', file=sys.stderr)
 
 
