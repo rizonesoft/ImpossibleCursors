@@ -785,3 +785,9 @@ def test_fetch_keeps_selected_checkout_when_link_changes(world, tmp_path):
 def test_fetch_failure_classes(error, expected):
     import os_probe
     assert os_probe.fetch_failure(error, 17) == expected
+
+
+def test_trace_output_does_not_replace_fetch_failure(world):
+    world['os_bare'].rename(world['tmp'] / 'offline')
+    code, out = run_probe(world['brand'], 'fetch', env={'GIT_TRACE': '1', 'GIT_TRACE2': '1'})
+    assert code and 'Impossible OS: git fetch failed: remote repository unavailable' in out.splitlines()[-1]

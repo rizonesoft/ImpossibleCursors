@@ -117,6 +117,10 @@ def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):
         env.update(extra_env)
     if offline:
         env["GIT_NO_LAZY_FETCH"] = "1"
+    else:
+        # The fetch owns its diagnostic stream. Debug tracing can include private URLs.
+        env = {key: value for key, value in env.items()
+               if not key.startswith("GIT_TRACE") and key != "GIT_CURL_VERBOSE"}
     try:
         proc = subprocess.Popen(["git", "-C", str(cwd), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, start_new_session=True, env=env)
