@@ -294,9 +294,12 @@ def test_staged_unrelated_commit_checks_nothing(tmp_path, capsys):
 
 def test_system_icons_are_held_to_the_same_rules(tmp_path, capsys):
     folder = tmp_path / "icons" / "src"
+    (tmp_path / "palette.json").write_bytes((ROOT / "palette.json").read_bytes())
     folder.mkdir(parents=True)
     for suffix, owner in (("", "settings_apps"), (".16", "settings_apps-16"), (".24", "settings_apps-24")):
-        (folder / f"settings_apps{suffix}.svg").write_text(svg(CRISP, f"{owner}-g1"), encoding="utf-8")
+        drawing = svg(CRISP, f"{owner}-g1").replace("#1B74E2", "palette:logo.blue.mid")
+        drawing = drawing.replace("#FFFFFF", "palette:paper.white").replace("#FFF", "palette:paper.white")
+        (folder / f"settings_apps{suffix}.svg").write_text(drawing, encoding="utf-8")
     code, out = run(tmp_path, capsys)
     assert code == 0, out
     assert "1 icons (0 in icons/apps, 1 in icons/src)" in out

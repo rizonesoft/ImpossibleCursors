@@ -69,7 +69,7 @@ def check_edges(svg, size, name):
         raise ValueError(f"spill outside {name} at {size} px")
 
 
-def measure(root, name, size, digests, directory="apps", roles=None):
+def measure(root, name, size, digests, directory="apps", lookup=None):
     suffix = ".16" if size == 16 else ".24" if size <= 24 else ""
     source = f"{directory}/{name}{suffix}.svg"
     export = None if size == 20 else f"{size}/{name}.png"
@@ -84,7 +84,7 @@ def measure(root, name, size, digests, directory="apps", roles=None):
     # The file check above covers the stored XML. Inspection measurements
     # describe the resolved input that produced the observed pixels.
     if b"palette:" in data:
-        data = palette.resolve(data, roles=roles)
+        data = palette.transform(data, lookup if lookup is not None else palette.theme_lookup())
     image = Image.frombytes("RGBA", (size, size), b"".join(render(data.decode(), size)))
     if export:
         png = read("icons/color", export)
@@ -372,7 +372,7 @@ def main():
     system = args.family != "apps"
     directory = "src" if system else "apps"
     names, digests = inventory(ROOT, args.family), hashes(ROOT)
-    roles = palette.read()["roles"] if system else None
+    lookup = palette.theme_lookup() if system else None
     comparison = tuple(sorted({16, *sizes, 48})) if args.family in ("system-16", "system-24") else ()
     states = {size: {} for size in sizes}
     output = io.StringIO()
@@ -382,12 +382,12 @@ def main():
         references = {}
         for reference in comparison:
             if reference not in sizes:
-                ref, picture = measure(ROOT, name, reference, digests, directory, roles)
+                ref, picture = measure(ROOT, name, reference, digests, directory, lookup)
                 if args.sheets:
                     images[name, reference] = picture
                 references[f"reference_{reference}_sha256"] = ref["pixels_sha256"]
         for size in sizes:
-            row, image = measure(ROOT, name, size, digests, directory, roles)
+            row, image = measure(ROOT, name, size, digests, directory, lookup)
             row.update(references)
             if args.family == "system-main":
                 check_identity(name, image)

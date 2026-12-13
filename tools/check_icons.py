@@ -598,19 +598,22 @@ def main(argv=None):
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args(argv)
     problems, counts = [], {}
-    roles = None
+    roles = lookup = None
     changed_palette = args.staged and bool(git(args.root, "diff", "--cached", "--name-only", "--", "palette.json"))
 
     def light(filename, text):
-        nonlocal roles
-        if not text or "palette:" not in text:
+        nonlocal roles, lookup
+        if text is None or (filename.startswith("icons/apps/") and "palette:" not in text):
             return text
         try:
-            if roles is None:
+            if lookup is None:
                 data = (git(args.root, "show", ":palette.json") if args.staged else
                         (args.root / "palette.json").read_bytes())
                 roles = json.loads(data, object_pairs_hook=palette.unique)["roles"]
-            return palette.resolve(text.encode(), "light", roles).decode()
+                lookup = palette.theme_lookup("light", roles)
+            if filename == "icons/src/recycle_bin_full.svg":
+                return palette.resolve(text.encode(), roles=roles, source=palette.GENERATED).decode()
+            return palette.transform(text.encode(), lookup).decode()
         except (KeyError, ValueError, TypeError, subprocess.CalledProcessError) as error:
             problems.append(f"palette: {filename}: {error}")
             return None
