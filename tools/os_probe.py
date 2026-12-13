@@ -425,7 +425,7 @@ def fetch_origin(checkout, url):
 
 def fetch(root):
     """Refresh refs/remotes/origin/main of the OS and every committed consumer whose checkout's origin is the listed
-    remote; one line per failure or skipped checkout, exit 1 if any."""
+    remote; summarize failures and skipped checkouts, exit 1 if any."""
     root = Path(root).resolve()
     targets, failures = [], []
     try:
@@ -462,9 +462,9 @@ def fetch(root):
             failures.append(f"{name}: git fetch failed")
         else:
             fetched += 1
-    for line in failures:
-        print(line)
-    print(f"fetched {fetched} of {len(targets)} checkouts")
+    summary = f"fetched {fetched} of {len(targets)} checkouts"
+    # Unattended preflight reports only the last line.
+    print("; ".join([summary, *failures]))
     return 1 if failures else 0
 
 
