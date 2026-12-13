@@ -1124,9 +1124,10 @@ def test_open_unrelated_file_survives_publication(repo, monkeypatch, relative):
     note.write_bytes(b'first')
     triple(repo, 'a', 'palette:accent.gold')
     remove = shutil.rmtree
+    previous = out.stat()
     with note.open('r+b') as stream:
         def late_save(path, *args, **kwargs):
-            if Path(path).name.startswith('.renders-'):
+            if os.path.samestat(Path(path).stat(), previous):
                 stream.write(b'saved')
                 stream.flush()
             return remove(path, *args, **kwargs)
@@ -1195,7 +1196,8 @@ def test_protected_note_preserves_original(repo, monkeypatch, capsys):
     assert (retained / 'notes').read_bytes() == b'saved again'
 
 
-def test_protected_alias_set(repo, monkeypatch, capsys):
+@pytest.mark.parametrize('slots', [0, 1, 2])
+def test_protected_alias_set(repo, monkeypatch, capsys, slots):
     import errno
     import render
     invoke(repo, '--out', 'preview')
@@ -1213,7 +1215,12 @@ def test_protected_alias_set(repo, monkeypatch, capsys):
     protected_id = note.stat()
 
     def protected(source, target, **kwargs):
-        if os.path.samestat(protected_id, Path(source).stat()):
+        current = Path(source).stat()
+        if os.path.samestat(protected_id, current):
+            if slots:
+                if current.st_nlink >= protected_id.st_nlink + slots:
+                    raise OSError(errno.EMLINK, 'link limit')
+                return original(source, target, **kwargs)
             raise PermissionError(errno.EPERM, 'protected hardlink')
         return original(source, target, **kwargs)
 

@@ -1,5 +1,6 @@
 """Render Brand icon families and their two-base SHA-256 inventory."""
 import argparse
+from collections import Counter
 from contextlib import contextmanager
 import errno
 import fcntl
@@ -465,48 +466,54 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                 return [name for name in names if str(relative / name) in replaced
                         and (Path(folder) / name).is_file() and not (Path(folder) / name).is_symlink()]
 
-            # Choose how to retain an unrelated inode once for all its names.
-            retained = {}
+            # Reserve an entire alias group before publishing any of its names.
+            counts = Counter(record[:2] for name, record in before.items()
+                             if record[-1] is not None and str(name) not in replaced
+                             and str(name) not in exports)
+            groups = {}
 
-            def retain(source, target):
+            def reserve(source, identity):
                 nonlocal preserve_original
-                relative = Path(source).relative_to(out)
-                if str(relative) in exports:
-                    # Keep verified PNGs independent from in-place restores.
-                    return shutil.copy2(source, target, follow_symlinks=False)
-                # Retain unrelated open files by inode so saves through existing
-                # descriptors survive the exchange and old-directory cleanup.
-                if relative not in before:
-                    raise ValueError('output changed during staging')
-                record = before[relative]
-                identity = record[:2]
-                if identity in retained:
-                    first, expected = retained[identity]
-                    if not os.path.samestat(Path(first).lstat(), expected):
-                        raise ValueError('output changed during staging')
-                    os.link(first, target, follow_symlinks=False)
-                    return target
-                if isinstance(record[-1], int):
-                    content = shared_digest(source)
-                    if Path(source).lstat().st_ctime_ns != record[-1]:
-                        raise ValueError('output changed during staging')
+                names = [Path(pool) / f'{len(groups)}-{n}' for n in range(counts[identity])]
                 try:
-                    os.link(source, target, follow_symlinks=False)
+                    for name in names:
+                        os.link(source, name, follow_symlinks=False)
                 except OSError as exc:
                     if exc.errno not in (errno.EPERM, errno.EACCES, errno.EMLINK, errno.EOPNOTSUPP, errno.EXDEV):
                         raise
-                    # A readable file can be protected from linking. Publish a
-                    # copy but keep the original tree for any outstanding writers.
+                    # Release partial reservations before copying. An original
+                    # may have room for only some of the extra links.
+                    for name in names:
+                        name.unlink(missing_ok=True)
                     preserve_original = True
-                    shutil.copy2(source, target, follow_symlinks=False)
-                else:
+                    shutil.copy2(source, names[0], follow_symlinks=False)
+                    for name in names[1:]:
+                        os.link(names[0], name, follow_symlinks=False)
+                    return names, False
+                return names, True
+
+            def retain(source, target):
+                relative = Path(source).relative_to(out)
+                if str(relative) in exports:
+                    return shutil.copy2(source, target, follow_symlinks=False)
+                record = before.get(relative)
+                if not record or record[-1] is None:
+                    raise ValueError('output changed during staging')
+                identity = record[:2]
+                if identity not in groups:
                     if isinstance(record[-1], int):
+                        content = shared_digest(source)
+                        if Path(source).lstat().st_ctime_ns != record[-1]:
+                            raise ValueError('output changed during staging')
+                    groups[identity], linked = reserve(source, identity)
+                    if linked and isinstance(record[-1], int):
                         before[relative] = (*record[:-1], content)
-                retained[identity] = (target, Path(target).lstat())
+                groups[identity].pop().rename(target)
                 return target
 
-            shutil.copytree(out, stage, dirs_exist_ok=True, ignore=skip_replaced,
-                            copy_function=retain, symlinks=True)
+            with tempfile.TemporaryDirectory(dir=out.parent, prefix='.renders-links-') as pool:
+                shutil.copytree(out, stage, dirs_exist_ok=True, ignore=skip_replaced,
+                                copy_function=retain, symlinks=True)
         else:
             stage.chmod(0o755)
         # Never traverse a link introduced between the inventory and the copy.
