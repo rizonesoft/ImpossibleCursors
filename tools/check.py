@@ -10,7 +10,9 @@ import palette
 import svg_profile
 
 import contract
-from pack_inputs import INPUTS
+from pack_inputs import INPUTS as PACK_INPUTS
+
+INPUTS = (*PACK_INPUTS, "parts", "tools/parts.py", "tools/icon_engine.py")
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS = (ValueError, OSError, TypeError, KeyError, AttributeError, contract.ContractError,
@@ -110,6 +112,11 @@ def verify(root, snapshot):
     except ERRORS as error:
         errors.append(f'palette: {error}')
         lookup = None
+    try:
+        import icon_engine
+        icon_engine.verify(root, spec)
+    except ERRORS as error:
+        errors.append(f'generation: {error}')
     icons = sorted((root / 'icons').glob('*/*.svg'))
     sources = [*icons, root / 'identity/logo.svg', *sorted((root / 'identity/shortcuts').glob('*.svg'))]
     for path in sources:

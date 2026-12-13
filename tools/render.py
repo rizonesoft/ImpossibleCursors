@@ -151,7 +151,7 @@ def convert(executable, source, size, timeout=30):
     return png
 
 
-def inventory(theme):
+def inventory(theme, replacements=None):
     icons = ROOT / 'icons'
     sources = {}
     for folder in ('apps', 'src'):
@@ -164,6 +164,8 @@ def inventory(theme):
             if path.is_symlink() or not path.is_file():
                 raise ValueError(f'unsafe drawing: {path}')
             sources[path.relative_to(icons).as_posix()] = path.read_bytes()
+    if replacements:
+        sources.update(replacements)
     if not sources:
         raise ValueError('no icon drawings found')
     header = ''.join(f'{digest(data)}  {key}\n' for key, data in sources.items())
@@ -354,7 +356,8 @@ def previous_outputs(out, adopt=False):
     return set(pngs), upgrade
 
 
-def render(out, theme, executable, adopt=False):
+@contextmanager
+def render_lock():
     """Serialize the complete transaction, including post-exchange verification."""
     directory = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -362,9 +365,14 @@ def render(out, theme, executable, adopt=False):
             fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError('another render is running in this checkout') from None
-        render_locked(destination(out, theme), theme, executable, adopt)
+        yield
     finally:
         os.close(directory)
+
+
+def render(out, theme, executable, adopt=False):
+    with render_lock():
+        render_locked(destination(out, theme), theme, executable, adopt)
 
 
 def render_locked(out, theme, executable, adopt):
