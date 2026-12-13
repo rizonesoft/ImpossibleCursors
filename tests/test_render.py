@@ -1101,16 +1101,24 @@ def test_unavailable_dependency_scan(repo, monkeypatch):
 def test_cold_skip_existing_hashes(repo, monkeypatch):
     import render
     invoke(repo)
-    observe_root(repo, monkeypatch)
+    out = repo / COLOR
+    before = snapshot(out)
+    calls = observe_calls(repo, monkeypatch)
     shutil.rmtree(repo / 'build/render-cache')
-    read = render.regular_output
 
-    def check(path):
-        assert not (path.is_relative_to(repo / COLOR) and path.suffix == '.png')
-        return read(path)
+    def guard(read):
+        def checked(path):
+            assert not (path.is_relative_to(out) and path.suffix == '.png'), path
+            return read(path)
+        return checked
 
-    monkeypatch.setattr(render, "regular_output", check)
-    render.render(repo / COLOR, 'light', shutil.which('rsvg-convert'))
+    with monkeypatch.context() as cold:
+        cold.setattr(Path, 'read_bytes', guard(Path.read_bytes))
+        cold.setattr(render, 'regular_output', guard(render.regular_output))
+        render.render(out, 'light', shutil.which('rsvg-convert'))
+
+    assert calls == expected_calls('abc')
+    assert snapshot(out) == before
 
 
 @pytest.mark.parametrize('relative', ['notes', '16/hand.png', 'scratch/notes'])
