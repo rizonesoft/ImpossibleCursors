@@ -80,6 +80,9 @@ def test_a_replacement_ref_never_changes_what_a_pinned_hash_means(os_world, monk
     # Let ordinary Git see the replacement in the same namespace the pull guards.
     monkeypatch.delenv("GIT_NO_REPLACE_OBJECTS", raising=False)
     monkeypatch.delenv("GIT_REPLACE_REF_BASE", raising=False)
+    # Override a caller's git -c or GIT_CONFIG_COUNT setting for both child commands.
+    params = os.environ.get("GIT_CONFIG_PARAMETERS", "")
+    monkeypatch.setenv("GIT_CONFIG_PARAMETERS", (params + " 'core.usereplacerefs'='true'").lstrip())
     root = os_world["brand"]
     git(os_world["os"], "replace", os_world["older"], os_world["off"])  # older now looks like the off-main commit
     assert git(os_world["os"], "show", f"{os_world['older']}:{PATH}") == OFF  # git, by default, follows it
