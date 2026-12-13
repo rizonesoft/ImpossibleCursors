@@ -66,7 +66,8 @@ def test_simultaneous_failures_and_recovery(tmp_path):
     data['assets'] = [a for a in data['assets'] if a['name'] != 'settings'
                       and (a.get('theme'), a['name']) != ('mac', 'text')]
     manifest.write_text(json.dumps(data))
-    changed = ['icons/color/16/camera.png', 'icons/color/24/camera.png', 'pack/manifest.json']
+    case = json.loads((FIX / 'recovery.json').read_bytes())
+    changed = list(case['stale'])
     for file in changed:
         with (tmp_path / file).open('ab') as stream:
             stream.write(b' ')
@@ -84,8 +85,8 @@ def test_simultaneous_failures_and_recovery(tmp_path):
     for expected in ['profile: filter in icons/src/camera.svg', 'camera.24.svg', 'absent.role', 'stroke',
                      'computer.svg', 'x-24-clip', *changed[:3]]:
         assert any(expected in line for line in lines), lines
-    assert 'missing: icon settings (needed for The Settings app)' in lines
-    assert 'missing: cursor mac/text' in lines
+    for diagnostic in case['expected']:
+        assert lines.count(diagnostic) == 1, lines
     assert (tmp_path / 'contract/os.json').read_bytes() == pin
     assert before == {p: (tmp_path / p).read_bytes() for p in changed}
 
@@ -122,13 +123,7 @@ def test_source(source, body, needle):
         assert not result
 
 
-@pytest.mark.parametrize('bad', [
-    '<svg/>', '<?bad x?>' + SVG.format(''), '<!DOCTYPE svg>' + SVG.format(''),
-    SVG.format('<path class="x"/>'), SVG.format('<path d="M0"/>'), SVG.format('<path fill="red"/>'),
-    SVG.format('<use href="#unknown"/>'), SVG.format('<rect id="x"/><path fill="url(#x)"/>'),
-    SVG.format('<g id="x"><use href="#x"/></g>'), SVG.format('<g id="x"/><g id="x"/>'),
-    SVG.format('<path fill="var(--absent)"/>'), SVG.format('<clipPath id="x"><g clip-path="url(#x)"/></clipPath>'),
-])
+@pytest.mark.parametrize('bad', json.loads((FIX / 'profile.json').read_bytes()).values())
 def test_profile(bad):
     import svg_profile
     spec = json.loads((REPO / 'contract/os.json').read_bytes())
@@ -140,7 +135,7 @@ def test_profile(bad):
 def test_pinned_budget(key, limit):
     import svg_profile
     spec = json.loads((REPO / 'contract/os.json').read_bytes())
-    data = '<?xml version="1.0"?>' + SVG.format('<g id="x"><path d="M0 0L1 1 2 2" fill="var(--accent)"/></g><use href="#x"/>')
+    data = (FIX / 'budget.svg').read_text()
     spec['profile']['limits'][key] = limit
     svg_profile.validate_svg(data, spec)
     spec['profile']['limits'][key] -= 1
@@ -270,3 +265,13 @@ def test_external_palette(tmp_path):
     (tmp_path / 'palette.json').symlink_to(REPO / 'palette.json')
     code, _out, err = run_tree([sys.executable, 'tools/check.py'], cwd=tmp_path, timeout=90)
     assert code == 1 and 'palette.json' in err
+
+
+@pytest.mark.parametrize('paint', ['#fff', 'palette:no.such', 'var(--absent)'])
+def test_independent_geometry_and_paint(paint):
+    import check
+    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    raw = (FIX / 'geometry-and-paint.svg').read_bytes().replace(b'#fff', paint.encode())
+    errors = list(check.drawing(Path('icons/src/x.svg'), raw, spec, palette.theme_lookup()))
+    assert any(e.startswith('palette:') and 'stroke' in e for e in errors)
+    assert 'profile: path data: M with 1 numbers in icons/src/x.svg' in errors

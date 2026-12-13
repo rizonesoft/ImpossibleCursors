@@ -31,6 +31,11 @@ def drawing(path, data, spec, lookup):
 
     stem = path.stem
     prefix = stem.replace('.', '-') + '-'
+    if icon:
+        try:
+            svg_profile.validate_svg(text, spec, paints=lookup)
+        except ValueError as error:
+            yield f'profile: {error} in {path}'
     invalid = False
     for el in root.iter():
         kind = el.tag.removeprefix(svg_profile.SVG_NS)
@@ -38,10 +43,6 @@ def drawing(path, data, spec, lookup):
             yield f'palette: use paint attributes instead of style in {path}'
             invalid = True
         if icon:
-            profile = spec['profile']
-            if kind in profile['forbidden'] or kind not in profile['elements']:
-                yield f'profile: {kind} in {path}'
-                invalid = True
             ident = el.get('id')
             if ident is not None and kind in ('linearGradient', 'radialGradient', 'clipPath'):
                 sibling = '.' not in stem and ident.startswith((stem + '-16-', stem + '-24-'))
@@ -62,17 +63,11 @@ def drawing(path, data, spec, lookup):
                 invalid = True
                 reason = 'literal' if value.startswith('#') else 'unknown'
                 yield f'palette: {reason} {attr}={value} in {path}'
-    if invalid:
-        return
-    try:
-        if lookup is None and 'palette:' in text:
-            return
-        if 'palette:' in text:
-            text = palette.transform(data, lookup, tokens=spec['tokens'], allow_literals=literals).decode()
-        if icon:
-            svg_profile.validate_svg(text, spec)
-    except ValueError as error:
-        yield f'profile: {error} in {path}'
+    if not icon and not invalid and lookup is not None:
+        try:
+            palette.transform(data, lookup, tokens=spec['tokens'])
+        except ValueError as error:
+            yield f'palette: {error} in {path}'
 
 
 def missing(spec, manifest):

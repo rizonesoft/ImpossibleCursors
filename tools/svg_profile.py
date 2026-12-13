@@ -187,7 +187,7 @@ def raw_attributes(text: str):
                 yield a.group(2), a.group(5)
 
 
-def validate_svg(text: str, contract: dict, literal_colours: bool = False) -> None:
+def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, paints=None) -> None:
     """Raise ValueError unless the SVG lies inside the system SVG profile."""
     profile, tokens = contract["profile"], contract["tokens"]["values"]
     check_geometry_costs(profile)
@@ -211,7 +211,7 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False) -> No
         if depth > limits["nesting"]:
             raise ValueError(f"nesting deeper than {limits['nesting']}")
         if tag in forbidden or tag not in elements:
-            raise ValueError(f"element <{tag}> is outside the profile")
+            raise ValueError(tag)
         allowed = set(elements[tag]["attributes"]) | (drawing_attrs if elements[tag]["drawing"] else set())
         for attr in el.attrib:
             local = "href" if attr == XLINK_HREF else attr.split("}")[-1]
@@ -255,6 +255,10 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False) -> No
             value = el.get(attr)
             if value is None:
                 continue
+            # Validate named Brand solids at the paint boundary. Geometry and
+            # references are checked independently of palette resolution.
+            if paints and value in paints:
+                value = paints[value]
             kinds = paint[attr]
             if value != value.strip():
                 raise ValueError(f"<{tag}> {attr}={value!r}: no leading or trailing spaces in paint values")

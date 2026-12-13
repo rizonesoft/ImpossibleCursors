@@ -1,0 +1,14 @@
+{
+  "namespace": "<svg/>",
+  "pi": "<?bad x?><svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+  "doctype": "<!DOCTYPE svg><svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+  "attribute": "<svg xmlns=\"http://www.w3.org/2000/svg\"><path class=\"x\"/></svg>",
+  "geometry": "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0\"/></svg>",
+  "paint": "<svg xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"red\"/></svg>",
+  "href": "<svg xmlns=\"http://www.w3.org/2000/svg\"><use href=\"#unknown\"/></svg>",
+  "target": "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect id=\"x\"/><path fill=\"url(#x)\"/></svg>",
+  "cycle": "<svg xmlns=\"http://www.w3.org/2000/svg\"><g id=\"x\"><use href=\"#x\"/></g></svg>",
+  "duplicate": "<svg xmlns=\"http://www.w3.org/2000/svg\"><g id=\"x\"/><g id=\"x\"/></svg>",
+  "token": "<svg xmlns=\"http://www.w3.org/2000/svg\"><path fill=\"var(--absent)\"/></svg>",
+  "clip-cycle": "<svg xmlns=\"http://www.w3.org/2000/svg\"><clipPath id=\"x\"><g clip-path=\"url(#x)\"/></clipPath></svg>"
+}

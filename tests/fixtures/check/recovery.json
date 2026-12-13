@@ -1,0 +1,10 @@
+{
+  "stale": ["icons/color/16/camera.png", "icons/color/24/camera.png", "pack/manifest.json"],
+  "expected": [
+    "fingerprint: missing or stale icons/color/16/camera.png",
+    "fingerprint: missing or stale icons/color/24/camera.png",
+    "pack/manifest.json: missing or stale, run python3 tools/pack.py build",
+    "missing: icon settings (needed for The Settings app)",
+    "missing: cursor mac/text"
+  ]
+}
