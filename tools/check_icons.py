@@ -303,6 +303,10 @@ def shape_points(element, subpaths):
         rx = float(element.get("r", 0) if tag == "circle" else element.get("rx", 0))
         ry = float(element.get("r", 0) if tag == "circle" else element.get("ry", 0))
         return [(cx + rx * math.cos(a / 24 * 2 * math.pi), cy + ry * math.sin(a / 24 * 2 * math.pi)) for a in range(24)]
+    if tag == "rect" and subpaths:
+        x, y = float(element.get("x", 0)), float(element.get("y", 0))
+        w, h = float(element.get("width")), float(element.get("height"))
+        return [(x, y), (x+w, y), (x, y+h), (x+w, y+h)]
     points = []
     for sub in subpaths:
         points += sub.get("points") or []
@@ -370,7 +374,7 @@ def opacity(value):
         return 1.0
 
 
-def check_drawing(text, name, owner, size, others):
+def check_drawing(text, name, owner, size, others, *, raster=None):
     """Problems with one drawing. `owner` is its id prefix, `size` its pixel size (None for the main drawing),
     `others` the prefixes this drawing must not use (the small drawings' own)."""
     try:
@@ -475,7 +479,10 @@ def check_drawing(text, name, owner, size, others):
     # clipping, transparent gradients and cancellation of overlapping contours.
     if painted and not problems:
         try:
-            painted = any(any(row[3::4]) for row in render(text, size or 256))
+            pixels = render(text, size or 256)
+            painted = any(any(row[3::4]) for row in pixels)
+            if raster and size:
+                problems.extend(raster(root, size, pixels))
         except (OSError, ValueError, subprocess.TimeoutExpired) as error:
             problems.append(f"render: {name}: {error}")
     if not painted:

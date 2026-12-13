@@ -10,6 +10,14 @@ import sys
 import contract
 import palette
 import reconcile
+import validate
+
+if __name__ == '__main__' and sys.argv[1:2] == ['validate']:
+    try:
+        validate.dependencies()
+    except ValueError as error:
+        sys.exit(f'icon_engine: {error}')
+
 import render
 from render import digest
 
@@ -40,8 +48,12 @@ def parse(data, path='definition'):
         raise ValueError(f'{path}: {exc}') from exc
 
 
-def ownership(root):
+def ownership(root, only=None):
     status = parse(reconcile.read(root, 'icons/status.json'), 'icons/status.json')
+    if only is not None:
+        if only not in status:
+            raise ValueError(f'unknown icon: {only}')
+        status = {only: status[only]}
     for name, record in status.items():
         label = f'icons/status.json: {name}'
         if not render.NAME.fullmatch(name + '.svg') or '.' in name:
@@ -54,10 +66,10 @@ def ownership(root):
     return status
 
 
-def definition(raw, part_type):
+def definition(raw, part_type, status='generated'):
     item = mapping(parse(raw), {'status', 'parts', 'overlays', 'scope'})
-    if item.get('status') != 'generated':
-        raise ValueError('expected generated status')
+    if item.get('status') != status:
+        raise ValueError(f'expected {status} status')
     parts = item.get('parts')
     overlays = item.get('overlays', [])
     if not isinstance(parts, list) or not parts or not isinstance(overlays, list):
@@ -106,10 +118,10 @@ def generated(root, name, raw, current, old, roles, tokens, verify, library):
     return svg, record, True
 
 
-def plan(root, spec, verify=False):
+def plan(root, spec, verify=False, only=None):
     """Compute every change before publication, including deletions from the ledger."""
     icons = root / 'icons'
-    status = ownership(root)
+    status = ownership(root, only)
     prior = reconcile.read(root, LEDGER)
     old = {} if prior is None else parse(prior, LEDGER)
     roles = parse(reconcile.read(root, 'palette.json'), 'palette.json')['roles']
@@ -121,6 +133,9 @@ def plan(root, spec, verify=False):
         if folder == 'defs' and not directory.exists():
             continue
         for path in sorted(directory.iterdir()):
+            key = ('app_' if folder == 'apps' else '') + path.name.split('.')[0]
+            if only is not None and key != only:
+                continue
             if path.is_symlink() or not path.is_file():
                 raise ValueError(f'unsafe file: {path}')
             if folder == 'defs':
@@ -132,7 +147,6 @@ def plan(root, spec, verify=False):
             elif not render.NAME.fullmatch(path.name):
                 raise ValueError(f'invalid drawing: {path}')
             elif '.' not in path.stem:
-                key = ('app_' if folder == 'apps' else '') + path.stem
                 if key not in status or key in sources:
                     raise ValueError(f'{path}: missing or duplicate icons/status.json key {key}')
                 sources[key] = path.relative_to(icons).as_posix()
@@ -168,8 +182,11 @@ def plan(root, spec, verify=False):
     return prior, records, changes, rebuilt
 
 
-def verify(root, spec):
-    prior, records, changes, _ = plan(root, spec, verify=True)
+def verify(root, spec, only=None):
+    prior, records, changes, _ = plan(root, spec, verify=True, only=only)
+    if only is not None:
+        previous = parse(prior, LEDGER) if prior else {}
+        prior = encode({only: previous[only]} if only in previous else {})
     if changes or prior != encode(records):
         raise ValueError('stale generation, run python3 tools/icon_engine.py build')
 
@@ -248,11 +265,33 @@ def build():
         verify_generation()
 
 
+def validate_one(name):
+    if not render.NAME.fullmatch(name + '.svg') or '.' in name:
+        raise ValueError(f'invalid icon name: {name}')
+    with contract.pinned(ROOT) as (spec, pin):
+        verify(ROOT, spec, only=name)
+        folder = 'src'
+        if name.startswith('app_') and (ROOT / 'icons/apps' / (name[4:] + '.svg')).is_file():
+            folder, name = 'apps', name[4:]
+        files = {file: reconcile.read(ROOT, f'icons/{folder}/{file}')
+                 for file in (name + suffix for suffix in ('.svg', '.16.svg', '.24.svg'))}
+        lookup = palette.theme_lookup(roles=palette.read(ROOT / 'palette.json')['roles'])
+        problems = list(validate.family(folder, name, files, spec, lookup))
+        if problems:
+            raise ValueError('\n'.join(problems))
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['build'])
-    parser.parse_args()
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('build')
+    commands.add_parser('validate').add_argument('name')
+    args = parser.parse_args()
     try:
-        build()
+        if args.command == 'validate':
+            validate_one(args.name)
+            print(f'validated {args.name}')
+        else:
+            build()
     except (OSError, ValueError, TypeError, KeyError, RecursionError, contract.ContractError) as error:
         sys.exit(f'icon_engine: {error}')

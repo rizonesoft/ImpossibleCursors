@@ -4,78 +4,21 @@ import runpy
 import subprocess
 import tempfile
 import sys
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import palette
-import svg_profile
+import validate
+from validate import drawing
 
 import contract
 from pack_inputs import INPUTS as PACK_INPUTS
 
-INPUTS = (*PACK_INPUTS, "parts", "tools/parts.py", "tools/icon_engine.py")
+INPUTS = (*PACK_INPUTS, "parts", "tools/parts.py", "tools/icon_engine.py", "tools/validate.py",
+          "tools/check.py", "tools/check_icons.py", "tools/palette.py", "tools/svg_profile.py")
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS = (ValueError, OSError, TypeError, KeyError, AttributeError, contract.ContractError,
           subprocess.CalledProcessError, RecursionError)
-
-
-def drawing(path, data, spec, lookup):
-    icon = path.parts[0] == 'icons'
-    literals = path.parent == Path('icons/apps')
-    try:
-        text = data.decode()
-        if icon:
-            svg_profile.check_prolog(text)
-        elif '<!DOCTYPE' in text:
-            raise ValueError('SVG doctypes are unsupported')
-        root = ET.fromstring(text)
-    except (ValueError, ET.ParseError) as error:
-        yield f'profile: {error} in {path}'
-        return
-
-    stem = path.stem
-    prefix = stem.replace('.', '-') + '-'
-    if icon:
-        try:
-            svg_profile.validate_svg(text, spec, paints=lookup)
-        except svg_profile.ProfileErrors as findings:
-            for error in findings.errors:
-                yield f'profile: {error} in {path}'
-        except ValueError as error:
-            yield f'profile: {error} in {path}'
-    invalid = False
-    for el in root.iter():
-        kind = el.tag.removeprefix(svg_profile.SVG_NS)
-        if not icon and (kind == 'style' or 'style' in el.attrib):
-            yield f'palette: use paint attributes instead of style in {path}'
-            invalid = True
-        if icon:
-            ident = el.get('id')
-            if ident is not None and kind in ('linearGradient', 'radialGradient', 'clipPath'):
-                sibling = '.' not in stem and ident.startswith((stem + '-16-', stem + '-24-'))
-                if sibling or not ident.startswith(prefix):
-                    yield f'id: {ident} in {path} needs prefix {prefix}'
-        for attr in sorted(palette.PAINT.intersection(el.attrib)):
-            value = palette.paint_value(el.get(attr))
-            if not value or value == 'none':
-                continue
-            if literals and svg_profile.HEX.fullmatch(value):
-                continue
-            token = svg_profile.TOKEN.fullmatch(value)
-            if token and token[1] in spec['tokens']['values']:
-                continue
-            if lookup is None and value.startswith('palette:'):
-                continue
-            if not lookup or value not in lookup:
-                invalid = True
-                reason = 'literal' if value.startswith('#') else 'unknown'
-                yield f'palette: {reason} {attr}={value} in {path}'
-    if not icon and not invalid and lookup is not None:
-        try:
-            palette.transform(data, lookup, tokens=spec['tokens'])
-        except ValueError as error:
-            yield f'palette: {error} in {path}'
 
 
 def missing(spec, manifest):
@@ -102,6 +45,7 @@ def main(root=ROOT):
 
 
 def verify(root, snapshot):
+    validate.dependencies()
     import pack
 
     spec, pin = snapshot
@@ -121,15 +65,23 @@ def verify(root, snapshot):
     except ERRORS as error:
         errors.append(f'generation: {error}')
     icons = sorted((root / 'icons').glob('*/*.svg'))
+    families = {}
     sources = [*icons, root / 'identity/logo.svg', *sorted((root / 'identity/shortcuts').glob('*.svg'))]
     for path in sources:
         relative = path.relative_to(root)
         try:
             if path.resolve() != path:
                 raise ValueError('linked source')
-            errors.extend(drawing(relative, path.read_bytes(), spec, lookup))
+            data = path.read_bytes()
+            if relative.parts[0] == 'icons' and path.parent.name in ('apps', 'src'):
+                key = path.parent.name, path.name.split('.')[0]
+                families.setdefault(key, {})[path.name] = data
+            else:
+                errors.extend(drawing(relative, data, spec, lookup))
         except ERRORS as error:
             errors.append(f'profile: {error} in {relative}')
+    for (folder, name), files in families.items():
+        errors.extend(validate.family(folder, name, files, spec, lookup))
     try:
         manifest = pack.read(root / 'pack/manifest.json')
         errors.extend(missing(spec, manifest))
@@ -149,7 +101,7 @@ def verify(root, snapshot):
 
 def materialize(root, target):
     """Use raw index blobs, independent of working-tree attributes and checkout filters."""
-    listing = subprocess.run(['git', '--no-replace-objects', 'ls-files', '--stage', '-z', '--', *INPUTS], cwd=root,
+    listing = subprocess.run(['git', '--no-replace-objects', 'ls-files', '--stage', '-z', '--', *INPUTS, 'tools/*.py'], cwd=root,
                              stdout=subprocess.PIPE, check=True).stdout
     files = []
     for entry in listing.split(b'\0')[:-1]:
@@ -186,7 +138,8 @@ def staged(root=ROOT):
             return 0
         with tempfile.TemporaryDirectory(prefix='brand-index-') as folder:
             materialize(root, Path(folder))
-            return main(Path(folder))
+            # Import the same rule modules the commit will contain.
+            return subprocess.run([sys.executable, '-B', 'tools/check.py'], cwd=folder).returncode
     except ERRORS as error:
         print(f'staged snapshot: {error}', file=sys.stderr)
         return 1

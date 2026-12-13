@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 
 _ROOT = Path(__file__).resolve().parents[1] / 'parts'
 _FILES = {name: _ROOT / f'{name}.py'
-          for name in ('monitor', 'folder', 'document', 'drive', 'bin', 'badge', 'glyph', 'mark', 'window')}
+          for name in ('monitor', 'folder', 'document', 'drive', 'bin', 'badge', 'glyph', 'mark', 'window', 'tile')}
 for _path in _FILES.values():
     if _ROOT.is_symlink() or _path.is_symlink() or not _path.is_file():
         raise ValueError(f'unsafe part: {_path}')
