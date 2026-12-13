@@ -252,12 +252,17 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
             else:
                 ids[ident] = el
 
-    def target(ref: str, kinds, what: str):
+    references = {}
+
+    def resolve(source, attr, ref, kinds):
+        what = f"<{tag_of(source)}> {attr}"
         el = ids.get(ref)
         if el is None:
             errors.append(f"{what} #{ref} does not resolve")
         elif tag_of(el) not in kinds:
             errors.append(f"{what} #{ref} resolves to <{tag_of(el)}>, expected {'/'.join(sorted(kinds))}")
+        else:
+            references[source, attr] = el
 
     gradients = {"linearGradient", "radialGradient"}
     paint = profile["paint"]
@@ -288,7 +293,7 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
                 continue
             m = LOCAL_URL.fullmatch(value)
             if m and "gradient" in kinds:
-                target(m.group(1), gradients, f"<{tag}> {attr}")
+                resolve(el, attr, m.group(1), gradients)
                 continue
             errors.append(f"<{tag}> {attr}={value!r} is outside the paint grammar")
         clip = el.get("clip-path")
@@ -297,7 +302,7 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
             if not m:
                 errors.append(f"<{tag}> clip-path={clip!r} must be none or url(#id)")
             else:
-                target(m.group(1), set(profile["references"]["clip-path"]["targets"]), f"<{tag}> clip-path")
+                resolve(el, "clip-path", m[1], profile["references"]["clip-path"]["targets"])
         if el.get("href") is not None and el.get(XLINK_HREF) is not None:
             errors.append(f"<{tag}> carries both href and xlink:href; use one")
         href = el.get("href", el.get(XLINK_HREF))
@@ -305,35 +310,26 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
             if not href.startswith("#"):
                 errors.append(f"<{tag}> href={href!r}: only a same-document #id is allowed")
             else:
-                target(href[1:], set(profile["references"]["href"]["targets"]), f"<{tag}> href")
+                resolve(el, "href", href[1:], profile["references"]["href"]["targets"])
 
     # Expanded cost. Each element gets ONE summary, independent of the paint it inherits:
     # (elements, commands, use depth, shapes whose fill is inherited, shapes whose stroke is
     # inherited). A use instance or clip application charges its target's summary again, and an
     # element that sets fill or stroke charges the paint server once per inheriting shape below it,
     # so painted shapes are counted as SVG draws them while the work stays linear in the document.
-    memo, active = {}, {}
+    memo, active = {}, set()
     cap_elements, cap_commands, cap_depth = limits["elements"], limits["path_commands"], limits["use_depth"]
     cap_shapes = cap_elements + 1
     shapes = {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon"}
 
-    def server(value):
-        m = LOCAL_URL.fullmatch((value or "").strip())
-        return ids[m.group(1)] if m and m.group(1) in ids and tag_of(ids[m.group(1)]) in gradients else None
-
     def edges(el):
-        """(element, kind) for everything el draws: kind is child, use, clip or server."""
-        tag, out = tag_of(el), []
-        href = el.get("href", el.get(XLINK_HREF))
-        if tag == "use" and href and href[1:] in ids:
-            out.append((ids[href[1:]], "use"))
-        clip = (el.get("clip-path") or "").strip()
-        match = LOCAL_URL.fullmatch(clip)
-        if match and match[1] in ids:
-            out.append((ids[match[1]], "clip"))
-        for attr in ("fill", "stroke"):
-            if server(el.get(attr)) is not None:
-                out.append((server(el.get(attr)), "server"))
+        """Expand only local references whose syntax and target type were validated."""
+        out = []
+        if tag_of(el) == "use" and (el, "href") in references:
+            out.append((references[el, "href"], "use"))
+        for attr, kind in (("clip-path", "clip"), ("fill", "server"), ("stroke", "server")):
+            if (el, attr) in references:
+                out.append((references[el, attr], kind))
         for child in el:
             if tag_of(child) in ("defs", "clipPath", "symbol") or tag_of(child) in gradients:
                 continue   # definitions draw only where referenced, and are charged there
@@ -359,7 +355,7 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
             nfill, nstroke = nfill + 1, nstroke + 1
         for attr, count in (("fill", nfill), ("stroke", nstroke)):
             if el.get(attr) is not None:    # this element decides the paint of every inheriting shape below
-                srv = server(el.get(attr))
+                srv = references.get((el, attr))
                 if srv is not None and srv not in active:
                     elements_n += count * memo[srv][0]
                 if attr == "fill":
@@ -372,28 +368,29 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
     # Walk the full graph, including unreferenced definitions. Each vertex
     # has one open iterator until all of its dependencies have been visited.
     # An edge to an active ancestor closes a cycle, not the entire traversal.
-    def describe(el):
-        return f"<{tag_of(el)}>" + (" #" + el.get("id") if el.get("id") else "")
+    positions = {el: i for i, el in enumerate(root.iter(), 1)}
 
     for start in (*ids.values(), root):
         if start in memo:
             continue
         stack = [(start, iter(edges(start)))]
-        active[start] = 0
+        active.add(start)
         while stack:
             el, children = stack[-1]
             edge = next(children, None)
             if edge is None:
                 memo[el] = summarise(el)
-                del active[el]
+                active.remove(el)
                 stack.pop()
                 continue
-            target, _ = edge
+            target, kind = edge
             if target in active:
-                cycle = stack[active[target]:]
-                errors.append("reference cycle through " + " -> ".join(describe(node) for node, _ in cycle))
+                # Identify the offending edge without copying the ancestor path.
+                ident = target.get("id", "")[:64]
+                errors.append(f"reference cycle at element {positions[el]} via {kind} "
+                              f"to element {positions[target]} #{ident}")
             elif target not in memo:
-                active[target] = len(stack)
+                active.add(target)
                 stack.append((target, iter(edges(target))))
 
     total = memo[root]

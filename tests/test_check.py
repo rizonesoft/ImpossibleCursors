@@ -298,3 +298,27 @@ def test_independent_reference_components():
     for target in ('#x', '#y', '#clip'):
         assert sum(target in line for line in cycles) == 1
     assert any('exceeds 6 elements' in line for line in lines)
+
+
+@pytest.mark.parametrize('body', [
+    '<g id="x"><use href="ax"/></g>',
+    '<g id="x" clip-path="url(#x)"/>',
+    '<use id="x" href="#x"/>',
+])
+def test_invalid_reference_is_not_an_edge(body):
+    import check
+    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    lines = list(check.drawing(Path('icons/src/x.svg'), SVG.format(body).encode(), spec, {}))
+    assert lines and not any('cycle' in line for line in lines), lines
+
+
+def test_cycle_diagnostics_are_local():
+    import check
+    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    groups = ''.join(f'<g id="part{i}"><use href="#part{i+1}"/></g>' for i in range(80))
+    body = groups + '<g id="part80">' + '<use href="#part0"/>' * 100 + '</g>'
+    lines = list(check.drawing(Path('icons/src/x.svg'), SVG.format(body).encode(), spec, {}))
+    cycles = [line for line in lines if 'cycle' in line]
+    assert len(cycles) == 100
+    assert all('#part0' in line and len(line) < 180 for line in cycles)
+    assert len(set(cycles)) == 100
