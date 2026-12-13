@@ -85,10 +85,13 @@ def test_rename(pair, edited):
     root = pair['brand']
     if not edited:
         (root / (LOCAL+'a')).write_text('local edit')
+    inode = (root / (LOCAL+'a')).stat().st_ino
     rename(pair, edited)
     for _ in range(2):
         run(pair)
         assert not (root / (LOCAL+'a')).exists()
+        if not edited:
+            assert (root / (LOCAL+'moved')).stat().st_ino == inode
         assert (root / (LOCAL+'moved')).read_text() == (A + 'new\n' if edited else 'local edit')
 
 
@@ -167,7 +170,7 @@ def test_missing_inputs(pair, case):
     else:
         data = json.loads((root / 'reconcile/paths.json').read_text())
         if case == 'ancestor':
-            git(pair['os'], 'update-ref', 'refs/remotes/origin/main', data['os_seed']+'^')
+            git(pair['os'], 'update-ref', 'refs/remotes/origin/main', git(pair['os'], 'commit-tree', 'origin/main^{tree}', '-m', 'unrelated').strip())
         else:
             data['os_seed'] = '0' * 40
             (root / 'reconcile/paths.json').write_text(json.dumps(data))
@@ -216,16 +219,16 @@ def test_retry_after_write_error(pair, monkeypatch):
     import reconcile
     root = pair['brand']
     push(pair, {ART+'b': 'new b', ART+'c': 'new c'})
-    original = os.replace
+    original = reconcile.publish
     index = git(root, 'write-tree')
 
-    def fail(src, dest):
+    def fail(dest, *args):
         if str(dest).endswith('wallpapers/c'):
             raise OSError('full')
-        original(src, dest)
+        original(dest, *args)
 
     with monkeypatch.context() as patch:
-        patch.setattr(os, 'replace', fail)
+        patch.setattr(reconcile, 'publish', fail)
         assert reconcile.main(['run'], root=root) == 1
     assert (root / (LOCAL+'b')).read_text() == 'new b'
     assert (root / (LOCAL+'c')).read_text() == 'three'
@@ -241,6 +244,7 @@ def test_regular_executable_art(pair):
     push(pair, {ART+'b': 'new'})
     run(pair)
     assert local.read_text() == 'new'
+    assert local.stat().st_mode & 0o777 == 0o755
 
 
 def test_document_cannot_target_other_brand_files(pair):
@@ -261,4 +265,101 @@ def test_matching_family(pair):
                 'resources/icons/color/SOURCES.sha256': f'{digest}  src/item.svg\n{digest}  16/item.png\n'})
     run(pair)
     (pair['brand'] / 'icons/src/item.svg').write_text('new art')
-    assert 'item.svg' in run(pair, ok=False)
+    out = run(pair, ok=False)
+    assert 'item.svg' in run(pair, '--accept', token(out), ok=False)
+
+
+def test_late_stage(pair):
+    import reconcile
+    root = pair['brand']
+    push(pair, {ART+'b': 'incoming'})
+    batch = reconcile.Batch(root, [])
+    batch.plan()
+    path = root / (LOCAL+'b')
+    path.write_text('staged')
+    git(root, 'add', LOCAL+'b')
+    path.write_text('two')
+    with pytest.raises(ValueError, match='staged'):
+        batch.apply()
+    assert path.read_text() == 'two'
+
+
+@pytest.mark.parametrize('operation', ['replace', 'delete', 'move'])
+def test_late_save(pair, monkeypatch, operation):
+    import reconcile
+    root = pair['brand']
+    name = LOCAL + ('moved' if operation == 'move' else 'b')
+    if operation == 'move':
+        rename(pair)
+    elif operation == 'delete':
+        (pair['os_work'] / (ART+'b')).unlink()
+        push(pair, {})
+    else:
+        push(pair, {ART+'b': 'incoming'})
+    batch = reconcile.Batch(root, [])
+    batch.plan()
+    original = reconcile.read
+
+    def save(directory, relative):
+        value = original(directory, relative)
+        if directory == root and relative == name:
+            monkeypatch.setattr(reconcile, 'read', original)
+            (root / name).write_text('late save')
+        return value
+
+    monkeypatch.setattr(reconcile, 'read', save)
+    with pytest.raises((ValueError, OSError)):
+        batch.apply()
+    assert (root / name).read_text() == 'late save'
+    assert not list(root.rglob('.reconcile-*'))
+
+
+def test_heading_retry(pair):
+    push(pair, {DOC: BASE.replace('Original', 'New').replace('OS steps.', 'Updated')})
+    accepted = token(run(pair, ok=False))
+    run(pair, '--accept', accepted)
+    run(pair, '--accept', accepted)
+    assert (pair['brand'] / RULES).read_text() == BASE.replace('Original', 'New')
+
+
+def test_removed_engine(pair):
+    push(pair, {DOC: BASE.replace('- **The icon engine.** Draw.', '')})
+    out = run(pair, ok=False)
+    assert 'How are icons rendered?' in out
+    run(pair, '--accept', token(out))
+
+
+def test_manual_rename(pair):
+    rename(pair, True)
+    root = pair['brand']
+    (root / (LOCAL+'a')).unlink()
+    dest = root / (LOCAL+'moved')
+    dest.write_text('merged')
+    accepted = token(run(pair, ok=False))
+    run(pair, '--accept', accepted)
+    assert dest.read_text() == 'merged'
+
+
+def test_collect_link_and_edit(pair, tmp_path):
+    root = pair['brand']
+    (root / (LOCAL+'a')).write_text('local')
+    path = root / (LOCAL+'b')
+    path.unlink()
+    path.symlink_to(tmp_path / 'missing')
+    push(pair, {ART+'a': 'incoming', ART+'b': 'incoming'})
+    out = run(pair, ok=False)
+    assert all('conflict: '+LOCAL+key in out for key in ('a', 'b'))
+
+
+def test_derived_drift(pair):
+    push(pair, {'gh-pages/logo.svg': 'different'})
+    assert 'gh-pages/logo.svg' in run(pair, ok=False)
+
+
+def test_unrelated_icon(pair):
+    (pair['brand'] / 'icons/apps').mkdir(parents=True, exist_ok=True)
+    (pair['brand'] / 'icons/apps/unfinished.svg').write_text('draft')
+    digest = hashlib.sha256(b'art').hexdigest()
+    push(pair, {'resources/icons/src/item.svg': 'art', 'resources/icons/color/16/item.png': 'art',
+                'resources/icons/color/SOURCES.sha256': f'{digest}  src/item.svg\n{digest}  16/item.png\n'})
+    run(pair)

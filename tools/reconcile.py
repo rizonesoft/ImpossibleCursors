@@ -1,12 +1,13 @@
 """Reconcile committed OS art with Brand without staging files."""
 import argparse
+import ctypes
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
 import sys
-from tempfile import NamedTemporaryFile
+from tempfile import mkdtemp
 
 from markdown_it import MarkdownIt
 
@@ -42,23 +43,63 @@ def read(root, name):
     return path.read_bytes()
 
 
-def publish(path, data):
+RENAME_NOREPLACE = 1
+RENAME_EXCHANGE = 2
+
+
+def rename_atomic(first, second, flags):
+    """Use Linux/WSL rename flags to guard the destination or retain its old inode."""
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    if rename(-100, os.fsencode(first), -100, os.fsencode(second), flags):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), second)
+
+
+def publish(path, data, expected=None, mode=None):
+    """Never discard an unexpected occupant, including on concurrent saves."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        tmp = Path(stream.name)
-        try:
-            stream.write(data)
-            stream.close()
-            tmp.chmod(0o644)
-            os.replace(tmp, path)
-        finally:
-            tmp.unlink(missing_ok=True)
-    if path.read_bytes() != data:
-        raise ValueError(f'write failed: {path}')
+    folder = Path(mkdtemp(dir=path.parent, prefix='.reconcile-'))
+    tmp = folder / 'asset'
+    try:
+        if data is not None:
+            tmp.write_bytes(data)
+            if mode is None:
+                mode = 0o644 if expected is None else path.stat().st_mode & 0o777
+            tmp.chmod(mode)
+        if expected is None:
+            try:
+                os.link(tmp, path)
+            finally:
+                tmp.unlink()
+        else:
+            if data is None:
+                os.rename(path, tmp)
+            else:
+                try:
+                    rename_atomic(tmp, path, RENAME_EXCHANGE)
+                except OSError:
+                    tmp.unlink()
+                    raise
+            if tmp.is_symlink() or not tmp.is_file() or tmp.read_bytes() != expected:
+                if data is None:
+                    os.link(tmp, path, follow_symlinks=False)
+                elif not path.is_symlink() and path.read_bytes() == data:
+                    rename_atomic(tmp, path, RENAME_EXCHANGE)
+                else:
+                    raise ValueError(f'conflict: {path}, displaced file saved in {folder}')
+                tmp.unlink()
+                raise ValueError(f'conflict: {path} changed during publication')
+            tmp.unlink()
+        if read(path.parent, path.name) != data:
+            raise ValueError(f'write failed: {path}')
+    finally:
+        if not os.path.lexists(tmp):
+            folder.rmdir()
 
 
 def tree(repo, paths, commit):
     blobs = {}
+    copies = {}
     entries = git(repo, 'ls-tree', '-rz', commit, '--', 'resources', 'docs', 'gh-pages')
     for entry in entries.split(b'\0')[:-1]:
         meta, raw = entry.split(b'\t', 1)
@@ -67,6 +108,7 @@ def tree(repo, paths, commit):
         if name == paths.document['os']:
             target = paths.document['brand']
         elif name in paths.derived:
+            copies[name] = (mode, oid)
             continue
         elif name.startswith('resources/'):
             target = paths.to_brand(name)
@@ -76,6 +118,9 @@ def tree(repo, paths, commit):
             if mode not in ('100644', '100755') or kind != 'blob':
                 raise ValueError(f'unsafe OS entry: {name}')
             blobs[target] = oid
+    for name, (mode, oid) in copies.items():
+        if mode not in ('100644', '100755') or oid != blobs.get(paths.to_brand(paths.derived[name])):
+            raise ValueError(f'conflict: {name} differs from its canonical logo')
     return blobs
 
 
@@ -106,9 +151,18 @@ def sections(data):
     return lines, spans
 
 
-def fingerprint(root):
+def family(name):
+    return re.sub(r'\.(16|24)$', '', Path(name).stem)
+
+
+def fingerprint(root, changed, old_manifest):
+    families = {family(name) for name in changed if name != MANIFEST}
+    manifest = read(root, MANIFEST) or b''
+    if MANIFEST in changed:
+        for line in set((old_manifest or b'').splitlines()) ^ set(manifest.splitlines()):
+            families.add(family(line.decode().split('  ', 1)[-1]))
     entries = {}
-    for line in (read(root, MANIFEST) or b'').decode().splitlines():
+    for line in manifest.decode().splitlines():
         digest, key = line.split('  ', 1)
         checked(key)
         name = ('icons/' if key.startswith(('src/', 'apps/')) else 'icons/color/') + key
@@ -119,6 +173,8 @@ def fingerprint(root):
              [('src', '*.svg'), ('apps', '*.svg'), ('color', '*.png')]
              for p in (root / 'icons' / folder).rglob(pattern)}
     for name in sorted(files | entries.keys()):
+        if family(name) not in families:
+            continue
         data = read(root, name)
         if data is None or entries.get(name) != sha256(data).hexdigest():
             raise ValueError(f'regenerate icon family and {MANIFEST}: {name}')
@@ -142,8 +198,7 @@ class Batch:
         git(self.repo, 'merge-base', '--is-ancestor', self.base, self.tip)
         self.before = tree(self.repo, self.paths, self.base)
         self.after = tree(self.repo, self.paths, self.tip)
-        self.staged = set(git(root, 'diff', '--cached', '--no-renames', '--name-only',
-                              '-z', 'HEAD').decode().split('\0'))
+        self.staged = self.staged_paths()
         self.accept = set(accept)
         self.errors = []
         self.writes = {}
@@ -151,13 +206,26 @@ class Batch:
         self.changed = {name for name in self.before.keys() | self.after.keys()
                         if self.before.get(name) != self.after.get(name)}
 
+    def staged_paths(self):
+        return set(git(self.root, 'diff', '--cached', '--no-renames', '--name-only',
+                       '-z', 'HEAD').decode().split('\0'))
+
+    def check_index(self):
+        staged = self.changed & self.staged_paths()
+        if staged:
+            raise ValueError(f'conflict: {sorted(staged)} (staged)')
+
     def blob(self, blobs, name):
         return git(self.repo, 'show', blobs[name]) if name in blobs else None
 
     def local(self, name):
         if name in self.staged:
             self.errors.append(f'conflict: {name} (staged)')
-        return read(self.root, name)
+        try:
+            return read(self.root, name)
+        except (ValueError, OSError) as exc:
+            self.errors.append(f'conflict: {name} ({exc})')
+            return None
 
     def key(self, *parts):
         return sha256(json.dumps([self.base, self.tip, *parts]).encode()).hexdigest()
@@ -178,7 +246,11 @@ class Batch:
         lines, here = sections(local)
         rule = self.paths.document
         manual = set(rule['manual_headings'])
-        if self.paths.engine(base.decode()) != self.paths.engine(tip.decode()):
+        try:
+            engine_changed = self.paths.engine(base.decode()) != self.paths.engine(tip.decode())
+        except ValueError:
+            engine_changed = True
+        if engine_changed:
             manual.add(rule['manual']['heading'])
         replacements = []
         for heading in sorted(set(rule['headings']) | manual):
@@ -190,7 +262,8 @@ class Batch:
             if current == proposed:
                 continue
             if heading in manual or current != original or None in (original, proposed):
-                self.conflict(name, local, f'OS section changed: {heading}')
+                chosen = None if current is None else '\n'.join(current).encode()
+                self.conflict(name, chosen, f'OS section changed: {heading}')
             else:
                 replacements.append((start, end, proposed))
                 print(f'apply: {name} ({heading})')
@@ -208,14 +281,17 @@ class Batch:
             if read(directory, receipt) == sha256(target).digest():
                 if local is None:
                     return
-                if local == original and target == incoming:
+                if local == target or (local == original and target == incoming):
                     self.writes[src] = (local, None)
                     return
-            self.errors.append(f'conflict: {dest} (occupied rename from {src})')
+            if local is None and original != incoming and src not in self.paths.protected:
+                self.conflict(dest, target, f'manual merge from {src}')
+            else:
+                self.errors.append(f'conflict: {dest} (occupied rename from {src})')
         elif src in self.paths.protected or dest in self.paths.protected:
             self.errors.append(f'conflict: {src} (protected rename to {dest})')
         elif local is None or (original != incoming and local not in (original, incoming)):
-            self.conflict(src, local, f'OS renamed to {dest}')
+            self.errors.append(f'conflict: {src} (merge at {dest} and remove {src})')
         else:
             result = local if original == incoming else incoming
             self.moves.append((src, dest, local, result, directory / receipt))
@@ -243,26 +319,30 @@ class Batch:
             raise ValueError('\n'.join(self.errors))
 
     def apply(self):
+        self.check_index()
         for src, dest, local, result, receipt in self.moves:
             if read(self.root, src) != local or read(self.root, dest) is not None:
                 raise ValueError(f'conflict: {src} -> {dest}')
-            publish(receipt, sha256(result).digest())
-            path = self.root / dest
-            path.parent.mkdir(parents=True, exist_ok=True)
+            digest = sha256(result).digest()
+            previous = read(receipt.parent, receipt.name)
+            if previous != digest:
+                publish(receipt, digest, previous, mode=0o600)
             if local == result:
-                os.rename(self.root / src, path)
-            else:
-                publish(path, result)
-                self.writes[src] = (local, None)
+                (self.root / dest).parent.mkdir(parents=True, exist_ok=True)
+                rename_atomic(self.root / src, self.root / dest, RENAME_NOREPLACE)
+                if read(self.root, dest) != result:
+                    rename_atomic(self.root / dest, self.root / src, RENAME_NOREPLACE)
+                    raise ValueError(f'conflict: {src} changed during move')
+                continue
+            publish(self.root / dest, result, mode=(self.root / src).stat().st_mode & 0o777)
+            self.writes[src] = (local, None)
         for name, (local, incoming) in self.writes.items():
             if read(self.root, name) != local:
                 raise ValueError(f'conflict: {name}')
-            if incoming is None:
-                (self.root / name).unlink()
-            else:
-                publish(self.root / name, incoming)
+            publish(self.root / name, incoming, local)
+        self.check_index()
         if any(name.startswith('icons/') for name in self.changed):
-            fingerprint(self.root)
+            fingerprint(self.root, {n for n in self.changed if n.startswith('icons/')}, self.blob(self.before, MANIFEST))
 
 
 def main(argv=None, root=ROOT):
