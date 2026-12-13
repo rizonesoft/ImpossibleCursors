@@ -57,7 +57,7 @@ def test_command():
 
 
 def test_simultaneous_failures_and_recovery(tmp_path):
-    for folder in ('tools', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
+    for folder in ('tools', 'parts', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
         shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
     for file in ('LICENSE', 'defaults.json', 'palette.json'):
         shutil.copyfile(REPO / file, tmp_path / file)
@@ -258,7 +258,7 @@ def test_single_pin(monkeypatch, capsys):
 
 
 def test_external_palette(tmp_path):
-    for folder in ('tools', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
+    for folder in ('tools', 'parts', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
         shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
     for file in ('LICENSE', 'defaults.json'):
         shutil.copyfile(REPO / file, tmp_path / file)

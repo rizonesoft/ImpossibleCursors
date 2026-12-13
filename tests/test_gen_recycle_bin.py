@@ -13,6 +13,7 @@ import palette
 import render
 
 GEN = Path('tools/generators/recycle_bin_full.py')
+PAPER = Path('parts/paper.json')
 SVG = Path('icons/src/recycle_bin_full.svg')
 SEED = '6e8068658b3fda60971b01e24a6411813047fcdb'
 UV = ['uv', 'run', '--no-project', '--with', 'scipy==1.18.1']
@@ -28,6 +29,7 @@ def isolated_git(monkeypatch):
 
 def setup_tree(root):
     shutil.copytree(REPO / 'tools', root / 'tools', ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copytree(REPO / 'parts', root / 'parts', ignore=shutil.ignore_patterns('__pycache__', 'paper.json'))
     shutil.copy2(REPO / 'palette.json', root)
     (root / SVG.parent).mkdir(parents=True)
     return root / SVG
@@ -45,6 +47,19 @@ def test_generate(tmp_path):
         target = setup_tree(root)
         code, out, err = generate(root)
         assert code == 0, (out, err)
+        assert (root / PAPER).read_bytes() == (REPO / PAPER).read_bytes()
+        assert not target.exists()
+        shutil.copytree(REPO / 'contract', root / 'contract')
+        (root / 'icons/apps').mkdir()
+        (root / 'icons/defs').mkdir()
+        definition = 'icons/defs/recycle_bin_full.json'
+        shutil.copy2(REPO / definition, root / definition)
+        for path in (REPO / SVG.parent).glob('recycle_bin_full.*.svg'):
+            shutil.copy2(path, target.parent)
+        (root / 'icons/status.json').write_text(json.dumps({
+            SVG.stem: {'status': 'generated', 'requested_by': []}}))
+        code, out, err = run_tree([sys.executable, 'tools/icon_engine.py', 'build'], cwd=root)
+        assert code == 0, (out, err)
         data = target.read_bytes()
         assert data == (REPO / SVG).read_bytes()
         assert str(GEN).encode() in data.splitlines()[1]
@@ -60,8 +75,10 @@ def test_generate(tmp_path):
 
 def test_failed_publish_then_retry(tmp_path):
     root = tmp_path / 'brand'
-    target = setup_tree(root)
+    setup_tree(root)
+    target = root / PAPER
     target.write_bytes(b'prior drawing')
+    files = set(target.parent.iterdir())
     fault = """import os, runpy, sys
 def fail(*args):
     raise OSError('replace failed')
@@ -71,10 +88,10 @@ runpy.run_path(sys.argv[1], run_name='__main__')
     code, out, err = generate(root, '-c', fault)
     assert code and 'replace failed' in err
     assert target.read_bytes() == b'prior drawing'
-    assert list(target.parent.iterdir()) == [target]
+    assert set(target.parent.iterdir()) == files
     code, out, err = generate(root)
     assert code == 0, (out, err)
-    assert target.read_bytes() == (REPO / SVG).read_bytes()
+    assert target.read_bytes() == (REPO / PAPER).read_bytes()
 
 
 def test_missing_scipy(tmp_path):
@@ -150,7 +167,8 @@ def test_new_seed_unmapped_facet(tmp_path):
 @pytest.mark.parametrize('problem', ['symlink', 'missing', 'malformed', 'removed'])
 def test_bad_input_preserves_previous_drawing(tmp_path, problem):
     root = tmp_path / 'brand'
-    target = setup_tree(root)
+    setup_tree(root)
+    target = root / PAPER
     role = 'glass.interior.dark'
     if problem == 'symlink':
         original = tmp_path / 'original.svg'
@@ -174,3 +192,13 @@ def test_bad_input_preserves_previous_drawing(tmp_path, problem):
     code, _, err = generate(root)
     assert code and diagnostic in err and 'Traceback' not in err
     assert target.read_bytes() == before
+
+
+def test_command_respects_edited_main(tmp_path):
+    target = setup_tree(tmp_path)
+    original = (REPO / SVG).read_bytes() + b' '
+    target.write_bytes(original)
+    shutil.copyfile(REPO / 'icons/fingerprints.json', tmp_path / 'icons/fingerprints.json')
+    code, _, error = generate(tmp_path)
+    assert code and 'move this change into the definition' in error
+    assert target.read_bytes() == original

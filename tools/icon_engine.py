@@ -17,9 +17,6 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = 1
 LEDGER = 'icons/fingerprints.json'
 EDIT = 'move this change into the definition, or mark the icon hand-authored'
-# Approved §2 generator output at b52a767, until its migration to a definition.
-BIN = 'recycle_bin_full'
-APPROVED = '659271c9f2f3e404006fe46f9c5caf54c35de2dc85959b84c7d410ddf10d5ac6'
 
 
 def encode(value):
@@ -58,7 +55,7 @@ def ownership(root):
 
 
 def definition(raw, part_type):
-    item = mapping(parse(raw), {'status', 'parts', 'overlays'})
+    item = mapping(parse(raw), {'status', 'parts', 'overlays', 'scope'})
     if item.get('status') != 'generated':
         raise ValueError('expected generated status')
     parts = item.get('parts')
@@ -72,7 +69,7 @@ def definition(raw, part_type):
         if 'name' in params or 'self' in params:
             raise ValueError('invalid parameter name or self')
         result.append(part_type(entry.get('name'), **params))
-    return result
+    return result, item.get("scope", "occurrence")
 
 
 def colors(svg, roles, tokens):
@@ -83,8 +80,10 @@ def colors(svg, roles, tokens):
 
 
 def generated(root, name, raw, current, old, roles, tokens, verify, library):
-    parts = definition(raw, library['Part'])
+    parts, scope = definition(raw, library['Part'])
     files = {'tools/icon_engine.py', 'tools/parts.py', *(f'parts/{p.name}.py' for p in parts)}
+    if any(part.uses_paper for part in parts):
+        files.add('parts/paper.json')
     code = {}
     for path in sorted(files):
         data = reconcile.read(root, path)
@@ -98,7 +97,7 @@ def generated(root, name, raw, current, old, roles, tokens, verify, library):
         if not verify and old.get('inputs') == inputs and old.get('output') == digest(current):
             if old.get('colors') == colors(current, roles, tokens):
                 return current, old, False
-    svg = library['compose'](name, *parts, generated=True).encode()
+    svg = library['compose'](name, *parts, generated=True, scope=scope).encode()
     record = dict(inputs=inputs, colors=colors(svg, roles, tokens), output=digest(svg))
     return svg, record, True
 
@@ -145,13 +144,6 @@ def plan(root, spec, verify=False):
             continue
         if path.startswith('apps/'):
             raise ValueError(f'icons/status.json: {name}: invalid status {mode}')
-        if name == BIN:
-            if name in definitions:
-                raise ValueError(f'{path}: use the dedicated generator')
-            if current is None or digest(current) != APPROVED:
-                raise ValueError(f'{path}: {EDIT}')
-            records[name] = dict(output=APPROVED)
-            continue
         try:
             if name not in definitions:
                 raise ValueError('missing definition')
@@ -187,7 +179,7 @@ def publish(path, previous, data):
 
 def inputs():
     paths = ['icons/status.json', 'palette.json', 'contract/os.json', 'contract/source.json',
-             'tools/icon_engine.py', 'tools/parts.py']
+             'tools/icon_engine.py', 'tools/parts.py', 'parts/paper.json']
     for folder, pattern in [('parts', '*.py'), ('icons/defs', '*')]:
         directory = render.checked(ROOT / folder)
         paths.extend(path.relative_to(ROOT).as_posix() for path in sorted(directory.glob(pattern)))

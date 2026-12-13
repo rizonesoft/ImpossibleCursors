@@ -1,0 +1,197 @@
+"""Rebuild without approved mains or exports and compare the full pre-migration tree."""
+import json
+from pathlib import Path
+import shutil
+import sys
+import tarfile
+
+import pytest
+
+from gitfixtures import REPO, git, run_tree
+
+BASE = '91df5e2d012e6de48abf1bda845fd9c11d10eb99'
+MONITORS = {'computer', 'network'}
+DRIVES = {'drive_system', 'drive_removable'}
+FOLDERS = {'folder_' + name for name in 'closed open desktop documents downloads music pictures videos'.split()}
+PAGES = {'file_default', 'file_image', 'file_archive', 'dll_default', 'text_file'}
+BIN = 'recycle_bin_full'
+NAMES = MONITORS | DRIVES | FOLDERS | PAGES | {BIN, 'exe_default'}
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def invoke(root, *args, error=None):
+    code, out, err = run_tree([sys.executable, '-B', *(args or ('tools/icon_engine.py', 'build'))],
+                              cwd=root, timeout=240)
+    assert code == int(error is not None), (out, err)
+    if error:
+        assert error in err and 'Traceback' not in err, err
+    return out
+
+
+def assets(root):
+    return {file.relative_to(root): file.read_bytes() for folder in ('src', 'apps', 'color')
+            for file in (root / 'icons' / folder).rglob('*') if file.is_file()}
+
+
+def baseline(root):
+    archive = root / 'approved.tar'
+    git(REPO, 'archive', '-o', str(archive), BASE, 'icons', 'pack/manifest.json')
+    with tarfile.open(archive) as files:
+        files.extractall(root, filter='data')
+
+
+def test_inventory(tmp_path):
+    baseline(tmp_path)
+    names = {Path(p).stem for p in git(REPO, 'ls-tree', '--name-only', '0a43272:icons/src').splitlines()}
+    assert names - {'control_panel', 'file_explorer', 'recycle_bin_empty', 'settings',
+                    'start', 'terminal', 'user_folder'} == NAMES
+    assert len(NAMES) == 19
+    expected = read(tmp_path / 'icons/status.json')
+    assert len(expected) == 128
+    for name, item in expected.items():
+        item['status'] = 'generated' if name in NAMES else 'hand-authored'
+    assert read(REPO / 'icons/status.json') == expected
+    manifest = read(tmp_path / 'pack/manifest.json')
+    for item in manifest['assets']:
+        if item['kind'] == 'icon':
+            item['status'] = expected[item['name']]['status']
+            assert item['requested_by'] == expected[item['name']]['requested_by']
+    assert read(REPO / 'pack/manifest.json') == manifest
+    assert set(read(REPO / 'icons/fingerprints.json')) == NAMES
+    assert {p.stem for p in (REPO / 'icons/defs').glob('*.json')} == NAMES
+
+
+def copy_inputs(root):
+    for folder in ('tools', 'parts', 'contract', 'icons/defs'):
+        shutil.copytree(REPO / folder, root / folder, ignore=shutil.ignore_patterns('__pycache__'))
+    for file in ('palette.json', 'icons/status.json'):
+        shutil.copy2(REPO / file, root / file)
+    for folder in ('src', 'apps'):
+        path = Path('icons') / folder
+        (root / path).mkdir()
+        for file in (REPO / path).glob('*.svg'):
+            if file.stem not in NAMES:
+                shutil.copy2(file, root / path)
+
+
+def test_cold_identity(tmp_path):
+    baseline(tmp_path)
+    expected = assets(tmp_path)
+    assert len([p for p in expected if p.suffix == '.png']) == 1152
+    assert assets(REPO) == expected
+    root = tmp_path / 'cold'
+    copy_inputs(root)
+    assert '1152 PNGs rendered' in invoke(root)
+    # The renderer owns drawings, exports and their inventory. The pack also
+    # ships a license and empty-directory markers, checked against Git above.
+    for path in [Path('icons/color/LICENSE.md'), *(Path(f'icons/color/{size}/.gitkeep')
+                 for size in (16, 24, 32, 48, 64, 72, 96, 128, 256))]:
+        expected.pop(path)
+    assert assets(root) == expected
+    assert (root / 'icons/fingerprints.json').read_bytes() == (REPO / 'icons/fingerprints.json').read_bytes()
+    before = {p: p.stat().st_mtime_ns for p in (root / 'icons').rglob('*') if p.is_file()}
+    assert '0 PNGs rendered' in invoke(root)
+    assert before == {p: p.stat().st_mtime_ns for p in (root / 'icons').rglob('*') if p.is_file()}
+
+
+@pytest.fixture
+def small(tmp_path):
+    copy_inputs(tmp_path)
+    path = tmp_path / 'icons/status.json'
+    path.write_text(json.dumps({k: v for k, v in read(path).items() if k in NAMES}))
+    for folder in ('src', 'apps'):
+        for file in (tmp_path / 'icons' / folder).glob('*.svg'):
+            if file.name.split('.')[0] not in NAMES:
+                file.unlink()
+    return tmp_path
+
+
+def test_handover_refusal(small):
+    target = small / 'icons/src/computer.svg'
+    data = (REPO / 'icons/src/computer.svg').read_bytes() + b' '
+    target.write_bytes(data)
+    before = assets(small)
+    invoke(small, error='move this change into the definition')
+    assert assets(small) == before and not (small / 'icons/fingerprints.json').exists()
+
+
+def test_family_edits(small):
+    invoke(small)
+    for file, old, new, names in [
+        ('monitor.py', 'logo.blue.mid', 'paper.white', MONITORS),
+        ('drive.py', 'x="4.5"', 'x="4.4"', DRIVES),
+        ('folder.py', 'manila.highlight', 'paper.white', FOLDERS),
+        ('glyph.py', 'folder.glyph.top', 'paper.white', FOLDERS - {'folder_open', 'folder_closed'}),
+        ('document.py', 'neutral.748', 'paper.white', PAGES),
+        ('paper.json', 'paper.facet.210', 'paper.white', {BIN}),
+    ]:
+        before = assets(small)
+        path = small / 'parts' / file
+        assert old in path.read_text()
+        path.write_text(path.read_text().replace(old, new))
+        output = invoke(small)
+        assert output.splitlines()[0] == 'generated: ' + ', '.join(sorted(names))
+        after = assets(small)
+        assert after.keys() == before.keys()
+        changed = {p for p, data in before.items() if after[p] != data}
+        assert {p.name for p in changed if p.suffix == '.svg'} == {n + '.svg' for n in names}
+        assert {p.stem for p in changed if p.suffix == '.png'} == names
+        assert not any(p.parent.name in ('16', '24') for p in changed)
+
+
+def test_publication_protection(small):
+    invoke(small)
+    before = assets(small)
+    invoke(small, 'tools/palette.py', 'resolve', '--theme', 'light', 'icons/src/network.svg',
+           '--out', 'icons/src/computer.svg', error='edit the generator')
+    assert before == assets(small)
+
+
+def test_staged_paper(small):
+    # Git materializes directories only when a file is staged.
+    for source in (REPO / 'icons/apps').glob('browser*.svg'):
+        shutil.copy2(source, small / 'icons/apps')
+    path = small / 'icons/status.json'
+    status = read(path)
+    status['app_browser'] = read(REPO / 'icons/status.json')['app_browser']
+    path.write_text(json.dumps(status))
+    invoke(small)
+    git(small, 'init', '-q')
+    git(small, 'add', 'parts', 'icons', 'tools', 'palette.json', 'contract')
+    path = small / 'parts/paper.json'
+    good = path.read_bytes()
+    path.write_bytes(good.replace(b'paper.facet.210', b'paper.white'))
+    git(small, 'add', 'parts/paper.json')
+    path.write_bytes(good)
+    invoke(small, 'tools/check.py', '--staged', error='stale generation')
+    assert path.read_bytes() == good
+
+
+def test_paper_save(small):
+    script = small / 'tools/save_paper.py'
+    script.write_text("""import icon_engine, reconcile
+save = reconcile.publish
+def intervene(path, *args, **kwargs):
+    save(path, *args, **kwargs)
+    if path.name == 'fingerprints.json':
+        paper = icon_engine.ROOT / 'parts/paper.json'
+        paper.write_bytes(paper.read_bytes() + b' ')
+reconcile.publish = intervene
+try:
+    icon_engine.build()
+except ValueError as exc:
+    raise SystemExit(str(exc))
+""")
+    invoke(small, str(script), error='parts/paper.json changed')
+    assert not (small / 'icons/src/recycle_bin_full.svg').exists()
+
+
+def test_duplicate_ids(small):
+    path = small / 'icons/defs/computer.json'
+    spec = read(path)
+    spec['parts'] *= 2
+    path.write_text(json.dumps(spec))
+    invoke(small, error='duplicate ID')

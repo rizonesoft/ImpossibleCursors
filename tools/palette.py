@@ -382,7 +382,11 @@ def resolve(svg, theme="light", roles=None, *, source=None):
 
 
 def drawing_output(path, data):
-    require(path.resolve() != GENERATED, "edit the generator instead")
+    target = path.resolve()
+    require(target != GENERATED, "edit the generator instead")
+    if target.parent == ROOT / 'icons/src' and target.suffix == '.svg' and '.' not in target.stem:
+        metadata = read(ROOT / 'icons/status.json')
+        require(metadata.get(target.stem, {}).get('status') != 'generated', 'edit the generator instead')
     if path.is_file() and not path.is_symlink():
         with path.open("rb") as stream:
             stream.readline()

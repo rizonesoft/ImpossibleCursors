@@ -256,7 +256,7 @@ def test_check(repo):
     invoke(repo, 'tools/check.py', error='stale generation')
 
 
-def test_legacy(tmp_path):
+def test_approved_bin(tmp_path):
     for directory in ('tools', 'icons', 'parts', 'contract', 'pack', 'identity', 'design', 'wallpapers', 'cursors'):
         shutil.copytree(REPO / directory, tmp_path / directory, ignore=shutil.ignore_patterns('__pycache__'))
     for name in ('palette.json', 'defaults.json', 'LICENSE'):
@@ -443,19 +443,30 @@ def test_index_independence(repo):
     invoke(repo, 'tools/check.py', '--staged', error='stale generation')
 
 
-def test_reserved_bin(repo):
+def test_definition_bin(repo):
     path = repo / 'icons/status.json'
     state = load(path)
     state[BIN] = dict(status='generated', requested_by=[])
     save(path, state)
-    for suffix in ('', '.16', '.24'):
+    for suffix in ('.16', '.24'):
         drawing_path = f'icons/src/{BIN}{suffix}.svg'
         shutil.copy2(REPO / drawing_path, repo / drawing_path)
+    invoke(repo, error='missing definition')
+    definition = f'icons/defs/{BIN}.json'
+    shutil.copy2(REPO / definition, repo / definition)
     invoke(repo)
-    save(repo / f'icons/defs/{BIN}.json', dict(status='generated', parts=[dict(name='drive')]))
+    main = repo / f'icons/src/{BIN}.svg'
+    expected = main.read_bytes()
+    assert hashlib.sha256(expected).hexdigest() == PIN
+    main.write_bytes(expected + b' ')
     before = snapshot(repo)
-    invoke(repo, error='dedicated generator')
-    assert before == snapshot(repo)
+    invoke(repo, error=EDIT)
+    assert snapshot(repo) == before
+    main.write_bytes(expected)
+    paper = repo / 'parts/paper.json'
+    paper.write_text(paper.read_text().replace('paper.facet.210', 'paper.white'))
+    assert '9 PNGs rendered' in invoke(repo)
+    assert main.read_bytes() != expected
 
 
 def test_requesters(repo):

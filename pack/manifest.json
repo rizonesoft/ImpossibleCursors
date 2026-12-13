@@ -4067,7 +4067,7 @@
         256
       ],
       "source": "icons/src/computer.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "19e91ced4180c4f245127e78629aecc2b61da7610270539429129ec6b5ab4cd6",
@@ -4415,7 +4415,7 @@
         256
       ],
       "source": "icons/src/dll_default.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "2eb05fd6439f1b6830799ae8b3950e463358891b22b65d0a0223e58221e28033",
@@ -4531,7 +4531,7 @@
         256
       ],
       "source": "icons/src/drive_removable.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "d1c16d7d138a799814d3df0c7ebba9f73d4385f8c7b5c18ed03db5ceb31f03d4",
@@ -4560,7 +4560,7 @@
         256
       ],
       "source": "icons/src/drive_system.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "5bd7832d7955434690f1347321b8b01125aa718445c583f82f1ad9ad177d92c3",
@@ -4618,7 +4618,7 @@
         256
       ],
       "source": "icons/src/exe_default.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "3fc90f34ed4ba0534a07d567a6a6f4fcbb3d7697f8df3a190960877a9ac8e967",
@@ -4647,7 +4647,7 @@
         256
       ],
       "source": "icons/src/file_archive.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "32a0aec739a38fbfbd28583cd6755c0d2276ddb408364d76ae4e1926cfc433d7",
@@ -4763,7 +4763,7 @@
         256
       ],
       "source": "icons/src/file_default.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "c24f0c73584aa2d97153d09c2847212bddde66a9db1cea1ff3ee7d42b6953861",
@@ -4937,7 +4937,7 @@
         256
       ],
       "source": "icons/src/file_image.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "24a1f5da47c8481b1069cd2217b254037f6e32f9d28af340563e4126f6458dc7",
@@ -5082,7 +5082,7 @@
         256
       ],
       "source": "icons/src/folder_closed.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "54ef44892eec1a826245eca579a5d79f817ed85395a8ff5a587fc90b74310ae7",
@@ -5111,7 +5111,7 @@
         256
       ],
       "source": "icons/src/folder_desktop.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "9ea91a294c0bf8a11417f693244ce28dbf0c61c8eed872ded710c26fcbd35830",
@@ -5140,7 +5140,7 @@
         256
       ],
       "source": "icons/src/folder_documents.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "9459b5f7a77729e36a3056bd9f68caf2e6095372c8e4ed1b44f32e6fe55726e5",
@@ -5169,7 +5169,7 @@
         256
       ],
       "source": "icons/src/folder_downloads.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "83a01901c0b33b119280ae497f123e567487e2fca7189b5bd548d0810663d144",
@@ -5227,7 +5227,7 @@
         256
       ],
       "source": "icons/src/folder_music.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "f083641f1295ec33bd15aef56bb4a14813890974bf0ba13a21ad8b21bcca2bd7",
@@ -5256,7 +5256,7 @@
         256
       ],
       "source": "icons/src/folder_open.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "4849df030fb5faccf87c469b8c80554c19877631d487f05fef50e6e2fc9eb738",
@@ -5285,7 +5285,7 @@
         256
       ],
       "source": "icons/src/folder_pictures.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "7ac32c0ada2a83101a1edc015d48f65329135d40e08e2d389be5a2e9d60dc339",
@@ -5343,7 +5343,7 @@
         256
       ],
       "source": "icons/src/folder_videos.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "dfbefdcc45c0196972b5c66dade9313f428c93a178e63a7fa36b37fa698431a9",
@@ -5517,7 +5517,7 @@
         256
       ],
       "source": "icons/src/network.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "507dcdd623c6cb94e9f446183a351267a562b8d74ce194eb881229c138c36e41",
@@ -6387,7 +6387,7 @@
         256
       ],
       "source": "icons/src/text_file.svg",
-      "status": "hand-authored",
+      "status": "generated",
       "variants": {
         "16": {
           "sha256": "13b45f2905366b0a9b25cb0ac405ddc686f707715cb450d1ca849f667cb49694",
