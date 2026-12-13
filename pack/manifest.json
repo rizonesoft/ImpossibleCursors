@@ -2836,7 +2836,7 @@
       "kind": "icon",
       "name": "app_browser",
       "requested_by": [],
-      "sha256": "3655f9e16a8e11cda76b0b9de31222cfde5381fb8835b0f11f7c8c1de3017ef7",
+      "sha256": "ed901185337072b65f7d57bb555e12b85911dd79bd2f19ed9f4a3eafb135296f",
       "sizes": [
         16,
         24,
@@ -2852,11 +2852,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "96d2ac464c7fae5d51e782351e2bd84c76c3009ec4dd4d19eddebbb53befe50d",
+          "sha256": "15c8a7c20f6b93a80ace017835b291dca849ef3e0251c28a7b65eeeb81d61bd0",
           "source": "icons/apps/browser.16.svg"
         },
         "24": {
-          "sha256": "8868de05944d413e1234133ced451373e076f499d2c086ca744aef0787707c37",
+          "sha256": "a069076b259959bb233f4196e308365fc28e7f478b9c2bf1345a468054d7a6a2",
           "source": "icons/apps/browser.24.svg"
         }
       }
@@ -2923,7 +2923,7 @@
       "kind": "icon",
       "name": "app_charactermap",
       "requested_by": [],
-      "sha256": "c08bea51f122191e38c34d12e9f282454ff00853caad04b16dcb67a128120fa4",
+      "sha256": "e254af6de7aacb26c0de89782ace90ae7905dac2745024288f7b09956347d9e5",
       "sizes": [
         16,
         24,
