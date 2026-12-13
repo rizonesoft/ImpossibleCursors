@@ -258,7 +258,9 @@ def test_bad_inputs_preserve_outputs(repo, case):
             'fill="palette:accent.gold"', 'style="fill:#abcdef"'))
     else:
         (repo / 'contract/os.json').write_bytes((repo / 'contract/os.json').read_bytes() + b' ')
-    invoke(repo, ok=False)
+    error = invoke(repo, ok=False)
+    assert {'missing': 'icons/apps', 'name': 'New-Icon', 'style': 'style',
+            'pin': 'contract/os.json'}[case] in error
     assert snapshot(repo / COLOR) == before
 
 
@@ -359,3 +361,37 @@ def test_renderer_identity_includes_linked_libraries(tmp_path, monkeypatch):
     initial = render.renderer_key(converter)
     library.write_bytes(b'second')
     assert render.renderer_key(converter) != initial
+
+
+@pytest.mark.parametrize('name', ['16/a.png', LIST])
+def test_unowned_collision(repo, name):
+    out = repo / 'preview'
+    path = out / name
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'hand export')
+    before = snapshot(out)
+    error = invoke(repo, '--out', 'preview', ok=False)
+    assert name in error and snapshot(out) == before
+
+
+def test_mid_render_edit(repo, monkeypatch):
+    import render
+    out = repo / COLOR
+    build(repo)
+    before = snapshot(out)
+    monkeypatch.setattr(render, 'ROOT', repo)
+    monkeypatch.setattr(render, 'CANONICAL', out)
+    monkeypatch.setattr(render, 'CACHE', repo / 'build/render-cache')
+    original = render.convert
+    source = repo / 'icons/src/a.svg'
+    source.write_text(drawing('palette:accent.gold'))
+
+    def convert(*args):
+        data = original(*args)
+        source.write_text(drawing('palette:accent.green.dark'))
+        return data
+
+    monkeypatch.setattr(render, 'convert', convert)
+    with pytest.raises(ValueError, match='input changed'):
+        render.render(out, 'light', shutil.which('rsvg-convert'))
+    assert snapshot(out) == before

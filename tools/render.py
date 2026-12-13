@@ -208,10 +208,20 @@ def previous_outputs(out):
     if not path.exists():
         return set()
     owned = set()
+    names = set()
     for line in path.read_text().splitlines():
-        match = re.fullmatch(r'[a-f0-9]{64}  ([0-9]+)/([a-zA-Z0-9_-]+\.png)', line)
-        if match and int(match[1]) in SIZES:
-            owned.add(f'{match[1]}/{match[2]}')
+        row = re.fullmatch(r'[a-f0-9]{64}  (apps|src|[0-9]+)/([^/]+)', line)
+        if row:
+            folder, file = row.groups()
+            if folder in ('apps', 'src') and (source := NAME.fullmatch(file)):
+                names.add(source[1])
+                continue
+            if folder in {str(size) for size in SIZES} and file.endswith('.png'):
+                owned.add(f'{folder}/{file}')
+                continue
+        raise ValueError(f'unrecognized output inventory: {path}')
+    if not names or owned != {f'{size}/{name}.png' for name in names for size in SIZES}:
+        raise ValueError(f'incomplete output inventory: {path}')
     return owned
 
 
@@ -220,6 +230,17 @@ def render(out, theme, executable):
     cache = checked(CACHE / (digest(os.fsencode(out)) + '.json'))
     header, families = inventory(theme)
     before = snapshot(out)
+    owned = previous_outputs(out)
+    for name in families:
+        for size in SIZES:
+            filename = f'{size}/{name}.png'
+            if Path(filename) in before and filename not in owned:
+                raise ValueError(f'unowned output collision: {filename}')
+
+    def verify_inputs():
+        if inventory(theme) != (header, families):
+            raise ValueError('input changed during rendering, retry')
+
     try:
         prior = json.loads(cache.read_bytes())
     except (FileNotFoundError, ValueError):
@@ -246,7 +267,7 @@ def render(out, theme, executable):
         records[name] = [key, current]
         for path in paths.values():
             hashes[path] = current[path]
-    stale = previous_outputs(out) - hashes.keys()
+    stale = owned - hashes.keys()
     listing = (header + ''.join(f'{value}  {path}\n' for path, value in hashes.items())).encode()
     if updated or stale or not (out / LIST).exists() or (out / LIST).read_bytes() != listing:
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -263,12 +284,14 @@ def render(out, theme, executable):
                 (stage / path).parent.mkdir(exist_ok=True)
                 palette.save(stage / path, data)
             palette.save(stage / LIST, listing)
+            verify_inputs()
             if snapshot(out) != before:
                 raise ValueError('output changed during rendering')
             if out.exists():
                 rename_atomic(stage, out, RENAME_EXCHANGE)
                 exchanged = True
                 try:
+                    verify_inputs()
                     if snapshot(stage) != before:
                         raise ValueError('output changed during publication')
                 except BaseException:
@@ -284,6 +307,10 @@ def render(out, theme, executable):
                     shutil.rmtree(stage)
                 except OSError as exc:
                     print(f'render: cleanup needed at {stage}: {exc}', file=sys.stderr)
+    else:
+        verify_inputs()
+        if snapshot(out) != before:
+            raise ValueError('output changed during rendering')
     if records != prior:
         try:
             cache.parent.mkdir(parents=True, exist_ok=True)
