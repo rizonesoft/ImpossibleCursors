@@ -4,15 +4,15 @@ import io
 import json
 import math
 import os
-from pathlib import Path
 import shutil
 import struct
 import sys
 import tarfile
+from pathlib import Path
 
+import pytest
 from gitfixtures import run_tree
 from PIL import Image
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,11 +29,12 @@ def read(path):
 
 def test_import(tmp_path):
     tree = run(ROOT, 'git', 'write-tree').decode().strip()
-    with tarfile.open(fileobj=io.BytesIO(run(ROOT, 'git', 'archive', tree, 'pack', 'cursors', 'wallpapers', 'LICENSE'))) as archive:
+    with tarfile.open(fileobj=io.BytesIO(run(ROOT, 'git', 'archive', tree, 'pack', 'cursors', 'wallpapers', 'LICENSE',
+                                         'defaults.json', 'icons', 'identity', 'contract'))) as archive:
         archive.extractall(tmp_path, filter='data')
     manifest = read(tmp_path / 'pack/manifest.json')
     assert manifest['schema'] == 1
-    assert manifest['defaults'] == dict(wallpaper='silk', cursor_theme='windows-11')
+    assert manifest['defaults'] == read(tmp_path / 'defaults.json')
     assert {'silk', 'vesper', 'strata', 'tideglass', 'faultline'} <= {p['name'] for p in manifest['wallpapers']}
     sources = set()
     for pair in manifest['wallpapers']:
@@ -89,8 +90,18 @@ def test_import(tmp_path):
                                for v in ((b*a+127)//255, (g*a+127)//255, (r*a+127)//255, a))
                 assert data[pos+36:pos+36+len(pixels)] == pixels
 
-    assert len(manifest['assets']) == len(sources)
-    for asset in manifest['assets']:
+    subset = [a for a in manifest['assets'] if a['kind'] in ('cursor', 'wallpaper')]
+    assert len(subset) == len(sources)
+    for asset in subset:
+        if asset['kind'] == 'cursor':
+            theme = next(t for t in manifest['themes'] if t['name'] == asset['theme'])
+            assert asset['source'] == theme['folder'] + '/' + asset['name']
+            raw = (tmp_path / asset['source']).read_bytes()
+            start, _, count = struct.unpack_from('<III', raw, 4)
+            table = struct.iter_unpack('<III', raw[start:start+12*count])
+            assert asset['sizes'] == sorted({n for k, n, _ in table if k == 0xfffd0002})
+        else:
+            assert asset['sizes'] == list(Image.open(tmp_path / asset['source']).size)
         sources.remove(asset['source'])
         path = tmp_path / asset['source']
         assert asset['name'] == path.stem
@@ -106,6 +117,17 @@ def small(tmp_path):
     root = tmp_path / 'brand'
     root.mkdir()
     shutil.copytree(ROOT / 'tools', root / 'tools', ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copytree(ROOT / 'contract', root / 'contract')
+    (root / 'identity').mkdir()
+    shutil.copy(ROOT / 'identity/logo.svg', root / 'identity')
+    for f in ROOT.glob('icons/apps/notepad*.svg'):
+        (root / 'icons/apps').mkdir(exist_ok=True, parents=True)
+        shutil.copy(f, root / 'icons/apps')
+    (root / 'icons/status.json').write_text('{"app_notepad":{"status":"hand-authored","requested_by":[]}}')
+    for size in read(root / 'contract/os.json')['sizes']:
+        folder = root / f'icons/color/{size}'
+        folder.mkdir(parents=True)
+        shutil.copy(ROOT / f'icons/color/{size}/notepad.png', folder)
     for f in ('defaults.json', 'LICENSE', 'cursors/COPYING', 'cursors/arrow'):
         (root / f).parent.mkdir(exist_ok=True)
         shutil.copy(ROOT / f, root / f)
@@ -127,8 +149,9 @@ def small(tmp_path):
 
 
 def test_recovery(small, monkeypatch):
-    import pack
     import xcursor
+
+    import pack
     path = small / 'cursors/extra/xcursor/arrow'
     data = path.read_bytes()
     assert [struct.unpack_from('<I', data, struct.unpack_from('<I', data, i)[0]+32)[0]
@@ -178,6 +201,7 @@ def test_defaults(small, key):
     file = small / 'defaults.json'
     file.write_text(json.dumps({**read(file), key: 'unknown'}))
     assert b'unknown' in run(small, sys.executable, 'tools/pack.py', 'build', ok=False)
+    assert b'unknown' in run(small, sys.executable, 'tools/pack.py', 'check', ok=False)
 
 
 def test_truncated_linux(small):
@@ -209,7 +233,21 @@ def test_release(small, tmp_path, monkeypatch):
     pin = git(small, 'rev-parse', 'HEAD').strip()
     git(small, 'tag', '-a', 'one', '-m', 'first release')
     git(small, 'tag', 'conflict')
-    git(small, 'commit', '--allow-empty', '-m', 'next')
+    original = (small / 'pack/manifest.json').read_bytes()
+    damaged = json.loads(original)
+    del damaged['contract']
+    (small / 'pack/manifest.json').write_text(json.dumps(damaged, sort_keys=True, indent=2) + '\n')
+    git(small, 'commit', '-am', 'missing pin')
+    git(small, 'tag', 'missing-pin')
+    (small / 'pack/manifest.json').write_bytes(original)
+    variant = small / 'icons/apps/notepad.16.svg'
+    data = variant.read_bytes()
+    variant.unlink()
+    git(small, 'commit', '-am', 'missing drawing')
+    git(small, 'tag', 'missing-drawing')
+    variant.write_bytes(data)
+    git(small, 'add', '.')
+    git(small, 'commit', '-m', 'next')
     git(small, 'tag', 'two')
     git(small, 'push', 'origin', 'main', '--tags')
     git(small, 'tag', '-f', 'conflict')
@@ -245,6 +283,9 @@ sys.exit(int(os.getenv('FAIL') == 'after'))
 
     for tag in ('absent', 'outside', 'conflict', 'invalid'):
         release(tag)
+    release('missing-pin')
+    release('missing-drawing')
+    assert not log.exists()
     release('one', fail='before')
     assert not log.exists()
     release('one', fail='after')
@@ -264,8 +305,9 @@ sys.exit(int(os.getenv('FAIL') == 'after'))
 
 
 def test_rebuild_only_renders_changed_frames(small, monkeypatch):
-    import pack
     import xcursor
+
+    import pack
     render = xcursor.subprocess.check_output
     calls = []
 
@@ -294,8 +336,9 @@ def test_windows_pixel_centres():
 
 
 def test_render_uses_hashed_snapshot(tmp_path, monkeypatch):
-    import pack
     import xcursor
+
+    import pack
     src = tmp_path / 'image.svg'
     src.write_bytes((ROOT / 'cursors/windows-11/src/arrow.svg').read_bytes())
     reference = xcursor.render(src, 32, None)

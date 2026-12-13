@@ -1,15 +1,17 @@
-"""Build or verify the OS wallpaper and cursor pack."""
+"""Build or verify the pinned Brand pack."""
 import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import tempfile
+from pathlib import Path
 
 from PIL import Image
 from xcursor import FrameCache, encode, validate_os
+
+import contract
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -24,7 +26,76 @@ def name(value):
     return value
 
 
-def outputs(root, cache=None):
+STATUSES = ('draft', 'generated', 'hand-authored')
+
+
+def drawing(root, path):
+    return {'source': path.relative_to(root).as_posix(), 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
+def inventory(root, sizes):
+    metadata = read(root / 'icons/status.json')
+    if not isinstance(metadata, dict):
+        raise TypeError('icons/status.json must map icon names to status records')
+    seen = set()
+    for folder, prefix in [('src', ''), ('apps', 'app_')]:
+        sources = set((root / 'icons' / folder).glob('*'))
+        for source in sources:
+            if not source.is_file() or source.suffix != '.svg':
+                raise ValueError(f'unexpected icon source: {source}')
+        for path in sorted(sources):
+            if '.' in path.stem:
+                continue
+            key = prefix + name(path.stem)
+            if path.stem in seen:
+                raise ValueError(f'{path}: duplicate PNG name')
+            seen.add(path.stem)
+            meta = metadata.pop(key, None)
+            if not isinstance(meta, dict) or meta.get('status') not in STATUSES:
+                raise ValueError(f'{key}: missing or invalid icon status')
+            requests = meta.get('requested_by')
+            if not isinstance(requests, list) or not all(isinstance(r, str) and r.strip() for r in requests):
+                raise ValueError(f'{key}: invalid requested_by')
+            sources.remove(path)
+            variants = {}
+            for size in ('16', '24'):
+                variant = path.with_suffix(f'.{size}.svg')
+                variants[size] = drawing(root, variant)
+                sources.remove(variant)
+            for size in sizes:
+                png = root / 'icons/color' / str(size) / (path.stem + '.png')
+                with Image.open(png) as image:
+                    if image.format != 'PNG' or image.size != (size, size):
+                        raise ValueError(f'{png}: expected {size}px PNG')
+                    image.load()
+            yield dict(kind='icon', name=key, status=meta['status'], requested_by=requests,
+                       sizes=sizes, variants=variants, **drawing(root, path))
+        if sources:
+            raise ValueError(f'orphan icon drawing: {min(sources)}')
+    if metadata or not seen:
+        raise ValueError(f'icons/status.json: unmatched icons {sorted(metadata)}')
+
+    identity = root / 'identity'
+    for path in identity.rglob('*'):
+        if not path.is_file():
+            continue
+        dimensions = []
+        if path.suffix in ('.png', '.ico'):
+            with Image.open(path) as image:
+                dimensions = sorted(w for w, h in image.ico.sizes()) if path.suffix == '.ico' else list(image.size)
+        status = 'generated' if dimensions and path != identity / 'desktop-preview.png' else 'hand-authored'
+        yield dict(kind='identity', name=path.relative_to(identity).as_posix(), status=status,
+                   requested_by=[], sizes=dimensions, **drawing(root, path))
+
+
+def outputs(root, cache=None, *, subset=False):
+    assets = []
+    if not subset:
+        try:
+            spec, pin = contract.load(root)
+        except contract.ContractError as error:
+            raise ValueError(str(error)) from error
+        assets.extend(inventory(root, spec['sizes']))
     defaults = read(root / 'defaults.json')
     cursors = root / 'cursors'
     names = read(cursors / 'names.json')
@@ -47,17 +118,19 @@ def outputs(root, cache=None):
             raise ValueError(f'unknown {key}: {defaults[key]}')
     if len(set(pairs)) != len(pairs):
         raise ValueError('duplicate wallpaper pair')
-    assets, themes, wallpapers = [], [], []
+    themes, wallpapers = [], []
     files = {}
 
-    def asset(path, kind, data, status):
-        assets.append(dict(name=path.stem, kind=kind, source=path.relative_to(root).as_posix(),
-                           status=status, sha256=hashlib.sha256(data).hexdigest()))
+    def asset(path, kind, data, status, sizes, **fields):
+        assets.append({'name': path.stem, 'kind': kind, 'source': path.relative_to(root).as_posix(),
+                       'status': status, 'sha256': hashlib.sha256(data).hexdigest()})
+        if not subset:
+            assets[-1].update(sizes=sizes, requested_by=[], **fields)
 
     for pair in pairs:
-        item = dict(name=name(pair))
+        item = {'name': name(pair)}
         status = catalogue['status'][pair]
-        if status not in ('hand-authored', 'generated', 'draft'):
+        if status not in STATUSES:
             raise ValueError(f'{pair}: invalid wallpaper status')
         for mode in ('light', 'dark'):
             item[mode] = f'wallpapers/{pair}-{mode}.jpg'
@@ -66,7 +139,7 @@ def outputs(root, cache=None):
                 if image.format != 'JPEG':
                     raise ValueError(f'{path}: expected JPEG')
                 image.load()
-            asset(path, 'wallpaper', path.read_bytes(), status)
+            asset(path, 'wallpaper', path.read_bytes(), status, list(image.size))
         wallpapers.append(item)
 
     for licence in (root / 'LICENSE', cursors / 'COPYING'):
@@ -76,8 +149,8 @@ def outputs(root, cache=None):
         drawn = theme != 'linux'
         folder = f'cursors/{name(theme)}/xcursor' if drawn else 'cursors'
         status = 'hand-authored'
-        themes.append(dict(name=theme, folder=folder, status=status,
-                           licence='LICENSE' if drawn else 'cursors/COPYING'))
+        themes.append({'name': theme, 'folder': folder, 'status': status,
+                       'licence': 'LICENSE' if drawn else 'cursors/COPYING'})
         if drawn:
             src = cursors / theme / 'src'
             info = read(src / 'hotspots.json')
@@ -91,11 +164,14 @@ def outputs(root, cache=None):
         for alias, drawing in sorted(names.items()):
             path = root / folder / alias
             data = images[drawing] if drawn else path.read_bytes()
-            validate_os(data, path)
+            sizes = validate_os(data, path)
             if drawn:
                 files[path] = data
-            asset(path, 'cursor', data, status)
-    manifest = dict(schema=1, defaults=defaults, wallpapers=wallpapers, themes=themes, assets=assets)
+            asset(path, 'cursor', data, status, sizes, theme=theme)
+    manifest = {'schema': 1, 'defaults': defaults, 'wallpapers': wallpapers, 'themes': themes, 'assets': assets}
+    if not subset:
+        manifest['contract'] = pin['commit']
+        assets.sort(key=lambda a: (a['kind'], a['name'], a['source']))
     files[root / 'pack/manifest.json'] = (json.dumps(manifest, sort_keys=True, indent=2) + '\n').encode()
     return files
 
@@ -115,8 +191,8 @@ def publish(path, data):
         raise OSError(f'{path}: write verification failed')
 
 
-def pack(root, build=False):
-    files = outputs(root, FrameCache(root, publish) if build else None)
+def pack(root, build=False, *, subset=False):
+    files = outputs(root, FrameCache(root, publish) if build else None, subset=subset)
     for path in files:
         if path.resolve() != path:
             raise ValueError(f'{path}: linked output path')

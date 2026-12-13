@@ -10,13 +10,29 @@ from pathlib import Path
 
 from pack import ROOT, pack
 
-
 ORIGIN = re.compile(r'(?:https://github[.]com/|git@github[.]com:|ssh://git@github[.]com/)'
-                    r'rizonesoft/impossiblebrand(?:[.]git)?', re.I)
+                    r'rizonesoft/impossiblebrand(?:[.]git)?', re.IGNORECASE)
 
 
 def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT, env={**os.environ, 'GIT_NO_REPLACE_OBJECTS': '1'})
+
+
+def verify_archive(commit, main):
+    # Only ancestors of the last subset release may use the original schema 1 inventory.
+    last_subset = '73ac5696c7855eee16b0c9d64c87d3a6bd46b032'
+    subset = commit == last_subset or last_subset in git(
+        'rev-list', '--ancestry-path', f'{commit}..{main}').decode().splitlines()
+    extra = [] if subset else ['icons', 'identity', 'contract']
+    with tempfile.TemporaryDirectory() as directory:
+        archive = Path(directory) / 'release.tar'
+        git('archive', '--format=tar', f'--output={archive}', commit, 'defaults.json', 'design/wallpapers.json', 'wallpapers',
+                      'cursors', 'pack/manifest.json', 'LICENSE', *extra)
+        with tarfile.open(archive) as files:
+            if any(not (entry.isfile() or entry.isdir()) for entry in files):
+                raise ValueError('release assets must be regular files')
+            files.extractall(directory, filter='data')
+        pack(Path(directory), subset=subset)
 
 
 def announce(tag, changes):
@@ -36,15 +52,7 @@ def announce(tag, changes):
     git('fetch', '--no-tags', 'origin', 'refs/heads/main')
     main = git('rev-parse', 'FETCH_HEAD').decode().strip()
     git('merge-base', '--is-ancestor', commit, main)
-    with tempfile.TemporaryDirectory() as directory:
-        archive = Path(directory) / 'release.tar'
-        git('archive', '--format=tar', f'--output={archive}', commit, 'defaults.json', 'design/wallpapers.json', 'wallpapers',
-                      'cursors', 'pack/manifest.json', 'LICENSE')
-        with tarfile.open(archive) as files:
-            if any(not (entry.isfile() or entry.isdir()) for entry in files):
-                raise ValueError('release assets must be regular files')
-            files.extractall(directory, filter='data')
-        pack(Path(directory))
+    verify_archive(commit, main)
     refs = {key: value for value, key in (line.split() for line in
             git('ls-remote', 'origin', ref, ref + '^{}', 'refs/heads/main').decode().splitlines())}
     if refs.get('refs/heads/main') != main or refs.get(ref + '^{}', refs.get(ref)) != commit:

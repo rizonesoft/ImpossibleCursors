@@ -412,6 +412,8 @@ def _read_source(root):
         raise ContractError(f"contract/source.json is unreadable: {error}") from None
     if not isinstance(source, dict) or not isinstance(source.get("commit"), str):
         raise ContractError("contract/source.json is not a pull record")
+    if not COMMIT.fullmatch(source["commit"]):
+        raise ContractError("contract/source.json must name a full commit")
     return source
 
 

@@ -1,10 +1,10 @@
 """Render approved 32-grid drawings to little-endian Xcursor files."""
 import hashlib
 import io
-from pathlib import Path
 import json
 import struct
 import subprocess
+from pathlib import Path
 
 from PIL import Image, __version__
 
@@ -28,6 +28,7 @@ def validate_os(data, path):
             if (header != 36 or kind != IMAGE or nominal != size or not x < w <= limit
                     or not y < h <= limit or pos + header + w*h*4 > end):
                 raise ValueError
+        return sorted({size for size, _ in frames})
     except (ValueError, struct.error):
         raise ValueError(f'{path}: invalid frame or selected pixels outside first 524288 bytes') from None
 

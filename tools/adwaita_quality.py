@@ -5,12 +5,12 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
 import struct
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 from typing import NamedTuple
 
 from PIL import Image, ImageChops
@@ -38,7 +38,7 @@ def inventory(root):
     base = root / 'cursors'
     manifest = json.loads((root / 'pack/manifest.json').read_bytes())
     themes = [t for t in manifest['themes'] if t['name'] == 'linux']
-    require(themes == [dict(name='linux', licence='cursors/COPYING', folder='cursors', status='hand-authored')],
+    require(themes == [{'name': 'linux', 'licence': 'cursors/COPYING', 'folder': 'cursors', 'status': 'hand-authored'}],
             'linux theme or licence')
     names = set(json.loads((base / 'names.json').read_bytes()))
     files = {p.name for p in base.iterdir() if p.name not in {'mac', 'windows-11', 'names.json'}}
@@ -58,8 +58,9 @@ def inventory(root):
         require(file.is_file() and not file.is_symlink(), f'cursors/{name}')
         data = file.read_bytes()
         digest = sha(data)
-        require(item == dict(kind='cursor', name=name, source=f'cursors/{name}', sha256=digest,
-                             status='hand-authored'), f'cursors/{name}: changed bytes or manifest')
+        require(item == {'kind': 'cursor', 'name': name, 'source': f'cursors/{name}', 'sha256': digest,
+                             'status': 'hand-authored', 'theme': 'linux', 'sizes': list(SIZES), 'requested_by': []},
+                f'cursors/{name}: changed bytes or manifest')
         digests[name] = digest
         groups.setdefault(digest, ([], data))[0].append(name)
     require(sha(json.dumps(digests, sort_keys=True).encode()) == FILES, 'approved Adwaita mapping changed')
@@ -221,7 +222,7 @@ def inspect(root, destination=None):
     groups = inventory(root)
     rows = io.StringIO()
     writer = csv.writer(rows, lineterminator='\n')
-    writer.writerow('names size frame x y ms ground bbox solid partial hot_alpha distance border peak visible edge_delta rgb_sha256'.split())
+    writer.writerow(['names', 'size', 'frame', 'x', 'y', 'ms', 'ground', 'bbox', 'solid', 'partial', 'hot_alpha', 'distance', 'border', 'peak', 'visible', 'edge_delta', 'rgb_sha256'])
     if destination:
         require(destination.resolve() == destination.absolute(), 'linked sheet directory')
         destination.mkdir(parents=True, exist_ok=False)
