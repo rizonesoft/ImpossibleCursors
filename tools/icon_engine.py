@@ -16,7 +16,7 @@ import pack_inputs
 import reconcile
 import validate
 
-if __name__ == '__main__' and sys.argv[1:2] in (['sheet'], ['score'], ['validate'], ['draft'], ['part']):
+if __name__ == '__main__' and sys.argv[1:2] in (['polish'], ['sheet'], ['score'], ['validate'], ['draft'], ['part']):
     try:
         if sys.argv[1:3] == ['part', 'new']:
             import part_new
@@ -312,6 +312,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('build')
+    commands.add_parser('polish').add_argument('name')
     commands.add_parser('sheet').add_argument('name')
     commands.add_parser('score').add_argument('name')
     commands.add_parser('validate').add_argument('name')
@@ -328,6 +329,9 @@ if __name__ == '__main__':
             part_new.create(args.name, args.needed_by)
         elif args.command == 'draft':
             draft.run(args)
+        elif args.command == 'polish':
+            import polish
+            polish.run(args.name)
         elif args.command == 'sheet':
             import sheet
             sheet.run(args.name)

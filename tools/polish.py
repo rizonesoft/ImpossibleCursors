@@ -1,0 +1,205 @@
+"""Record one agent judgement against fresh evidence without modifying the artwork."""
+
+import re
+
+import icon_engine as engine
+import part_new
+import render
+import score
+import sheet
+
+import contract
+import reconcile
+
+CAP = 5
+GUIDE = part_new.GUIDE
+REJECTIONS = 'icons/rejections.json'
+MECHANICAL = ('grid', 'palette', 'profile', 'native', 'contrast', 'distance')
+POINTS = MECHANICAL + score.JUDGED
+SUBMISSION = {'round', 'revision', 'judged', 'score_sha256', 'sheet_sha256'}
+
+
+def read(path):
+    return reconcile.read(engine.ROOT, path)
+
+
+def require(condition, problem):
+    if not condition:
+        raise ValueError(problem)
+
+
+def text(value):
+    return isinstance(value, str) and value.strip() and value.isprintable()
+
+
+def digest(value):
+    return isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value)
+
+
+def check_submission(item, number):
+    require(type(item['round']) is int and item['round'] == number, f'expected round {number}')
+    require(text(item['revision']), 'missing revision')
+    require(digest(item['score_sha256']) and digest(item['sheet_sha256']), 'invalid evidence digest')
+    judged = engine.mapping(item['judged'], score.JUDGED)
+    for name in score.JUDGED:
+        point = engine.mapping(judged[name], ('status', 'reason'))
+        require(point['status'] in ('pass', 'fail') and text(point['reason']), f'incomplete judgement: {name}')
+
+
+def failures(report, judged):
+    points = engine.mapping(report['points'], POINTS)
+    require(all(points[k]['status'] == 'pending' for k in score.JUDGED), 'invalid visual score')
+    return sorted(k for k in POINTS if (judged if k in judged else points)[k]['status'] != 'pass')
+
+
+def encode(key, rounds):
+    return engine.encode({'name': key, 'rounds': rounds, 'checksum': render.digest(engine.encode(rounds))})
+
+
+def history(key, raw):
+    if raw is None:
+        return []
+    rounds = engine.parse(raw, 'polish history')['rounds']
+    require(isinstance(rounds, list) and rounds and raw == encode(key, rounds), 'invalid polish history')
+    previous = None
+    for row in rounds:
+        engine.mapping(row, SUBMISSION | {'attempt', 'subject', 'score', 'failed'})
+        new_attempt = previous is None or not previous['failed']
+        attempt = (previous['attempt'] if previous else 0) + int(new_attempt)
+        n = 1 if new_attempt else previous['round'] + 1
+        require(type(row['attempt']) is int and row['attempt'] == attempt and n <= CAP, 'invalid attempt')
+        check_submission(row, n)
+        require(
+            digest(row['subject']) and (new_attempt or row['subject'] != previous['subject']),
+            'invalid subject history',
+        )
+        report = engine.mapping(row['score'])
+        require(
+            report['name'] == key
+            and render.digest(engine.encode(report)) == row['score_sha256']
+            and failures(report, row['judged']) == row['failed'],
+            'invalid recorded score',
+        )
+        previous = row
+    return rounds
+
+
+def annotation_names(failed):
+    names = ','.join(failed)
+    if len(names) <= 72:
+        return names
+    return ''.join(chr(65 + POINTS.index(name)) for name in failed)
+
+
+def annotated(guide, key, failed=None):
+    """Append failures to File or use an adjacent continuation for a full row."""
+    before, rows, index, tail = part_new.draft_rows(guide)
+    require((key, False) in index, f'missing draft row: {key}')
+    i = index[key, False]
+    fields = rows[i].rstrip('\n').split('|')
+    marker = ' [5: '
+    continuation = ('+' + key, False)
+    if marker in fields[2] or continuation in index:
+        require(failed, 'cap reached')
+        value = (fields[2] if marker in fields[2] else rows[index[continuation]].split('|')[2]).strip()
+        require(
+            value.endswith(marker.strip() + ' ' + annotation_names(failed) + ']'), 'conflicting cap annotation'
+        )
+        return guide
+    if not failed:
+        return guide
+    note = marker + annotation_names(failed) + ']'
+    fields[2] = fields[2].rstrip() + note + ' '
+    line = '|'.join(fields)
+    if len(line) <= 120:
+        rows[i] = line + '\n'
+    else:
+        line = f'| + |{note} | above | {fields[4].strip()} |'
+        require(len(line) <= 120, 'draft failure continuation exceeds 120 characters')
+        rows.insert(i + 1, line + '\n')
+    return (before + part_new.HEADER + ''.join(rows) + tail).encode()
+
+
+def attempt_number(key, raw):
+    if raw is None:
+        return 1
+    reasons = engine.parse(raw, REJECTIONS).get(key, [])
+    require(isinstance(reasons, list) and all(text(reason) for reason in reasons), 'invalid rejection history')
+    return len(reasons) + 1
+
+
+def record(key, spec):
+    root = engine.ROOT
+    canonical = f'icons/polish/{key}.json'
+    prefix = f'build/icons/{key}.'
+    mirror = prefix + 'polish.json'
+    prior, copy = read(canonical), read(mirror)
+    rounds = history(key, prior)
+    if copy is not None and copy != prior:
+        saved = history(key, copy)
+        require(saved == rounds[: len(saved)], 'conflicting polish history')
+    guide = read(GUIDE)
+    require(guide is not None, 'missing drafts table')
+    record = engine.ownership(root).get(key)
+    require(record is None or record['status'] == 'draft', 'polish requires a draft')
+    rejection = read(REJECTIONS)
+    attempt = attempt_number(key, rejection)
+    last = rounds[-1] if rounds else None
+    if last and copy != prior:
+        engine.publish(mirror, copy, prior)
+        copy = prior
+    if last and last['failed'] and last['round'] == CAP:
+        engine.publish(GUIDE, guide, annotated(guide, key, last['failed']))
+        raise ValueError('cap reached after five rounds')
+    annotated(guide, key)
+    if last and last['attempt'] != attempt:
+        require(not last['failed'] and last['attempt'] + 1 == attempt, 'invalid attempt transition')
+        last = None
+    require(rounds or attempt == 1, 'missing prior polish history')
+    require(not last or last['round'] < CAP, 'cap reached after five rounds')
+    require(not last or last['failed'], 'already passed')
+    number = last['round'] + 1 if last else 1
+    artifacts = {suffix: read(prefix + suffix) for suffix in ('score.json', 'sheet.png', 'judgement.json')}
+    item = engine.mapping(engine.parse(artifacts['judgement.json'], 'judgement'), SUBMISSION)
+    check_submission(item, number)
+    inputs = score.snapshot(key, spec)
+    views = sheet.sources(root, key, spec)
+    points, report = score.compute(key, spec, *inputs)
+    pixels = bytearray()
+    png, _ = sheet.compute(key, spec, views, subject_pixels=pixels)
+    for suffix, data in [('score.json', report), ('sheet.png', png)]:
+        field = suffix.split('.')[0] + '_sha256'
+        require(artifacts[suffix] == data and item[field] == render.digest(data), f'stale {suffix}')
+    require(all(points[k]['status'] != 'not measured' for k in MECHANICAL), 'incomplete mechanical score')
+    subject = render.digest(pixels)
+    require(not last or last['subject'] != subject, 'unchanged subject, revise the drawing')
+    measured = engine.parse(report)
+    failed = failures(measured, item['judged'])
+    row = dict(item, score=measured, subject=subject, failed=failed, attempt=attempt)
+    data = encode(key, rounds + [row])
+    capped = bool(failed) and number == CAP
+    update = annotated(guide, key, failed) if capped else guide
+    require(
+        score.snapshot(key, spec) == inputs
+        and sheet.sources(root, key, spec) == views
+        and read(GUIDE) == guide
+        and read(REJECTIONS) == rejection
+        and read(mirror) == copy
+        and all(read(prefix + k) == v for k, v in artifacts.items()),
+        'polish inputs changed, retry',
+    )
+    engine.publish(canonical, prior, data)
+    engine.publish(mirror, copy, data)
+    if capped:
+        engine.publish(GUIDE, guide, update)
+    outcome = 'capped' if capped else 'revise' if failed else 'pass'
+    print(f'{key} round {number}: {outcome}', *failed)
+
+
+def run(key):
+    if not render.NAME.fullmatch(key + '.svg') or '.' in key:
+        raise ValueError(f'invalid icon name: {key}')
+    with render.render_lock():
+        render.checked(engine.ROOT / 'build/contract.lock')
+        with contract.pinned(engine.ROOT) as (spec, _pin):
+            record(key, spec)

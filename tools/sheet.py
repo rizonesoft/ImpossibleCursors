@@ -70,7 +70,7 @@ def sources(root, key, spec):
     return files, paths, roles, finished, neighbours
 
 
-def layout(key, spec, inputs):
+def layout(key, spec, inputs, *, subject_pixels=None):
     files, paths, roles, finished, neighbours = inputs
     converter = shutil.which('rsvg-convert')
     if not converter:
@@ -122,6 +122,9 @@ def layout(key, spec, inputs):
             centre = left + width//2
             label(centre, 14, f'{size} px')
             place(key, size, centre, 152)
+            if subject_pixels is not None:
+                subject_pixels.extend(row.crop((centre-size//2, 152-size//2,
+                                                centre+size//2, 152+size//2)).tobytes())
             left += width
         pen.line((16, 292, WIDTH-16, 292), fill=rule)
         for x in (644, 810):
@@ -162,24 +165,28 @@ def encode(executable, pixels):
     return data
 
 
+def compute(key, spec, inputs, *, subject_pixels=None):
+    executable = shutil.which('magick') or shutil.which('convert')
+    if not executable:
+        raise ValueError('Install ImageMagick (magick or convert) to render a sheet')
+    try:
+        pixels, closest = layout(key, spec, inputs, subject_pixels=subject_pixels)
+        return encode(executable, pixels), closest
+    except subprocess.TimeoutExpired as error:
+        raise ValueError(f'sheet: {error}') from error
+
+
 def run(key):
     root = engine.ROOT
     if not render.NAME.fullmatch(key + '.svg') or '.' in key:
         raise ValueError(f'invalid icon name: {key}')
-    executable = shutil.which('magick') or shutil.which('convert')
-    if not executable:
-        raise ValueError('Install ImageMagick (magick or convert) to render a sheet')
     target = f'build/icons/{key}.sheet.png'
     with render.render_lock():
         render.checked(root / 'build/contract.lock')
         with contract.pinned(root) as (spec, pin):
             previous = reconcile.read(root, target)
             inputs = sources(root, key, spec)
-            try:
-                pixels, closest = layout(key, spec, inputs)
-                data = encode(executable, pixels)
-            except subprocess.TimeoutExpired as error:
-                raise ValueError(f'sheet: {error}') from error
+            data, closest = compute(key, spec, inputs)
             if sources(root, key, spec) != inputs:
                 raise ValueError('sheet inputs changed, retry')
             engine.publish(target, previous, data)

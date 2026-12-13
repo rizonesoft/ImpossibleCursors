@@ -6,6 +6,7 @@ import check_icons
 import contract
 import icon_engine as engine
 import palette
+import pack_inputs
 import reconcile
 import render
 import svg_profile
@@ -55,8 +56,18 @@ def snapshot(key, spec):
             files[native] = reconcile.read(root, native)
             if files[native] is None and name != key:
                 raise ValueError(f'missing: {native}')
+    draft = Path('icons/drafts') / (key + '.svg')
+    for item in (draft, draft.with_suffix('.json')):
+        files[str(item)] = reconcile.read(root, str(item))
+    raw, metadata = files[str(draft)], files[str(draft.with_suffix('.json'))]
     if key not in families:
-        raise ValueError(f'unknown icon: {key}')
+        if raw is None or metadata is None:
+            raise ValueError(f'unknown icon or incomplete draft: {key}')
+        entry = engine.mapping(engine.parse(metadata), ('category', 'definition'))
+        pack_inputs.category(key, entry)
+        families[key] = draft
+    elif raw is not None or metadata is not None:
+        raise ValueError(f'ambiguous draft: {key}')
     if len(families) < 2:
         raise ValueError('distance: no siblings to compare')
     return files, families, roles
@@ -65,7 +76,9 @@ def snapshot(key, spec):
 def measure(key, spec, files, families, roles):
     path = families[key]
     folder = path.parent.name
-    drawings = {p.name: files[str(p)] for p in (path, path.with_suffix('.16.svg'), path.with_suffix('.24.svg'))}
+    single = folder == 'drafts'
+    variants = (path,) if single else (path, path.with_suffix('.16.svg'), path.with_suffix('.24.svg'))
+    drawings = {p.name: files[str(p)] for p in variants}
     lookups = {theme: palette.theme_lookup(theme, roles) for theme in GROUNDS}
     errors = dict(grid=[], palette=[], profile=[], native=[])
     unavailable = {}
@@ -84,10 +97,16 @@ def measure(key, spec, files, families, roles):
         return validate.native(root, size, rows, glyph)
 
     checked = set()
-    for problem in validate.family(folder, path.stem, drawings, spec, lookups['light'], native_check=native):
-        record(problem)
-    if checked != {16, 24}:
-        unavailable['native'] = 'native validation incomplete at ' + str(sorted({16, 24} - checked))
+    if single:
+        entry = engine.parse(files[str(path.with_suffix('.json'))])
+        problems = list(validate.draft(key, files[str(path)], entry['definition'], spec, lookups['light']))
+        if problems:
+            raise ValueError('\n'.join(problems))
+    else:
+        for problem in validate.family(folder, path.stem, drawings, spec, lookups['light'], native_check=native):
+            record(problem)
+        if checked != {16, 24}:
+            unavailable['native'] = 'native validation incomplete at ' + str(sorted({16, 24} - checked))
 
     cache = {}
 
@@ -142,7 +161,7 @@ def measure(key, spec, files, families, roles):
     contrasts, distances = {}, {}
     for theme, ground in GROUNDS.items():
         for size, native in VIEWS.items():
-            source = path.with_suffix(f'.{native}.svg') if native else path
+            source = path.with_suffix(f'.{native}.svg') if native and not single else path
             reason = blocked.get(source.name)
             count = None
             if not reason:
@@ -165,6 +184,17 @@ def measure(key, spec, files, families, roles):
     return points
 
 
+def compute(key, spec, files, families, roles):
+    try:
+        points = measure(key, spec, files, families, roles)
+    except subprocess.TimeoutExpired as error:
+        raise ValueError(f'render: {error}') from error
+    evidence = {p: render.digest(data) if data is not None else None for p, data in files.items()}
+    report = engine.encode(dict(name=key, inputs=evidence, channel_delta=validate.MIN_DELTA,
+                                grounds=GROUNDS, points=points))
+    return points, report
+
+
 def run(key):
     if not render.NAME.fullmatch(key + '.svg') or '.' in key:
         raise ValueError(f'invalid icon name: {key}')
@@ -175,13 +205,7 @@ def run(key):
         with contract.pinned(root) as (spec, pin):
             previous = reconcile.read(root, target)
             files, families, roles = snapshot(key, spec)
-            try:
-                points = measure(key, spec, files, families, roles)
-            except subprocess.TimeoutExpired as error:
-                raise ValueError(f'render: {error}') from error
-            evidence = {p: render.digest(data) if data is not None else None for p, data in files.items()}
-            report = engine.encode(dict(name=key, inputs=evidence, channel_delta=validate.MIN_DELTA,
-                                        grounds=GROUNDS, points=points))
+            points, report = compute(key, spec, files, families, roles)
             if snapshot(key, spec)[0] != files:
                 raise ValueError('score inputs changed, retry')
             engine.publish(target, previous, report)

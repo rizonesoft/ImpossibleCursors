@@ -29,13 +29,14 @@ def read(path):
     return reconcile.read(ROOT, path)
 
 
-def table(data, name, reference, day):
+def draft_rows(data):
     text = data.decode()
     if text.count(HEADER) != 1 or text.count('### Drafts awaiting polish') != 1:
         raise ValueError(f'{GUIDE}: expected one drafts table')
     before, rest = text.split(HEADER)
     rows, tail = [], rest.splitlines(keepends=True)
-    seen = set()
+    seen = {}
+    parent = None
     while tail and tail[0].strip():
         line = tail.pop(0)
         if len(line.rstrip('\r\n')) > 120:
@@ -49,19 +50,32 @@ def table(data, name, reference, day):
         except ValueError:
             raise ValueError(f'{GUIDE}: invalid draft date') from None
         key = fields[1].strip('`'), fields[2].strip('`') == 'part'
+        if key[0] == '+':
+            if (not parent or parent[1] or fields[3] != 'above' or fields[4] != parent[2]
+                    or not fields[2].startswith('[5: ') or not fields[2].endswith(']')):
+                raise ValueError(f'{GUIDE}: detached draft continuation')
+            key = '+' + parent[0], False
+            parent = None
+        else:
+            parent = *key, fields[4]
         if key in seen:
             raise ValueError(f'{GUIDE}: duplicate draft row')
-        seen.add(key)
-        if key == (name, True):
-            raise ValueError(f'{GUIDE}: part {name} already listed')
+        seen[key] = len(rows)
         rows.append(line if line.endswith('\n') else line + '\n')
     if ''.join(tail).lstrip().startswith('|'):
         raise ValueError(f'{GUIDE}: split drafts table')
+    return before, rows, seen, ''.join(tail)
+
+
+def table(data, name, reference, day):
+    before, rows, seen, tail = draft_rows(data)
+    if (name, True) in seen:
+        raise ValueError(f'{GUIDE}: part {name} already listed')
     row = f'| {name} | part | {reference} | {day} |'
     if (len(row) > 120 or not reference.strip() or reference != reference.strip()
             or not reference.isprintable() or any(c in reference for c in '|\\\u2013\u2014')):
         raise ValueError('invalid name or --needed-by for a single Markdown row')
-    return (before + HEADER + ''.join(rows) + row + '\n' + ''.join(tail)).encode()
+    return (before + HEADER + ''.join(rows) + row + '\n' + tail).encode()
 
 
 def check_part(name, library):
