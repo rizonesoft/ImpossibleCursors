@@ -1,0 +1,285 @@
+"""Reconcile committed OS art with Brand without staging files."""
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from tempfile import NamedTemporaryFile
+
+from markdown_it import MarkdownIt
+
+if __name__ == '__main__':
+    sys.dont_write_bytecode = True
+
+import os_probe
+from reconcile_paths import PathMap, checked
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = 'icons/color/SOURCES.sha256'
+
+
+def git(repo, *args):
+    code, data = os_probe.run_git(list(args), repo, 30)
+    if code:
+        raise ValueError(f'git {args[0]} failed for {" ".join(args[1:])}')
+    return data
+
+
+def read(root, name):
+    path = root
+    for part in checked(name).split('/'):
+        path /= part
+        if path.is_symlink():
+            raise ValueError(f'unsafe link: {name}')
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return None
+    if not path.is_file():
+        raise ValueError(f'unsafe file type: {name}')
+    return path.read_bytes()
+
+
+def publish(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        tmp = Path(stream.name)
+        try:
+            stream.write(data)
+            stream.close()
+            tmp.chmod(0o644)
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+    if path.read_bytes() != data:
+        raise ValueError(f'write failed: {path}')
+
+
+def tree(repo, paths, commit):
+    blobs = {}
+    entries = git(repo, 'ls-tree', '-rz', commit, '--', 'resources', 'docs', 'gh-pages')
+    for entry in entries.split(b'\0')[:-1]:
+        meta, raw = entry.split(b'\t', 1)
+        name = raw.decode()
+        mode, kind, oid = meta.decode().split()
+        if name == paths.document['os']:
+            target = paths.document['brand']
+        elif name in paths.derived:
+            continue
+        elif name.startswith('resources/'):
+            target = paths.to_brand(name)
+        else:
+            continue
+        if target is not None:
+            if mode not in ('100644', '100755') or kind != 'blob':
+                raise ValueError(f'unsafe OS entry: {name}')
+            blobs[target] = oid
+    return blobs
+
+
+def renames(repo, paths, base, tip):
+    fields = iter(git(repo, 'diff', '-M', '--name-status', '-z', '--diff-filter=R',
+                      base, tip, '--', 'resources').decode().split('\0')[:-1])
+    for _, old, new in zip(fields, fields, fields):
+        src, dest = paths.to_brand(old), paths.to_brand(new)
+        if src and dest:
+            yield src, dest
+
+
+def sections(data):
+    text = data.decode()
+    lines = text.split('\n')
+    tokens = MarkdownIt().parse(text)
+    headings = [(token.map[0], tokens[i+1].content if token.tag == 'h2' else None)
+                for i, token in enumerate(tokens) if token.type == 'heading_open'
+                and token.level == 0 and token.tag in ('h1', 'h2')]
+    spans = {}
+    for i, (start, name) in enumerate(headings):
+        if name is None:
+            continue
+        if name in spans:
+            raise ValueError(f'ambiguous heading: {name}')
+        end = headings[i+1][0] if i+1 < len(headings) else len(lines)
+        spans[name] = (start, end, lines[start:end])
+    return lines, spans
+
+
+def fingerprint(root):
+    entries = {}
+    for line in (read(root, MANIFEST) or b'').decode().splitlines():
+        digest, key = line.split('  ', 1)
+        checked(key)
+        name = ('icons/' if key.startswith(('src/', 'apps/')) else 'icons/color/') + key
+        if name in entries:
+            raise ValueError(f'duplicate fingerprint: {name}')
+        entries[name] = digest
+    files = {str(p.relative_to(root)) for folder, pattern in
+             [('src', '*.svg'), ('apps', '*.svg'), ('color', '*.png')]
+             for p in (root / 'icons' / folder).rglob(pattern)}
+    for name in sorted(files | entries.keys()):
+        data = read(root, name)
+        if data is None or entries.get(name) != sha256(data).hexdigest():
+            raise ValueError(f'regenerate icon family and {MANIFEST}: {name}')
+
+
+class Batch:
+    def __init__(self, root, accept):
+        self.root = root
+        read(root, 'reconcile/paths.json')
+        self.paths = PathMap.load(root / 'reconcile/paths.json')
+        doc = self.paths.document
+        if (doc['os'], doc['brand']) != ('docs/design/icons.md', 'docs/icons.md'):
+            raise ValueError('unexpected document mapping')
+        self.repo = os_probe.locate(root)
+        state = read(root, 'reconcile/state.json')
+        self.base = self.paths.seed if state is None else json.loads(state)['base']
+        if not re.fullmatch('[0-9a-f]{40}', self.base) or os_probe.run_git(
+                ['cat-file', '-t', self.base], self.repo, 30) != (0, b'commit\n'):
+            raise ValueError(f'invalid OS base: {self.base}')
+        self.tip = git(self.repo, 'rev-parse', '--verify', 'refs/remotes/origin/main^{commit}').decode().strip()
+        git(self.repo, 'merge-base', '--is-ancestor', self.base, self.tip)
+        self.before = tree(self.repo, self.paths, self.base)
+        self.after = tree(self.repo, self.paths, self.tip)
+        self.staged = set(git(root, 'diff', '--cached', '--no-renames', '--name-only',
+                              '-z', 'HEAD').decode().split('\0'))
+        self.accept = set(accept)
+        self.errors = []
+        self.writes = {}
+        self.moves = []
+        self.changed = {name for name in self.before.keys() | self.after.keys()
+                        if self.before.get(name) != self.after.get(name)}
+
+    def blob(self, blobs, name):
+        return git(self.repo, 'show', blobs[name]) if name in blobs else None
+
+    def local(self, name):
+        if name in self.staged:
+            self.errors.append(f'conflict: {name} (staged)')
+        return read(self.root, name)
+
+    def key(self, *parts):
+        return sha256(json.dumps([self.base, self.tip, *parts]).encode()).hexdigest()
+
+    def conflict(self, name, data, reason):
+        token = self.key(name, reason, sha256(data).hexdigest() if data is not None else None)
+        if token in self.accept:
+            self.accept.remove(token)
+        else:
+            self.errors.append(f'conflict: {name} ({reason}). To keep Brand use --accept {token}')
+
+    def document(self, name):
+        base, tip, local = self.blob(self.before, name), self.blob(self.after, name), self.local(name)
+        if None in (base, tip, local):
+            raise ValueError(f'conflict: {name} (missing document)')
+        _, old = sections(base)
+        _, new = sections(tip)
+        lines, here = sections(local)
+        rule = self.paths.document
+        manual = set(rule['manual_headings'])
+        if self.paths.engine(base.decode()) != self.paths.engine(tip.decode()):
+            manual.add(rule['manual']['heading'])
+        replacements = []
+        for heading in sorted(set(rule['headings']) | manual):
+            original = old.get(heading, (0, 0, None))[2]
+            proposed = new.get(heading, (0, 0, None))[2]
+            if original == proposed:
+                continue
+            start, end, current = here.get(heading, (0, 0, None))
+            if current == proposed:
+                continue
+            if heading in manual or current != original or None in (original, proposed):
+                self.conflict(name, local, f'OS section changed: {heading}')
+            else:
+                replacements.append((start, end, proposed))
+                print(f'apply: {name} ({heading})')
+        if replacements:
+            for start, end, proposed in sorted(replacements, reverse=True):
+                lines[start:end] = proposed
+            self.writes[name] = (local, '\n'.join(lines).encode())
+
+    def rename(self, src, dest):
+        local, target = self.local(src), self.local(dest)
+        original, incoming = self.blob(self.before, src), self.blob(self.after, dest)
+        directory = Path(git(self.root, 'rev-parse', '--absolute-git-dir').decode().strip())
+        receipt = 'reconcile-' + self.key(src, dest)
+        if target is not None:
+            if read(directory, receipt) == sha256(target).digest():
+                if local is None:
+                    return
+                if local == original and target == incoming:
+                    self.writes[src] = (local, None)
+                    return
+            self.errors.append(f'conflict: {dest} (occupied rename from {src})')
+        elif src in self.paths.protected or dest in self.paths.protected:
+            self.errors.append(f'conflict: {src} (protected rename to {dest})')
+        elif local is None or (original != incoming and local not in (original, incoming)):
+            self.conflict(src, local, f'OS renamed to {dest}')
+        else:
+            result = local if original == incoming else incoming
+            self.moves.append((src, dest, local, result, directory / receipt))
+
+    def plan(self):
+        pending = self.changed.copy()
+        for src, dest in renames(self.repo, self.paths, self.base, self.tip):
+            pending.remove(src)
+            pending.remove(dest)
+            self.rename(src, dest)
+        for name in sorted(pending):
+            if name == self.paths.document['brand']:
+                self.document(name)
+                continue
+            local, incoming = self.local(name), self.blob(self.after, name)
+            if local == incoming:
+                continue
+            if self.paths.protected_change(name, local, incoming) or local != self.blob(self.before, name):
+                self.conflict(name, local, 'OS deleted' if incoming is None else 'OS changed')
+            else:
+                self.writes[name] = (local, incoming)
+        if self.accept:
+            self.errors.append('unknown or stale --accept token')
+        if self.errors:
+            raise ValueError('\n'.join(self.errors))
+
+    def apply(self):
+        for src, dest, local, result, receipt in self.moves:
+            if read(self.root, src) != local or read(self.root, dest) is not None:
+                raise ValueError(f'conflict: {src} -> {dest}')
+            publish(receipt, sha256(result).digest())
+            path = self.root / dest
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if local == result:
+                os.rename(self.root / src, path)
+            else:
+                publish(path, result)
+                self.writes[src] = (local, None)
+        for name, (local, incoming) in self.writes.items():
+            if read(self.root, name) != local:
+                raise ValueError(f'conflict: {name}')
+            if incoming is None:
+                (self.root / name).unlink()
+            else:
+                publish(self.root / name, incoming)
+        if any(name.startswith('icons/') for name in self.changed):
+            fingerprint(self.root)
+
+
+def main(argv=None, root=ROOT):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', choices=['run'])
+    parser.add_argument('--accept', action='append', default=[])
+    args = parser.parse_args(argv)
+    try:
+        batch = Batch(root, args.accept)
+        batch.plan()
+        batch.apply()
+        print(f'reconciled OS {batch.tip}')
+        return 0
+    except (OSError, ValueError, KeyError, TypeError, os_probe.NotMet, os_probe.Unreadable) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
