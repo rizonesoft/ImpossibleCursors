@@ -99,13 +99,16 @@ def annotation_names(failed):
     return ''.join(chr(65 + POINTS.index(name)) for name in failed)
 
 
-def annotated(guide, key, failed=None):
+def annotated(guide, key, failed=None, *, filename=None):
     """Append failures to File or use an adjacent continuation for a full row."""
     before, rows, index, tail = part_new.draft_rows(guide)
     require((key, False) in index, f'missing draft row: {key}')
     i = index[key, False]
     fields = rows[i].rstrip('\n').split('|')
     marker = ' [5: '
+    actual = fields[2].split(marker, 1)[0].strip()
+    expected = filename or key + '.svg'
+    require(actual in (expected, f'`{expected}`'), f'{GUIDE}: {key} lists {actual}, expected {expected}')
     continuation = ('+' + key, False)
     if marker in fields[2] or continuation in index:
         require(failed, 'cap reached')
@@ -146,13 +149,19 @@ def record(key, spec):
     reasons = score.reasons(key, rejection)
     attempt = len(reasons) + 1
     last = rounds[-1] if rounds else None
+    filename = key + '.svg'
+    if record and key.startswith('app_'):
+        app = key[4:] + '.svg'
+        if read('icons/apps/' + app) is not None:
+            filename = app
+    capped = last and last['failed'] and last['round'] == CAP
+    recovery = annotated(guide, key, last['failed'] if capped else None, filename=filename)
     if last and copy != prior:
         engine.publish(mirror, copy, prior)
         copy = prior
-    if last and last['failed'] and last['round'] == CAP:
-        engine.publish(GUIDE, guide, annotated(guide, key, last['failed']))
+    if capped:
+        engine.publish(GUIDE, guide, recovery)
         raise ValueError('cap reached after five rounds')
-    annotated(guide, key)
     if last:
         past = last['score']['rejections']
         require(reasons[: len(past)] == past, 'rejection history changed')
@@ -183,7 +192,7 @@ def record(key, spec):
     row = dict(item, score=measured, subject=subject, failed=failed, attempt=attempt)
     data = encode(key, rounds + [row])
     capped = bool(failed) and number == CAP
-    update = annotated(guide, key, failed) if capped else guide
+    update = annotated(guide, key, failed, filename=filename) if capped else guide
     require(
         score.snapshot(key, spec) == inputs
         and sheet.sources(root, key, spec) == views

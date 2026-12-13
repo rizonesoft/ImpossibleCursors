@@ -353,3 +353,38 @@ def test_wrong_digest_never_renders(draft, monkeypatch):
     monkeypatch.setattr(render, 'supervised', lambda *a: pytest.fail('unnecessary converter launch'))
     with pytest.raises(ValueError, match='stale sheet'):
         recorder.run('sample')
+
+
+def test_wrong_drawing_refused(draft):
+    guide = draft / GUIDE
+    correct = guide.read_text()
+    for n in (1, 2):
+        revise(draft, n)
+        prepare(draft, n)
+        guide.write_text(correct.replace('sample.svg', 'other.svg'))
+
+        def saved():
+            return {
+                p: p.read_bytes()
+                for p in (draft / HISTORY, draft / (BUILD + 'polish.json'), guide)
+                if p.exists()
+            }
+
+        before = saved()
+        result = polish(draft, 'other.svg')
+        assert 'sample' in result and saved() == before
+        guide.write_text(correct)
+        assert 'revise' in polish(draft)
+    assert PART in guide.read_text()
+
+
+def test_app_filename(draft):
+    for suffix in ('', '.16', '.24'):
+        (draft / f'icons/src/sample{suffix}.svg').rename(draft / f'icons/apps/browser{suffix}.svg')
+    path = draft / 'icons/status.json'
+    records = json.loads(path.read_bytes())
+    records['app_browser'] = dict(records.pop('sample'), category='app')
+    path.write_text(json.dumps(records))
+    (draft / GUIDE).write_text(part_new.HEADER + '| app_browser | `browser.svg` | T1 | 2026-12-14 |\n')
+    prepare(draft, key='app_browser')
+    assert 'revise' in polish(draft, key='app_browser')
