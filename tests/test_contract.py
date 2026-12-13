@@ -76,7 +76,10 @@ def test_pull_an_older_main_commit_takes_its_own_bytes(os_world):
     assert source["commit"] == os_world["older"] and source["previous"] is None
 
 
-def test_a_replacement_ref_never_changes_what_a_pinned_hash_means(os_world):
+def test_a_replacement_ref_never_changes_what_a_pinned_hash_means(os_world, monkeypatch):
+    # Let ordinary Git see the replacement in the same namespace the pull guards.
+    monkeypatch.delenv("GIT_NO_REPLACE_OBJECTS", raising=False)
+    monkeypatch.delenv("GIT_REPLACE_REF_BASE", raising=False)
     root = os_world["brand"]
     git(os_world["os"], "replace", os_world["older"], os_world["off"])  # older now looks like the off-main commit
     assert git(os_world["os"], "show", f"{os_world['older']}:{PATH}") == OFF  # git, by default, follows it
