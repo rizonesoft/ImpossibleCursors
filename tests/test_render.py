@@ -640,3 +640,26 @@ def test_legacy_all_exports_missing_with_receipt(repo):
         path.unlink()
     assert build(repo, *options)[0] == Counter(SIZES*3)
     assert snapshot(out) == before
+
+
+@pytest.mark.parametrize('copies', [1, 9, 27])
+def test_comparison_bytes_never_grant_ownership(repo, copies):
+    import render
+    build(repo)
+    out = repo / 'comparison'
+    out.mkdir()
+    shutil.copy2(repo / COLOR / LIST, out)
+    for png in sorted((repo / COLOR).rglob('*.png'))[:copies]:
+        target = out / png.relative_to(repo / COLOR)
+        target.parent.mkdir(exist_ok=True)
+        shutil.copy2(png, target)
+    options = ('--out', 'comparison')
+    before = snapshot(out)
+    assert 'unowned' in invoke(repo, *options, '--theme', 'contrast', ok=False)
+    assert snapshot(out) == before
+    build(repo, *options)
+    assert render.PREVIEW_MARK not in os.listxattr(out)
+    assert not build(repo, *options)[0]
+    restored = snapshot(out)
+    assert 'unowned' in invoke(repo, *options, '--theme', 'contrast', ok=False)
+    assert snapshot(out) == restored

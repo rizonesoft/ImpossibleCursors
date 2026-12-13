@@ -217,10 +217,10 @@ def preview_digest(directory, out, listing):
 
 
 def previous_outputs(out, prior=None):
-    """The inventory describes managed paths. Cache entries only decide what to render."""
+    """Return the listed paths, upgrade permission and any immutable comparison list."""
     path = out / LIST
     if not path.exists():
-        return set(), False
+        return set(), False, None
     listing = path.read_bytes()
     upgrade = False
     if out != CANONICAL:
@@ -263,16 +263,27 @@ def previous_outputs(out, prior=None):
             if digest(data) != value:
                 raise ValueError(f'unowned preview output: {out / name}. Choose a fresh directory')
             confirmed.add(name)
+        if matching_receipt(prior, names, pngs):
+            return set(pngs), True, None
         if not confirmed:
-            # A fully deleted family set can still have a destination-specific receipt.
-            if not isinstance(prior, dict) or prior.keys() != names:
-                raise ValueError(f'unowned preview inventory: {path}')
-            for name in names:
-                entry = prior[name]
-                paths = [f'{size}/{name}.png' for size in SIZES]
-                if not isinstance(entry, list) or len(entry) != 2 or entry[1] != {p: pngs[p] for p in paths}:
-                    raise ValueError(f'unowned preview inventory: {path}')
-    return set(pngs), upgrade
+            raise ValueError(f'unowned preview inventory: {path}')
+        # Matching bytes prove reproducibility, never ownership. Without a
+        # destination receipt, only missing files can be restored.
+        return set(pngs), False, listing
+    return set(pngs), False, None
+
+
+def matching_receipt(prior, names, pngs):
+    if not isinstance(prior, dict) or prior.keys() != names:
+        return False
+    for name in names:
+        entry = prior[name]
+        paths = [f'{size}/{name}.png' for size in SIZES]
+        if not isinstance(entry, list) or len(entry) != 2 or entry[1] != {p: pngs[p] for p in paths}:
+            return False
+        if not isinstance(entry[0], str) or not re.fullmatch('[0-9a-f]{64}', entry[0]):
+            return False
+    return True
 
 
 def render(out, theme, executable):
@@ -296,7 +307,9 @@ def render_locked(out, theme, executable):
         prior = json.loads(cache.read_bytes())
     except (FileNotFoundError, ValueError):
         prior = {}
-    owned, upgrade = previous_outputs(out, prior)
+    owned, upgrade, comparison = previous_outputs(out, prior)
+    if comparison is not None:
+        prior = prior.get('comparison-only', {}) if isinstance(prior, dict) else {}
     for name in families:
         for size in SIZES:
             filename = f'{size}/{name}.png'
@@ -331,9 +344,15 @@ def render_locked(out, theme, executable):
             hashes[path] = current[path]
     stale = owned - hashes.keys()
     listing = (header + ''.join(f'{value}  {path}\n' for path, value in hashes.items())).encode()
+    rendered = len(updated)
+    if comparison is not None:
+        if listing != comparison:
+            raise ValueError(f'unowned preview inventory: {out / LIST}. Choose a fresh directory')
+        updated = {p: data for p, data in updated.items() if Path(p) not in before}
+        print('Verified unowned preview. Only missing exports may be restored.')
     if upgrade or updated or stale or not (out / LIST).exists() or (out / LIST).read_bytes() != listing:
         with anchored(out) as target:
-            publish(out, target, before, stale, updated, listing, verify_inputs)
+            publish(out, target, before, stale, updated, listing, verify_inputs, comparison is None)
     else:
         verify_inputs()
         if snapshot(out) != before:
@@ -341,10 +360,11 @@ def render_locked(out, theme, executable):
     if records != prior:
         try:
             with anchored(cache) as target:
-                palette.save(target, json.dumps(records, sort_keys=True).encode())
+                payload = records if comparison is None else {'comparison-only': records}
+                palette.save(target, json.dumps(payload, sort_keys=True).encode())
         except (ValueError, OSError) as exc:
             print(f'render: output complete, cache unavailable: {exc}', file=sys.stderr)
-    print(f'{len(families)} families, {len(updated)} PNGs rendered')
+    print(f'{len(families)} families, {rendered} PNGs rendered')
 
 
 @contextmanager
@@ -395,7 +415,7 @@ def preserve_nested_previews(selected, out, stage, copied):
             os.setxattr(staged, PREVIEW_MARK, preview_digest(staged, logical, listing))
 
 
-def publish(selected, out, before, stale, updated, listing, verify_inputs):
+def publish(selected, out, before, stale, updated, listing, verify_inputs, managed):
     stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
     discard = True
     try:
@@ -411,9 +431,10 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs):
         for path, data in updated.items():
             (stage / path).parent.mkdir(exist_ok=True)
             palette.save(stage / path, data)
-        palette.save(stage / LIST, listing)
-        if selected != CANONICAL:
-            os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, selected, listing))
+        if managed:
+            palette.save(stage / LIST, listing)
+            if selected != CANONICAL:
+                os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, selected, listing))
         prepared = snapshot(stage)
         verify_inputs()
         verify_parent(selected, out)
