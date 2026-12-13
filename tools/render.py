@@ -7,13 +7,17 @@ import os
 from pathlib import Path
 import re
 import shutil
+import select
 import signal
 import subprocess
 import sys
 import tempfile
 
 from PIL import Image
+import contract
 import palette
+import svg_profile
+from check_icons import NAME
 from reconcile import rename_atomic, RENAME_EXCHANGE, RENAME_NOREPLACE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,20 +59,62 @@ def destination(path, theme):
     return path
 
 
-def convert(executable, source, size, timeout=30):
-    with subprocess.Popen([executable, '-w', str(size), '-h', str(size)], stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, start_new_session=True) as child:
+def supervised(command, source, timeout):
+    """A Linux group leader watches both the caller and the converter, even on SIGKILL."""
+    with tempfile.TemporaryFile() as stream, tempfile.TemporaryFile() as output:
+        stream.write(source)
+        stream.seek(0)
+        parent = os.pidfd_open(os.getpid())
         try:
-            png, _ = child.communicate(source, timeout=timeout)
+            leader = os.fork()
+        finally:
+            if 'leader' not in locals() or leader:
+                os.close(parent)
+        if leader == 0:
+            try:
+                os.setsid()
+                child = subprocess.Popen(command, stdin=stream, stdout=output)
+                poll = select.poll()
+                poll.register(parent, select.POLLIN)
+                done = os.pidfd_open(child.pid)
+                poll.register(done, select.POLLIN)
+                if (done, select.POLLIN) not in poll.poll(int(timeout * 1000)):
+                    os.killpg(os.getpid(), signal.SIGKILL)
+                os._exit(0 if child.wait() == 0 else 1)
+            except BaseException:
+                os._exit(1)
+        try:
+            _, status = os.waitpid(leader, 0)
         except BaseException:
             try:
-                os.killpg(child.pid, signal.SIGKILL)
+                os.killpg(leader, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            child.communicate()
+            os.waitpid(leader, 0)
             raise
-        if child.returncode:
-            raise ValueError(f'rsvg-convert failed at {size}px')
+        if os.WIFSIGNALED(status):
+            raise subprocess.TimeoutExpired(command, timeout)
+        if status:
+            raise ValueError(f'{Path(command[0]).name} failed')
+        output.seek(0)
+        return output.read()
+
+
+def renderer_key(executable):
+    """Include dynamically linked rasterizer and encoder libraries in the cache key."""
+    binary = Path(executable)
+    key = sha256(binary.read_bytes())
+    ldd = shutil.which('ldd', path=os.defpath)
+    if ldd and binary.read_bytes().startswith(b'\x7fELF'):
+        for line in supervised([ldd, str(binary)], b'', 15).splitlines():
+            path = line.partition(b'=>')[-1].strip().split(b' (0x')[0]
+            if path.startswith(b'/'):
+                key.update(Path(os.fsdecode(path)).read_bytes())
+    return key.hexdigest()
+
+
+def convert(executable, source, size, timeout=30):
+    png = supervised([executable, '-w', str(size), '-h', str(size)], source, timeout)
     with Image.open(io.BytesIO(png)) as image:
         if image.format != 'PNG' or image.size != (size, size):
             raise ValueError(f'invalid rsvg-convert output at {size}px')
@@ -80,7 +126,12 @@ def inventory(theme):
     icons = ROOT / 'icons'
     sources = {}
     for folder in ('apps', 'src'):
-        for path in sorted(checked(icons / folder).glob('*.svg')):
+        directory = checked(icons / folder)
+        if folder == 'apps' and not directory.exists():
+            continue
+        for path in sorted(directory.iterdir()):
+            if path.suffix != '.svg':
+                continue
             if path.is_symlink() or not path.is_file():
                 raise ValueError(f'unsafe drawing: {path}')
             sources[path.relative_to(icons).as_posix()] = path.read_bytes()
@@ -90,16 +141,24 @@ def inventory(theme):
     seed = digest(header.encode()) == SEED
     if seed and theme != 'light':
         raise ValueError('the historical seed supports only light output')
-    if not seed and palette.read(ROOT / 'contract/os.json')['sizes'] != list(SIZES):
-        raise ValueError('pinned OS sizes differ from the nine export sizes')
-    roles = {} if seed else palette.read()['roles']
+    if not seed:
+        if not (icons / 'apps').is_dir():
+            raise ValueError('missing icons/apps source directory')
+        checked(ROOT / 'build/contract.lock')
+        spec, _ = contract.load(ROOT)
+        if not set(spec['sizes']).issubset(SIZES):
+            raise ValueError('pinned OS sizes exceed supported export sizes')
+    roles = {} if seed else palette.read(ROOT / 'palette.json')['roles']
+    lookup = palette.theme_lookup(theme, roles)
+    generated = palette.theme_lookup(theme, roles, generated=True)
     families = {}
     owners = {}
     for key in sources:
         folder, filename = key.split('/')
-        name = re.sub(r'\.(16|24)$', '', Path(filename).stem)
-        if not re.fullmatch('[A-Za-z0-9_-]+', name):
+        match = NAME.fullmatch(filename)
+        if not match:
             raise ValueError(f'invalid icon name: {key}')
+        name = match[1]
         if owners.setdefault(name, folder) != folder:
             raise ValueError(f'duplicate icon name: {name}')
     for name, folder in owners.items():
@@ -111,11 +170,12 @@ def inventory(theme):
                 raise ValueError(f'missing drawing: {key}')
             raw = sources[key]
             try:
-                if seed or folder == 'apps':
-                    svg = palette.transform(raw, palette.theme_lookup(theme, roles),
-                                            token_theme=theme, allow_literals=True)
-                else:
-                    svg = palette.resolve(raw, theme, roles, source=icons / key)
+                paints = generated if key == 'src/recycle_bin_full.svg' else lookup
+                svg = palette.transform(raw, paints, token_theme=theme,
+                                        tokens={} if seed else spec['tokens'],
+                                        allow_literals=seed or folder == 'apps')
+                if not seed:
+                    svg_profile.validate_svg(raw.decode(), spec, paints=lookup)
             except ValueError as exc:
                 raise ValueError(f'{key}: {exc}') from exc
             drawings[size] = (digest(raw), svg)
@@ -123,10 +183,19 @@ def inventory(theme):
     return header, families
 
 
+def descend(folder):
+    for path in folder.iterdir():
+        yield path
+        if path.is_dir() and not path.is_symlink():
+            yield from descend(path)
+
+
 def snapshot(folder):
     """Detect simultaneous edits to the directory before publishing its replacement."""
     files = {}
-    for path in folder.rglob('*'):
+    if not folder.exists():
+        return files
+    for path in descend(folder):
         if path.is_symlink() or not (path.is_dir() or path.is_file()):
             raise ValueError(f'unsafe output entry: {path}')
         stat = path.stat()
@@ -155,7 +224,7 @@ def render(out, theme, executable):
         prior = json.loads(cache.read_bytes())
     except (FileNotFoundError, ValueError):
         prior = {}
-    renderer = digest(Path(executable).read_bytes())
+    renderer = renderer_key(executable)
     hashes = {}
     records = {}
     updated = {}
@@ -168,7 +237,11 @@ def render(out, theme, executable):
         if len(current) != len(paths) or old != [key, current]:
             for size, path in paths.items():
                 svg = drawings.get(size, drawings[0])[1]
-                updated[path] = convert(executable, svg, size)
+                try:
+                    updated[path] = convert(executable, svg, size)
+                except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+                    suffix = f'.{size}' if size in drawings else ''
+                    raise ValueError(f'{name}{suffix}.svg at {size}px: {exc}') from exc
                 current[path] = digest(updated[path])
         records[name] = [key, current]
         for path in paths.values():
@@ -178,6 +251,7 @@ def render(out, theme, executable):
     if updated or stale or not (out / LIST).exists() or (out / LIST).read_bytes() != listing:
         out.parent.mkdir(parents=True, exist_ok=True)
         stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
+        exchanged = False
         try:
             if out.exists():
                 shutil.copytree(out, stage, dirs_exist_ok=True, copy_function=os.link, symlinks=True)
@@ -191,13 +265,31 @@ def render(out, theme, executable):
             palette.save(stage / LIST, listing)
             if snapshot(out) != before:
                 raise ValueError('output changed during rendering')
-            rename_atomic(stage, out, RENAME_EXCHANGE if out.exists() else RENAME_NOREPLACE)
+            if out.exists():
+                rename_atomic(stage, out, RENAME_EXCHANGE)
+                exchanged = True
+                try:
+                    if snapshot(stage) != before:
+                        raise ValueError('output changed during publication')
+                except BaseException:
+                    rename_atomic(stage, out, RENAME_EXCHANGE)
+                    exchanged = False
+                    raise
+                exchanged = False
+            else:
+                rename_atomic(stage, out, RENAME_NOREPLACE)
         finally:
-            if stage.exists():
-                shutil.rmtree(stage)
+            if not exchanged and stage.exists():
+                try:
+                    shutil.rmtree(stage)
+                except OSError as exc:
+                    print(f'render: cleanup needed at {stage}: {exc}', file=sys.stderr)
     if records != prior:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        palette.save(cache, json.dumps(records, sort_keys=True).encode())
+        try:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            palette.save(cache, json.dumps(records, sort_keys=True).encode())
+        except OSError as exc:
+            print(f'render: output complete, cache unavailable: {exc}', file=sys.stderr)
     print(f'{len(families)} families, {len(updated)} PNGs rendered')
 
 
@@ -212,7 +304,7 @@ def main():
             raise ValueError('rsvg-convert missing. Install with sudo apt install librsvg2-bin')
         render(args.out, args.theme, executable)
         return 0
-    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+    except (OSError, ValueError, KeyError, TypeError, contract.ContractError, subprocess.TimeoutExpired) as exc:
         print(f'render: {exc}', file=sys.stderr)
         return 1
 

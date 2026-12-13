@@ -37,7 +37,7 @@ def snapshot(folder):
     return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
 
 
-@pytest.mark.parametrize('revision,count', [(SEED, 234), ('HEAD', 1152)])
+@pytest.mark.parametrize('revision,count', [(SEED, 234), ('HEAD', None)])
 def test_cold_inventory(tmp_path, revision, count):
     root = tmp_path / 'repo'
     archive = tmp_path / 'icons.tar'
@@ -50,6 +50,8 @@ def test_cold_inventory(tmp_path, revision, count):
         shutil.copytree(REPO / 'contract', root / 'contract')
     expected = {name: data for name, data in snapshot(root / COLOR).items()
                 if name.endswith('.png') or name == LIST}
+    if count is None:
+        count = len(SIZES) * sum(p.name.count('.') == 1 for p in (root / 'icons').glob('*/*.svg'))
     assert len(expected) == count + 1
     invoke(root, '--out', 'empty')
     actual = snapshot(root / 'empty')
@@ -79,6 +81,9 @@ def repo(tmp_path):
     triple(root, 'c', 'var(--accent)')
     shutil.copy2(REPO / 'palette.json', root)
     shutil.copytree(REPO / 'contract', root / 'contract')
+    (root / 'icons/apps').mkdir()
+    (root / 'build').mkdir()
+    (root / 'build/contract.lock').touch()
     real = shutil.which('rsvg-convert')
     tools = root / 'bin'
     tools.mkdir()
@@ -137,6 +142,7 @@ def test_preview(repo):
     data = json.loads(contract.read_bytes())
     data['tokens']['values']['accent']['dark'] = '#123456'
     contract.write_text(json.dumps(data))
+    repin(repo)
     assert build(repo, *options)[0] == Counter(SIZES)
     assert Image.open(out / '16/c.png').getpixel((1, 1))[:3] == (18, 52, 86)
     assert (out / LIST).is_file() and snapshot(repo / COLOR) == before
@@ -186,7 +192,7 @@ def test_recover_and_prune(repo):
         p.rename(p.with_name('d'+p.name[1:]))
     (repo / 'fail').touch()
     calls, error = build(repo, ok=False)
-    assert calls[16] and calls[24] and 'rsvg-convert' in error
+    assert calls[16] and calls[24] and 'rsvg-convert' in error and 'd.24.svg' in error
     assert snapshot(out) == before
     (repo / 'fail').unlink()
     assert build(repo)[0] == Counter(SIZES)
@@ -224,6 +230,132 @@ def test_contract_size_drift(repo):
     data = json.loads(contract.read_bytes())
     data['sizes'].append(512)
     contract.write_text(json.dumps(data))
+    repin(repo)
     before = snapshot(repo)
     assert 'sizes' in invoke(repo, ok=False)
     assert snapshot(repo) == before
+
+
+def repin(root):
+    from hashlib import sha256
+    path = root / 'contract/source.json'
+    record = json.loads(path.read_bytes())
+    record['sha256'] = sha256((root / 'contract/os.json').read_bytes()).hexdigest()
+    path.write_text(json.dumps(record))
+
+
+@pytest.mark.parametrize('case', ['missing', 'style', 'name', 'pin'])
+def test_bad_inputs_preserve_outputs(repo, case):
+    triple(repo, 'app', '#abcdef', 'apps')
+    build(repo)
+    before = snapshot(repo / COLOR)
+    if case == 'missing':
+        (repo / 'icons/apps').rename(repo / 'hidden')
+    elif case == 'name':
+        triple(repo, 'New-Icon', 'palette:accent.gold')
+    elif case == 'style':
+        (repo / 'icons/src/a.svg').write_text(drawing('palette:accent.gold').replace(
+            'fill="palette:accent.gold"', 'style="fill:#abcdef"'))
+    else:
+        (repo / 'contract/os.json').write_bytes((repo / 'contract/os.json').read_bytes() + b' ')
+    invoke(repo, ok=False)
+    assert snapshot(repo / COLOR) == before
+
+
+def test_subset_sizes(repo):
+    path = repo / 'contract/os.json'
+    spec = json.loads(path.read_bytes())
+    spec['sizes'].pop()
+    path.write_text(json.dumps(spec))
+    repin(repo)
+    invoke(repo)
+    assert (repo / COLOR / '256/a.png').is_file()
+
+
+def test_late_save_and_cache_failure(repo, monkeypatch):
+    import render
+    root = repo
+    out = root / COLOR
+    build(root)
+    note = out / 'note'
+    note.write_text('old')
+    original = render.rename_atomic
+    monkeypatch.setattr(render, 'ROOT', root)
+    monkeypatch.setattr(render, 'CANONICAL', out)
+    monkeypatch.setattr(render, 'CACHE', root / 'build/render-cache')
+    triple(root, 'a', 'palette:accent.gold')
+
+    def save(stage, folder, flags):
+        if note.read_text() == 'old' and not (root / 'saved').exists():
+            (root / 'saved').touch()
+            temporary = root / 'replacement'
+            temporary.write_text('changed')
+            temporary.replace(note)
+        original(stage, folder, flags)
+
+    monkeypatch.setattr(render, 'rename_atomic', save)
+    before = (out / LIST).read_bytes()
+    with pytest.raises(ValueError, match='changed'):
+        render.render(out, 'light', shutil.which('rsvg-convert'))
+    assert note.read_text() == 'changed' and (out / LIST).read_bytes() == before
+    original_save = render.palette.save
+
+    def full(path, data):
+        if path.parent == render.CACHE:
+            raise OSError('cache full')
+        original_save(path, data)
+
+    monkeypatch.setattr(render.palette, 'save', full)
+    render.render(out, 'light', shutil.which('rsvg-convert'))
+    assert (out / LIST).read_bytes() != before
+    assert note.read_text() == 'changed'
+
+
+def test_renderer_cancellation(tmp_path):
+    import signal
+    import subprocess
+    import time
+    fake = tmp_path / 'slow'
+    started = tmp_path / 'started'
+    escaped = tmp_path / 'escaped'
+    fake.write_text(f"""#!{sys.executable}
+import os, time
+from pathlib import Path
+if not os.fork():
+    Path({str(started)!r}).write_text(str(os.getpgrp()))
+    time.sleep(1)
+    Path({str(escaped)!r}).touch()
+time.sleep(3)
+""")
+    fake.chmod(0o755)
+    with subprocess.Popen([sys.executable, '-B', '-c',
+                           "import render,sys;render.convert(sys.argv[1],b'',16)", str(fake)],
+                          cwd=REPO / 'tools', start_new_session=True) as proc:
+        try:
+            end = time.monotonic() + 5
+            while not started.exists() and time.monotonic() < end:
+                time.sleep(0.02)
+            assert started.exists()
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait(timeout=3)
+            time.sleep(1.2)
+            assert not escaped.exists()
+        finally:
+            for group in {proc.pid, int(started.read_text()) if started.exists() else proc.pid}:
+                try:
+                    os.killpg(group, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+
+def test_renderer_identity_includes_linked_libraries(tmp_path, monkeypatch):
+    import render
+    library = tmp_path / 'library.so'
+    converter = tmp_path / 'rsvg-convert'
+    converter.write_bytes(b'\x7fELF')
+    monkeypatch.setattr(render, 'supervised',
+                        lambda *args: f'library.so => {library} (0x1)\n'.encode())
+    library.write_bytes(b'first')
+    initial = render.renderer_key(converter)
+    library.write_bytes(b'second')
+    assert render.renderer_key(converter) != initial
