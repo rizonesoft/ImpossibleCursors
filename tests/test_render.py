@@ -556,3 +556,17 @@ def test_parent_replaced(repo, monkeypatch, when):
     with pytest.raises(ValueError, match='output'):
         render.render(out, 'light', shutil.which('rsvg-convert'))
     assert not list(outside.iterdir()) and not list((repo / 'saved').iterdir())
+
+
+def test_nested_preview_rebuild(repo):
+    outer = ('--out', 'previews')
+    inner = ('--out', 'previews/contrast', '--theme', 'contrast')
+    build(repo, *outer)
+    build(repo, *inner)
+    old = snapshot(repo / 'previews/contrast')
+    triple(repo, 'a', 'palette:accent.gold')
+    assert build(repo, *outer)[0] == Counter(SIZES)
+    assert snapshot(repo / 'previews/contrast') == old
+    assert build(repo, *inner)[0] == Counter(SIZES)
+    assert not build(repo, *inner)[0]
+    assert not build(repo, *outer)[0]

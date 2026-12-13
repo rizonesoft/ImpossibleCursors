@@ -1,6 +1,7 @@
 """Render Brand icon families and their two-base SHA-256 inventory."""
 import argparse
 from contextlib import contextmanager
+import errno
 import fcntl
 from hashlib import sha256
 import io
@@ -346,6 +347,25 @@ def verify_parent(selected, target):
         raise ValueError(f'output parent changed: {selected.parent}')
 
 
+def preserve_nested_previews(selected, out, stage, copied):
+    """Rebind only marks that validated at their original location."""
+    for item in copied:
+        if item.name != LIST or item.parent == Path('.'):
+            continue
+        nested = item.parent
+        staged = stage / nested
+        try:
+            mark = os.getxattr(staged, PREVIEW_MARK)
+        except OSError as exc:
+            if exc.errno == errno.ENODATA:
+                continue
+            raise
+        listing = (stage / item).read_bytes()
+        logical = selected / nested
+        if mark == preview_digest(out / nested, logical, listing):
+            os.setxattr(staged, PREVIEW_MARK, preview_digest(staged, logical, listing))
+
+
 def publish(selected, out, before, stale, updated, listing, verify_inputs):
     stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
     discard = True
@@ -355,7 +375,8 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs):
         else:
             stage.chmod(0o755)
         # Never traverse a link introduced between the inventory and the copy.
-        snapshot(stage)
+        copied = snapshot(stage)
+        preserve_nested_previews(selected, out, stage, copied)
         for path in stale:
             (stage / path).unlink(missing_ok=True)
         for path, data in updated.items():
