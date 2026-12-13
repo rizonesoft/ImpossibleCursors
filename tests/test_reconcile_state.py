@@ -295,3 +295,54 @@ def test_verify_before_publication(pair, monkeypatch):
     monkeypatch.setattr(reconcile, 'rename_atomic', guard)
     assert reconcile.main(['run'], root=root) == 0
     assert (root / STATE).read_bytes() != old
+
+
+@pytest.mark.parametrize('phase', ['create', 'commit'])
+def test_publication_cutoff(pair, phase):
+    root = pair['brand']
+    run(pair)
+    before = (root / STATE).read_bytes()
+    push(pair, {ART+'b': 'updated'})
+    script = """
+import os, signal, sys
+from pathlib import Path
+sys.path.insert(0, 'tools')
+import reconcile
+create = reconcile.NamedTemporaryFile
+remove = Path.unlink
+
+def start(*args, **kwargs):
+    stream = create(*args, **kwargs)
+    os.kill(os.getpid(), signal.SIGTERM)
+    return stream
+
+def finish(path, *args, **kwargs):
+    remove(path, *args, **kwargs)
+    if path.name.startswith('.state-'):
+        os.kill(os.getpid(), signal.SIGTERM)
+
+if sys.argv[1] == 'create':
+    reconcile.NamedTemporaryFile = start
+else:
+    Path.unlink = finish
+sys.exit(reconcile.main(['run']))
+"""
+    code, out, err = run_tree([sys.executable, '-B', '-c', script, phase], cwd=root,
+                              env=os.environ | GIT_ENV, timeout=45)
+    assert not list((root / STATE).parent.glob('.state-*'))
+    if phase == 'create':
+        assert code == 1 and (root / STATE).read_bytes() == before
+    else:
+        assert code == 0 and json.loads((root / STATE).read_bytes())['base'] == tip(pair)
+
+
+def test_distinct_escaped_names(pair):
+    run(pair)
+    new = ART+'two\nlines'
+    outside = ascii(new)
+    path = pair['os_work'] / outside
+    path.parent.mkdir(parents=True)
+    (pair['os_work'] / (ART+'a')).rename(path)
+    push(pair, {new: 'other'})
+    out = check(pair, tip(pair))
+    assert set(out.splitlines()) == {ART+'a', ascii(outside), ascii(new)}

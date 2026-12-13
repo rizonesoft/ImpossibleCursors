@@ -196,28 +196,34 @@ def fingerprint(root, changed, old_manifest, incoming_manifest):
 
 @contextmanager
 def publication_signals():
-    """Let a supervisor cancellation unwind the state transaction once."""
+    """Signal handlers only request cancellation. Never interrupt commit or rollback."""
     handlers = {}
-    cancelling = False
+    requested = None
 
     def cancel(number, frame):
-        nonlocal cancelling
-        if not cancelling:
-            cancelling = True
-            raise InterruptedError(f'{STATE} publication cancelled by {signal.Signals(number).name}')
+        nonlocal requested
+        requested = number
+
+    def checkpoint():
+        if requested is not None:
+            raise InterruptedError(f'{STATE} publication cancelled by {signal.Signals(requested).name}')
 
     try:
         for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGQUIT):
             handlers[sig] = signal.getsignal(sig)
             signal.signal(sig, cancel)
-        yield
+        yield checkpoint
     finally:
         for sig, handler in handlers.items():
             signal.signal(sig, handler)
 
 
-@publication_signals()
 def publish_state(path, data, previous):
+    with publication_signals() as checkpoint:
+        install_state(path, data, previous, checkpoint)
+
+
+def install_state(path, data, previous, checkpoint):
     """Keep the displaced state until read-back. Its unlink is the last operation."""
     stream = NamedTemporaryFile(dir=path.parent, prefix='.state-', delete=False)
     tmp = Path(stream.name)
@@ -229,11 +235,15 @@ def publish_state(path, data, previous):
         # Even abrupt process death can expose only a complete, verified record.
         if tmp.read_bytes() != data:
             raise ValueError(f'write failed before publication: {STATE}')
+        checkpoint()
         rename_atomic(tmp, path, RENAME_NOREPLACE if previous is None else RENAME_EXCHANGE)
         if previous is not None and (tmp.is_symlink() or tmp.read_bytes() != previous):
             raise ValueError(f'conflict: {STATE} changed during publication')
         if read(path.parent, path.name) != data:
             raise ValueError(f'write failed: {STATE}')
+        # This final checkpoint commits the verified change. Finish cleanup
+        # even if a cancellation arrives during the irreversible unlink.
+        checkpoint()
         if previous is not None:
             tmp.unlink()
     except BaseException:
@@ -322,7 +332,9 @@ class Reconciliation:
             elif old == new and {oldmode, newmode} == {b'100644', b'100755'}:
                 continue
             if any(self.art_path(name) for name in names):
-                changes.extend(name if name.isprintable() else ascii(name) for name in names)
+                for name in names:
+                    plain = name.isprintable() and not name.startswith(("'", '"'))
+                    changes.append(name if plain else ascii(name))
         self.guard_state()
         if changes:
             raise ValueError('\n'.join(changes))
