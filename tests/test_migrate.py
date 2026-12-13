@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import shutil
 import sys
 import tarfile
 import xml.etree.ElementTree as ET
@@ -28,25 +29,40 @@ def cli(*args):
 
 
 def test_commands(tmp_path):
+    # Keep the real CLI and its palette lookup, with distinct values for all three themes.
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name in ("palette.py", "os_probe.py"):
+        shutil.copyfile(REPO / "tools" / name, tools / name)
+    record = pal.read()
+    record["roles"]["paper.white"].update(dark="#123456", contrast="#FFFFFF")
+    record["roles"]["terminal.prompt"]["contrast"] = "#00FFFF"
+    (tmp_path / "palette.json").write_text(json.dumps(record))
+
+    def command(*args):
+        return run_tree(
+            [sys.executable, tools / "palette.py", *args], cwd=tmp_path, text=False
+        )
+
     path = tmp_path / "drawing.svg"
     path.write_bytes(SAMPLE)
-    code, out, err = cli("migrate", path)
+    code, out, err = command("migrate", path)
     assert code == 0 and not out and path.read_bytes() == NAMED, err
-    for theme in ("light", "dark", "contrast"):
+    dark = SAMPLE.replace(b"'#FFFFFF'", b"'#123456'").replace(
+        b'color="#FFFFFF"', b'color="#123456"'
+    )
+    for theme, expected in [
+        ("light", SAMPLE),
+        ("dark", dark),
+        ("contrast", SAMPLE.replace(b"#40DAF2", b"#00FFFF")),
+    ]:
         target = tmp_path / "export.svg"
-        expected = (
-            SAMPLE if theme != "contrast" else SAMPLE.replace(b"#40DAF2", b"#00FFFF")
-        )
-        code, out, err = cli("resolve", "--theme", theme, path)
+        code, out, err = command("resolve", "--theme", theme, path)
         assert code == 0 and out == expected, err
-        code, out, err = cli("resolve", path, "--theme", theme, "--out", target)
+        code, out, err = command("resolve", path, "--theme", theme, "--out", target)
         assert code == 0 and not out and target.read_bytes() == expected, err
-    assert cli("resolve", path, "--theme", "absent")[0]
-    roles = pal.read()["roles"]
-    roles["paper.white"]["dark"] = "#123456"
-    assert pal.resolve(NAMED, "dark", roles) == SAMPLE.replace(
-        b"'#FFFFFF'", b"'#123456'"
-    ).replace(b'color="#FFFFFF"', b'color="#123456"')
+    assert command("resolve", path, "--theme", "absent")[0]
+    assert pal.resolve(NAMED, "dark", record["roles"]) == dark
 
 
 @pytest.mark.parametrize(
@@ -85,6 +101,31 @@ def test_failed_replace(tmp_path, monkeypatch):
     with pytest.raises(OSError, match="write failure"):
         pal.save(target, SAMPLE)
     assert target.read_bytes() == b"old" and list(tmp_path.iterdir()) == [target]
+
+
+@pytest.mark.parametrize("action", ["migrate", "resolve"])
+def test_command_failed_replace(action, tmp_path, monkeypatch, capsys):
+    path = tmp_path / "drawing.svg"
+    path.write_bytes(SAMPLE if action == "migrate" else NAMED)
+    argv = ["palette.py", action, str(path)]
+    if action == "resolve":
+        target = tmp_path / "out.svg"
+        target.write_bytes(b"previous")
+        argv.extend(["--theme", "contrast", "--out", str(target)])
+    before = {p: p.read_bytes() for p in tmp_path.iterdir()}
+
+    def fail(*args):
+        raise OSError("replacement refused")
+
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(SystemExit) as exc:
+        pal.main()
+    assert str(path) in str(exc.value.code) and "replacement refused" in str(
+        exc.value.code
+    )
+    assert not capsys.readouterr().out
+    assert before == {p: p.read_bytes() for p in tmp_path.iterdir()}
 
 
 MIGRATION = "39fc5f3aace3738e623c47dbf0f74093271696ed"
