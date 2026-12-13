@@ -140,3 +140,19 @@ def test_failed_batch(tmp_path, monkeypatch):
                             'scripts/tests/test_last.py': 'def test_last(): assert False'})
     out = checks(tmp_path, 'tests')
     assert (tmp_path / 'queued').exists() and 'FAIL check tests: exit 1: 1 failed' in out, out
+
+
+def test_suite_timeout_covers_all_batches():
+    # The real preflight timed out partway through batch three at 900 seconds.
+    suite = next(c for c in PROFILE['preflight'] if c['name'] == 'tests')
+    assert suite['timeout_seconds'] >= 4 * 900
+
+
+def test_without_bosun(tmp_path):
+    (tmp_path / 'dirname').symlink_to(shutil.which('dirname'))
+    fake = tmp_path / 'python3'
+    fake.write_text('#!/bin/sh\necho "$@"\n')
+    fake.chmod(0o755)
+    code, out, err = run_tree([shutil.which('bash'), 'scripts/test.sh', '--queued'],
+                              cwd=REPO, env=dict(os.environ, PATH=str(tmp_path)))
+    assert code == 0 and out.count('-m pytest -q') == 4, (out, err)
