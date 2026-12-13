@@ -216,17 +216,45 @@ def preview_digest(directory, out, listing):
     return sha256(identity + listing).digest()
 
 
-def previous_outputs(out):
+def legacy_preview(out, listing, prior):
+    """Only adopt an intact export matching this destination's earlier cache."""
+    if not isinstance(prior, dict) or not prior:
+        return False
+    expected = {}
+    for name, entry in prior.items():
+        if not NAME.fullmatch(name + '.svg') or not isinstance(entry, list) or len(entry) != 2:
+            return False
+        key, pngs = entry
+        if not isinstance(key, str) or not re.fullmatch('[0-9a-f]{64}', key):
+            return False
+        if not isinstance(pngs, dict) or set(pngs) != {f'{size}/{name}.png' for size in SIZES}:
+            return False
+        expected.update(pngs)
+    rows = listing.decode().splitlines()
+    recorded = {}
+    for line in rows:
+        value, _, path = line.partition('  ')
+        if path in recorded:
+            return False
+        recorded[path] = value
+    if {p: h for p, h in recorded.items() if p.endswith('.png')} != expected:
+        return False
+    return all((out / p).is_file() and digest((out / p).read_bytes()) == h for p, h in expected.items())
+
+
+def previous_outputs(out, prior):
     path = out / LIST
     if not path.exists():
-        return set()
+        return set(), False
+    upgrade = False
     listing = path.read_bytes()
     if out != CANONICAL:
         try:
             mark = os.getxattr(out, PREVIEW_MARK)
-        except OSError:
+        except OSError as exc:
             mark = None
-        if mark != preview_digest(out, out, listing):
+            upgrade = exc.errno == errno.ENODATA and legacy_preview(out, listing, prior)
+        if not upgrade and mark != preview_digest(out, out, listing):
             raise ValueError(f'unowned preview inventory: {path}. Choose a fresh output directory')
     owned = set()
     names = set()
@@ -243,7 +271,7 @@ def previous_outputs(out):
         raise ValueError(f'unrecognized output inventory: {path}')
     if not names or owned != {f'{size}/{name}.png' for name in names for size in SIZES}:
         raise ValueError(f'incomplete output inventory: {path}')
-    return owned
+    return owned, upgrade
 
 
 def render(out, theme, executable):
@@ -263,7 +291,11 @@ def render_locked(out, theme, executable):
     cache = checked(CACHE / (digest(os.fsencode(out)) + '.json'))
     header, families = inventory(theme)
     before = snapshot(out)
-    owned = previous_outputs(out)
+    try:
+        prior = json.loads(cache.read_bytes())
+    except (FileNotFoundError, ValueError):
+        prior = {}
+    owned, upgrade = previous_outputs(out, prior)
     for name in families:
         for size in SIZES:
             filename = f'{size}/{name}.png'
@@ -274,10 +306,6 @@ def render_locked(out, theme, executable):
         if inventory(theme) != (header, families):
             raise ValueError('input changed during rendering, retry')
 
-    try:
-        prior = json.loads(cache.read_bytes())
-    except (FileNotFoundError, ValueError):
-        prior = {}
     renderer = renderer_key(executable)
     hashes = {}
     records = {}
@@ -302,7 +330,7 @@ def render_locked(out, theme, executable):
             hashes[path] = current[path]
     stale = owned - hashes.keys()
     listing = (header + ''.join(f'{value}  {path}\n' for path, value in hashes.items())).encode()
-    if updated or stale or not (out / LIST).exists() or (out / LIST).read_bytes() != listing:
+    if upgrade or updated or stale or not (out / LIST).exists() or (out / LIST).read_bytes() != listing:
         with anchored(out) as target:
             publish(out, target, before, stale, updated, listing, verify_inputs)
     else:

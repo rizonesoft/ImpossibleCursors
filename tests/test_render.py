@@ -570,3 +570,20 @@ def test_nested_preview_rebuild(repo):
     assert build(repo, *inner)[0] == Counter(SIZES)
     assert not build(repo, *inner)[0]
     assert not build(repo, *outer)[0]
+
+
+def test_upgrade_preownership_preview(repo):
+    import render
+    options = ('--out', 'preview')
+    build(repo, *options)
+    out = repo / 'preview'
+    os.removexattr(out, render.PREVIEW_MARK)
+    before = snapshot(out)
+    assert not build(repo, *options)[0]
+    assert snapshot(out) == before
+    assert os.getxattr(out, render.PREVIEW_MARK)
+    os.removexattr(out, render.PREVIEW_MARK)
+    (out / '16/a.png').write_bytes(b'hand export')
+    edited = snapshot(out)
+    assert 'unowned' in invoke(repo, *options, ok=False)
+    assert snapshot(out) == edited
