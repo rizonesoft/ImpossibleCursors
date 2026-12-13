@@ -216,69 +216,52 @@ def preview_digest(directory, out, listing):
     return sha256(identity + listing).digest()
 
 
-def legacy_preview(out, listing, prior):
-    """Validate ownership of existing files. Missing exports need no overwrite."""
-    if not isinstance(prior, dict) or not prior:
-        return False
-    expected = {}
-    for name, entry in prior.items():
-        if not NAME.fullmatch(name + '.svg') or not isinstance(entry, list) or len(entry) != 2:
-            return False
-        key, pngs = entry
-        if not isinstance(key, str) or not re.fullmatch('[0-9a-f]{64}', key):
-            return False
-        if not isinstance(pngs, dict) or set(pngs) != {f'{size}/{name}.png' for size in SIZES}:
-            return False
-        expected.update(pngs)
-    rows = listing.decode().splitlines()
-    recorded = {}
-    for line in rows:
-        value, _, path = line.partition('  ')
-        if path in recorded:
-            return False
-        recorded[path] = value
-    if {p: h for p, h in recorded.items() if p.endswith('.png')} != expected:
-        return False
-    for name, value in expected.items():
-        try:
-            data = (out / name).read_bytes()
-        except FileNotFoundError:
-            continue
-        if digest(data) != value:
-            return False
-    return True
-
-
-def previous_outputs(out, prior):
+def previous_outputs(out):
+    """The inventory describes managed paths. Cache entries only decide what to render."""
     path = out / LIST
     if not path.exists():
         return set(), False
-    upgrade = False
     listing = path.read_bytes()
+    upgrade = False
     if out != CANONICAL:
         try:
             mark = os.getxattr(out, PREVIEW_MARK)
         except OSError as exc:
-            mark = None
-            upgrade = exc.errno == errno.ENODATA and legacy_preview(out, listing, prior)
-        if not upgrade and mark != preview_digest(out, out, listing):
-            raise ValueError(f'unowned preview inventory: {path}. Choose a fresh output directory')
-    owned = set()
-    names = set()
+            if exc.errno != errno.ENODATA:
+                raise
+            upgrade = True
+        else:
+            if mark != preview_digest(out, out, listing):
+                raise ValueError(f'unowned preview inventory: {path}. Choose a fresh output directory')
+
+    sources = set()
+    pngs = {}
     for line in listing.decode().splitlines():
-        row = re.fullmatch(r'[a-f0-9]{64}  (apps|src|[0-9]+)/([^/]+)', line)
+        row = re.fullmatch(r'([a-f0-9]{64})  (apps|src|[0-9]+)/([^/]+)', line)
         if row:
-            folder, file = row.groups()
-            if folder in ('apps', 'src') and (source := NAME.fullmatch(file)):
-                names.add(source[1])
+            value, folder, file = row.groups()
+            key = f'{folder}/{file}'
+            if folder in ('apps', 'src') and NAME.fullmatch(file) and key not in sources:
+                sources.add(key)
                 continue
-            if folder in {str(size) for size in SIZES} and file.endswith('.png'):
-                owned.add(f'{folder}/{file}')
+            if folder.isdigit() and file.endswith('.png') and key not in pngs:
+                pngs[key] = value
                 continue
         raise ValueError(f'unrecognized output inventory: {path}')
-    if not names or owned != {f'{size}/{name}.png' for name in names for size in SIZES}:
+    names = {NAME.fullmatch(Path(key).name)[1] for key in sources}
+    if not names or pngs.keys() != {f'{size}/{name}.png' for name in names for size in SIZES}:
         raise ValueError(f'incomplete output inventory: {path}')
-    return owned, upgrade
+    if upgrade:
+        # Old renderers published only the inventory. Never overwrite a single
+        # surviving export unless its bytes agree with that inventory.
+        for name, value in pngs.items():
+            try:
+                data = (out / name).read_bytes()
+            except FileNotFoundError:
+                continue
+            if digest(data) != value:
+                raise ValueError(f'unowned preview output: {out / name}. Choose a fresh directory')
+    return set(pngs), upgrade
 
 
 def render(out, theme, executable):
@@ -302,7 +285,7 @@ def render_locked(out, theme, executable):
         prior = json.loads(cache.read_bytes())
     except (FileNotFoundError, ValueError):
         prior = {}
-    owned, upgrade = previous_outputs(out, prior)
+    owned, upgrade = previous_outputs(out)
     for name in families:
         for size in SIZES:
             filename = f'{size}/{name}.png'

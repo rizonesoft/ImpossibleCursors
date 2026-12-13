@@ -602,3 +602,17 @@ def test_upgrade_partial_preview(repo):
     assert build(repo, *options)[0] == Counter(SIZES*2)
     assert snapshot(out) == before
     assert not build(repo, *options)[0]
+
+
+def test_cold_legacy_preview(repo):
+    import render
+    options = ('--out', 'preview')
+    build(repo, *options)
+    out = repo / 'preview'
+    before = snapshot(out)
+    os.removexattr(out, render.PREVIEW_MARK)
+    shutil.rmtree(repo / 'build/render-cache')
+    (out / '16/b.png').unlink()
+    assert build(repo, *options)[0] == Counter(SIZES*3)
+    assert snapshot(out) == before
+    assert not build(repo, *options)[0]
