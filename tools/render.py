@@ -217,7 +217,7 @@ def preview_digest(directory, out, listing):
 
 
 def legacy_preview(out, listing, prior):
-    """Only adopt an intact export matching this destination's earlier cache."""
+    """Validate ownership of existing files. Missing exports need no overwrite."""
     if not isinstance(prior, dict) or not prior:
         return False
     expected = {}
@@ -239,7 +239,14 @@ def legacy_preview(out, listing, prior):
         recorded[path] = value
     if {p: h for p, h in recorded.items() if p.endswith('.png')} != expected:
         return False
-    return all((out / p).is_file() and digest((out / p).read_bytes()) == h for p, h in expected.items())
+    for name, value in expected.items():
+        try:
+            data = (out / name).read_bytes()
+        except FileNotFoundError:
+            continue
+        if digest(data) != value:
+            return False
+    return True
 
 
 def previous_outputs(out, prior):

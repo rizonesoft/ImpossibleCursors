@@ -587,3 +587,18 @@ def test_upgrade_preownership_preview(repo):
     edited = snapshot(out)
     assert 'unowned' in invoke(repo, *options, ok=False)
     assert snapshot(out) == edited
+
+
+def test_upgrade_partial_preview(repo):
+    import render
+    options = ('--out', 'preview')
+    build(repo, *options)
+    out = repo / 'preview'
+    before = snapshot(out)
+    os.removexattr(out, render.PREVIEW_MARK)
+    for size in SIZES:
+        (out / str(size) / 'a.png').unlink()
+    (out / '16/b.png').unlink()
+    assert build(repo, *options)[0] == Counter(SIZES*2)
+    assert snapshot(out) == before
+    assert not build(repo, *options)[0]
