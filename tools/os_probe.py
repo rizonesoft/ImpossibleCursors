@@ -22,6 +22,7 @@ timeout.
 """
 import argparse
 import datetime
+import errno
 import json
 import os
 import re
@@ -81,7 +82,19 @@ class Clock:
 
 # Recognize diagnostic fields, never arbitrary substrings of a URL, path or hostname.
 # Git adds a generic failure after a transport error. Keep that as a last resort.
+SYSTEM_ERRORS = {os.strerror(number).lower() for number in errno.errorcode}
+EXEC_ERRORS = {"cannot execute transport: " + reason for reason in SYSTEM_ERRORS}
 TRANSPORT_CAUSES = {
+    "transport not allowed": "transport prohibited by Git policy",
+    "bad object": "invalid local Git object",
+    "bad config line": "invalid Git configuration",
+    "could not lock config file": "cannot lock Git configuration",
+    "early eof": "incomplete transfer",
+    "the remote end hung up unexpectedly": "remote disconnected",
+    "unexpected disconnect": "remote disconnected",
+    "no matching host key type found": "no compatible SSH host key type",
+    "no matching key exchange method found": "no compatible SSH key exchange",
+    "too many authentication failures": "too many authentication failures",
     "host key verification failed": "host key verification failed",
     "remote host identification has changed": "remote host identification changed",
     "authentication failed": "authentication failed",
@@ -121,6 +134,7 @@ TRANSPORT_SUMMARIES = {
     "server certificate": "certificate verification failed",
     "failed to connect": "connection failed",
     "couldn't connect": "connection failed",
+    "unable to fork": "cannot start transport process",
     "could not read from remote repository": "cannot read remote repository",
 }
 
@@ -138,6 +152,16 @@ def transport_fields(stderr):
             _, separator, line = line.rpartition("' ")
             if not separator:
                 continue
+        # A system error can contain its own colon. Match the complete suffix before splitting.
+        system_error = next((reason for reason in SYSTEM_ERRORS if line.endswith(": " + reason)), None)
+        if system_error and line.startswith("cannot exec "):
+            yield "cannot execute transport: " + system_error
+            continue
+        if system_error:
+            yield system_error
+        if re.fullmatch(r"transport '[^']+' not allowed", line):
+            yield "transport not allowed"
+            continue
         # Work from the innermost cause out. Never interpret free text from the
         # middle of a field as a cause, including an endpoint after "connect to".
         line = line.replace("the requested url returned error: ", "the requested url returned error ")
@@ -158,6 +182,8 @@ def fetch_reason(stderr, code):
         for prefix, cause in TRANSPORT_CAUSES.items():
             if field == prefix or field.startswith(prefix + ' '):
                 return cause
+        if field in SYSTEM_ERRORS or field in EXEC_ERRORS:
+            return field
         for prefix in TRANSPORT_SUMMARIES:
             if field == prefix or field.startswith(prefix + ' '):
                 summaries.add(prefix)

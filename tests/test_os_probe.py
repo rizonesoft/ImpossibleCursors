@@ -683,7 +683,7 @@ def test_probe_does_not_inherit_caller_repository(world):
 def test_fetch_preserves_process_transport_policy(world):
     env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "protocol.file.allow", "GIT_CONFIG_VALUE_0": "never"}
     code, out = run_probe(world["brand"], "fetch", env=env)
-    assert code == 1 and "Impossible OS: git fetch failed" in out
+    assert code == 1 and "Impossible OS: git fetch failed: transport prohibited by Git policy" in out
 
 
 def test_locator_and_fetch_preserve_process_rewrite(world):
@@ -808,3 +808,21 @@ def test_unrecognized_transport_never_quotes_private_fields():
     import os_probe
     message = b"fatal: unable to access 'https://certificate.example/HTTP 503': private-fixture-marker"
     assert os_probe.fetch_reason(message, 128) == 'unrecognized transport error (Git exit 128)'
+
+
+def test_system_causes_do_not_require_a_transport_specific_list():
+    import errno
+    import os_probe
+    for value in errno.errorcode:
+        cause = os.strerror(value)
+        diagnostic = f"error: cannot exec '/private/path': {cause}\nfatal: unable to fork"
+        reason = os_probe.fetch_reason(diagnostic.encode(), 128)
+        assert 'private' not in reason and cause.lower() in reason, (cause, reason)
+
+
+def test_missing_transport_executable(tmp_path):
+    import os_probe
+    env = dict(os.environ, **GIT_ENV, GIT_SSH_COMMAND=str(tmp_path / 'missing-ssh'), LC_ALL='C')
+    code, _, err = run_tree(['git', 'ls-remote', 'ssh://example.invalid/owner/repo'], cwd=tmp_path, env=env)
+    assert code and 'No such file or directory' in err
+    assert os_probe.fetch_reason(err.encode(), code) == 'cannot execute transport: no such file or directory'
