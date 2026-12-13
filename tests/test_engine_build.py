@@ -502,3 +502,23 @@ def test_metadata_path(repo, file, content):
     before = snapshot(repo)
     invoke(repo, error='icons/' + file)
     assert snapshot(repo) == before
+
+
+@pytest.mark.parametrize('path', ['defs/computer.json', 'src/computer.svg', 'fingerprints.json'])
+def test_save_during_cache_write(repo, path):
+    script = repo / 'tools/late_cache.py'
+    script.write_text("""import icon_engine, palette, sys
+save = palette.save
+def intervene(path, data):
+    save(path, data)
+    if path.suffix == '.json':
+        target = icon_engine.ROOT / 'icons' / sys.argv[1]
+        target.write_bytes(target.read_bytes() + b'  ')
+palette.save = intervene
+try:
+    icon_engine.build()
+except ValueError as exc:
+    raise SystemExit(str(exc))
+""")
+    invoke(repo, str(script), path, error=Path(path).name)
+    assert (repo / 'icons' / path).read_bytes().endswith(b'  ')

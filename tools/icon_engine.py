@@ -229,12 +229,18 @@ def build():
         final = encode(records)
         publish(LEDGER, prior, final)
 
-        def verify_generation(families):
+        def verify_generation(families=None):
             # Check the exact source bytes the renderer captured, even if a later
             # save restores the original on disk before publication.
             for name, record in records.items():
-                if name not in families or families[name][0][0] != record['output']:
-                    raise ValueError(f'icons/src/{name}.svg: {EDIT}')
+                path = f'icons/src/{name}.svg'
+                if families is None:
+                    current = reconcile.read(ROOT, path)
+                    actual = digest(current) if current is not None else None
+                else:
+                    actual = families[name][0][0] if name in families else None
+                if actual != record['output']:
+                    raise ValueError(f'{path}: {EDIT}')
             if reconcile.read(ROOT, LEDGER) != final:
                 raise ValueError(f'{LEDGER} changed during build')
             check_inputs()
@@ -242,6 +248,8 @@ def build():
         print('generated: ' + ', '.join(rebuilt))
         render.render_locked(render.destination(render.CANONICAL, 'light'), 'light', executable, False,
                              verify_generation=verify_generation)
+        # Cache writes follow the renderer's last publication callback.
+        verify_generation()
 
 
 if __name__ == '__main__':
