@@ -450,13 +450,19 @@ def test_hidden_mac_results():
 
 @pytest.mark.parametrize('theme', ['windows-11', 'mac'])
 def test_loop_order_and_canvas(theme):
-    src = ROOT / 'cursors' / theme / 'src'
+    check_loop_art(ROOT / 'cursors' / theme)
+
+
+def check_loop_art(folder):
+    src = folder / 'src'
+    progress = (folder / 'xcursor' / 'progress').read_bytes()
     info = read(src / 'hotspots.json')
     for drawing, anchor in [('wait', [16, 16]), ('progress', [1, 1])]:
         assert info['hotspots'][drawing] == anchor
         start = (src / drawing / '00.svg').read_text()
         assert start.count('rotate(0)') == 1
-        assert ('translate(16 16)' if drawing == 'wait' else 'M1 1V17') in start
+        if drawing == 'wait':
+            assert 'translate(16 16)' in start
         for i in range(25):
             # A single moving group advances one turn, including the wrap to frame zero.
             actual = (src / drawing / f'{i % 24:02}.svg').read_text()
@@ -470,5 +476,25 @@ def test_loop_order_and_canvas(theme):
             code, png, err = run_tree(['rsvg-convert', '-w', str(size + 2 * margin)],
                                       cwd=src, text=False, input_data=padded)
             assert code == 0, err
-            bounds = Image.open(io.BytesIO(png)).convert('RGBA').getchannel('A').getbbox()
+            alpha = Image.open(io.BytesIO(png)).convert('RGBA').getchannel('A')
+            if svg.parent.name == 'progress':
+                index = (24, 32, 48, 64, 96).index(size) * 24 + int(svg.stem)
+                offset = struct.unpack_from('<I', progress, 24 + 12 * index)[0]
+                x, y = struct.unpack_from('<II', progress, offset + 24)
+                assert alpha.getpixel((margin + x, margin + y)) >= 128, ('progress tip', svg, size)
+                assert progress[offset + 36 + 4 * (size * y + x) + 3] >= 128, ('exported progress tip', svg, size)
+            bounds = alpha.getbbox()
             assert bounds and min(bounds[:2]) >= margin and max(bounds[2:]) <= size + margin, (svg, size, bounds)
+
+
+def test_displaced_progress_loop(tmp_path):
+    theme = 'windows-11'
+    folder = Path('cursors') / theme / 'src'
+    shutil.copytree(ROOT / folder, tmp_path / folder)
+    for svg in (tmp_path / folder / 'progress').glob('*.svg'):
+        data = svg.read_bytes()
+        assert b'translate(.5 .5)' in data
+        svg.write_bytes(data.replace(b'translate(.5 .5)', b'translate(5.5 5.5)'))
+    shutil.copytree(ROOT / folder.parent / 'xcursor', tmp_path / folder.parent / 'xcursor')
+    with pytest.raises(AssertionError, match='progress tip'):
+        check_loop_art(tmp_path / folder.parent)
