@@ -18,7 +18,8 @@ MANIFEST = 'pack/manifest.json'
 
 def archive(root, dest):
     tree = git(root, 'write-tree').strip()
-    data = run(root, 'git', 'archive', tree, MANIFEST, 'pack/identity.json', 'icons', 'identity', 'contract', 'defaults.json')
+    data = run(root, 'git', 'archive', tree, MANIFEST, 'pack/identity.json', 'icons', 'identity', 'contract',
+               'defaults.json', 'design/apps.json', 'design/system-icons.json')
     with tarfile.open(fileobj=io.BytesIO(data)) as tar:
         tar.extractall(dest, filter='data')
     return read(dest / MANIFEST)
@@ -38,6 +39,10 @@ def test_inventory(tmp_path):
     assert len({a['source'] for a in assets}) == len(assets)
     status = read(tmp_path / 'icons/status.json')
     remaining = {p for d in ('apps', 'src') for p in (tmp_path / 'icons' / d).glob('*.svg')}
+    for catalog, count in [('apps', 40), ('system-icons', 88)]:
+        approved = {tmp_path / path for path in read(tmp_path / f'design/{catalog}.json')['files']}
+        assert len(approved) >= 3 * count
+        assert approved <= remaining
     identity = {p for p in (tmp_path / 'identity').rglob('*') if p.is_file()}
     expected = read(tmp_path / 'pack/identity.json')
     assert len(identity) >= 33
@@ -216,3 +221,15 @@ def test_identity_metadata(small):
     (small / 'pack/identity.json').write_text('[]')
     error = command(small, 'build', False)
     assert b'identity.json' in error and b'Traceback' not in error
+
+
+@pytest.mark.parametrize('catalog,folder', [('apps', 'apps'), ('system-icons', 'src')])
+def test_missing_approved_family(small, catalog, folder):
+    # Simulate a rebuild with a whole approved family missing, including status and hashes.
+    file = small / f'design/{catalog}.json'
+    data = read(file)
+    data['files'].extend(f'icons/{folder}/absent{suffix}.svg' for suffix in ('', '.16', '.24'))
+    file.write_text(json.dumps(data))
+    before = (small / MANIFEST).read_bytes()
+    assert b'absent' in command(small, 'build', False)
+    assert (small / MANIFEST).read_bytes() == before

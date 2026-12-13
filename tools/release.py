@@ -23,7 +23,8 @@ def verify_archive(commit, main):
     last_subset = 'af7c950bb7df5cd99cf09cdf842ed39026b303e9'
     subset = commit == last_subset or last_subset in git(
         'rev-list', '--ancestry-path', f'{commit}..{main}').decode().splitlines()
-    extra = [] if subset else ['icons', 'identity', 'contract', 'pack/identity.json']
+    extra = [] if subset else ['icons', 'identity', 'contract', 'pack/identity.json',
+                               'design/apps.json', 'design/system-icons.json']
     with tempfile.TemporaryDirectory() as directory:
         archive = Path(directory) / 'release.tar'
         git('archive', '--format=tar', f'--output={archive}', commit, 'defaults.json', 'design/wallpapers.json', 'wallpapers',

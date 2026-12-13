@@ -138,6 +138,9 @@ def small(tmp_path):
         shutil.copy(ROOT / f, root / f)
     (root / 'cursors/names.json').write_text('{"arrow":"wait"}')
     (root / 'design').mkdir()
+    approved = ['icons/apps/notepad.svg', 'icons/apps/notepad.16.svg', 'icons/apps/notepad.24.svg']
+    (root / 'design/apps.json').write_text(json.dumps({'files': approved}))
+    (root / 'design/system-icons.json').write_text('{"files": []}')
     (root / 'design/wallpapers.json').write_text('{"pairs":["silk"],"status":{"silk":"generated"}}')
     (root / 'wallpapers').mkdir()
     for mode in ('light', 'dark'):

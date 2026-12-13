@@ -63,6 +63,11 @@ def inventory(root, sizes):
     metadata = read(root / 'icons/status.json')
     if not isinstance(metadata, dict):
         raise TypeError('icons/status.json must map icon names to status records')
+    for catalog in ('apps', 'system-icons'):
+        approved = read(root / f'design/{catalog}.json')['files']
+        for source in approved:
+            if not (root / source).is_file():
+                raise ValueError(f'missing approved icon: {source}')
     seen = set()
     for folder, prefix in [('src', ''), ('apps', 'app_')]:
         sources = set((root / 'icons' / folder).glob('*'))
