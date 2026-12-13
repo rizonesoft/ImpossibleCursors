@@ -1100,6 +1100,7 @@ def test_unavailable_dependency_scan(repo, monkeypatch):
 
 def test_cold_skip_existing_hashes(repo, monkeypatch):
     import render
+    triple(repo, 'b', 'palette:accent.green.dark')
     invoke(repo)
     out = repo / COLOR
     before = snapshot(out)
