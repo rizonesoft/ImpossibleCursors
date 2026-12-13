@@ -164,7 +164,9 @@ def fingerprint(root, changed, old_manifest, incoming_manifest):
     families = {family(name) for name in changed if name != MANIFEST}
     manifest = read(root, MANIFEST) or b''
     if MANIFEST in changed:
-        for line in set((old_manifest or b'').splitlines()) ^ set((incoming_manifest or b'').splitlines()):
+        # Verify each entry that is absent or different in any of the three versions.
+        versions = [set((data or b'').splitlines()) for data in (old_manifest, incoming_manifest, manifest)]
+        for line in set.union(*versions) - set.intersection(*versions):
             families.add(family(line.decode().split('  ', 1)[-1]))
     entries = {}
     for line in manifest.decode().splitlines():
@@ -177,12 +179,15 @@ def fingerprint(root, changed, old_manifest, incoming_manifest):
     files = {str(p.relative_to(root)) for folder, pattern in
              [('src', '*.svg'), ('apps', '*.svg'), ('color', '*.png')]
              for p in (root / 'icons' / folder).rglob(pattern)}
+    stale = []
     for name in sorted(files | entries.keys()):
         if family(name) not in families:
             continue
         data = read(root, name)
         if data is None or entries.get(name) != sha256(data).hexdigest():
-            raise ValueError(f'regenerate icon family and {MANIFEST}: {name}')
+            stale.append(name)
+    if stale:
+        raise ValueError(f'regenerate icon families and {MANIFEST}: ' + ', '.join(stale))
 
 
 class Batch:

@@ -439,3 +439,19 @@ def test_accepted_manifest_only(pair):
     push(pair, {'resources/'+manifest: good})
     out = run(pair, '--accept', token(run(pair, ok=False)), ok=False)
     assert 'regenerate' in out and 'item.svg' in out
+
+
+def test_merge_affects_another_family(pair):
+    root = pair['brand']
+    manifest = 'icons/color/SOURCES.sha256'
+    digest = hashlib.sha256(b'art').hexdigest()
+    a, b = (f'{digest}  src/{name}.svg\n' for name in ('a', 'b'))
+    bad = '0' * 64
+    push(pair, {'resources/'+manifest: a.replace(digest, bad)+b,
+                'resources/icons/src/a.svg': 'art', 'resources/icons/src/b.svg': 'art'})
+    commit_files(root, {'reconcile/state.json': json.dumps({
+        'base': git(pair['os'], 'rev-parse', 'origin/main').strip(), 'reconciled': '2026-12-13'}),
+        'icons/src/a.svg': 'art', 'icons/src/b.svg': 'art', manifest: a+b.replace(digest, bad)})
+    push(pair, {'resources/'+manifest: a+b})
+    out = run(pair, '--accept', token(run(pair, ok=False)), ok=False)
+    assert 'regenerate' in out and 'b.svg' in out
