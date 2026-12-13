@@ -23,6 +23,7 @@ timeout.
 import argparse
 import datetime
 import errno
+import functools
 import json
 import os
 import re
@@ -192,9 +193,40 @@ def transport_fields(line):
         yield None, field.strip(' .!@')
 
 
+@functools.lru_cache(maxsize=1)
+def public_git_settings():
+    """Use Git's built-in setting names only. Never enumerate configured keys or values."""
+    try:
+        code, output = run_git(['help', '--config'], Path(__file__).parent, CALL_SECONDS)
+    except NotMet:
+        return {}
+    if code:
+        return {}
+    return {name.lower(): name for name in output.decode('ascii', 'ignore').splitlines()
+            if re.fullmatch(r'[\w-]+\.(?:<\w+>\.)?[\w-]+', name)}
+
+
+def configuration_failure(line):
+    if line.startswith('unknown fetch negotiation algorithm'):
+        return 'invalid Git setting fetch.negotiationAlgorithm'
+    match = re.match(r"(?:bad .*?config value .* for |(?:invalid|unknown|bad) value for (?:config )?)'([^']+)'", line)
+    if not match:
+        return None
+    settings = public_git_settings()
+    key = match[1]
+    name = settings.get(key)
+    if not name and key.count('.') >= 2:
+        section, option = key.partition('.')[0], key.rpartition('.')[2]
+        name = settings.get(f'{section}.<name>.{option}') or settings.get(f'{section}.<url>.{option}')
+    return f'invalid Git setting {name}' if name else 'invalid Git configuration value'
+
+
 def transport_diagnosis(line):
     """Rank a single record by specificity. Never copy unknown text or operand values."""
     line = re.sub(r'^(?:fatal|error|remote|ssh):\s*', '', line).rstrip('.')
+    setting = configuration_failure(line)
+    if setting:
+        return 5, setting
     # OpenSSH reports "command-line line N" or "file line N".
     # Shell wrappers delimit the source with a colon ("bash: line N", "sh: N").
     config = re.fullmatch(r"(?:command-line:?|.+?[^:])\s+line [0-9]+:\s*(.*)", line)

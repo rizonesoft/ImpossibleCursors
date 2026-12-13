@@ -908,3 +908,23 @@ def test_ssh_source_preserves_config_context_without_message_allowlist(source, d
     import os_probe
     message = f"{source}: {detail}\nfatal: Could not read from remote repository."
     assert os_probe.fetch_reason(message.encode(), 128) == 'invalid SSH configuration'
+
+
+@pytest.mark.parametrize("key", ["protocol.version", "fetch.parallel", "fetch.prune", "protocol.allow"])
+def test_preflight_names_the_git_setting_without_its_value(world, key):
+    env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": key, "GIT_CONFIG_VALUE_0": "private-bad-value"}
+    code, out = run_probe(world["brand"], "fetch", env=env)
+    assert code == 1 and key in out.splitlines()[-1] and 'private-bad-value' not in out, out
+
+
+@pytest.mark.parametrize("message,key", [
+    ("unknown value for config 'protocol.version': private", "protocol.version"),
+    ("bad numeric config value 'private' for 'http.postbuffer': invalid unit", "http.postBuffer"),
+    ("bad boolean config value 'private' for 'remote.private.prune'", "remote.<name>.prune"),
+    ("unknown fetch negotiation algorithm 'private'", "fetch.negotiationAlgorithm"),
+    ("bad config line 3 in file /private/file", "invalid Git configuration"),
+])
+def test_config_diagnosis_uses_public_names(message, key):
+    import os_probe
+    reason = os_probe.fetch_reason(f"fatal: {message}".encode(), 128)
+    assert key in reason and 'private' not in reason, reason
