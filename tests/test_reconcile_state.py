@@ -1,0 +1,142 @@
+"""Switch-over must compare the recorded base with the exact OS candidate."""
+from datetime import date
+import json
+import os
+import sys
+
+import pytest
+
+from gitfixtures import GIT_ENV, commit_files, git, run_tree
+from test_reconcile import ART, BASE, DOC, LOCAL, RULES, pair, push, run, snapshot, token
+
+STATE = 'reconcile/state.json'
+
+
+def tip(pair):
+    return git(pair['os'], 'rev-parse', 'origin/main').strip()
+
+
+def check(pair, revision, ok=False):
+    before = [snapshot(pair[k]) for k in ('brand', 'os')]
+    code, out, err = run_tree([sys.executable, 'tools/reconcile.py', 'check', '--', revision],
+                              cwd=pair['brand'], env=os.environ | GIT_ENV, timeout=45)
+    assert code == (0 if ok else 1), (out, err)
+    assert [snapshot(pair[k]) for k in ('brand', 'os')] == before
+    assert 'Traceback' not in err
+    return out + err
+
+
+def test_initial_and_reversible(pair):
+    root = pair['brand']
+    assert STATE in check(pair, tip(pair))
+    run(pair)
+    path = root / STATE
+    data = json.loads(path.read_bytes())
+    assert data['base'] == tip(pair)
+    date.fromisoformat(data['reconciled'])
+    commit_files(root, {})
+    initial = git(root, 'rev-parse', 'HEAD').strip()
+    push(pair, {ART+'b': 'updated'})
+    check(pair, data['base'], ok=True)
+    assert ART+'b' in check(pair, tip(pair))
+    run(pair)
+    assert json.loads(path.read_bytes())['base'] == tip(pair)
+    assert (root / (LOCAL+'b')).read_text() == 'updated'
+    commit_files(root, {})
+    git(root, 'revert', '--no-edit', 'HEAD')
+    assert git(root, 'diff', '--name-only', initial, 'HEAD') == ''
+
+
+def test_all_changes(pair):
+    run(pair)
+    os = pair['os_work']
+    (os / (ART+'a')).rename(os / (ART+'moved'))
+    (os / (ART+'c')).unlink()
+    (os / (ART+'b')).rename(os / 'other')
+    changes = {'resources/brand/new.svg': 'mark', 'resources/cursors/more': 'new',
+               'resources/icons/src/x.svg': 'new', 'resources/icons/color/16/x.png': 'new',
+               'resources/logo/x.png': 'new', 'resources/brand/logo.svg': 'changed',
+               'gh-pages/logo.svg': 'changed', DOC: BASE+'hello'}
+    push(pair, {**changes, 'unrelated': 'ignore'})
+    out = check(pair, tip(pair))
+    assert set(out.splitlines()) == set(changes) | {ART+key for key in ('a', 'b', 'c', 'moved')}
+
+
+def test_only_deletion(pair):
+    run(pair)
+    (pair['os_work'] / (ART+'b')).unlink()
+    push(pair, {})
+    assert check(pair, tip(pair)).strip() == ART+'b'
+
+
+def test_unrelated_and_unavailable(pair):
+    previous = tip(pair)
+    push(pair, {'unrelated': 'ignore'})
+    run(pair)
+    push(pair, {'unrelated': 'more'})
+    check(pair, tip(pair), ok=True)
+    for revision in (previous, '0'*40, '--help', 'HEAD', git(pair['os'], 'rev-parse', 'origin/main^{tree}').strip()):
+        check(pair, revision)
+
+
+@pytest.mark.parametrize('case', ['deleted', 'staged', 'invalid', 'date', 'link', 'duplicate'])
+def test_invalid_state(pair, case):
+    root = pair['brand']
+    run(pair)
+    commit_files(root, {})
+    path = root / STATE
+    if case == 'deleted':
+        path.unlink()
+    if case == 'staged':
+        original = path.read_bytes()
+        path.write_text('{}')
+        git(root, 'add', STATE)
+        path.write_bytes(original)
+    if case == 'invalid':
+        path.write_text('not json')
+    if case == 'date':
+        path.write_text(json.dumps({'base': tip(pair), 'reconciled': 'bad'}))
+    if case == 'link':
+        path.unlink()
+        path.symlink_to('paths.json')
+    if case == 'duplicate':
+        path.write_text('{"base":"bad",' + path.read_text()[1:])
+    push(pair, {ART+'b': 'new'})
+    before = snapshot(root)
+    assert STATE in run(pair, ok=False)
+    assert STATE in check(pair, tip(pair))
+    assert before == snapshot(root)
+
+
+def test_failed_publish_and_stale_token(pair, monkeypatch):
+    import reconcile
+    root = pair['brand']
+    run(pair)
+    path = root / STATE
+    data = json.loads(path.read_bytes())
+    data['reconciled'] = '2020-01-01'
+    path.write_text(json.dumps(data))
+    commit_files(root, {})
+    old = path.read_bytes()
+    run(pair)
+    assert path.read_bytes() == old
+    push(pair, {DOC: BASE.replace('Original', 'New').replace('OS steps.', 'Revised')})
+    accepted = token(run(pair, ok=False))
+    original = reconcile.publish
+
+    def fail(target, *args, **kwargs):
+        if target == path:
+            raise OSError('disk full')
+        original(target, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(reconcile, 'publish', fail)
+        assert reconcile.main(['run', '--accept', accepted], root=root) == 1
+    assert path.read_bytes() == old
+    assert (root / RULES).read_text() == BASE.replace('Original', 'New')
+    run(pair, '--accept', accepted)
+    assert json.loads(path.read_bytes())['base'] == tip(pair)
+    before = snapshot(root)
+    run(pair)
+    assert 'stale' in run(pair, '--accept', accepted, ok=False)
+    assert snapshot(root) == before

@@ -1,6 +1,7 @@
 """Reconcile committed OS art with Brand without staging files."""
 import argparse
 import ctypes
+from datetime import datetime, date, timezone
 from difflib import unified_diff
 from hashlib import sha256
 import json
@@ -16,9 +17,10 @@ if __name__ == '__main__':
     sys.dont_write_bytecode = True
 
 import os_probe
-from reconcile_paths import PathMap, checked
+from reconcile_paths import PathMap, checked, unique
 
 ROOT = Path(__file__).resolve().parents[1]
+STATE = 'reconcile/state.json'
 MANIFEST = 'icons/color/SOURCES.sha256'
 
 
@@ -190,8 +192,14 @@ def fingerprint(root, changed, old_manifest, incoming_manifest):
         raise ValueError(f'regenerate icon families and {MANIFEST}: ' + ', '.join(stale))
 
 
-class Batch:
-    def __init__(self, root, accept):
+def require_commit(repo, sha, label):
+    if not isinstance(sha, str) or not re.fullmatch('[0-9a-f]{40}', sha) or os_probe.run_git(
+            ['cat-file', '-t', sha], repo, 30) != (0, b'commit\n'):
+        raise ValueError(f'invalid OS {label}: {sha}')
+
+
+class Reconciliation:
+    def __init__(self, root, bootstrap=False):
         self.root = root
         read(root, 'reconcile/paths.json')
         self.paths = PathMap.load(root / 'reconcile/paths.json')
@@ -199,11 +207,58 @@ class Batch:
         if (doc['os'], doc['brand']) != ('docs/design/icons.md', 'docs/icons.md'):
             raise ValueError('unexpected document mapping')
         self.repo = os_probe.locate(root)
-        state = read(root, 'reconcile/state.json')
-        self.base = self.paths.seed if state is None else json.loads(state)['base']
-        if not re.fullmatch('[0-9a-f]{40}', self.base) or os_probe.run_git(
-                ['cat-file', '-t', self.base], self.repo, 30) != (0, b'commit\n'):
-            raise ValueError(f'invalid OS base: {self.base}')
+        self.state = read(root, STATE)
+        self.guard_state()
+        if self.state is None:
+            if not bootstrap or git(root, 'ls-tree', 'HEAD', '--', STATE):
+                raise ValueError(f'missing {STATE}')
+            self.base = self.paths.seed
+        else:
+            try:
+                record = json.loads(self.state, object_pairs_hook=unique)
+                if not isinstance(record, dict) or set(record) != {'base', 'reconciled'}:
+                    raise ValueError('expected base and reconciled')
+                if date.fromisoformat(record['reconciled']).isoformat() != record['reconciled']:
+                    raise ValueError('expected YYYY-MM-DD')
+                self.base = record['base']
+            except (ValueError, TypeError) as exc:
+                raise ValueError(f'invalid {STATE}: {exc}') from exc
+        require_commit(self.repo, self.base, f'base in {STATE}')
+        if self.state is not None:
+            require_commit(self.repo, self.paths.seed, 'seed')
+            git(self.repo, 'merge-base', '--is-ancestor', self.paths.seed, self.base)
+
+    def guard_state(self):
+        if git(self.root, 'diff', '--cached', '--name-only', 'HEAD', '--', STATE):
+            raise ValueError(f'conflict: {STATE} (staged)')
+        if read(self.root, STATE) != self.state:
+            raise ValueError(f'conflict: {STATE} changed during reconciliation')
+
+    def check(self, revision):
+        require_commit(self.repo, revision, 'pre-removal commit')
+        git(self.repo, 'merge-base', '--is-ancestor', self.base, revision)
+        names = git(self.repo, 'diff', '--no-renames', '--name-only', '-z', self.base, revision, '--',
+                    'resources', self.paths.document['os'], *self.paths.derived)
+        changes = []
+        for name in names.decode().split('\0')[:-1]:
+            if name in self.paths.derived or name == self.paths.document['os']:
+                changes.append(name)
+            else:
+                try:
+                    mapped = self.paths.to_brand(name)
+                except ValueError:
+                    mapped = True  # Unmapped artwork and collisions also prevent removal.
+                if mapped:
+                    changes.append(name)
+        self.guard_state()
+        if changes:
+            raise ValueError('\n'.join(changes))
+        print(f'unchanged OS art from {self.base} through {revision}')
+
+
+class Batch(Reconciliation):
+    def __init__(self, root, accept):
+        super().__init__(root, bootstrap=True)
         self.tip = git(self.repo, 'rev-parse', '--verify', 'refs/remotes/origin/main^{commit}').decode().strip()
         git(self.repo, 'merge-base', '--is-ancestor', self.base, self.tip)
         self.before = tree(self.repo, self.paths, self.base)
@@ -337,6 +392,7 @@ class Batch:
             raise ValueError('\n'.join(self.errors))
 
     def verify(self, expected):
+        self.guard_state()
         self.check_index()
         for name, content in expected.items():
             if read(self.root, name) != content:
@@ -371,14 +427,21 @@ class Batch:
             fingerprint(self.root, {n for n in self.changed if n.startswith('icons/')},
                         self.blob(self.before, MANIFEST), self.blob(self.after, MANIFEST))
         self.verify(expected)
+        if self.state is None or self.base != self.tip:
+            record = {'base': self.tip, 'reconciled': datetime.now(timezone.utc).date().isoformat()}
+            publish(self.root / STATE, (json.dumps(record, indent=2) + '\n').encode(), self.state)
 
 
 def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['run'])
-    parser.add_argument('--accept', action='append', default=[])
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('run').add_argument('--accept', action='append', default=[])
+    commands.add_parser('check').add_argument('commit')
     args = parser.parse_args(argv)
     try:
+        if args.command == 'check':
+            Reconciliation(root).check(args.commit)
+            return 0
         batch = Batch(root, args.accept)
         batch.plan()
         batch.apply()

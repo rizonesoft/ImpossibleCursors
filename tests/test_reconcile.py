@@ -263,8 +263,9 @@ def test_matching_family(pair):
     digest = hashlib.sha256(b'art').hexdigest()
     push(pair, {'resources/icons/src/item.svg': 'art', 'resources/icons/color/16/item.png': 'art',
                 'resources/icons/color/SOURCES.sha256': f'{digest}  src/item.svg\n{digest}  16/item.png\n'})
-    run(pair)
-    (pair['brand'] / 'icons/src/item.svg').write_text('new art')
+    source = pair['brand'] / 'icons/src/item.svg'
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text('new art')
     out = run(pair, ok=False)
     assert 'item.svg' in run(pair, '--accept', token(out), ok=False)
 
@@ -323,7 +324,8 @@ def test_heading_retry(pair):
     push(pair, {DOC: BASE.replace('Original', 'New').replace('OS steps.', 'Updated')})
     accepted = token(run(pair, ok=False))
     run(pair, '--accept', accepted)
-    run(pair, '--accept', accepted)
+    assert 'stale' in run(pair, '--accept', accepted, ok=False)
+    run(pair)
     assert (pair['brand'] / RULES).read_text() == BASE.replace('Original', 'New')
 
 
