@@ -1,5 +1,6 @@
 """Check Brand sources and the shipped pack against the local OS pin."""
 import argparse
+import runpy
 import subprocess
 import tempfile
 import sys
@@ -113,8 +114,10 @@ def verify(root, snapshot):
         errors.append(f'palette: {error}')
         lookup = None
     try:
-        import icon_engine
-        icon_engine.verify(root, spec)
+        engine = root / 'tools/icon_engine.py'
+        if engine.resolve() != engine or not engine.is_file():
+            raise ValueError('missing or linked generation checker')
+        runpy.run_path(str(engine))['verify'](root, spec)
     except ERRORS as error:
         errors.append(f'generation: {error}')
     icons = sorted((root / 'icons').glob('*/*.svg'))

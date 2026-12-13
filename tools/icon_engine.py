@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import runpy
 import shutil
 import sys
 
@@ -39,8 +40,7 @@ def parse(data):
     return mapping(json.loads(data, object_pairs_hook=palette.unique))
 
 
-def definition(raw):
-    from parts import Part
+def definition(raw, part_type):
     item = mapping(parse(raw), {'status', 'parts', 'overlays'})
     if item.get('status') != 'generated':
         raise ValueError('expected generated status')
@@ -54,7 +54,7 @@ def definition(raw):
         params = mapping(entry.get('params', {}))
         if 'name' in params or 'self' in params:
             raise ValueError('invalid parameter name or self')
-        result.append(Part(entry.get('name'), **params))
+        result.append(part_type(entry.get('name'), **params))
     return result
 
 
@@ -65,14 +65,14 @@ def colors(svg, roles, tokens):
     return digest(encode([paints, used, tokens['fallback_theme'] if used else None]))
 
 
-def generated(root, name, raw, current, old, roles, tokens, verify):
-    parts = definition(raw)
+def generated(root, name, raw, current, old, roles, tokens, verify, library):
+    parts = definition(raw, library['Part'])
     files = {'tools/icon_engine.py', 'tools/parts.py', *(f'parts/{p.name}.py' for p in parts)}
     code = {}
     for path in sorted(files):
         data = reconcile.read(root, path)
-        if data is None or (root != ROOT and data != reconcile.read(ROOT, path)):
-            raise ValueError(f'{path}: missing or different staged generator')
+        if data is None:
+            raise ValueError(f'{path}: missing generator')
         code[path] = digest(data)
     inputs = dict(version=VERSION, definition=digest(raw), code=code)
     if current is not None:
@@ -81,8 +81,7 @@ def generated(root, name, raw, current, old, roles, tokens, verify):
         if not verify and old.get('inputs') == inputs and old.get('output') == digest(current):
             if old.get('colors') == colors(current, roles, tokens):
                 return current, old, False
-    from parts import compose
-    svg = compose(name, *parts, generated=True).encode()
+    svg = library['compose'](name, *parts, generated=True).encode()
     record = dict(inputs=inputs, colors=colors(svg, roles, tokens), output=digest(svg))
     return svg, record, True
 
@@ -90,8 +89,7 @@ def generated(root, name, raw, current, old, roles, tokens, verify):
 def plan(root, spec, verify=False):
     """Compute every change before publication, including deletions from the ledger."""
     icons = root / 'icons'
-    ownership = reconcile.read(root, 'icons/status.json')
-    status = parse(ownership)
+    status = parse(reconcile.read(root, 'icons/status.json'))
     prior = reconcile.read(root, LEDGER)
     old = {} if prior is None else parse(prior)
     roles = parse(reconcile.read(root, 'palette.json'))['roles']
@@ -119,10 +117,14 @@ def plan(root, spec, verify=False):
                     raise ValueError(f'{path}: missing or duplicate status key {key}')
                 sources[key] = path.relative_to(icons).as_posix()
     records, changes, rebuilt = {}, {}, []
+    library = None
     for name, meta in sorted(status.items()):
         if not render.NAME.fullmatch(name + '.svg') or '.' in name:
             raise ValueError(f'invalid status name: {name}')
         mode = mapping(meta).get('status')
+        requests = meta.get('requested_by')
+        if not isinstance(requests, list) or not all(isinstance(r, str) and r.strip() for r in requests):
+            raise ValueError(f'{name}: invalid requested_by')
         path = sources.get(name, f'src/{name}.svg')
         current = reconcile.read(icons, path)
         if mode in ('hand-authored', 'draft'):
@@ -131,7 +133,9 @@ def plan(root, spec, verify=False):
             continue
         if mode != 'generated' or path.startswith('apps/'):
             raise ValueError(f'{name}: invalid status {mode}')
-        if name == BIN and name not in definitions:
+        if name == BIN:
+            if name in definitions:
+                raise ValueError(f'{path}: use the dedicated generator')
             if current is None or digest(current) != APPROVED:
                 raise ValueError(f'{path}: {EDIT}')
             records[name] = dict(output=APPROVED)
@@ -139,8 +143,13 @@ def plan(root, spec, verify=False):
         try:
             if name not in definitions:
                 raise ValueError('missing definition')
+            if library is None:
+                module = root / 'tools/parts.py'
+                if module.resolve() != module or not module.is_file():
+                    raise ValueError('unsafe parts module')
+                library = runpy.run_path(str(module))
             svg, record, changed = generated(root, name, definitions[name], current,
-                                             mapping(old.get(name, {})), roles, spec['tokens'], verify)
+                                             mapping(old.get(name, {})), roles, spec['tokens'], verify, library)
         except (TypeError, KeyError, ValueError) as exc:
             raise ValueError(f'icons/defs/{name}.json: {exc}') from exc
         records[name] = record
@@ -148,19 +157,29 @@ def plan(root, spec, verify=False):
             rebuilt.append(name)
         if svg != current:
             changes[path] = (current, svg)
-    return ownership, prior, records, changes, rebuilt
+    return prior, records, changes, rebuilt
 
 
 def verify(root, spec):
-    _, prior, records, changes, _ = plan(root, spec, verify=True)
+    prior, records, changes, _ = plan(root, spec, verify=True)
     if changes or prior != encode(records):
         raise ValueError('stale generation, run python3 tools/icon_engine.py build')
 
 
 def publish(path, previous, data):
     if data != previous:
-        with render.anchored(ROOT / path) as target:
-            reconcile.publish(target, data, previous)
+        # Keep a displaced drawing outside the pack even if killed inside the exchange.
+        with render.anchored(ROOT / path) as target, render.anchored(ROOT / 'build/swap') as stage:
+            reconcile.publish(target, data, previous, staging=stage.parent)
+
+
+def inputs():
+    paths = ['icons/status.json', 'palette.json', 'contract/os.json', 'contract/source.json',
+             'tools/icon_engine.py', 'tools/parts.py']
+    for folder, pattern in [('parts', '*.py'), ('icons/defs', '*')]:
+        directory = render.checked(ROOT / folder)
+        paths.extend(path.relative_to(ROOT).as_posix() for path in sorted(directory.glob(pattern)))
+    return {path: reconcile.read(ROOT, path) for path in paths}
 
 
 def build():
@@ -169,16 +188,19 @@ def build():
         raise ValueError('rsvg-convert missing')
     with render.render_lock():
         render.checked(ROOT / 'build/contract.lock')
+        original = inputs()
         spec, _ = contract.load(ROOT)
-        ownership, prior, records, changes, rebuilt = plan(ROOT, spec)
+        prior, records, changes, rebuilt = plan(ROOT, spec)
         if changes or prior != encode(records):
             render.inventory('light', {key: svg for key, (_, svg) in changes.items()})
 
-        def check_owner():
-            if ownership != reconcile.read(ROOT, 'icons/status.json'):
-                raise ValueError('icons/status.json changed during build')
+        def check_inputs():
+            current = inputs()
+            for path in sorted(original.keys() | current.keys()):
+                if current.get(path) != original.get(path):
+                    raise ValueError(f'{path} changed during build')
 
-        check_owner()
+        check_inputs()
         # Authorize both exact sides of a swap until all mains have landed.
         # A process killed between files can resume without trusting other edits.
         if changes:
@@ -189,12 +211,13 @@ def build():
             publish(LEDGER, prior, encode(pending))
             prior = encode(pending)
             for path, (current, svg) in changes.items():
-                check_owner()
+                check_inputs()
                 publish('icons/' + path, current, svg)
-        check_owner()
+        check_inputs()
         publish(LEDGER, prior, encode(records))
         print('generated: ' + ', '.join(rebuilt))
         render.render_locked(render.destination(render.CANONICAL, 'light'), 'light', executable, False)
+        check_inputs()
 
 
 if __name__ == '__main__':

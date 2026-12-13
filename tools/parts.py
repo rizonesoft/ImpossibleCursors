@@ -9,8 +9,12 @@ import re
 import runpy
 
 _ROOT = Path(__file__).resolve().parents[1] / 'parts'
-_LIBRARY = {name: runpy.run_path(str(_ROOT / f'{name}.py'))
-            for name in ('monitor', 'folder', 'document', 'drive', 'bin', 'badge', 'glyph')}
+_FILES = {name: _ROOT / f'{name}.py'
+          for name in ('monitor', 'folder', 'document', 'drive', 'bin', 'badge', 'glyph')}
+for _path in _FILES.values():
+    if _ROOT.is_symlink() or _path.is_symlink() or not _path.is_file():
+        raise ValueError(f'unsafe part: {_path}')
+_LIBRARY = {name: runpy.run_path(str(path)) for name, path in _FILES.items()}
 _HEADER = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">'
 
 

@@ -312,7 +312,7 @@ except ValueError as exc:
     assert (repo / 'icons/src/computer.svg').read_bytes() == b'author save'
 
 
-def test_failed_conversion(repo):
+def test_failed_conversion(repo, tmp_path):
     invoke(repo)
     before = snapshot(repo)
     part = repo / 'parts/monitor.py'
@@ -328,10 +328,15 @@ except ValueError as exc:
     raise SystemExit(str(exc))
 """)
     invoke(repo, str(script), error='conversion failed')
+    failed = snapshot(repo)
     for path, value in before.items():
         if path.parts[1] == 'color':
-            assert snapshot(repo)[path] == value
+            assert failed[path] == value
     assert '18 PNGs rendered' in invoke(repo)
+    other = fixture(tmp_path / 'fresh')
+    shutil.copyfile(part, other / 'parts/monitor.py')
+    invoke(other)
+    assert {p: v[0] for p, v in snapshot(other).items()} == {p: v[0] for p, v in snapshot(repo).items()}
     assert '0 PNGs rendered' in invoke(repo)
 
 
@@ -368,4 +373,96 @@ def test_ownership_collision(repo):
         (icons / f'src/app_browser{suffix}.svg').write_bytes(drawing('paper.white'))
     before = snapshot(repo)
     invoke(repo, error='app_browser')
+    assert before == snapshot(repo)
+
+
+def test_interrupted_swap(repo):
+    invoke(repo)
+    part = repo / 'parts/monitor.py'
+    part.write_text(part.read_text().replace('logo.blue.mid', 'paper.white'))
+    script = repo / 'tools/kill_swap.py'
+    script.write_text("""import os, reconcile, icon_engine
+swap = reconcile.rename_atomic
+def stop(tmp, path, flags):
+    swap(tmp, path, flags)
+    if path.name == 'computer.svg':
+        os._exit(39)
+reconcile.rename_atomic = stop
+icon_engine.build()
+""")
+    assert run_tree([sys.executable, str(script)], cwd=repo)[0] == 39
+    assert '18 PNGs rendered' in invoke(repo)
+    assert '0 PNGs rendered' in invoke(repo)
+
+
+def test_definition_change(repo):
+    script = repo / 'tools/save_definition.py'
+    script.write_text("""import json, reconcile, icon_engine
+save = reconcile.publish
+def intervene(path, *args, **kwargs):
+    save(path, *args, **kwargs)
+    if path.name == 'fingerprints.json':
+        drawing = icon_engine.ROOT / 'icons/defs/computer.json'
+        spec = json.loads(drawing.read_bytes())
+        spec['parts'][0]['params'] = {'network': True}
+        drawing.write_text(json.dumps(spec))
+reconcile.publish = intervene
+try:
+    icon_engine.build()
+except ValueError as exc:
+    raise SystemExit(str(exc))
+""")
+    invoke(repo, str(script), error='computer.json changed')
+    assert not (repo / 'icons/src/computer.svg').exists()
+    invoke(repo)
+    assert (repo / 'icons/src/computer.svg').read_text() == compose(
+        'computer', Part('monitor', network=True), generated=True)
+
+
+@pytest.mark.parametrize('name', ['monitor', 'glyph'])
+def test_linked_part(repo, name):
+    path = repo / f'parts/{name}.py'
+    other = repo / 'other.py'
+    other.write_text("open('loaded', 'w').close()\n" + path.read_text())
+    path.unlink()
+    path.symlink_to(other)
+    invoke(repo, error='unsafe')
+    assert not (repo / 'loaded').exists()
+
+
+def test_index_independence(repo):
+    invoke(repo)
+    git(repo, 'init', '-q')
+    git(repo, 'add', 'icons', 'parts', 'contract', 'palette.json', 'tools')
+    module = repo / 'parts/monitor.py'
+    module.write_text(module.read_text().replace('logo.blue.mid', 'paper.white'))
+    # This small checkout deliberately has no pack. Check the staged generation separately.
+    code, out, err = run_tree([sys.executable, 'tools/check.py', '--staged'], cwd=repo)
+    assert code == 1 and 'manifest:' in err and 'generation:' not in err, (out, err)
+    git(repo, 'add', 'parts')
+    invoke(repo, 'tools/check.py', '--staged', error='stale generation')
+
+
+def test_reserved_bin(repo):
+    path = repo / 'icons/status.json'
+    state = load(path)
+    state[BIN] = dict(status='generated', requested_by=[])
+    save(path, state)
+    for suffix in ('', '.16', '.24'):
+        drawing_path = f'icons/src/{BIN}{suffix}.svg'
+        shutil.copy2(REPO / drawing_path, repo / drawing_path)
+    invoke(repo)
+    save(repo / f'icons/defs/{BIN}.json', dict(status='generated', parts=[dict(name='drive')]))
+    before = snapshot(repo)
+    invoke(repo, error='dedicated generator')
+    assert before == snapshot(repo)
+
+
+def test_requesters(repo):
+    path = repo / 'icons/status.json'
+    state = load(path)
+    state['computer']['requested_by'] = 'desktop'
+    save(path, state)
+    before = snapshot(repo)
+    invoke(repo, error='requested_by')
     assert before == snapshot(repo)

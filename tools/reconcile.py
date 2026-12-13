@@ -60,10 +60,10 @@ def rename_atomic(first, second, flags):
         raise OSError(error, os.strerror(error), second)
 
 
-def publish(path, data, expected=None, mode=None):
+def publish(path, data, expected=None, mode=None, *, staging=None):
     """Never discard an unexpected occupant, including on concurrent saves."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    folder = Path(mkdtemp(dir=path.parent, prefix='.reconcile-'))
+    folder = Path(mkdtemp(dir=staging or path.parent, prefix='.reconcile-'))
     tmp = folder / 'asset'
     try:
         if data is not None:
