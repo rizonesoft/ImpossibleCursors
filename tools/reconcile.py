@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from tempfile import mkdtemp
+from tempfile import mkdtemp, NamedTemporaryFile
 
 from markdown_it import MarkdownIt
 
@@ -192,6 +192,36 @@ def fingerprint(root, changed, old_manifest, incoming_manifest):
         raise ValueError(f'regenerate icon families and {MANIFEST}: ' + ', '.join(stale))
 
 
+def publish_state(path, data, previous):
+    """Keep the displaced state until read-back. Its unlink is the last operation."""
+    with NamedTemporaryFile(dir=path.parent, prefix='.state-', delete=False) as stream:
+        tmp = Path(stream.name)
+        try:
+            stream.write(data)
+            stream.close()
+            tmp.chmod(0o644 if previous is None else path.stat().st_mode & 0o777)
+            if previous is None:
+                rename_atomic(tmp, path, RENAME_NOREPLACE)
+            else:
+                rename_atomic(tmp, path, RENAME_EXCHANGE)
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            raise
+    try:
+        if previous is not None and (tmp.is_symlink() or tmp.read_bytes() != previous):
+            raise ValueError(f'conflict: {STATE} changed during publication')
+        if read(path.parent, path.name) != data:
+            raise ValueError(f'write failed: {STATE}')
+        if previous is not None:
+            tmp.unlink()
+    except (OSError, ValueError):
+        if previous is None:
+            path.unlink()
+        else:
+            os.replace(tmp, path)
+        raise
+
+
 def require_commit(repo, sha, label):
     if not isinstance(sha, str) or not re.fullmatch('[0-9a-f]{40}', sha) or os_probe.run_git(
             ['cat-file', '-t', sha], repo, 30) != (0, b'commit\n'):
@@ -199,14 +229,21 @@ def require_commit(repo, sha, label):
 
 
 class Reconciliation:
-    def __init__(self, root, bootstrap=False):
+    def __init__(self, root, bootstrap=False, checkout=None):
         self.root = root
         read(root, 'reconcile/paths.json')
         self.paths = PathMap.load(root / 'reconcile/paths.json')
         doc = self.paths.document
         if (doc['os'], doc['brand']) != ('docs/design/icons.md', 'docs/icons.md'):
             raise ValueError('unexpected document mapping')
-        self.repo = os_probe.locate(root)
+        if checkout is None:
+            self.repo = os_probe.locate(root)
+        else:
+            self.repo = checkout.resolve(strict=True)
+            if not os_probe.is_checkout(self.repo) or not os_probe.names_remote(
+                    os_probe.origin_url(self.repo), os_probe.OS_REMOTE):
+                raise ValueError(f'--os must name a checkout of {os_probe.OS_REMOTE}')
+        self.indexed = bootstrap or os_probe.is_checkout(root)
         self.state = read(root, STATE)
         self.guard_state()
         if self.state is None:
@@ -229,27 +266,36 @@ class Reconciliation:
             git(self.repo, 'merge-base', '--is-ancestor', self.paths.seed, self.base)
 
     def guard_state(self):
-        if git(self.root, 'diff', '--cached', '--name-only', 'HEAD', '--', STATE):
+        if self.indexed and git(self.root, 'diff', '--cached', '--name-only', 'HEAD', '--', STATE):
             raise ValueError(f'conflict: {STATE} (staged)')
         if read(self.root, STATE) != self.state:
             raise ValueError(f'conflict: {STATE} changed during reconciliation')
 
+    def art_path(self, name):
+        if name == self.paths.document['os'] or name in self.paths.derived:
+            return True
+        if not name.startswith('resources/'):
+            return False
+        try:
+            return self.paths.to_brand(name) is not None
+        except ValueError:
+            return True  # New unmapped art or a collision also prevents removal.
+
     def check(self, revision):
         require_commit(self.repo, revision, 'pre-removal commit')
         git(self.repo, 'merge-base', '--is-ancestor', self.base, revision)
-        names = git(self.repo, 'diff', '--no-renames', '--name-only', '-z', self.base, revision, '--',
-                    'resources', self.paths.document['os'], *self.paths.derived)
+        diff = git(self.repo, 'diff', '--raw', '--no-abbrev', '-M', '-z', self.base, revision, '--')
+        fields = iter(diff.split(b'\0')[:-1])
         changes = []
-        for name in names.decode().split('\0')[:-1]:
-            if name in self.paths.derived or name == self.paths.document['os']:
-                changes.append(name)
-            else:
-                try:
-                    mapped = self.paths.to_brand(name)
-                except ValueError:
-                    mapped = True  # Unmapped artwork and collisions also prevent removal.
-                if mapped:
-                    changes.append(name)
+        for entry in fields:
+            oldmode, newmode, old, new, status = entry[1:].split()
+            names = [next(fields).decode()]
+            if status.startswith(b'R'):
+                names.append(next(fields).decode())
+            elif old == new and {oldmode, newmode} == {b'100644', b'100755'}:
+                continue
+            if any(self.art_path(name) for name in names):
+                changes.extend(names)
         self.guard_state()
         if changes:
             raise ValueError('\n'.join(changes))
@@ -262,7 +308,7 @@ class Batch(Reconciliation):
         self.tip = git(self.repo, 'rev-parse', '--verify', 'refs/remotes/origin/main^{commit}').decode().strip()
         git(self.repo, 'merge-base', '--is-ancestor', self.base, self.tip)
         self.before = tree(self.repo, self.paths, self.base)
-        self.after = tree(self.repo, self.paths, self.tip)
+        self.after = self.before if self.tip == self.base else tree(self.repo, self.paths, self.tip)
         self.staged = self.staged_paths()
         self.accept = set(accept)
         self.errors = []
@@ -429,18 +475,20 @@ class Batch(Reconciliation):
         self.verify(expected)
         if self.state is None or self.base != self.tip:
             record = {'base': self.tip, 'reconciled': datetime.now(timezone.utc).date().isoformat()}
-            publish(self.root / STATE, (json.dumps(record, indent=2) + '\n').encode(), self.state)
+            publish_state(self.root / STATE, (json.dumps(record, indent=2) + '\n').encode(), self.state)
 
 
 def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('run').add_argument('--accept', action='append', default=[])
-    commands.add_parser('check').add_argument('commit')
+    check = commands.add_parser('check')
+    check.add_argument('commit')
+    check.add_argument('--os', type=Path, help='OS checkout when checking an extracted Brand pin')
     args = parser.parse_args(argv)
     try:
         if args.command == 'check':
-            Reconciliation(root).check(args.commit)
+            Reconciliation(root, checkout=args.os).check(args.commit)
             return 0
         batch = Batch(root, args.accept)
         batch.plan()

@@ -59,7 +59,7 @@ def test_all_changes(pair):
                'gh-pages/logo.svg': 'changed', DOC: BASE+'hello'}
     push(pair, {**changes, 'unrelated': 'ignore'})
     out = check(pair, tip(pair))
-    assert set(out.splitlines()) == set(changes) | {ART+key for key in ('a', 'b', 'c', 'moved')}
+    assert set(out.splitlines()) == set(changes) | {'other'} | {ART+key for key in ('a', 'b', 'c', 'moved')}
 
 
 def test_only_deletion(pair):
@@ -122,7 +122,7 @@ def test_failed_publish_and_stale_token(pair, monkeypatch):
     assert path.read_bytes() == old
     push(pair, {DOC: BASE.replace('Original', 'New').replace('OS steps.', 'Revised')})
     accepted = token(run(pair, ok=False))
-    original = reconcile.publish
+    original = reconcile.publish_state
 
     def fail(target, *args, **kwargs):
         if target == path:
@@ -130,7 +130,7 @@ def test_failed_publish_and_stale_token(pair, monkeypatch):
         original(target, *args, **kwargs)
 
     with monkeypatch.context() as patch:
-        patch.setattr(reconcile, 'publish', fail)
+        patch.setattr(reconcile, 'publish_state', fail)
         assert reconcile.main(['run', '--accept', accepted], root=root) == 1
     assert path.read_bytes() == old
     assert (root / RULES).read_text() == BASE.replace('Original', 'New')
@@ -140,3 +140,68 @@ def test_failed_publish_and_stale_token(pair, monkeypatch):
     run(pair)
     assert 'stale' in run(pair, '--accept', accepted, ok=False)
     assert snapshot(root) == before
+
+
+def test_archive_pin(pair, tmp_path):
+    import tarfile
+    run(pair)
+    commit_files(pair['brand'], {})
+    archive = tmp_path / 'pin.tar'
+    git(pair['brand'], 'archive', '-o', str(archive), 'HEAD')
+    cache = tmp_path / 'cache'
+    with tarfile.open(archive) as tar:
+        tar.extractall(cache, filter='data')
+    assert not (cache / '.git').exists()
+    (cache / '.conclave/local.toml').unlink()
+    push(pair, {ART+'b': 'new'})
+    code, out, err = run_tree([sys.executable, 'tools/reconcile.py', 'check', '--os', str(pair['os']), tip(pair)], cwd=cache,
+                              env=os.environ | GIT_ENV, timeout=45)
+    assert code == 1 and err.strip() == ART+'b'
+
+
+def test_mode_only(pair):
+    run(pair)
+    (pair['os_work'] / (ART+'b')).chmod(0o755)
+    push(pair, {})
+    check(pair, tip(pair), ok=True)
+
+
+def test_unchanged_tree_once(pair, monkeypatch):
+    import reconcile
+    original = reconcile.tree
+    calls = []
+
+    def track(*args):
+        calls.append(args[-1])
+        return original(*args)
+
+    monkeypatch.setattr(reconcile, 'tree', track)
+    assert reconcile.main(['run'], root=pair['brand']) == 0
+    assert calls == [tip(pair)]
+
+
+def test_state_readback_error(pair, monkeypatch):
+    import reconcile
+    from pathlib import Path
+    root = pair['brand']
+    run(pair)
+    path = root / STATE
+    old = path.read_bytes()
+    push(pair, {ART+'b': 'updated'})
+    original = Path.read_bytes
+    failed = False
+
+    def fail(target):
+        nonlocal failed
+        data = original(target)
+        if target == path and data != old and not failed:
+            failed = True
+            raise OSError('state readback failed')
+        return data
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, 'read_bytes', fail)
+        assert reconcile.main(['run'], root=root) == 1
+    assert failed and path.read_bytes() == old
+    run(pair)
+    assert json.loads(path.read_bytes())['base'] == tip(pair)
