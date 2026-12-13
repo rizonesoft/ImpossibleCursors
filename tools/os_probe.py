@@ -121,6 +121,7 @@ def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):
         # The fetch owns its diagnostic stream. Debug tracing can include private URLs.
         env = {key: value for key, value in env.items()
                if not key.startswith("GIT_TRACE") and key != "GIT_CURL_VERBOSE"}
+        env.update(GIT_TRACE2="0", GIT_TRACE2_EVENT="0", GIT_TRACE2_PERF="0")
     try:
         proc = subprocess.Popen(["git", "-C", str(cwd), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, start_new_session=True, env=env)

@@ -787,7 +787,11 @@ def test_fetch_failure_classes(error, expected):
     assert os_probe.fetch_failure(error, 17) == expected
 
 
-def test_trace_output_does_not_replace_fetch_failure(world):
+@pytest.mark.parametrize("target", ["normalTarget", "eventTarget", "perfTarget"])
+def test_trace_output_does_not_replace_fetch_failure(world, target):
+    config = world['tmp'] / 'gitconfig'
+    config.write_text(f"[trace2]\n{target} = 1\n")
     world['os_bare'].rename(world['tmp'] / 'offline')
-    code, out = run_probe(world['brand'], 'fetch', env={'GIT_TRACE': '1', 'GIT_TRACE2': '1'})
+    code, out = run_probe(world['brand'], 'fetch', env={'GIT_TRACE': '1', 'GIT_TRACE2': '1',
+                                                        'GIT_CONFIG_GLOBAL': str(config)})
     assert code and 'Impossible OS: git fetch failed: remote repository unavailable' in out.splitlines()[-1]
