@@ -35,8 +35,8 @@ def test_commands(tmp_path):
     for name in ("palette.py", "os_probe.py"):
         shutil.copyfile(REPO / "tools" / name, tools / name)
     record = pal.read()
-    record["roles"]["paper.white"].update(dark="#123456", contrast="#FFFFFF")
-    record["roles"]["terminal.prompt"]["contrast"] = "#00FFFF"
+    record["roles"]["paper.white"].update(dark="#123456", contrast="#FEDCBA")
+    record["roles"]["terminal.prompt"].update(dark="#003355", contrast="#00FFFF")
     (tmp_path / "palette.json").write_text(json.dumps(record))
 
     def command(*args):
@@ -48,13 +48,16 @@ def test_commands(tmp_path):
     path.write_bytes(SAMPLE)
     code, out, err = command("migrate", path)
     assert code == 0 and not out and path.read_bytes() == NAMED, err
-    dark = SAMPLE.replace(b"'#FFFFFF'", b"'#123456'").replace(
-        b'color="#FFFFFF"', b'color="#123456"'
+    dark = NAMED.replace(b"palette:paper.white", b"#123456").replace(
+        b"palette:terminal.prompt", b"#003355"
+    )
+    contrast = NAMED.replace(b"palette:paper.white", b"#FEDCBA").replace(
+        b"palette:terminal.prompt", b"#00FFFF"
     )
     for theme, expected in [
         ("light", SAMPLE),
         ("dark", dark),
-        ("contrast", SAMPLE.replace(b"#40DAF2", b"#00FFFF")),
+        ("contrast", contrast),
     ]:
         target = tmp_path / "export.svg"
         code, out, err = command("resolve", "--theme", theme, path)
