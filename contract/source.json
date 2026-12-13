@@ -1,0 +1,373 @@
+{
+  "changes": {
+    "cursors": {
+      "added": [
+        "bd_double_arrow",
+        "crosshair",
+        "default",
+        "fd_double_arrow",
+        "fleur",
+        "not-allowed",
+        "pointer",
+        "progress",
+        "sb_h_double_arrow",
+        "sb_v_double_arrow",
+        "text"
+      ],
+      "removed": []
+    },
+    "icons": {
+      "added": [
+        {
+          "name": "add",
+          "provider": "glyph"
+        },
+        {
+          "name": "align_center",
+          "provider": "glyph"
+        },
+        {
+          "name": "align_left",
+          "provider": "glyph"
+        },
+        {
+          "name": "align_right",
+          "provider": "glyph"
+        },
+        {
+          "name": "attach",
+          "provider": "glyph"
+        },
+        {
+          "name": "back",
+          "provider": "glyph"
+        },
+        {
+          "name": "bold",
+          "provider": "glyph"
+        },
+        {
+          "name": "calendar",
+          "provider": "glyph"
+        },
+        {
+          "name": "check",
+          "provider": "glyph"
+        },
+        {
+          "name": "chevron_down",
+          "provider": "glyph"
+        },
+        {
+          "name": "chevron_left",
+          "provider": "glyph"
+        },
+        {
+          "name": "chevron_right",
+          "provider": "glyph"
+        },
+        {
+          "name": "chevron_up",
+          "provider": "glyph"
+        },
+        {
+          "name": "clipboard",
+          "provider": "glyph"
+        },
+        {
+          "name": "clock",
+          "provider": "glyph"
+        },
+        {
+          "name": "close",
+          "provider": "glyph"
+        },
+        {
+          "name": "computer",
+          "provider": "colour"
+        },
+        {
+          "name": "control_panel",
+          "provider": "colour"
+        },
+        {
+          "name": "copy",
+          "provider": "glyph"
+        },
+        {
+          "name": "cut",
+          "provider": "glyph"
+        },
+        {
+          "name": "delete",
+          "provider": "glyph"
+        },
+        {
+          "name": "dll_default",
+          "provider": "colour"
+        },
+        {
+          "name": "download",
+          "provider": "glyph"
+        },
+        {
+          "name": "drive_removable",
+          "provider": "colour"
+        },
+        {
+          "name": "drive_system",
+          "provider": "colour"
+        },
+        {
+          "name": "error",
+          "provider": "glyph"
+        },
+        {
+          "name": "exe_default",
+          "provider": "colour"
+        },
+        {
+          "name": "file_archive",
+          "provider": "colour"
+        },
+        {
+          "name": "file_default",
+          "provider": "colour"
+        },
+        {
+          "name": "file_explorer",
+          "provider": "colour"
+        },
+        {
+          "name": "file_image",
+          "provider": "colour"
+        },
+        {
+          "name": "filter",
+          "provider": "glyph"
+        },
+        {
+          "name": "folder_closed",
+          "provider": "colour"
+        },
+        {
+          "name": "folder_desktop",
+          "provider": "colour"
+        },
+        {
+          "name": "folder_documents",
+          "provider": "colour"
+        },
+        {
+          "name": "folder_downloads",
+          "provider": "colour"
+        },
+        {
+          "name": "folder_music",
+          "provider": "colour"
+        },
+        {
+          "name": "folder_open",
+          "provider": "colour"
+        },
+        {
+          "name": "folder_pictures",
+          "provider": "colour"
+        },
+        {
+          "name": "folder_videos",
+          "provider": "colour"
+        },
+        {
+          "name": "forward",
+          "provider": "glyph"
+        },
+        {
+          "name": "fullscreen",
+          "provider": "glyph"
+        },
+        {
+          "name": "grid",
+          "provider": "glyph"
+        },
+        {
+          "name": "heart",
+          "provider": "glyph"
+        },
+        {
+          "name": "home",
+          "provider": "glyph"
+        },
+        {
+          "name": "info",
+          "provider": "glyph"
+        },
+        {
+          "name": "italic",
+          "provider": "glyph"
+        },
+        {
+          "name": "link",
+          "provider": "glyph"
+        },
+        {
+          "name": "list",
+          "provider": "glyph"
+        },
+        {
+          "name": "lock",
+          "provider": "glyph"
+        },
+        {
+          "name": "maximize",
+          "provider": "glyph"
+        },
+        {
+          "name": "menu",
+          "provider": "glyph"
+        },
+        {
+          "name": "minimize",
+          "provider": "glyph"
+        },
+        {
+          "name": "network",
+          "provider": "colour"
+        },
+        {
+          "name": "new",
+          "provider": "glyph"
+        },
+        {
+          "name": "open",
+          "provider": "glyph"
+        },
+        {
+          "name": "paste",
+          "provider": "glyph"
+        },
+        {
+          "name": "pin",
+          "provider": "glyph"
+        },
+        {
+          "name": "power",
+          "provider": "glyph"
+        },
+        {
+          "name": "print",
+          "provider": "glyph"
+        },
+        {
+          "name": "question",
+          "provider": "glyph"
+        },
+        {
+          "name": "recycle_bin_empty",
+          "provider": "colour"
+        },
+        {
+          "name": "recycle_bin_full",
+          "provider": "colour"
+        },
+        {
+          "name": "redo",
+          "provider": "glyph"
+        },
+        {
+          "name": "refresh",
+          "provider": "glyph"
+        },
+        {
+          "name": "restore",
+          "provider": "glyph"
+        },
+        {
+          "name": "save",
+          "provider": "glyph"
+        },
+        {
+          "name": "search",
+          "provider": "glyph"
+        },
+        {
+          "name": "settings",
+          "provider": "colour"
+        },
+        {
+          "name": "settings",
+          "provider": "glyph"
+        },
+        {
+          "name": "share",
+          "provider": "glyph"
+        },
+        {
+          "name": "sort",
+          "provider": "glyph"
+        },
+        {
+          "name": "star",
+          "provider": "glyph"
+        },
+        {
+          "name": "start",
+          "provider": "colour"
+        },
+        {
+          "name": "subtract",
+          "provider": "glyph"
+        },
+        {
+          "name": "terminal",
+          "provider": "colour"
+        },
+        {
+          "name": "text_file",
+          "provider": "colour"
+        },
+        {
+          "name": "underline",
+          "provider": "glyph"
+        },
+        {
+          "name": "undo",
+          "provider": "glyph"
+        },
+        {
+          "name": "up",
+          "provider": "glyph"
+        },
+        {
+          "name": "upload",
+          "provider": "glyph"
+        },
+        {
+          "name": "user",
+          "provider": "glyph"
+        },
+        {
+          "name": "user_folder",
+          "provider": "colour"
+        },
+        {
+          "name": "warning",
+          "provider": "glyph"
+        },
+        {
+          "name": "zoom_in",
+          "provider": "glyph"
+        },
+        {
+          "name": "zoom_out",
+          "provider": "glyph"
+        }
+      ],
+      "removed": []
+    }
+  },
+  "commit": "67eaf06b1b26b04e6faf1709c635d92136beafea",
+  "previous": null,
+  "pulled": "2026-12-13T01:12:32Z",
+  "sha256": "2196f7e18a2a0886adef015408cda0242f4f14bdbfa99e4bfb56893c71dc2923"
+}

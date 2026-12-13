@@ -10,9 +10,10 @@ import threading
 import time
 from pathlib import Path
 
-import contract  # tools/ is put on sys.path by tests/conftest.py
 import pytest
 from gitfixtures import REPO, commit_files, git, run_tree
+
+import contract  # tools/ is put on sys.path by tests/conftest.py
 
 PATH = "docs/design/brand-contract.json"
 
@@ -534,3 +535,82 @@ def test_show_on_a_fixture_reports_the_exact_commit(os_world, order):
     args = ["--root", str(root), "show"] if order == "before" else ["show", "--root", str(root)]
     code, out, _ = run_tree([sys.executable, str(REPO / "tools" / "contract.py"), *args])
     assert code == 0 and out.splitlines()[0] == f"commit {os_world['tip']}"
+
+
+def schema_one():
+    return {
+        "schema": 1,
+        "profile": {"elements": {"svg": {"attributes": ["width"], "drawing": True},
+                                 "g": {"attributes": [], "drawing": True}},
+                    "drawing_attributes": ["fill"]},
+        "tokens": {"fallback_theme": "dark", "values": {"accent": {"light": "#ABCDEF", "dark": "#012345FF"}}},
+        "sizes": [16, 24],
+        "limits": {"ires_sizes": 2, "ires_bytes": 33554432, "guest_name_bytes": 251,
+                   "name_bytes": 63, "name_table": 4096, "pack_icons": 64},
+        "icons": [{"name": "settings", "provider": "glyph", "sources": ["kernel_table"]},
+                  {"name": "settings", "provider": "colour", "sources": ["spec"],
+                   "lookup": "glyph", "used_for": "Settings", "required": False, "wired": False,
+                   "missing": ["irespack", "kernel_table"]}],
+        "cursors": {"files": [{"name": "default", "source": "resources/cursors/default"}],
+                    "guest_dir": "Impossible/System/Cursors",
+                    "rules": {"selection": "closest_nominal_first", "target_size": 24},
+                    "shapes": [{"name": "default", "shape": "CURSOR_ARROW",
+                                "path": r"C:\Impossible\System\Cursors\default"}]},
+    }
+
+
+def publish_schema(world, data):
+    commit_files(world["os_work"], {PATH: json.dumps(data)}, "schema")
+    git(world["os_work"], "push", "-q", "origin", "main")
+    git(world["os"], "fetch", "-q", "origin", "main")
+    return git(world["os"], "rev-parse", "refs/remotes/origin/main").strip()
+
+
+def test_schema_one_roundtrip(os_world):
+    root = os_world["brand"]
+    data = schema_one()
+    revision = publish_schema(os_world, data)
+    code, report = cli(root, "pull", revision)
+    assert not code, report
+    code, text = cli(root, "show")
+    assert not code and text.splitlines()[0] == "commit " + revision
+    assert text.splitlines()[3:] == ["+ icon settings (colour)", "+ icon settings (glyph)", "+ cursor default"]
+    code, out, err = run_tree([sys.executable, "-c",
+        "import json,contract;print(json.dumps(contract.load()))"], cwd=root / "tools")
+    assert code == 0, err
+    loaded, source = json.loads(out)
+    assert loaded == data and source == json.loads((root / "contract/source.json").read_bytes())
+    assert source["commit"] == revision and source["previous"] is None
+    assert cli(root, "pull", revision)[0] == 0
+    again = contract.load(root)[1]
+    assert again["previous"] == revision
+    assert again["changes"] == {k: {"added": [], "removed": []} for k in ("icons", "cursors")}
+    data["icons"].pop()
+    code, report = cli(root, "pull", publish_schema(os_world, data))
+    assert not code and report.splitlines()[3:] == ["- icon settings (colour)"]
+
+
+@pytest.mark.parametrize("field,value", [
+    ("schema", 2), ("schema", True), ("limits.ires_sizes", None), ("limits.name_bytes", False),
+    ("sizes", [24, 16]), ("sizes", [16, 24, 32]), ("sizes", [16, 65536]),
+    ("cursors.shapes.0.name", "missing"), ("cursors.files.0.source", "elsewhere"),
+    ("profile.elements.g.drawing", 1), ("profile.elements.svg.attributes", "width"),
+    ("tokens.fallback_theme", "absent"), ("tokens.values.accent.dark", "#ZZZZZZ"),
+    ("icons.0.sources", []), ("icons.1.used_for", "  "),
+])
+def test_schema_one_refusal_preserves_pin(os_world, field, value):
+    root = os_world["brand"]
+    assert cli(root, "pull", os_world["tip"])[0] == 0
+    before = pair(root)
+    data = schema_one()
+    parts = field.split(".")
+    target = data
+    for part in parts[:-1]:
+        target = target[int(part) if part.isdigit() else part]
+    if value is None:
+        del target[parts[-1]]
+    else:
+        target[parts[-1]] = value
+    code, reason = cli(root, "pull", publish_schema(os_world, data))
+    assert code == 1 and parts[0] in reason and "Traceback" not in reason, reason
+    assert pair(root) == before

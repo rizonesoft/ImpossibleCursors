@@ -119,6 +119,119 @@ def _names(value, where):
     return items
 
 
+def _require(ok, field):
+    if not ok:
+        raise ContractError(f"contract: invalid or missing {field}")
+
+
+def _object(value, field):
+    _require(isinstance(value, dict) and value, field)
+    return value
+
+
+def _label(value):
+    return isinstance(value, str) and value and value == value.strip()
+
+
+def _positive(mapping, fields, prefix):
+    for key in fields:
+        value = mapping.get(key)
+        _require(type(value) is int and value > 0, f"{prefix}.{key}")
+
+
+def _profile_and_tokens(data):
+    profile = _object(data["profile"], "profile")
+    _names(profile.get("drawing_attributes"), "profile.drawing_attributes")
+    elements = _object(profile.get("elements"), "profile.elements")
+    for name, element in elements.items():
+        where = f"profile.elements.{name}"
+        _require(_label(name) and isinstance(element, dict), where)
+        _require(isinstance(element.get("drawing"), bool), where + ".drawing")
+        attributes = _list(element.get("attributes"), where + ".attributes")
+        # A group has no element-specific attributes, only the common drawing attributes.
+        _require(all(map(_label, attributes)) and len(attributes) == len(set(attributes)), where + ".attributes")
+    tokens = _object(data["tokens"], "tokens")
+    values = _object(tokens.get("values"), "tokens.values")
+    fallback = tokens.get("fallback_theme")
+    _require(_label(fallback), "tokens.fallback_theme")
+    themes = None
+    for name, colors in values.items():
+        where = f"tokens.values.{name}"
+        _require(_label(name) and isinstance(colors, dict), where)
+        _require(fallback in colors, "tokens.fallback_theme")
+        if themes is None:
+            themes = set(colors)
+        _require(set(colors) == themes and {"light", "dark"} <= themes, where)
+        for theme, color in colors.items():
+            _require(_label(theme) and isinstance(color, str) and re.fullmatch(r"#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?", color),
+                     f"{where}.{theme}")
+
+
+def _schema_icons(data, limits):
+    # OS scripts/brand_contract.py emits one row per provider. A glyph
+    # may already serve a name that the spec reserves for a colour icon.
+    pairs = set()
+    for i, icon in enumerate(_list(data["icons"], "icons")):
+        where = f"icons[{i}]"
+        _object(icon, where)
+        name, provider = icon.get("name"), icon.get("provider")
+        _require(_label(name) and ICON_NAME.fullmatch(name), where + ".name")
+        _require(provider in ("glyph", "colour"), where + ".provider")
+        _require((name, provider) not in pairs, where + ".name/provider")
+        sources = _names(icon.get("sources"), where + ".sources")
+        _require(len(set(sources)) == len(sources), where + ".sources")
+        if provider == "glyph":
+            _require("kernel_table" in sources, where + ".sources")
+        else:
+            _require(len(name) <= limits["name_bytes"], where + ".name")
+            _require("used_for" in icon and (_label(icon["used_for"]) or
+                     (icon["used_for"] is None and "spec" not in sources)), where + ".used_for")
+            _require("lookup" in icon and icon["lookup"] in (None, "glyph", "colour"), where + ".lookup")
+            _require(icon.get("required") is bool({"kernel_table", "irespack"} & set(sources)), where + ".required")
+            missing = _list(icon.get("missing"), where + ".missing")
+            _require(all(map(_label, missing)) and icon.get("wired") is (not missing), where + ".wired")
+        pairs.add((name, provider))
+    return pairs
+
+
+def _schema_cursors(data):
+    cursors = _object(data["cursors"], "cursors")
+    files = set()
+    guest = cursors.get("guest_dir")
+    _require(_label(guest) and all(part not in ("", ".", "..") for part in guest.split("/")), "cursors.guest_dir")
+    rules = _object(cursors.get("rules"), "cursors.rules")
+    _positive(rules, ["target_size"], "cursors.rules")
+    _require(rules.get("selection") == "closest_nominal_first", "cursors.rules.selection")
+    for i, item in enumerate(_list(cursors.get("files"), "cursors.files")):
+        where = f"cursors.files[{i}]"
+        name = _object(item, where).get("name")
+        _require(_label(name) and CURSOR_NAME.fullmatch(name) and name not in files, where + ".name")
+        _require(item.get("source") == f"resources/cursors/{name}", where + ".source")
+        files.add(name)
+    seen = set()
+    for i, item in enumerate(_list(cursors.get("shapes"), "cursors.shapes")):
+        where = f"cursors.shapes[{i}]"
+        name = _object(item, where).get("name")
+        shape = item.get("shape")
+        _require(_label(name) and name in files, where + ".name")
+        _require(_label(shape) and shape not in seen, where + ".shape")
+        _require(item.get("path") == ("C:/" + guest + "/" + name).replace("/", "\\"), where + ".path")
+        seen.add(shape)
+    _require(files and seen, "cursors.files or cursors.shapes")
+    return files
+
+
+def _schema_one(data):
+    _require(type(data["schema"]) is int and data["schema"] == 1, "schema")
+    _profile_and_tokens(data)
+    limits = _object(data.get("limits"), "limits")
+    _positive(limits, ("ires_sizes", "ires_bytes", "name_bytes", "guest_name_bytes", "name_table", "pack_icons"), "limits")
+    sizes = _list(data["sizes"], "sizes")
+    _require(1 <= len(sizes) <= limits["ires_sizes"] and all(type(n) is int and 1 <= n <= 65535 for n in sizes)
+             and sizes == sorted(set(sizes)), "sizes")
+    return _schema_icons(data, limits), _schema_cursors(data)
+
+
 def validate(data):
     """The contract's (icons, cursors) names, or a ContractError naming the first field that is wrong."""
     if not isinstance(data, dict):
@@ -126,6 +239,8 @@ def validate(data):
     for key in ("profile", "tokens", "sizes", "icons", "cursors"):
         if key not in data:
             raise ContractError(f"contract: {key} is missing")
+    if "schema" in data:
+        return _schema_one(data)
     profile = data["profile"]
     if not isinstance(profile, dict):
         raise ContractError("contract: profile must be an object")
@@ -221,7 +336,7 @@ def read_at(commit, root):
 
 def _changes(old, new):
     (old_icons, old_cursors), (new_icons, new_cursors) = old, new
-    old_pairs, new_pairs = set(old_icons.items()), set(new_icons.items())
+    old_pairs, new_pairs = (set(items.items()) if isinstance(items, dict) else items for items in (old_icons, new_icons))
     return {
         "icons": {"added": [{"name": n, "provider": p} for n, p in sorted(new_pairs - old_pairs)],
                   "removed": [{"name": n, "provider": p} for n, p in sorted(old_pairs - new_pairs)]},
