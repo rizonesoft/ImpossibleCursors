@@ -76,6 +76,10 @@ def test_seed(name):
     kind, options = CASES[name]
     svg = compose(name, Part(kind, **options))
     validate(name, svg)
+    compare_seed(name, svg)
+
+
+def compare_seed(name, svg):
     expected = source(name)
     def roles(text):
         return Counter(re.findall(r'palette:[a-z0-9.]+', text))
@@ -151,8 +155,7 @@ def test_full_bin_inserts():
     svg = compose('recycle_bin_full', bin_part)
     validate('two_bins', compose('two_bins', bin_part, bin_part, Part('badge')))
     validate('recycle_bin_full', svg)
-    for size in (48, 256):
-        assert pixels(svg, size) == pixels(original, size)
+    compare_seed('recycle_bin_full', svg)
 
 
 @pytest.mark.parametrize('kind,params', [
@@ -181,7 +184,8 @@ def test_overlays():
     validate('folder_documents', glyph)
     validate('folder_ok', badge)
     assert all('palette:folder.glyph.' + end in glyph for end in ('top', 'bottom'))
-    assert pixels(glyph, 256) == pixels(source('folder_documents'), 256)
+    compare_seed('folder_documents', glyph)
+    approved = source('folder_documents')
     for size in (16, 24):
         for ground in ('#202020', '#F3F3F3'):
             def view(svg):
@@ -189,6 +193,7 @@ def test_overlays():
                 art = Image.frombytes('RGBA', frame.size, pixels(svg, size))
                 frame.paste(art, mask=art.getchannel('A'))
                 return frame
+            assert view(glyph).tobytes() == view(approved).tobytes()
             for overlay, region in ((glyph, (18, 21, 30, 37)), (badge, (26, 26, 44, 44))):
                 delta = ImageChops.difference(view(base), view(overlay))
                 box = tuple(round(v * size / 48) for v in region)
