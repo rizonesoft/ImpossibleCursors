@@ -385,10 +385,10 @@ def test_renderer_identity_includes_linked_libraries(tmp_path, monkeypatch):
         return read(path)
 
     monkeypatch.setattr(Path, 'read_bytes', track)
-    initial = render.renderer_key(converter)[0]
+    initial = render.renderer_key(converter)
     assert reads == [converter]
     library.write_bytes(b'second')
-    assert render.renderer_key(converter)[0] != initial
+    assert render.renderer_key(converter) != initial
 
 
 @pytest.mark.parametrize('name', ['16/a.png', LIST])
@@ -810,24 +810,188 @@ def test_unmarked_refusal_before_contract_load(repo):
     assert snapshot(repo) == before
 
 
-@pytest.mark.parametrize('state,count', [('intact', 0), ('partial', 9), ('older', 27)])
-def test_original_elf_preview_adoption(repo, state, count):
+def produce_preview(repo, legacy):
     converter = Path(shutil.which('rsvg-convert'))
     assert converter.read_bytes().startswith(b'\x7fELF')
-    options = ('--out', 'preview')
     tool = repo / 'tools/render.py'
-    original = 'e3d28d5127f3d00387581580bc5f3d0aff058d0b'
-    tool.write_text(git(REPO, 'show', original + ':tools/render.py'))
-    assert '27 PNGs rendered' in invoke(repo, *options)
+    if legacy:
+        original = 'e3d28d5127f3d00387581580bc5f3d0aff058d0b'
+        tool.write_text(git(REPO, 'show', original + ':tools/render.py'))
+    assert '27 PNGs rendered' in invoke(repo, '--out', 'preview')
+    if legacy:
+        shutil.copy2(REPO / 'tools/render.py', tool)
+    else:
+        import render
+        os.removexattr(repo / 'preview', render.PREVIEW_MARK)
+
+
+@pytest.mark.parametrize('legacy', [True, False])
+@pytest.mark.parametrize('partial', [True, False])
+@pytest.mark.parametrize('old', [True, False])
+def test_elf_preview_adoption(repo, legacy, partial, old, monkeypatch, capsys):
+    import render
+    triple(repo, 'b', 'palette:accent.green.dark')
+    produce_preview(repo, legacy)
+    options = ('--out', 'preview')
     before = snapshot(repo / 'preview')
-    if state == 'partial':
+    if partial:
         (repo / 'preview/24/a.png').unlink()
-    if state == 'older':
-        for png in (repo / 'preview').rglob('*.png'):
-            os.utime(png, (1, 1))
-    shutil.copy2(REPO / 'tools/render.py', tool)
+    for png in (repo / 'preview').rglob('*.png'):
+        os.utime(png, (1, 1) if old else None)
     refuse_unmarked(repo, *options)
-    result = invoke(repo, *options, '--adopt-preview')
+    calls = observe_calls(repo, monkeypatch)
+    render.render(repo / 'preview', 'light', shutil.which('rsvg-convert'), adopt=True)
+    result = capsys.readouterr().out
+    names = 'abc' if legacy else ('a' if partial else '')
+    assert calls == expected_calls(names)
+    count = 27 if legacy else (9 if partial else 0)
     assert result.strip() == f'3 families, {count} PNGs rendered'
     assert snapshot(repo / 'preview') == before
-    assert invoke(repo, *options).strip() == '3 families, 0 PNGs rendered'
+    calls.clear()
+    render.render(repo / 'preview', 'light', shutil.which('rsvg-convert'))
+    assert not calls
+    assert capsys.readouterr().out.strip() == '3 families, 0 PNGs rendered'
+
+
+def test_restore_during_adoption(repo, monkeypatch):
+    import render
+    produce_preview(repo, True)
+    out = repo / 'preview'
+    before = snapshot(out)
+    png = out / '24/a.png'
+    png.unlink()
+    monkeypatch.setattr(render, 'ROOT', repo)
+    monkeypatch.setattr(render, 'CANONICAL', repo / COLOR)
+    monkeypatch.setattr(render, 'CACHE', repo / 'build/render-cache')
+    original = render.previous_outputs
+
+    def restore(*args):
+        result = original(*args)
+        png.write_bytes(before['24/a.png'])
+        return result
+
+    monkeypatch.setattr(render, 'previous_outputs', restore)
+    with pytest.raises(ValueError, match='output changed'):
+        render.render(out, 'light', shutil.which('rsvg-convert'), adopt=True)
+    assert snapshot(out) == before
+    assert render.PREVIEW_MARK not in os.listxattr(out)
+
+
+def test_recover_committed_inventory(repo):
+    build(repo)
+    git(repo, 'init', '-q')
+    git(repo, 'add', COLOR)
+    git(repo, 'commit', '-qm', 'original exports')
+    before = snapshot(repo / COLOR)
+    (repo / COLOR / LIST).unlink()
+    assert not build(repo)[0]
+    assert snapshot(repo / COLOR) == before
+
+
+@pytest.mark.parametrize('options', [(), ('--adopt-preview',)])
+def test_missing_preview_inventory(repo, options):
+    build(repo, '--out', 'preview')
+    (repo / 'preview' / LIST).unlink()
+    before = snapshot(repo)
+    error = invoke(repo, '--out', 'preview', *options, ok=False)
+    assert LIST in error and 'fresh' in error
+    assert snapshot(repo) == before
+
+
+def test_renderer_changed_between_conversions(repo, monkeypatch):
+    monkeypatch.chdir(repo)
+    import render
+    build(repo)
+    observe_root(repo, monkeypatch)
+    triple(repo, 'b', 'palette:accent.gold')
+    exports = snapshot(repo / COLOR)
+    cache = snapshot(repo / 'build')
+    executable = repo / 'bin/rsvg-convert'
+    convert = render.convert
+
+    def update(*args):
+        data = convert(*args)
+        with executable.open('a') as stream:
+            stream.write('# update\\n')
+        return data
+
+    monkeypatch.setattr(render, 'convert', update)
+    with pytest.raises(ValueError, match='renderer changed'):
+        render.render(repo / COLOR, 'light', str(executable))
+    assert snapshot(repo / COLOR) == exports
+    assert snapshot(repo / 'build') == cache
+
+
+def observe_root(repo, monkeypatch):
+    import render
+    monkeypatch.setattr(render, 'ROOT', repo)
+    monkeypatch.setattr(render, 'CANONICAL', repo / COLOR)
+    monkeypatch.setattr(render, 'CACHE', repo / 'build/render-cache')
+
+
+def test_missing_elf_identity(repo, monkeypatch):
+    import render
+    converter = shutil.which('rsvg-convert')
+    monkeypatch.setattr(shutil, 'which', lambda *args, **kwargs: None)
+    assert render.renderer_key(converter) is None
+
+
+def observe_calls(repo, monkeypatch):
+    import render
+    observe_root(repo, monkeypatch)
+    calls = Counter()
+    launch = render.supervised
+
+    def observe(command, source, timeout):
+        if '-w' in command:
+            calls[(source, int(command[command.index('-w') + 1]))] += 1
+        return launch(command, source, timeout)
+
+    monkeypatch.setattr(render, 'supervised', observe)
+    return calls
+
+
+def expected_calls(names):
+    import render
+    _, families, _ = render.inventory('light')
+    return Counter((family.get(size, family[0])[1], size)
+                   for name in names for family in [families[name]] for size in SIZES)
+
+
+def test_native_edit_calls(repo, monkeypatch):
+    import render
+    triple(repo, 'b', 'palette:accent.green.dark')
+    invoke(repo)
+    (repo / 'icons/src/a.16.svg').write_text(drawing('palette:accent.gold'))
+    calls = observe_calls(repo, monkeypatch)
+    render.render(repo / COLOR, 'light', shutil.which('rsvg-convert'))
+    assert calls == expected_calls('a')
+
+
+@pytest.mark.parametrize('after', [False, True])
+def test_interrupted_stage_recovery(repo, after):
+    import signal
+    invoke(repo)
+    before = snapshot(repo / COLOR)
+    triple(repo, 'b', 'palette:accent.gold')
+    code = f"""
+import os, signal, render, shutil
+rename = render.rename_atomic
+def interrupt(*args):
+    if {after}:
+        rename(*args)
+    os.kill(os.getpid(), signal.SIGKILL)
+render.rename_atomic = interrupt
+render.render(render.CANONICAL, 'light', shutil.which('rsvg-convert'))
+"""
+    status, _, _ = run_tree([sys.executable, '-B', '-c', code], cwd=repo / 'tools')
+    assert status == -signal.SIGKILL
+    stage, = (repo / 'icons').glob('.renders-*')
+    recovery = repo / 'build/recovery'
+    stage.rename(recovery)
+    retained = snapshot(recovery)
+    assert (retained if after else snapshot(repo / COLOR)) == before
+    invoke(repo)
+    assert snapshot(recovery) == retained
+    assert snapshot(repo / COLOR) != before
+    assert not list((repo / 'icons').glob('.renders-*'))
