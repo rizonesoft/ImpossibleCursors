@@ -1,0 +1,6073 @@
+{
+  "seed": "15ee410e2ee86a61d4290686080bc6fca7078399",
+  "roles": {
+    "accent.amber": {
+      "light": "#FFE79A",
+      "dark": "#FFE79A",
+      "contrast": "#FFFFFF"
+    },
+    "accent.gold": {
+      "light": "#F5A623",
+      "dark": "#F5A623",
+      "contrast": "#FFFFFF"
+    },
+    "accent.green.dark": {
+      "light": "#1E9E50",
+      "dark": "#1E9E50",
+      "contrast": "#00FFFF"
+    },
+    "accent.green.light": {
+      "light": "#4CE08A",
+      "dark": "#4CE08A",
+      "contrast": "#FFFFFF"
+    },
+    "accent.green.mid": {
+      "light": "#5FD38A",
+      "dark": "#5FD38A",
+      "contrast": "#FFFFFF"
+    },
+    "accent.green.pale": {
+      "light": "#6FD98F",
+      "dark": "#6FD98F",
+      "contrast": "#FFFFFF"
+    },
+    "accent.orange": {
+      "light": "#F07A1A",
+      "dark": "#F07A1A",
+      "contrast": "#00FFFF"
+    },
+    "accent.purple.dark": {
+      "light": "#6E4FE0",
+      "dark": "#6E4FE0",
+      "contrast": "#000000"
+    },
+    "accent.purple.light": {
+      "light": "#B49CFF",
+      "dark": "#B49CFF",
+      "contrast": "#00FFFF"
+    },
+    "accent.red.dark": {
+      "light": "#D93A30",
+      "dark": "#D93A30",
+      "contrast": "#00FFFF"
+    },
+    "accent.red.light": {
+      "light": "#FF8A80",
+      "dark": "#FF8A80",
+      "contrast": "#00FFFF"
+    },
+    "accent.wood.dark": {
+      "light": "#C08040",
+      "dark": "#C08040",
+      "contrast": "#00FFFF"
+    },
+    "accent.wood.light": {
+      "light": "#F3C98B",
+      "dark": "#F3C98B",
+      "contrast": "#FFFFFF"
+    },
+    "accent.yellow": {
+      "light": "#FFE680",
+      "dark": "#FFE680",
+      "contrast": "#FFFFFF"
+    },
+    "archive.back": {
+      "light": "#D68F21",
+      "dark": "#D68F21",
+      "contrast": "#00FFFF"
+    },
+    "archive.edge": {
+      "light": "#FFE9A8",
+      "dark": "#FFE9A8",
+      "contrast": "#FFFFFF"
+    },
+    "archive.front": {
+      "light": "#E3AE3A",
+      "dark": "#E3AE3A",
+      "contrast": "#00FFFF"
+    },
+    "archive.shade": {
+      "light": "#F6C85A",
+      "dark": "#F6C85A",
+      "contrast": "#FFFFFF"
+    },
+    "archive.tab": {
+      "light": "#48586A",
+      "dark": "#48586A",
+      "contrast": "#000000"
+    },
+    "archive.zipper": {
+      "light": "#4E5A68",
+      "dark": "#4E5A68",
+      "contrast": "#000000"
+    },
+    "avatar.blue.light": {
+      "light": "#D6E6F7",
+      "dark": "#D6E6F7",
+      "contrast": "#FFFFFF"
+    },
+    "avatar.blue.shade": {
+      "light": "#9FBEDF",
+      "dark": "#9FBEDF",
+      "contrast": "#FFFFFF"
+    },
+    "blue.050": {
+      "light": "#9EE7FF",
+      "dark": "#9EE7FF",
+      "contrast": "#FFFFFF"
+    },
+    "blue.100": {
+      "light": "#AEE2FA",
+      "dark": "#AEE2FA",
+      "contrast": "#FFFFFF"
+    },
+    "blue.1000": {
+      "light": "#0F2A6E",
+      "dark": "#0F2A6E",
+      "contrast": "#000000"
+    },
+    "blue.150": {
+      "light": "#6BEBF8",
+      "dark": "#6BEBF8",
+      "contrast": "#FFFFFF"
+    },
+    "blue.200": {
+      "light": "#8FE3FA",
+      "dark": "#8FE3FA",
+      "contrast": "#FFFFFF"
+    },
+    "blue.250": {
+      "light": "#6BD3FA",
+      "dark": "#6BD3FA",
+      "contrast": "#FFFFFF"
+    },
+    "blue.300": {
+      "light": "#5AB8FA",
+      "dark": "#5AB8FA",
+      "contrast": "#FFFFFF"
+    },
+    "blue.350": {
+      "light": "#4FB8FA",
+      "dark": "#4FB8FA",
+      "contrast": "#FFFFFF"
+    },
+    "blue.400": {
+      "light": "#40AEF5",
+      "dark": "#40AEF5",
+      "contrast": "#00FFFF"
+    },
+    "blue.450": {
+      "light": "#1B9BF0",
+      "dark": "#1B9BF0",
+      "contrast": "#00FFFF"
+    },
+    "blue.500": {
+      "light": "#7F91A6",
+      "dark": "#7F91A6",
+      "contrast": "#00FFFF"
+    },
+    "blue.550": {
+      "light": "#3B7CF0",
+      "dark": "#3B7CF0",
+      "contrast": "#00FFFF"
+    },
+    "blue.600": {
+      "light": "#1B74E2",
+      "dark": "#1B74E2",
+      "contrast": "#00FFFF"
+    },
+    "blue.650": {
+      "light": "#5B7087",
+      "dark": "#5B7087",
+      "contrast": "#000000"
+    },
+    "blue.700": {
+      "light": "#1B64D8",
+      "dark": "#1B64D8",
+      "contrast": "#000000"
+    },
+    "blue.750": {
+      "light": "#1450C8",
+      "dark": "#1450C8",
+      "contrast": "#000000"
+    },
+    "blue.800": {
+      "light": "#1B4FC8",
+      "dark": "#1B4FC8",
+      "contrast": "#000000"
+    },
+    "blue.850": {
+      "light": "#455970",
+      "dark": "#455970",
+      "contrast": "#000000"
+    },
+    "blue.900": {
+      "light": "#1B3F9E",
+      "dark": "#1B3F9E",
+      "contrast": "#000000"
+    },
+    "blue.950": {
+      "light": "#33465F",
+      "dark": "#33465F",
+      "contrast": "#000000"
+    },
+    "boot.tcg.edge": {
+      "light": "#065F46",
+      "dark": "#065F46",
+      "contrast": "#000000"
+    },
+    "boot.tcg.fill": {
+      "light": "#059669",
+      "dark": "#059669",
+      "contrast": "#00FFFF"
+    },
+    "boot.vbox.edge": {
+      "light": "#4C1D95",
+      "dark": "#4C1D95",
+      "contrast": "#000000"
+    },
+    "boot.vbox.fill": {
+      "light": "#7C3AED",
+      "dark": "#7C3AED",
+      "contrast": "#00FFFF"
+    },
+    "boot.whpx.edge": {
+      "light": "#B45309",
+      "dark": "#B45309",
+      "contrast": "#000000"
+    },
+    "boot.whpx.fill": {
+      "light": "#F59E0B",
+      "dark": "#F59E0B",
+      "contrast": "#00FFFF"
+    },
+    "cloud.sky": {
+      "light": "#7FD0FB",
+      "dark": "#7FD0FB",
+      "contrast": "#FFFFFF"
+    },
+    "drive.led": {
+      "light": "#20874B",
+      "dark": "#20874B",
+      "contrast": "#00FFFF"
+    },
+    "drive.optical": {
+      "light": "#8FD8F5",
+      "dark": "#8FD8F5",
+      "contrast": "#FFFFFF"
+    },
+    "drive.system.blue": {
+      "light": "#1858C8",
+      "dark": "#1858C8",
+      "contrast": "#000000"
+    },
+    "drive.system.edge": {
+      "light": "#566777",
+      "dark": "#566777",
+      "contrast": "#000000"
+    },
+    "drive.system.light": {
+      "light": "#2B9DEB",
+      "dark": "#2B9DEB",
+      "contrast": "#00FFFF"
+    },
+    "drive.system.mid": {
+      "light": "#197FDD",
+      "dark": "#197FDD",
+      "contrast": "#00FFFF"
+    },
+    "event.outline": {
+      "light": "#392A11",
+      "dark": "#392A11",
+      "contrast": "#000000"
+    },
+    "event.warning": {
+      "light": "#F0A21A",
+      "dark": "#F0A21A",
+      "contrast": "#FFFFFF"
+    },
+    "folder.desktop": {
+      "light": "#7CC4FF",
+      "dark": "#7CC4FF",
+      "contrast": "#FFFFFF"
+    },
+    "folder.documents": {
+      "light": "#9CCBFA",
+      "dark": "#9CCBFA",
+      "contrast": "#FFFFFF"
+    },
+    "folder.glyph.bottom": {
+      "light": "#1565D8",
+      "dark": "#1565D8",
+      "contrast": "#000000"
+    },
+    "folder.glyph.top": {
+      "light": "#3AA0F5",
+      "dark": "#3AA0F5",
+      "contrast": "#000000"
+    },
+    "folder.libraries": {
+      "light": "#FFB46B",
+      "dark": "#FFB46B",
+      "contrast": "#FFFFFF"
+    },
+    "folder.pictures": {
+      "light": "#E6F3FF",
+      "dark": "#E6F3FF",
+      "contrast": "#FFFFFF"
+    },
+    "folder.screenshots": {
+      "light": "#1859AF",
+      "dark": "#1859AF",
+      "contrast": "#000000"
+    },
+    "gallery.edge": {
+      "light": "#CBD5E0",
+      "dark": "#CBD5E0",
+      "contrast": "#FFFFFF"
+    },
+    "gallery.hill": {
+      "light": "#2BB463",
+      "dark": "#2BB463",
+      "contrast": "#00FFFF"
+    },
+    "gallery.paper": {
+      "light": "#F1F4F8",
+      "dark": "#F1F4F8",
+      "contrast": "#FFFFFF"
+    },
+    "glass.body.dark": {
+      "light": "#93B0D0",
+      "dark": "#93B0D0",
+      "contrast": "#00FFFF"
+    },
+    "glass.body.light": {
+      "light": "#E4F0FB",
+      "dark": "#E4F0FB",
+      "contrast": "#FFFFFF"
+    },
+    "glass.interior.dark": {
+      "light": "#4E6680",
+      "dark": "#4E6680",
+      "contrast": "#000000"
+    },
+    "glass.interior.light": {
+      "light": "#8CA6C2",
+      "dark": "#8CA6C2",
+      "contrast": "#000000"
+    },
+    "glass.rim.dark": {
+      "light": "#7D93AD",
+      "dark": "#7D93AD",
+      "contrast": "#00FFFF"
+    },
+    "glass.rim.light": {
+      "light": "#E8F0F8",
+      "dark": "#E8F0F8",
+      "contrast": "#00FFFF"
+    },
+    "glass.rim.reflection": {
+      "light": "#A9C0D8",
+      "dark": "#A9C0D8",
+      "contrast": "#00FFFF"
+    },
+    "glass.rim.shadow": {
+      "light": "#56708E",
+      "dark": "#56708E",
+      "contrast": "#00FFFF"
+    },
+    "glass.wall.reflection": {
+      "light": "#C3D8EE",
+      "dark": "#C3D8EE",
+      "contrast": "#FFFFFF"
+    },
+    "glass.wall.shade": {
+      "light": "#7C96B2",
+      "dark": "#7C96B2",
+      "contrast": "#00FFFF"
+    },
+    "image.hill.dark": {
+      "light": "#3FAE5A",
+      "dark": "#3FAE5A",
+      "contrast": "#00FFFF"
+    },
+    "image.hill.light": {
+      "light": "#7FD690",
+      "dark": "#7FD690",
+      "contrast": "#FFFFFF"
+    },
+    "image.sky.bottom": {
+      "light": "#1E88E5",
+      "dark": "#1E88E5",
+      "contrast": "#00FFFF"
+    },
+    "image.sky.top": {
+      "light": "#55C1FF",
+      "dark": "#55C1FF",
+      "contrast": "#FFFFFF"
+    },
+    "installer.blue.edge": {
+      "light": "#2484E8",
+      "dark": "#2484E8",
+      "contrast": "#00FFFF"
+    },
+    "installer.blue.face": {
+      "light": "#2389E8",
+      "dark": "#2389E8",
+      "contrast": "#00FFFF"
+    },
+    "installer.blue.shadow": {
+      "light": "#1767DC",
+      "dark": "#1767DC",
+      "contrast": "#000000"
+    },
+    "installer.cyan": {
+      "light": "#2BC6EE",
+      "dark": "#2BC6EE",
+      "contrast": "#FFFFFF"
+    },
+    "installer.wrapping.light": {
+      "light": "#F1C48B",
+      "dark": "#F1C48B",
+      "contrast": "#FFFFFF"
+    },
+    "installer.wrapping.shade": {
+      "light": "#AF783B",
+      "dark": "#AF783B",
+      "contrast": "#00FFFF"
+    },
+    "logo.blue.dark": {
+      "light": "#155CDE",
+      "dark": "#155CDE",
+      "contrast": "#00FFFF"
+    },
+    "logo.blue.light": {
+      "light": "#2EB5F0",
+      "dark": "#2EB5F0",
+      "contrast": "#00FFFF"
+    },
+    "logo.blue.mid": {
+      "light": "#2185E6",
+      "dark": "#2185E6",
+      "contrast": "#00FFFF"
+    },
+    "logo.bottom.end": {
+      "light": "#1E7BE4",
+      "dark": "#1E7BE4",
+      "contrast": "#FFFFFF"
+    },
+    "logo.bottom.start": {
+      "light": "#1558D6",
+      "dark": "#1558D6",
+      "contrast": "#FFFFFF"
+    },
+    "logo.left.end": {
+      "light": "#2A9AEE",
+      "dark": "#2A9AEE",
+      "contrast": "#00FFFF"
+    },
+    "logo.left.start": {
+      "light": "#1D79E4",
+      "dark": "#1D79E4",
+      "contrast": "#00FFFF"
+    },
+    "logo.right.end": {
+      "light": "#1B6FE0",
+      "dark": "#1B6FE0",
+      "contrast": "#FFFFFF"
+    },
+    "logo.right.start": {
+      "light": "#35A6F2",
+      "dark": "#35A6F2",
+      "contrast": "#FFFFFF"
+    },
+    "logo.shadow": {
+      "light": "#08245F",
+      "dark": "#08245F",
+      "contrast": "#000000"
+    },
+    "logo.top.end": {
+      "light": "#22B4E8",
+      "dark": "#22B4E8",
+      "contrast": "#00FFFF"
+    },
+    "logo.top.start": {
+      "light": "#5CE6F7",
+      "dark": "#5CE6F7",
+      "contrast": "#00FFFF"
+    },
+    "manila.back.bottom": {
+      "light": "#D9920F",
+      "dark": "#D9920F",
+      "contrast": "#FFFFFF"
+    },
+    "manila.back.top": {
+      "light": "#F0B429",
+      "dark": "#F0B429",
+      "contrast": "#FFFFFF"
+    },
+    "manila.edge": {
+      "light": "#B87A0C",
+      "dark": "#B87A0C",
+      "contrast": "#000000"
+    },
+    "manila.front.bottom": {
+      "light": "#F5B82E",
+      "dark": "#F5B82E",
+      "contrast": "#00FFFF"
+    },
+    "manila.front.top": {
+      "light": "#FFD75E",
+      "dark": "#FFD75E",
+      "contrast": "#00FFFF"
+    },
+    "manila.highlight": {
+      "light": "#FFE08A",
+      "dark": "#FFE08A",
+      "contrast": "#FFFFFF"
+    },
+    "manila.lip": {
+      "light": "#FFFCF0",
+      "dark": "#FFFCF0",
+      "contrast": "#FFFFFF"
+    },
+    "manila.open": {
+      "light": "#FFDC6E",
+      "dark": "#FFDC6E",
+      "contrast": "#FFFFFF"
+    },
+    "manila.paper": {
+      "light": "#FFF1B8",
+      "dark": "#FFF1B8",
+      "contrast": "#FFFFFF"
+    },
+    "manila.reflected": {
+      "light": "#FFF3CE",
+      "dark": "#FFF3CE",
+      "contrast": "#FFFFFF"
+    },
+    "manila.shadow": {
+      "light": "#3A2A00",
+      "dark": "#3A2A00",
+      "contrast": "#000000"
+    },
+    "manila.tab": {
+      "light": "#E8A317",
+      "dark": "#E8A317",
+      "contrast": "#FFFFFF"
+    },
+    "monitor.screen.dark": {
+      "light": "#0F1622",
+      "dark": "#0F1622",
+      "contrast": "#000000"
+    },
+    "monitor.screen.light": {
+      "light": "#1E2A3A",
+      "dark": "#1E2A3A",
+      "contrast": "#000000"
+    },
+    "network.monitor.blue": {
+      "light": "#227BD9",
+      "dark": "#227BD9",
+      "contrast": "#00FFFF"
+    },
+    "network.monitor.edge": {
+      "light": "#687C94",
+      "dark": "#687C94",
+      "contrast": "#00FFFF"
+    },
+    "neutral.020": {
+      "light": "#F4F7FA",
+      "dark": "#F4F7FA",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.040": {
+      "light": "#F2F5F9",
+      "dark": "#F2F5F9",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.060": {
+      "light": "#DBF3FF",
+      "dark": "#DBF3FF",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.080": {
+      "light": "#E9EDF2",
+      "dark": "#E9EDF2",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.100": {
+      "light": "#E6EBF1",
+      "dark": "#E6EBF1",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.124": {
+      "light": "#E3E9F0",
+      "dark": "#E3E9F0",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.148": {
+      "light": "#E2E8EF",
+      "dark": "#E2E8EF",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.172": {
+      "light": "#DCE6F2",
+      "dark": "#DCE6F2",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.196": {
+      "light": "#DDE3EA",
+      "dark": "#DDE3EA",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.220": {
+      "light": "#DCE3EB",
+      "dark": "#DCE3EB",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.244": {
+      "light": "#D6DEE8",
+      "dark": "#D6DEE8",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.268": {
+      "light": "#D5DBE3",
+      "dark": "#D5DBE3",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.292": {
+      "light": "#C9D3DE",
+      "dark": "#C9D3DE",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.316": {
+      "light": "#C9D1DB",
+      "dark": "#C9D1DB",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.340": {
+      "light": "#C6CFD9",
+      "dark": "#C6CFD9",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.364": {
+      "light": "#C3CEDA",
+      "dark": "#C3CEDA",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.388": {
+      "light": "#B8C5D3",
+      "dark": "#B8C5D3",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.412": {
+      "light": "#AEBCCB",
+      "dark": "#AEBCCB",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.436": {
+      "light": "#AEB7C2",
+      "dark": "#AEB7C2",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.460": {
+      "light": "#A9B7C7",
+      "dark": "#A9B7C7",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.484": {
+      "light": "#A7B2BF",
+      "dark": "#A7B2BF",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.508": {
+      "light": "#9FB0C4",
+      "dark": "#9FB0C4",
+      "contrast": "#FFFFFF"
+    },
+    "neutral.532": {
+      "light": "#9AA8B8",
+      "dark": "#9AA8B8",
+      "contrast": "#00FFFF"
+    },
+    "neutral.556": {
+      "light": "#8E99A6",
+      "dark": "#8E99A6",
+      "contrast": "#00FFFF"
+    },
+    "neutral.580": {
+      "light": "#8A98AA",
+      "dark": "#8A98AA",
+      "contrast": "#00FFFF"
+    },
+    "neutral.604": {
+      "light": "#8C97A4",
+      "dark": "#8C97A4",
+      "contrast": "#00FFFF"
+    },
+    "neutral.628": {
+      "light": "#8A94A0",
+      "dark": "#8A94A0",
+      "contrast": "#00FFFF"
+    },
+    "neutral.652": {
+      "light": "#8393A7",
+      "dark": "#8393A7",
+      "contrast": "#00FFFF"
+    },
+    "neutral.676": {
+      "light": "#8293A7",
+      "dark": "#8293A7",
+      "contrast": "#00FFFF"
+    },
+    "neutral.700": {
+      "light": "#7E8895",
+      "dark": "#7E8895",
+      "contrast": "#00FFFF"
+    },
+    "neutral.724": {
+      "light": "#5D6B7C",
+      "dark": "#5D6B7C",
+      "contrast": "#000000"
+    },
+    "neutral.748": {
+      "light": "#5C6B7A",
+      "dark": "#5C6B7A",
+      "contrast": "#000000"
+    },
+    "neutral.772": {
+      "light": "#5E6A78",
+      "dark": "#5E6A78",
+      "contrast": "#000000"
+    },
+    "neutral.796": {
+      "light": "#536579",
+      "dark": "#536579",
+      "contrast": "#000000"
+    },
+    "neutral.820": {
+      "light": "#4A5768",
+      "dark": "#4A5768",
+      "contrast": "#000000"
+    },
+    "neutral.900": {
+      "light": "#3D4753",
+      "dark": "#3D4753",
+      "contrast": "#000000"
+    },
+    "neutral.950": {
+      "light": "#344455",
+      "dark": "#344455",
+      "contrast": "#000000"
+    },
+    "package.edge": {
+      "light": "#9A6224",
+      "dark": "#9A6224",
+      "contrast": "#000000"
+    },
+    "package.face": {
+      "light": "#F4C789",
+      "dark": "#F4C789",
+      "contrast": "#FFFFFF"
+    },
+    "package.paper": {
+      "light": "#FFE1AE",
+      "dark": "#FFE1AE",
+      "contrast": "#FFFFFF"
+    },
+    "package.shade": {
+      "light": "#AA7137",
+      "dark": "#AA7137",
+      "contrast": "#00FFFF"
+    },
+    "package.side": {
+      "light": "#CE9957",
+      "dark": "#CE9957",
+      "contrast": "#00FFFF"
+    },
+    "paper.facet.005": {
+      "light": "#FEFEFF",
+      "dark": "#FEFEFF",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.010": {
+      "light": "#FEFEFE",
+      "dark": "#FEFEFE",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.015": {
+      "light": "#FDFEFE",
+      "dark": "#FDFEFE",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.020": {
+      "light": "#FCFDFD",
+      "dark": "#FCFDFD",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.025": {
+      "light": "#FCFCFD",
+      "dark": "#FCFCFD",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.030": {
+      "light": "#FBFCFD",
+      "dark": "#FBFCFD",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.035": {
+      "light": "#FAFBFC",
+      "dark": "#FAFBFC",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.040": {
+      "light": "#F9FAFB",
+      "dark": "#F9FAFB",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.045": {
+      "light": "#F8FAFB",
+      "dark": "#F8FAFB",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.050": {
+      "light": "#F8F9FB",
+      "dark": "#F8F9FB",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.055": {
+      "light": "#F7F9FA",
+      "dark": "#F7F9FA",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.060": {
+      "light": "#F7F8FA",
+      "dark": "#F7F8FA",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.065": {
+      "light": "#F6F8FA",
+      "dark": "#F6F8FA",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.070": {
+      "light": "#F6F7F9",
+      "dark": "#F6F7F9",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.075": {
+      "light": "#F5F7F9",
+      "dark": "#F5F7F9",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.080": {
+      "light": "#F5F6F8",
+      "dark": "#F5F6F8",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.085": {
+      "light": "#F4F6F8",
+      "dark": "#F4F6F8",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.090": {
+      "light": "#F3F5F8",
+      "dark": "#F3F5F8",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.095": {
+      "light": "#F3F5F7",
+      "dark": "#F3F5F7",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.100": {
+      "light": "#F1F4F6",
+      "dark": "#F1F4F6",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.105": {
+      "light": "#F1F3F6",
+      "dark": "#F1F3F6",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.110": {
+      "light": "#F0F3F6",
+      "dark": "#F0F3F6",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.115": {
+      "light": "#F0F2F5",
+      "dark": "#F0F2F5",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.120": {
+      "light": "#EFF2F5",
+      "dark": "#EFF2F5",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.125": {
+      "light": "#EEF1F5",
+      "dark": "#EEF1F5",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.130": {
+      "light": "#EEF1F4",
+      "dark": "#EEF1F4",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.135": {
+      "light": "#EEF0F4",
+      "dark": "#EEF0F4",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.140": {
+      "light": "#EDF0F4",
+      "dark": "#EDF0F4",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.145": {
+      "light": "#ECEFF3",
+      "dark": "#ECEFF3",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.150": {
+      "light": "#EBEFF3",
+      "dark": "#EBEFF3",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.155": {
+      "light": "#EBEEF3",
+      "dark": "#EBEEF3",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.160": {
+      "light": "#EBEEF2",
+      "dark": "#EBEEF2",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.165": {
+      "light": "#EAEEF2",
+      "dark": "#EAEEF2",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.170": {
+      "light": "#EAEDF2",
+      "dark": "#EAEDF2",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.175": {
+      "light": "#E9EDF1",
+      "dark": "#E9EDF1",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.180": {
+      "light": "#E9ECF1",
+      "dark": "#E9ECF1",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.185": {
+      "light": "#E8ECF1",
+      "dark": "#E8ECF1",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.190": {
+      "light": "#E8EBF0",
+      "dark": "#E8EBF0",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.195": {
+      "light": "#E7EBF0",
+      "dark": "#E7EBF0",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.200": {
+      "light": "#E5EAEF",
+      "dark": "#E5EAEF",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.205": {
+      "light": "#E5E9EF",
+      "dark": "#E5E9EF",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.210": {
+      "light": "#E3E9F1",
+      "dark": "#E3E9F1",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.215": {
+      "light": "#E4E8EE",
+      "dark": "#E4E8EE",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.220": {
+      "light": "#E3E8EE",
+      "dark": "#E3E8EE",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.225": {
+      "light": "#E3E8ED",
+      "dark": "#E3E8ED",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.230": {
+      "light": "#E2E7ED",
+      "dark": "#E2E7ED",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.235": {
+      "light": "#E1E6EC",
+      "dark": "#E1E6EC",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.240": {
+      "light": "#E1E5EC",
+      "dark": "#E1E5EC",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.245": {
+      "light": "#E0E5EC",
+      "dark": "#E0E5EC",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.250": {
+      "light": "#E0E5EB",
+      "dark": "#E0E5EB",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.255": {
+      "light": "#DFE5EB",
+      "dark": "#DFE5EB",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.260": {
+      "light": "#DFE4EB",
+      "dark": "#DFE4EB",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.265": {
+      "light": "#DEE3EA",
+      "dark": "#DEE3EA",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.270": {
+      "light": "#DDE2EA",
+      "dark": "#DDE2EA",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.275": {
+      "light": "#DDE2E9",
+      "dark": "#DDE2E9",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.280": {
+      "light": "#DCE2E9",
+      "dark": "#DCE2E9",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.285": {
+      "light": "#DBE1E9",
+      "dark": "#DBE1E9",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.290": {
+      "light": "#DBE1E8",
+      "dark": "#DBE1E8",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.295": {
+      "light": "#D9E0E7",
+      "dark": "#D9E0E7",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.300": {
+      "light": "#D8DFE7",
+      "dark": "#D8DFE7",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.305": {
+      "light": "#D8DEE7",
+      "dark": "#D8DEE7",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.310": {
+      "light": "#D7DEE6",
+      "dark": "#D7DEE6",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.315": {
+      "light": "#D7DDE6",
+      "dark": "#D7DDE6",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.320": {
+      "light": "#D6DDE5",
+      "dark": "#D6DDE5",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.325": {
+      "light": "#D6DCE5",
+      "dark": "#D6DCE5",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.330": {
+      "light": "#D5DCE4",
+      "dark": "#D5DCE4",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.335": {
+      "light": "#D4DBE4",
+      "dark": "#D4DBE4",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.340": {
+      "light": "#D3DAE3",
+      "dark": "#D3DAE3",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.345": {
+      "light": "#D2DAE3",
+      "dark": "#D2DAE3",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.350": {
+      "light": "#D2D9E2",
+      "dark": "#D2D9E2",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.355": {
+      "light": "#D1D8E2",
+      "dark": "#D1D8E2",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.360": {
+      "light": "#D0D8E2",
+      "dark": "#D0D8E2",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.365": {
+      "light": "#D0D8E1",
+      "dark": "#D0D8E1",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.370": {
+      "light": "#D0D7E1",
+      "dark": "#D0D7E1",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.375": {
+      "light": "#CFD7E1",
+      "dark": "#CFD7E1",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.380": {
+      "light": "#CED6E1",
+      "dark": "#CED6E1",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.385": {
+      "light": "#CED6E0",
+      "dark": "#CED6E0",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.390": {
+      "light": "#CDD5E0",
+      "dark": "#CDD5E0",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.395": {
+      "light": "#CCD4DF",
+      "dark": "#CCD4DF",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.400": {
+      "light": "#CBD4DF",
+      "dark": "#CBD4DF",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.405": {
+      "light": "#CBD4DE",
+      "dark": "#CBD4DE",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.410": {
+      "light": "#CBD3DE",
+      "dark": "#CBD3DE",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.415": {
+      "light": "#CAD3DE",
+      "dark": "#CAD3DE",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.420": {
+      "light": "#CAD2DE",
+      "dark": "#CAD2DE",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.425": {
+      "light": "#C9D2DD",
+      "dark": "#C9D2DD",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.430": {
+      "light": "#C8D1DD",
+      "dark": "#C8D1DD",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.435": {
+      "light": "#C8D1DC",
+      "dark": "#C8D1DC",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.440": {
+      "light": "#C7D0DC",
+      "dark": "#C7D0DC",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.445": {
+      "light": "#C6CFDB",
+      "dark": "#C6CFDB",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.450": {
+      "light": "#C5CFDB",
+      "dark": "#C5CFDB",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.455": {
+      "light": "#C5CEDB",
+      "dark": "#C5CEDB",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.460": {
+      "light": "#C4CEDA",
+      "dark": "#C4CEDA",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.465": {
+      "light": "#C4CDDA",
+      "dark": "#C4CDDA",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.470": {
+      "light": "#C2CCD9",
+      "dark": "#C2CCD9",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.475": {
+      "light": "#C2CCD8",
+      "dark": "#C2CCD8",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.480": {
+      "light": "#C1CBD8",
+      "dark": "#C1CBD8",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.485": {
+      "light": "#C0CAD8",
+      "dark": "#C0CAD8",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.490": {
+      "light": "#C0CAD7",
+      "dark": "#C0CAD7",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.495": {
+      "light": "#BFCAD7",
+      "dark": "#BFCAD7",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.500": {
+      "light": "#BFC9D7",
+      "dark": "#BFC9D7",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.505": {
+      "light": "#BEC9D6",
+      "dark": "#BEC9D6",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.510": {
+      "light": "#BEC8D6",
+      "dark": "#BEC8D6",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.515": {
+      "light": "#BCC7D5",
+      "dark": "#BCC7D5",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.520": {
+      "light": "#BBC6D4",
+      "dark": "#BBC6D4",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.525": {
+      "light": "#BAC5D3",
+      "dark": "#BAC5D3",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.530": {
+      "light": "#B9C5D3",
+      "dark": "#B9C5D3",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.535": {
+      "light": "#B9C4D3",
+      "dark": "#B9C4D3",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.540": {
+      "light": "#B8C4D3",
+      "dark": "#B8C4D3",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.545": {
+      "light": "#B8C3D2",
+      "dark": "#B8C3D2",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.550": {
+      "light": "#B7C3D2",
+      "dark": "#B7C3D2",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.555": {
+      "light": "#B6C2D1",
+      "dark": "#B6C2D1",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.560": {
+      "light": "#B6C1D1",
+      "dark": "#B6C1D1",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.565": {
+      "light": "#B5C1D1",
+      "dark": "#B5C1D1",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.570": {
+      "light": "#B5C1D0",
+      "dark": "#B5C1D0",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.575": {
+      "light": "#B4C1D0",
+      "dark": "#B4C1D0",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.580": {
+      "light": "#B4C0D0",
+      "dark": "#B4C0D0",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.585": {
+      "light": "#B3C0D0",
+      "dark": "#B3C0D0",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.590": {
+      "light": "#B3C0CF",
+      "dark": "#B3C0CF",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.595": {
+      "light": "#B2BFCF",
+      "dark": "#B2BFCF",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.600": {
+      "light": "#AFBCCD",
+      "dark": "#AFBCCD",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.605": {
+      "light": "#AEBBCC",
+      "dark": "#AEBBCC",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.610": {
+      "light": "#ACBACB",
+      "dark": "#ACBACB",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.615": {
+      "light": "#AAB8CA",
+      "dark": "#AAB8CA",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.620": {
+      "light": "#AAB8C9",
+      "dark": "#AAB8C9",
+      "contrast": "#FFFFFF"
+    },
+    "paper.facet.625": {
+      "light": "#9DAEC3",
+      "dark": "#9DAEC3",
+      "contrast": "#00FFFF"
+    },
+    "paper.facet.630": {
+      "light": "#8FA2BA",
+      "dark": "#8FA2BA",
+      "contrast": "#00FFFF"
+    },
+    "paper.font": {
+      "light": "#4F8DF0",
+      "dark": "#4F8DF0",
+      "contrast": "#00FFFF"
+    },
+    "paper.text": {
+      "light": "#6B7888",
+      "dark": "#6B7888",
+      "contrast": "#000000"
+    },
+    "paper.white": {
+      "light": "#FFFFFF",
+      "dark": "#FFFFFF",
+      "contrast": "#FFFFFF"
+    },
+    "pdf.red.dark": {
+      "light": "#D2352B",
+      "dark": "#D2352B",
+      "contrast": "#00FFFF"
+    },
+    "pdf.red.light": {
+      "light": "#FF7A6E",
+      "dark": "#FF7A6E",
+      "contrast": "#00FFFF"
+    },
+    "recovery.edge": {
+      "light": "#6E86A3",
+      "dark": "#6E86A3",
+      "contrast": "#00FFFF"
+    },
+    "recovery.paper": {
+      "light": "#F2F7FC",
+      "dark": "#F2F7FC",
+      "contrast": "#FFFFFF"
+    },
+    "registry.edge": {
+      "light": "#0F766E",
+      "dark": "#0F766E",
+      "contrast": "#000000"
+    },
+    "registry.face": {
+      "light": "#14B8A6",
+      "dark": "#14B8A6",
+      "contrast": "#00FFFF"
+    },
+    "registry.glint": {
+      "light": "#5EEAD4",
+      "dark": "#5EEAD4",
+      "contrast": "#FFFFFF"
+    },
+    "registry.glow": {
+      "light": "#78E6D5",
+      "dark": "#78E6D5",
+      "contrast": "#FFFFFF"
+    },
+    "registry.light": {
+      "light": "#C2FEF2",
+      "dark": "#C2FEF2",
+      "contrast": "#FFFFFF"
+    },
+    "registry.shade": {
+      "light": "#5AA199",
+      "dark": "#5AA199",
+      "contrast": "#00FFFF"
+    },
+    "registry.shadow": {
+      "light": "#014E48",
+      "dark": "#014E48",
+      "contrast": "#000000"
+    },
+    "registry.teal.dark": {
+      "light": "#078C7D",
+      "dark": "#078C7D",
+      "contrast": "#00FFFF"
+    },
+    "registry.teal.mid": {
+      "light": "#0BC0AB",
+      "dark": "#0BC0AB",
+      "contrast": "#00FFFF"
+    },
+    "settings.devices": {
+      "light": "#123F99",
+      "dark": "#123F99",
+      "contrast": "#000000"
+    },
+    "settings.gaming.dark": {
+      "light": "#3F4A58",
+      "dark": "#3F4A58",
+      "contrast": "#000000"
+    },
+    "settings.gaming.light": {
+      "light": "#7C8A9C",
+      "dark": "#7C8A9C",
+      "contrast": "#00FFFF"
+    },
+    "settings.gear.blue": {
+      "light": "#2886E9",
+      "dark": "#2886E9",
+      "contrast": "#00FFFF"
+    },
+    "settings.gear.light": {
+      "light": "#A7B1BD",
+      "dark": "#A7B1BD",
+      "contrast": "#FFFFFF"
+    },
+    "settings.gear.shade": {
+      "light": "#667281",
+      "dark": "#667281",
+      "contrast": "#00FFFF"
+    },
+    "settings.personalize.blue": {
+      "light": "#3B6CF0",
+      "dark": "#3B6CF0",
+      "contrast": "#00FFFF"
+    },
+    "settings.personalize.pink": {
+      "light": "#F05AC8",
+      "dark": "#F05AC8",
+      "contrast": "#00FFFF"
+    },
+    "settings.personalize.rose": {
+      "light": "#F58FB0",
+      "dark": "#F58FB0",
+      "contrast": "#FFFFFF"
+    },
+    "snapshot.blue": {
+      "light": "#338DDE",
+      "dark": "#338DDE",
+      "contrast": "#00FFFF"
+    },
+    "snapshot.rim": {
+      "light": "#CED9E6",
+      "dark": "#CED9E6",
+      "contrast": "#FFFFFF"
+    },
+    "snapshot.sky": {
+      "light": "#9FE0FF",
+      "dark": "#9FE0FF",
+      "contrast": "#FFFFFF"
+    },
+    "terminal.prompt": {
+      "light": "#40DAF2",
+      "dark": "#40DAF2",
+      "contrast": "#00FFFF"
+    },
+    "terminal.rim": {
+      "light": "#56616F",
+      "dark": "#56616F",
+      "contrast": "#FFFFFF"
+    },
+    "terminal.slate.bottom": {
+      "light": "#1E252E",
+      "dark": "#1E252E",
+      "contrast": "#000000"
+    },
+    "terminal.slate.top": {
+      "light": "#3A4452",
+      "dark": "#3A4452",
+      "contrast": "#000000"
+    }
+  },
+  "usage": {
+    "stop-color": {
+      "#3A4452": [
+        "icons/src/camera.16.svg",
+        "icons/src/camera.24.svg",
+        "icons/src/camera.svg",
+        "icons/src/computer.16.svg",
+        "icons/src/computer.24.svg",
+        "icons/src/computer_management.16.svg",
+        "icons/src/computer_management.24.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/device_camera.16.svg",
+        "icons/src/device_camera.24.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_manager.16.svg",
+        "icons/src/device_manager.24.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/device_speakers.16.svg",
+        "icons/src/device_speakers.24.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/live_captions.16.svg",
+        "icons/src/live_captions.24.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/network.16.svg",
+        "icons/src/network.24.svg",
+        "icons/src/network_computer.16.svg",
+        "icons/src/network_computer.24.svg",
+        "icons/src/resource_monitor.16.svg",
+        "icons/src/resource_monitor.24.svg",
+        "icons/src/resource_monitor.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_system.16.svg",
+        "icons/src/settings_system.24.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/system_information.16.svg",
+        "icons/src/system_information.24.svg",
+        "icons/src/system_information.svg",
+        "icons/src/terminal.16.svg",
+        "icons/src/terminal.24.svg",
+        "icons/src/terminal.svg"
+      ],
+      "#1E252E": [
+        "icons/src/camera.16.svg",
+        "icons/src/camera.24.svg",
+        "icons/src/camera.svg",
+        "icons/src/computer.16.svg",
+        "icons/src/computer.24.svg",
+        "icons/src/computer_management.16.svg",
+        "icons/src/computer_management.24.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/device_camera.16.svg",
+        "icons/src/device_camera.24.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_manager.16.svg",
+        "icons/src/device_manager.24.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/device_speakers.16.svg",
+        "icons/src/device_speakers.24.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/live_captions.16.svg",
+        "icons/src/live_captions.24.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/network.16.svg",
+        "icons/src/network.24.svg",
+        "icons/src/network_computer.16.svg",
+        "icons/src/network_computer.24.svg",
+        "icons/src/resource_monitor.16.svg",
+        "icons/src/resource_monitor.24.svg",
+        "icons/src/resource_monitor.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_system.16.svg",
+        "icons/src/settings_system.24.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/system_information.16.svg",
+        "icons/src/system_information.24.svg",
+        "icons/src/system_information.svg",
+        "icons/src/terminal.16.svg",
+        "icons/src/terminal.24.svg",
+        "icons/src/terminal.svg"
+      ],
+      "#D6DEE8": [
+        "icons/src/camera.16.svg",
+        "icons/src/camera.24.svg",
+        "icons/src/camera.svg",
+        "icons/src/device_camera.16.svg",
+        "icons/src/device_camera.24.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/home.16.svg",
+        "icons/src/home.24.svg",
+        "icons/src/home.svg",
+        "icons/src/services.16.svg",
+        "icons/src/services.24.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_apps.16.svg",
+        "icons/src/settings_apps.24.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/task_manager.16.svg",
+        "icons/src/task_manager.24.svg",
+        "icons/src/task_manager.svg",
+        "icons/src/task_scheduler.16.svg",
+        "icons/src/task_scheduler.24.svg",
+        "icons/src/task_scheduler.svg"
+      ],
+      "#8A98AA": [
+        "icons/src/camera.16.svg",
+        "icons/src/camera.24.svg",
+        "icons/src/camera.svg",
+        "icons/src/device_camera.16.svg",
+        "icons/src/device_camera.24.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/drive_optical.16.svg",
+        "icons/src/drive_optical.24.svg",
+        "icons/src/file_disk_image.16.svg",
+        "icons/src/file_disk_image.24.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/store.svg",
+        "icons/src/windows_tools.24.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#3B7CF0": [
+        "icons/src/camera.16.svg",
+        "icons/src/camera.24.svg",
+        "icons/src/camera.svg",
+        "icons/src/device_camera.16.svg",
+        "icons/src/device_camera.24.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/file_video.16.svg",
+        "icons/src/file_video.24.svg",
+        "icons/src/file_video.svg",
+        "icons/src/home.svg",
+        "icons/src/settings_system.16.svg",
+        "icons/src/settings_system.24.svg",
+        "icons/src/settings_system.svg"
+      ],
+      "#0F2A6E": [
+        "icons/src/camera.16.svg",
+        "icons/src/camera.24.svg",
+        "icons/src/camera.svg",
+        "icons/src/device_camera.16.svg",
+        "icons/src/device_camera.24.svg",
+        "icons/src/device_camera.svg"
+      ],
+      "#FFFFFF": [
+        "icons/src/camera.24.svg",
+        "icons/src/camera.svg",
+        "icons/src/control_panel.16.svg",
+        "icons/src/control_panel.24.svg",
+        "icons/src/control_panel.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_printer.16.svg",
+        "icons/src/device_printer.24.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/dll_default.16.svg",
+        "icons/src/dll_default.24.svg",
+        "icons/src/dll_default.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/event_viewer.16.svg",
+        "icons/src/event_viewer.24.svg",
+        "icons/src/event_viewer.svg",
+        "icons/src/exe_default.16.svg",
+        "icons/src/exe_default.24.svg",
+        "icons/src/exe_default.svg",
+        "icons/src/file_audio.16.svg",
+        "icons/src/file_audio.24.svg",
+        "icons/src/file_audio.svg",
+        "icons/src/file_calendar.16.svg",
+        "icons/src/file_calendar.24.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/file_code.16.svg",
+        "icons/src/file_code.24.svg",
+        "icons/src/file_code.svg",
+        "icons/src/file_default.16.svg",
+        "icons/src/file_default.24.svg",
+        "icons/src/file_default.svg",
+        "icons/src/file_disk_image.16.svg",
+        "icons/src/file_disk_image.24.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/file_document.16.svg",
+        "icons/src/file_document.24.svg",
+        "icons/src/file_document.svg",
+        "icons/src/file_email.16.svg",
+        "icons/src/file_email.24.svg",
+        "icons/src/file_email.svg",
+        "icons/src/file_font.16.svg",
+        "icons/src/file_font.24.svg",
+        "icons/src/file_font.svg",
+        "icons/src/file_image.16.svg",
+        "icons/src/file_image.24.svg",
+        "icons/src/file_image.svg",
+        "icons/src/file_package.16.svg",
+        "icons/src/file_package.24.svg",
+        "icons/src/file_package.svg",
+        "icons/src/file_pdf.16.svg",
+        "icons/src/file_pdf.24.svg",
+        "icons/src/file_pdf.svg",
+        "icons/src/file_recovery.16.svg",
+        "icons/src/file_recovery.24.svg",
+        "icons/src/file_recovery.svg",
+        "icons/src/file_video.16.svg",
+        "icons/src/file_video.24.svg",
+        "icons/src/file_video.svg",
+        "icons/src/gallery.16.svg",
+        "icons/src/gallery.24.svg",
+        "icons/src/gallery.svg",
+        "icons/src/home.16.svg",
+        "icons/src/home.24.svg",
+        "icons/src/home.svg",
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg",
+        "icons/src/installer.svg",
+        "icons/src/narrator.16.svg",
+        "icons/src/narrator.24.svg",
+        "icons/src/narrator.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.16.svg",
+        "icons/src/recycle_bin_full.24.svg",
+        "icons/src/recycle_bin_full.svg",
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg",
+        "icons/src/security.16.svg",
+        "icons/src/security.24.svg",
+        "icons/src/security.svg",
+        "icons/src/settings_accessibility.16.svg",
+        "icons/src/settings_accessibility.24.svg",
+        "icons/src/settings_accessibility.svg",
+        "icons/src/settings_time_language.16.svg",
+        "icons/src/settings_time_language.24.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/system_information.16.svg",
+        "icons/src/system_information.24.svg",
+        "icons/src/system_information.svg",
+        "icons/src/task_scheduler.16.svg",
+        "icons/src/task_scheduler.24.svg",
+        "icons/src/task_scheduler.svg",
+        "icons/src/text_file.16.svg",
+        "icons/src/text_file.24.svg",
+        "icons/src/text_file.svg",
+        "icons/src/voice_access.16.svg",
+        "icons/src/voice_access.24.svg",
+        "icons/src/voice_access.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#FF8A80": [
+        "icons/src/camera.24.svg",
+        "icons/src/camera.svg",
+        "icons/src/settings_gaming.16.svg",
+        "icons/src/settings_gaming.24.svg",
+        "icons/src/settings_gaming.svg"
+      ],
+      "#D93A30": [
+        "icons/src/camera.24.svg",
+        "icons/src/camera.svg",
+        "icons/src/event_viewer.svg"
+      ],
+      "#7FD0FB": [
+        "icons/src/cloud_files.16.svg",
+        "icons/src/cloud_files.24.svg",
+        "icons/src/cloud_files.svg"
+      ],
+      "#1B64D8": [
+        "icons/src/cloud_files.16.svg",
+        "icons/src/cloud_files.24.svg",
+        "icons/src/cloud_files.svg",
+        "icons/src/control_panel.16.svg",
+        "icons/src/control_panel.24.svg",
+        "icons/src/drive_removable.16.svg",
+        "icons/src/drive_removable.24.svg",
+        "icons/src/folder_desktop.16.svg",
+        "icons/src/folder_desktop.24.svg",
+        "icons/src/folder_documents.16.svg",
+        "icons/src/folder_documents.24.svg",
+        "icons/src/folder_pictures.16.svg",
+        "icons/src/folder_pictures.24.svg",
+        "icons/src/folder_videos.16.svg",
+        "icons/src/folder_videos.24.svg",
+        "icons/src/network.16.svg",
+        "icons/src/network.24.svg",
+        "icons/src/settings_accessibility.16.svg",
+        "icons/src/settings_accessibility.24.svg",
+        "icons/src/settings_accounts.16.svg",
+        "icons/src/settings_accounts.24.svg",
+        "icons/src/settings_accounts.svg",
+        "icons/src/settings_devices.16.svg",
+        "icons/src/settings_devices.24.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_network.16.svg",
+        "icons/src/settings_network.24.svg",
+        "icons/src/settings_network.svg",
+        "icons/src/settings_time_language.16.svg",
+        "icons/src/settings_time_language.24.svg",
+        "icons/src/settings_update.16.svg",
+        "icons/src/settings_update.24.svg",
+        "icons/src/settings_update.svg",
+        "icons/src/user_avatar_default.16.svg",
+        "icons/src/user_avatar_default.24.svg",
+        "icons/src/user_avatar_default.svg",
+        "icons/src/user_folder.16.svg",
+        "icons/src/user_folder.24.svg",
+        "icons/src/widgets.16.svg",
+        "icons/src/widgets.24.svg",
+        "icons/src/widgets.svg"
+      ],
+      "#4FB8FA": [
+        "icons/src/computer.16.svg",
+        "icons/src/computer.24.svg",
+        "icons/src/computer_management.16.svg",
+        "icons/src/computer_management.24.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/control_panel.16.svg",
+        "icons/src/control_panel.24.svg",
+        "icons/src/device_manager.16.svg",
+        "icons/src/device_manager.24.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/drive_removable.16.svg",
+        "icons/src/drive_removable.24.svg",
+        "icons/src/home.svg",
+        "icons/src/network.16.svg",
+        "icons/src/network.24.svg",
+        "icons/src/network_computer.16.svg",
+        "icons/src/network_computer.24.svg",
+        "icons/src/system_information.16.svg",
+        "icons/src/system_information.24.svg",
+        "icons/src/system_information.svg"
+      ],
+      "#1B4FC8": [
+        "icons/src/computer.16.svg",
+        "icons/src/computer.24.svg",
+        "icons/src/computer_management.16.svg",
+        "icons/src/computer_management.24.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/device_manager.16.svg",
+        "icons/src/device_manager.24.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/network.16.svg",
+        "icons/src/network.24.svg",
+        "icons/src/network_computer.16.svg",
+        "icons/src/network_computer.24.svg",
+        "icons/src/system_information.16.svg",
+        "icons/src/system_information.24.svg",
+        "icons/src/system_information.svg"
+      ],
+      "#AEB7C2": [
+        "icons/src/computer.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg"
+      ],
+      "#7E8895": [
+        "icons/src/computer.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg"
+      ],
+      "#2EB5F0": [
+        "icons/src/computer.svg",
+        "icons/src/file_explorer.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg"
+      ],
+      "#2185E6": [
+        "icons/src/computer.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg"
+      ],
+      "#155CDE": [
+        "icons/src/computer.svg",
+        "icons/src/file_explorer.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg"
+      ],
+      "#8A94A0": [
+        "icons/src/computer.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg"
+      ],
+      "#5E6A78": [
+        "icons/src/computer.svg",
+        "icons/src/dll_default.svg",
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg"
+      ],
+      "#8393A7": [
+        "icons/src/computer_management.16.svg",
+        "icons/src/computer_management.24.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/dll_default.16.svg",
+        "icons/src/dll_default.24.svg",
+        "icons/src/services.16.svg",
+        "icons/src/services.24.svg",
+        "icons/src/services.svg",
+        "icons/src/settings.16.svg",
+        "icons/src/settings.24.svg",
+        "icons/src/windows_tools.24.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#536579": [
+        "icons/src/computer_management.16.svg",
+        "icons/src/computer_management.24.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/dll_default.16.svg",
+        "icons/src/dll_default.24.svg",
+        "icons/src/services.16.svg",
+        "icons/src/services.24.svg",
+        "icons/src/services.svg",
+        "icons/src/settings.16.svg",
+        "icons/src/settings.24.svg",
+        "icons/src/windows_tools.24.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#344455": [
+        "icons/src/computer_management.16.svg",
+        "icons/src/computer_management.24.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/dll_default.16.svg",
+        "icons/src/dll_default.24.svg",
+        "icons/src/services.16.svg",
+        "icons/src/services.24.svg",
+        "icons/src/services.svg",
+        "icons/src/settings.16.svg",
+        "icons/src/settings.24.svg",
+        "icons/src/windows_tools.24.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#E6EBF1": [
+        "icons/src/computer_management.svg",
+        "icons/src/control_panel.svg",
+        "icons/src/device_camera.16.svg",
+        "icons/src/device_camera.24.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_keyboard.16.svg",
+        "icons/src/device_keyboard.24.svg",
+        "icons/src/device_keyboard.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/device_printer.16.svg",
+        "icons/src/device_printer.24.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/device_scanner.16.svg",
+        "icons/src/device_scanner.24.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/disk_management.16.svg",
+        "icons/src/disk_management.24.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/drive_fixed.16.svg",
+        "icons/src/drive_fixed.24.svg",
+        "icons/src/drive_network.16.svg",
+        "icons/src/drive_network.24.svg",
+        "icons/src/drive_optical.16.svg",
+        "icons/src/drive_optical.24.svg",
+        "icons/src/drive_removable.16.svg",
+        "icons/src/drive_removable.24.svg",
+        "icons/src/drive_removable.svg",
+        "icons/src/drive_system.16.svg",
+        "icons/src/drive_system.24.svg",
+        "icons/src/exe_default.svg",
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg",
+        "icons/src/installer.svg",
+        "icons/src/optimize_drives.16.svg",
+        "icons/src/optimize_drives.24.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/resource_monitor.svg",
+        "icons/src/settings_devices.16.svg",
+        "icons/src/settings_devices.24.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/snapshot_manager.16.svg",
+        "icons/src/snapshot_manager.24.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/system_information.svg"
+      ],
+      "#A9B7C7": [
+        "icons/src/computer_management.svg",
+        "icons/src/device_camera.16.svg",
+        "icons/src/device_camera.24.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/drive_removable.16.svg",
+        "icons/src/drive_removable.24.svg",
+        "icons/src/resource_monitor.svg",
+        "icons/src/settings_devices.16.svg",
+        "icons/src/settings_devices.24.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/system_information.svg"
+      ],
+      "#E3E9F0": [
+        "icons/src/control_panel.16.svg",
+        "icons/src/control_panel.24.svg",
+        "icons/src/device_printer.16.svg",
+        "icons/src/device_printer.24.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/dll_default.16.svg",
+        "icons/src/dll_default.24.svg",
+        "icons/src/event_viewer.16.svg",
+        "icons/src/event_viewer.24.svg",
+        "icons/src/event_viewer.svg",
+        "icons/src/exe_default.16.svg",
+        "icons/src/exe_default.24.svg",
+        "icons/src/file_audio.16.svg",
+        "icons/src/file_audio.24.svg",
+        "icons/src/file_calendar.16.svg",
+        "icons/src/file_calendar.24.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/file_code.16.svg",
+        "icons/src/file_code.24.svg",
+        "icons/src/file_default.16.svg",
+        "icons/src/file_default.24.svg",
+        "icons/src/file_disk_image.16.svg",
+        "icons/src/file_disk_image.24.svg",
+        "icons/src/file_document.16.svg",
+        "icons/src/file_document.24.svg",
+        "icons/src/file_email.16.svg",
+        "icons/src/file_email.24.svg",
+        "icons/src/file_email.svg",
+        "icons/src/file_font.16.svg",
+        "icons/src/file_font.24.svg",
+        "icons/src/file_image.16.svg",
+        "icons/src/file_image.24.svg",
+        "icons/src/file_package.16.svg",
+        "icons/src/file_package.24.svg",
+        "icons/src/file_pdf.16.svg",
+        "icons/src/file_pdf.24.svg",
+        "icons/src/file_video.16.svg",
+        "icons/src/file_video.24.svg",
+        "icons/src/gallery.16.svg",
+        "icons/src/gallery.24.svg",
+        "icons/src/gallery.svg",
+        "icons/src/narrator.16.svg",
+        "icons/src/narrator.24.svg",
+        "icons/src/narrator.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/settings_accessibility.16.svg",
+        "icons/src/settings_accessibility.24.svg",
+        "icons/src/settings_accessibility.svg",
+        "icons/src/settings_time_language.16.svg",
+        "icons/src/settings_time_language.24.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/task_scheduler.svg",
+        "icons/src/text_file.16.svg",
+        "icons/src/text_file.24.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#4A5768": [
+        "icons/src/device_camera.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/store.svg",
+        "icons/src/windows_tools.24.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#6FD98F": [
+        "icons/src/device_camera.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/file_package.svg",
+        "icons/src/file_recovery.16.svg",
+        "icons/src/file_recovery.24.svg",
+        "icons/src/file_recovery.svg",
+        "icons/src/installer.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/security.16.svg",
+        "icons/src/security.24.svg",
+        "icons/src/security.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/task_manager.svg",
+        "icons/src/widgets.16.svg",
+        "icons/src/widgets.24.svg",
+        "icons/src/widgets.svg"
+      ],
+      "#1E9E50": [
+        "icons/src/device_camera.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/file_package.svg",
+        "icons/src/file_recovery.16.svg",
+        "icons/src/file_recovery.24.svg",
+        "icons/src/file_recovery.svg",
+        "icons/src/installer.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/security.16.svg",
+        "icons/src/security.24.svg",
+        "icons/src/security.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/task_manager.svg",
+        "icons/src/widgets.16.svg",
+        "icons/src/widgets.24.svg",
+        "icons/src/widgets.svg"
+      ],
+      "#F2F5F9": [
+        "icons/src/device_generic.16.svg",
+        "icons/src/device_generic.24.svg",
+        "icons/src/device_generic.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/file_disk_image.svg"
+      ],
+      "#AEBCCB": [
+        "icons/src/device_generic.16.svg",
+        "icons/src/device_generic.24.svg",
+        "icons/src/device_generic.svg",
+        "icons/src/device_mouse.16.svg",
+        "icons/src/device_mouse.24.svg",
+        "icons/src/device_mouse.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/file_disk_image.svg"
+      ],
+      "#40AEF5": [
+        "icons/src/device_generic.16.svg",
+        "icons/src/device_generic.24.svg",
+        "icons/src/device_generic.svg",
+        "icons/src/device_mouse.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/drive_network.16.svg",
+        "icons/src/drive_network.24.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/narrator.svg",
+        "icons/src/network_computer.svg",
+        "icons/src/network_share.16.svg",
+        "icons/src/network_share.24.svg",
+        "icons/src/network_share.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_accessibility.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/system_information.16.svg",
+        "icons/src/system_information.24.svg",
+        "icons/src/system_information.svg",
+        "icons/src/task_scheduler.svg",
+        "icons/src/voice_access.16.svg",
+        "icons/src/voice_access.24.svg",
+        "icons/src/voice_access.svg"
+      ],
+      "#1B74E2": [
+        "icons/src/device_generic.16.svg",
+        "icons/src/device_generic.24.svg",
+        "icons/src/device_generic.svg",
+        "icons/src/device_mouse.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/drive_network.16.svg",
+        "icons/src/drive_network.24.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/event_viewer.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/narrator.svg",
+        "icons/src/network_computer.svg",
+        "icons/src/network_share.16.svg",
+        "icons/src/network_share.24.svg",
+        "icons/src/network_share.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_accessibility.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/system_information.16.svg",
+        "icons/src/system_information.24.svg",
+        "icons/src/system_information.svg",
+        "icons/src/task_scheduler.svg",
+        "icons/src/voice_access.16.svg",
+        "icons/src/voice_access.24.svg",
+        "icons/src/voice_access.svg"
+      ],
+      "#9AA8B8": [
+        "icons/src/device_keyboard.16.svg",
+        "icons/src/device_keyboard.24.svg",
+        "icons/src/device_keyboard.svg",
+        "icons/src/device_printer.16.svg",
+        "icons/src/device_printer.24.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/device_scanner.16.svg",
+        "icons/src/device_scanner.24.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/device_speakers.16.svg",
+        "icons/src/device_speakers.24.svg",
+        "icons/src/disk_management.16.svg",
+        "icons/src/disk_management.24.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/drive_fixed.16.svg",
+        "icons/src/drive_fixed.24.svg",
+        "icons/src/drive_network.16.svg",
+        "icons/src/drive_network.24.svg",
+        "icons/src/drive_optical.16.svg",
+        "icons/src/drive_optical.24.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.16.svg",
+        "icons/src/drive_system.24.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/optimize_drives.16.svg",
+        "icons/src/optimize_drives.24.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/snapshot_manager.16.svg",
+        "icons/src/snapshot_manager.24.svg",
+        "icons/src/snapshot_manager.svg"
+      ],
+      "#6BEBF8": [
+        "icons/src/device_manager.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_personalization.svg"
+      ],
+      "#22B4E8": [
+        "icons/src/device_manager.svg",
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/installer.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/start.16.svg",
+        "icons/src/start.24.svg",
+        "icons/src/start.svg",
+        "icons/src/store.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#F4F7FA": [
+        "icons/src/device_mouse.16.svg",
+        "icons/src/device_mouse.24.svg",
+        "icons/src/device_mouse.svg",
+        "icons/src/device_scanner.16.svg",
+        "icons/src/device_scanner.24.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/services.16.svg",
+        "icons/src/services.24.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_apps.16.svg",
+        "icons/src/settings_apps.24.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/task_manager.16.svg",
+        "icons/src/task_manager.24.svg",
+        "icons/src/task_manager.svg",
+        "icons/src/task_scheduler.16.svg",
+        "icons/src/task_scheduler.24.svg",
+        "icons/src/task_scheduler.svg"
+      ],
+      "#C9D3DE": [
+        "icons/src/device_scanner.16.svg",
+        "icons/src/device_scanner.24.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/recycle_bin_full.16.svg",
+        "icons/src/recycle_bin_full.24.svg"
+      ],
+      "#5D6B7C": [
+        "icons/src/device_speakers.16.svg",
+        "icons/src/device_speakers.24.svg",
+        "icons/src/device_speakers.svg"
+      ],
+      "#B49CFF": [
+        "icons/src/disk_management.svg",
+        "icons/src/file_audio.16.svg",
+        "icons/src/file_audio.24.svg",
+        "icons/src/file_audio.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_time_language.16.svg",
+        "icons/src/settings_time_language.24.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/widgets.16.svg",
+        "icons/src/widgets.24.svg",
+        "icons/src/widgets.svg"
+      ],
+      "#6E4FE0": [
+        "icons/src/disk_management.svg",
+        "icons/src/file_audio.16.svg",
+        "icons/src/file_audio.24.svg",
+        "icons/src/file_audio.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_time_language.16.svg",
+        "icons/src/settings_time_language.24.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/widgets.16.svg",
+        "icons/src/widgets.24.svg",
+        "icons/src/widgets.svg"
+      ],
+      "#E9EDF2": [
+        "icons/src/dll_default.svg",
+        "icons/src/file_audio.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/file_code.svg",
+        "icons/src/file_default.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/file_document.svg",
+        "icons/src/file_email.svg",
+        "icons/src/file_font.svg",
+        "icons/src/file_image.svg",
+        "icons/src/file_package.svg",
+        "icons/src/file_pdf.svg",
+        "icons/src/file_video.svg",
+        "icons/src/text_file.svg"
+      ],
+      "#8E99A6": [
+        "icons/src/dll_default.svg",
+        "icons/src/file_archive.svg"
+      ],
+      "#C9D1DB": [
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg"
+      ],
+      "#8C97A4": [
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg"
+      ],
+      "#3D4753": [
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg"
+      ],
+      "#5CE6F7": [
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg",
+        "icons/src/installer.svg",
+        "icons/src/start.16.svg",
+        "icons/src/start.24.svg",
+        "icons/src/start.svg",
+        "icons/src/store.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#35A6F2": [
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg",
+        "icons/src/installer.svg",
+        "icons/src/start.16.svg",
+        "icons/src/start.24.svg",
+        "icons/src/start.svg",
+        "icons/src/store.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#1B6FE0": [
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg",
+        "icons/src/installer.svg",
+        "icons/src/start.16.svg",
+        "icons/src/start.24.svg",
+        "icons/src/start.svg",
+        "icons/src/store.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#1558D6": [
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg",
+        "icons/src/installer.svg",
+        "icons/src/start.16.svg",
+        "icons/src/start.24.svg",
+        "icons/src/start.svg",
+        "icons/src/store.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#1E7BE4": [
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg",
+        "icons/src/exe_default.svg",
+        "icons/src/installer.svg",
+        "icons/src/start.16.svg",
+        "icons/src/start.24.svg",
+        "icons/src/start.svg",
+        "icons/src/store.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#1D79E4": [
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg",
+        "icons/src/installer.svg",
+        "icons/src/start.16.svg",
+        "icons/src/start.24.svg",
+        "icons/src/start.svg",
+        "icons/src/store.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#2A9AEE": [
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg",
+        "icons/src/installer.svg",
+        "icons/src/start.16.svg",
+        "icons/src/start.24.svg",
+        "icons/src/start.svg",
+        "icons/src/store.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#E2E8EF": [
+        "icons/src/drive_optical.16.svg",
+        "icons/src/drive_optical.24.svg",
+        "icons/src/file_disk_image.16.svg",
+        "icons/src/file_disk_image.24.svg"
+      ],
+      "#DCE3EB": [
+        "icons/src/drive_optical.svg",
+        "icons/src/event_viewer.svg",
+        "icons/src/file_disk_image.svg"
+      ],
+      "#3AA0F5": [
+        "icons/src/drive_removable.svg",
+        "icons/src/exe_default.svg",
+        "icons/src/file_image.16.svg",
+        "icons/src/file_image.24.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/gallery.16.svg",
+        "icons/src/gallery.24.svg",
+        "icons/src/gallery.svg",
+        "icons/src/settings.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/user_folder.svg"
+      ],
+      "#1565D8": [
+        "icons/src/drive_removable.svg",
+        "icons/src/exe_default.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/settings.svg",
+        "icons/src/user_folder.svg"
+      ],
+      "#A7B2BF": [
+        "icons/src/drive_removable.svg"
+      ],
+      "#B8C5D3": [
+        "icons/src/event_viewer.svg"
+      ],
+      "#F07A1A": [
+        "icons/src/event_viewer.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/settings_apps.svg"
+      ],
+      "#FFE680": [
+        "icons/src/event_viewer.svg",
+        "icons/src/gallery.24.svg",
+        "icons/src/gallery.svg",
+        "icons/src/live_captions.16.svg",
+        "icons/src/live_captions.24.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/settings_gaming.16.svg",
+        "icons/src/settings_gaming.24.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/widgets.16.svg",
+        "icons/src/widgets.24.svg",
+        "icons/src/widgets.svg"
+      ],
+      "#F0A21A": [
+        "icons/src/event_viewer.svg"
+      ],
+      "#3A2A00": [
+        "icons/src/event_viewer.svg"
+      ],
+      "#FFD75E": [
+        "icons/src/file_archive.16.svg",
+        "icons/src/file_archive.24.svg",
+        "icons/src/file_explorer.16.svg",
+        "icons/src/file_explorer.24.svg",
+        "icons/src/file_explorer.svg",
+        "icons/src/folder_closed.16.svg",
+        "icons/src/folder_closed.24.svg",
+        "icons/src/folder_closed.svg",
+        "icons/src/folder_desktop.16.svg",
+        "icons/src/folder_desktop.24.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.16.svg",
+        "icons/src/folder_documents.24.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.16.svg",
+        "icons/src/folder_downloads.24.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_libraries.16.svg",
+        "icons/src/folder_libraries.24.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/folder_music.16.svg",
+        "icons/src/folder_music.24.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_open.16.svg",
+        "icons/src/folder_open.24.svg",
+        "icons/src/folder_pictures.16.svg",
+        "icons/src/folder_pictures.24.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.16.svg",
+        "icons/src/folder_screenshots.24.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.16.svg",
+        "icons/src/folder_videos.24.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/network_share.16.svg",
+        "icons/src/network_share.24.svg",
+        "icons/src/network_share.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/user_folder.16.svg",
+        "icons/src/user_folder.24.svg",
+        "icons/src/user_folder.svg",
+        "icons/src/windows_tools.16.svg",
+        "icons/src/windows_tools.24.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#E8A317": [
+        "icons/src/file_archive.16.svg",
+        "icons/src/file_archive.24.svg"
+      ],
+      "#FFE9A8": [
+        "icons/src/file_archive.svg"
+      ],
+      "#F6C85A": [
+        "icons/src/file_archive.svg"
+      ],
+      "#4E5A68": [
+        "icons/src/file_archive.svg"
+      ],
+      "#F0B429": [
+        "icons/src/file_explorer.16.svg",
+        "icons/src/file_explorer.24.svg",
+        "icons/src/file_explorer.svg",
+        "icons/src/folder_closed.16.svg",
+        "icons/src/folder_closed.24.svg",
+        "icons/src/folder_closed.svg",
+        "icons/src/folder_desktop.16.svg",
+        "icons/src/folder_desktop.24.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.16.svg",
+        "icons/src/folder_documents.24.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.16.svg",
+        "icons/src/folder_downloads.24.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_libraries.16.svg",
+        "icons/src/folder_libraries.24.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/folder_music.16.svg",
+        "icons/src/folder_music.24.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_open.16.svg",
+        "icons/src/folder_open.24.svg",
+        "icons/src/folder_open.svg",
+        "icons/src/folder_pictures.16.svg",
+        "icons/src/folder_pictures.24.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.16.svg",
+        "icons/src/folder_screenshots.24.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.16.svg",
+        "icons/src/folder_videos.24.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/live_captions.16.svg",
+        "icons/src/live_captions.24.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/network_share.16.svg",
+        "icons/src/network_share.24.svg",
+        "icons/src/network_share.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/user_folder.16.svg",
+        "icons/src/user_folder.24.svg",
+        "icons/src/user_folder.svg",
+        "icons/src/windows_tools.16.svg",
+        "icons/src/windows_tools.24.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#D9920F": [
+        "icons/src/file_explorer.16.svg",
+        "icons/src/file_explorer.24.svg",
+        "icons/src/file_explorer.svg",
+        "icons/src/folder_closed.16.svg",
+        "icons/src/folder_closed.24.svg",
+        "icons/src/folder_closed.svg",
+        "icons/src/folder_desktop.16.svg",
+        "icons/src/folder_desktop.24.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.16.svg",
+        "icons/src/folder_documents.24.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.16.svg",
+        "icons/src/folder_downloads.24.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_libraries.16.svg",
+        "icons/src/folder_libraries.24.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/folder_music.16.svg",
+        "icons/src/folder_music.24.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_open.16.svg",
+        "icons/src/folder_open.24.svg",
+        "icons/src/folder_open.svg",
+        "icons/src/folder_pictures.16.svg",
+        "icons/src/folder_pictures.24.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.16.svg",
+        "icons/src/folder_screenshots.24.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.16.svg",
+        "icons/src/folder_videos.24.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/network_share.16.svg",
+        "icons/src/network_share.24.svg",
+        "icons/src/network_share.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/user_folder.16.svg",
+        "icons/src/user_folder.24.svg",
+        "icons/src/user_folder.svg",
+        "icons/src/windows_tools.16.svg",
+        "icons/src/windows_tools.24.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#F5B82E": [
+        "icons/src/file_explorer.16.svg",
+        "icons/src/file_explorer.24.svg",
+        "icons/src/file_explorer.svg",
+        "icons/src/folder_closed.16.svg",
+        "icons/src/folder_closed.24.svg",
+        "icons/src/folder_closed.svg",
+        "icons/src/folder_desktop.16.svg",
+        "icons/src/folder_desktop.24.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.16.svg",
+        "icons/src/folder_documents.24.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.16.svg",
+        "icons/src/folder_downloads.24.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_libraries.16.svg",
+        "icons/src/folder_libraries.24.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/folder_music.16.svg",
+        "icons/src/folder_music.24.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_open.16.svg",
+        "icons/src/folder_open.24.svg",
+        "icons/src/folder_open.svg",
+        "icons/src/folder_pictures.16.svg",
+        "icons/src/folder_pictures.24.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.16.svg",
+        "icons/src/folder_screenshots.24.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.16.svg",
+        "icons/src/folder_videos.24.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/network_share.16.svg",
+        "icons/src/network_share.24.svg",
+        "icons/src/network_share.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/user_folder.16.svg",
+        "icons/src/user_folder.24.svg",
+        "icons/src/user_folder.svg",
+        "icons/src/windows_tools.16.svg",
+        "icons/src/windows_tools.24.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#4F8DF0": [
+        "icons/src/file_font.svg"
+      ],
+      "#1450C8": [
+        "icons/src/file_font.svg",
+        "icons/src/home.svg",
+        "icons/src/security.16.svg",
+        "icons/src/security.24.svg",
+        "icons/src/security.svg",
+        "icons/src/settings_privacy_security.16.svg",
+        "icons/src/settings_privacy_security.24.svg",
+        "icons/src/settings_privacy_security.svg",
+        "icons/src/store.16.svg",
+        "icons/src/store.24.svg",
+        "icons/src/store.svg"
+      ],
+      "#8FE3FA": [
+        "icons/src/file_image.16.svg",
+        "icons/src/file_image.24.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/gallery.16.svg",
+        "icons/src/gallery.24.svg",
+        "icons/src/gallery.svg"
+      ],
+      "#55C1FF": [
+        "icons/src/file_image.svg"
+      ],
+      "#1E88E5": [
+        "icons/src/file_image.svg"
+      ],
+      "#F3C98B": [
+        "icons/src/file_package.svg",
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg",
+        "icons/src/installer.svg",
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg",
+        "icons/src/settings_personalization.svg"
+      ],
+      "#C08040": [
+        "icons/src/file_package.svg",
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg",
+        "icons/src/installer.svg",
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg",
+        "icons/src/settings_personalization.svg"
+      ],
+      "#FF7A6E": [
+        "icons/src/file_pdf.16.svg",
+        "icons/src/file_pdf.24.svg",
+        "icons/src/file_pdf.svg"
+      ],
+      "#D2352B": [
+        "icons/src/file_pdf.16.svg",
+        "icons/src/file_pdf.24.svg",
+        "icons/src/file_pdf.svg"
+      ],
+      "#E4F0FB": [
+        "icons/src/file_recovery.16.svg",
+        "icons/src/file_recovery.24.svg",
+        "icons/src/file_recovery.svg",
+        "icons/src/recycle_bin_empty.16.svg",
+        "icons/src/recycle_bin_empty.24.svg",
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.16.svg",
+        "icons/src/recycle_bin_full.24.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#93B0D0": [
+        "icons/src/file_recovery.16.svg",
+        "icons/src/file_recovery.24.svg",
+        "icons/src/file_recovery.svg",
+        "icons/src/recycle_bin_empty.16.svg",
+        "icons/src/recycle_bin_empty.24.svg",
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.16.svg",
+        "icons/src/recycle_bin_full.24.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F2F7FC": [
+        "icons/src/file_recovery.svg"
+      ],
+      "#8CA6C2": [
+        "icons/src/file_recovery.svg",
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#1B3F9E": [
+        "icons/src/file_video.16.svg",
+        "icons/src/file_video.24.svg",
+        "icons/src/file_video.svg",
+        "icons/src/home.svg",
+        "icons/src/settings_system.16.svg",
+        "icons/src/settings_system.24.svg",
+        "icons/src/settings_system.svg"
+      ],
+      "#FFB46B": [
+        "icons/src/folder_libraries.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_personalization.svg"
+      ],
+      "#FFDC6E": [
+        "icons/src/folder_open.svg"
+      ],
+      "#F1F4F8": [
+        "icons/src/gallery.16.svg",
+        "icons/src/gallery.24.svg",
+        "icons/src/gallery.svg"
+      ],
+      "#CBD5E0": [
+        "icons/src/gallery.16.svg",
+        "icons/src/gallery.24.svg",
+        "icons/src/gallery.svg"
+      ],
+      "#F5A623": [
+        "icons/src/gallery.24.svg",
+        "icons/src/gallery.svg",
+        "icons/src/widgets.16.svg",
+        "icons/src/widgets.24.svg",
+        "icons/src/widgets.svg"
+      ],
+      "#08245F": [
+        "icons/src/installer.svg",
+        "icons/src/start.16.svg",
+        "icons/src/start.24.svg",
+        "icons/src/start.svg",
+        "icons/src/store.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#4E6680": [
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#7C96B2": [
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#A9C0D8": [
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C3D8EE": [
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E8F0F8": [
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#7D93AD": [
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C2FEF2": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg"
+      ],
+      "#5EEAD4": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg"
+      ],
+      "#0BC0AB": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg"
+      ],
+      "#5AA199": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg"
+      ],
+      "#0F766E": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg"
+      ],
+      "#014E48": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg"
+      ],
+      "#78E6D5": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg"
+      ],
+      "#14B8A6": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg"
+      ],
+      "#078C7D": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg"
+      ],
+      "#1E2A3A": [
+        "icons/src/resource_monitor.16.svg",
+        "icons/src/resource_monitor.24.svg",
+        "icons/src/resource_monitor.svg"
+      ],
+      "#0F1622": [
+        "icons/src/resource_monitor.16.svg",
+        "icons/src/resource_monitor.24.svg",
+        "icons/src/resource_monitor.svg"
+      ],
+      "#5AB8FA": [
+        "icons/src/security.16.svg",
+        "icons/src/security.24.svg",
+        "icons/src/security.svg",
+        "icons/src/settings_accessibility.16.svg",
+        "icons/src/settings_accessibility.24.svg",
+        "icons/src/settings_accounts.16.svg",
+        "icons/src/settings_accounts.24.svg",
+        "icons/src/settings_accounts.svg",
+        "icons/src/settings_devices.16.svg",
+        "icons/src/settings_devices.24.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_privacy_security.16.svg",
+        "icons/src/settings_privacy_security.24.svg",
+        "icons/src/settings_privacy_security.svg",
+        "icons/src/settings_time_language.16.svg",
+        "icons/src/settings_time_language.24.svg",
+        "icons/src/store.16.svg",
+        "icons/src/store.24.svg",
+        "icons/src/store.svg",
+        "icons/src/user_avatar_default.16.svg",
+        "icons/src/user_avatar_default.24.svg",
+        "icons/src/user_avatar_default.svg",
+        "icons/src/widgets.16.svg",
+        "icons/src/widgets.24.svg",
+        "icons/src/widgets.svg"
+      ],
+      "#A7B1BD": [
+        "icons/src/settings.svg"
+      ],
+      "#667281": [
+        "icons/src/settings.svg"
+      ],
+      "#123F99": [
+        "icons/src/settings_devices.svg"
+      ],
+      "#7C8A9C": [
+        "icons/src/settings_gaming.16.svg",
+        "icons/src/settings_gaming.24.svg"
+      ],
+      "#3F4A58": [
+        "icons/src/settings_gaming.16.svg",
+        "icons/src/settings_gaming.24.svg"
+      ],
+      "#5FD38A": [
+        "icons/src/settings_gaming.16.svg",
+        "icons/src/settings_gaming.24.svg",
+        "icons/src/settings_gaming.svg"
+      ],
+      "#6BD3FA": [
+        "icons/src/settings_gaming.16.svg",
+        "icons/src/settings_gaming.24.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/settings_network.16.svg",
+        "icons/src/settings_network.24.svg",
+        "icons/src/settings_network.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/settings_update.16.svg",
+        "icons/src/settings_update.24.svg",
+        "icons/src/settings_update.svg"
+      ],
+      "#3B6CF0": [
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg",
+        "icons/src/settings_personalization.svg"
+      ],
+      "#F05AC8": [
+        "icons/src/settings_personalization.svg"
+      ],
+      "#9FE0FF": [
+        "icons/src/snapshot_manager.svg"
+      ],
+      "#D6E6F7": [
+        "icons/src/user_avatar_default.16.svg",
+        "icons/src/user_avatar_default.24.svg",
+        "icons/src/user_avatar_default.svg"
+      ],
+      "#9FBEDF": [
+        "icons/src/user_avatar_default.16.svg",
+        "icons/src/user_avatar_default.24.svg",
+        "icons/src/user_avatar_default.svg"
+      ],
+      "#DCE6F2": [
+        "icons/src/voice_access.16.svg",
+        "icons/src/voice_access.24.svg",
+        "icons/src/voice_access.svg"
+      ]
+    },
+    "stroke": {
+      "#8A98AA": [
+        "icons/src/camera.16.svg",
+        "icons/src/camera.24.svg",
+        "icons/src/camera.svg",
+        "icons/src/computer.16.svg",
+        "icons/src/computer.24.svg",
+        "icons/src/computer_management.16.svg",
+        "icons/src/computer_management.24.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_manager.16.svg",
+        "icons/src/device_manager.24.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/device_mouse.svg",
+        "icons/src/device_speakers.16.svg",
+        "icons/src/device_speakers.24.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/live_captions.16.svg",
+        "icons/src/live_captions.24.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/network.16.svg",
+        "icons/src/network.24.svg",
+        "icons/src/network_computer.16.svg",
+        "icons/src/network_computer.24.svg",
+        "icons/src/resource_monitor.16.svg",
+        "icons/src/resource_monitor.24.svg",
+        "icons/src/resource_monitor.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_system.16.svg",
+        "icons/src/settings_system.24.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/system_information.16.svg",
+        "icons/src/system_information.24.svg",
+        "icons/src/system_information.svg",
+        "icons/src/terminal.16.svg",
+        "icons/src/terminal.24.svg"
+      ],
+      "#33465F": [
+        "icons/src/camera.svg",
+        "icons/src/cloud_files.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/control_panel.16.svg",
+        "icons/src/control_panel.24.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_generic.16.svg",
+        "icons/src/device_generic.24.svg",
+        "icons/src/device_generic.svg",
+        "icons/src/device_keyboard.16.svg",
+        "icons/src/device_keyboard.24.svg",
+        "icons/src/device_keyboard.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/device_mouse.16.svg",
+        "icons/src/device_mouse.24.svg",
+        "icons/src/device_mouse.svg",
+        "icons/src/device_printer.16.svg",
+        "icons/src/device_printer.24.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/device_scanner.16.svg",
+        "icons/src/device_scanner.24.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/disk_management.16.svg",
+        "icons/src/disk_management.24.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/dll_default.16.svg",
+        "icons/src/dll_default.24.svg",
+        "icons/src/drive_fixed.16.svg",
+        "icons/src/drive_fixed.24.svg",
+        "icons/src/drive_network.16.svg",
+        "icons/src/drive_network.24.svg",
+        "icons/src/drive_optical.16.svg",
+        "icons/src/drive_optical.24.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/event_viewer.16.svg",
+        "icons/src/event_viewer.24.svg",
+        "icons/src/event_viewer.svg",
+        "icons/src/exe_default.16.svg",
+        "icons/src/exe_default.24.svg",
+        "icons/src/file_archive.16.svg",
+        "icons/src/file_archive.24.svg",
+        "icons/src/file_audio.16.svg",
+        "icons/src/file_audio.24.svg",
+        "icons/src/file_calendar.16.svg",
+        "icons/src/file_calendar.24.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/file_code.16.svg",
+        "icons/src/file_code.24.svg",
+        "icons/src/file_default.16.svg",
+        "icons/src/file_default.24.svg",
+        "icons/src/file_disk_image.16.svg",
+        "icons/src/file_disk_image.24.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/file_document.16.svg",
+        "icons/src/file_document.24.svg",
+        "icons/src/file_email.16.svg",
+        "icons/src/file_email.24.svg",
+        "icons/src/file_email.svg",
+        "icons/src/file_font.16.svg",
+        "icons/src/file_font.24.svg",
+        "icons/src/file_image.16.svg",
+        "icons/src/file_image.24.svg",
+        "icons/src/file_package.16.svg",
+        "icons/src/file_package.24.svg",
+        "icons/src/file_package.svg",
+        "icons/src/file_pdf.16.svg",
+        "icons/src/file_pdf.24.svg",
+        "icons/src/file_recovery.svg",
+        "icons/src/file_video.16.svg",
+        "icons/src/file_video.24.svg",
+        "icons/src/gallery.16.svg",
+        "icons/src/gallery.24.svg",
+        "icons/src/gallery.svg",
+        "icons/src/home.16.svg",
+        "icons/src/home.24.svg",
+        "icons/src/home.svg",
+        "icons/src/installer.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/narrator.16.svg",
+        "icons/src/narrator.24.svg",
+        "icons/src/narrator.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/optimize_drives.16.svg",
+        "icons/src/optimize_drives.24.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/resource_monitor.svg",
+        "icons/src/security.svg",
+        "icons/src/services.16.svg",
+        "icons/src/services.24.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_accessibility.svg",
+        "icons/src/settings_accounts.svg",
+        "icons/src/settings_apps.16.svg",
+        "icons/src/settings_apps.24.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_devices.16.svg",
+        "icons/src/settings_devices.24.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/settings_network.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_privacy_security.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/snapshot_manager.16.svg",
+        "icons/src/snapshot_manager.24.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/store.svg",
+        "icons/src/system_information.svg",
+        "icons/src/task_manager.16.svg",
+        "icons/src/task_manager.24.svg",
+        "icons/src/task_manager.svg",
+        "icons/src/task_scheduler.16.svg",
+        "icons/src/task_scheduler.24.svg",
+        "icons/src/task_scheduler.svg",
+        "icons/src/text_file.16.svg",
+        "icons/src/text_file.24.svg",
+        "icons/src/user_avatar_default.svg",
+        "icons/src/voice_access.svg",
+        "icons/src/widgets.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#FFFFFF": [
+        "icons/src/camera.svg",
+        "icons/src/cloud_files.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_generic.svg",
+        "icons/src/device_keyboard.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_removable.svg",
+        "icons/src/drive_system.svg",
+        "icons/src/event_viewer.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/file_email.svg",
+        "icons/src/file_pdf.svg",
+        "icons/src/file_recovery.16.svg",
+        "icons/src/file_recovery.24.svg",
+        "icons/src/file_recovery.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/gallery.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/narrator.svg",
+        "icons/src/network.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg",
+        "icons/src/resource_monitor.svg",
+        "icons/src/security.16.svg",
+        "icons/src/security.24.svg",
+        "icons/src/security.svg",
+        "icons/src/services.svg",
+        "icons/src/settings.svg",
+        "icons/src/settings_accessibility.16.svg",
+        "icons/src/settings_accessibility.24.svg",
+        "icons/src/settings_accessibility.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_privacy_security.16.svg",
+        "icons/src/settings_privacy_security.24.svg",
+        "icons/src/settings_privacy_security.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/start.svg",
+        "icons/src/system_information.svg",
+        "icons/src/task_manager.svg",
+        "icons/src/task_scheduler.svg",
+        "icons/src/terminal.svg",
+        "icons/src/voice_access.16.svg",
+        "icons/src/voice_access.24.svg",
+        "icons/src/voice_access.svg",
+        "icons/src/widgets.svg",
+        "icons/src/windows_tools.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#9EE7FF": [
+        "icons/src/computer.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg"
+      ],
+      "#DDE3EA": [
+        "icons/src/computer.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#5C6B7A": [
+        "icons/src/control_panel.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/dll_default.svg",
+        "icons/src/exe_default.svg",
+        "icons/src/file_archive.svg",
+        "icons/src/file_audio.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/file_code.svg",
+        "icons/src/file_default.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/file_document.svg",
+        "icons/src/file_email.svg",
+        "icons/src/file_font.svg",
+        "icons/src/file_image.svg",
+        "icons/src/file_package.svg",
+        "icons/src/file_pdf.svg",
+        "icons/src/file_video.svg",
+        "icons/src/text_file.svg"
+      ],
+      "#1E7BE4": [
+        "icons/src/control_panel.svg"
+      ],
+      "#2EB5F0": [
+        "icons/src/control_panel.svg"
+      ],
+      "#155CDE": [
+        "icons/src/control_panel.svg"
+      ],
+      "#9AA8B8": [
+        "icons/src/device_manager.svg",
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg"
+      ],
+      "#4A5768": [
+        "icons/src/device_mouse.16.svg",
+        "icons/src/device_mouse.24.svg",
+        "icons/src/device_mouse.svg",
+        "icons/src/settings_devices.16.svg",
+        "icons/src/settings_devices.24.svg",
+        "icons/src/store.16.svg",
+        "icons/src/store.24.svg"
+      ],
+      "#1B74E2": [
+        "icons/src/device_printer.svg",
+        "icons/src/file_code.svg",
+        "icons/src/file_document.svg",
+        "icons/src/narrator.16.svg",
+        "icons/src/narrator.24.svg",
+        "icons/src/task_scheduler.16.svg",
+        "icons/src/task_scheduler.24.svg",
+        "icons/src/task_scheduler.svg"
+      ],
+      "#5D6B7C": [
+        "icons/src/drive_network.svg",
+        "icons/src/network_computer.svg",
+        "icons/src/network_share.svg"
+      ],
+      "#8293A7": [
+        "icons/src/drive_optical.16.svg",
+        "icons/src/drive_optical.24.svg",
+        "icons/src/file_disk_image.16.svg",
+        "icons/src/file_disk_image.24.svg"
+      ],
+      "#8FD8F5": [
+        "icons/src/drive_optical.svg",
+        "icons/src/file_disk_image.svg"
+      ],
+      "#9FB0C4": [
+        "icons/src/event_viewer.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/task_scheduler.svg"
+      ],
+      "#3A2A00": [
+        "icons/src/event_viewer.svg"
+      ],
+      "#1B64D8": [
+        "icons/src/file_code.16.svg",
+        "icons/src/file_code.24.svg",
+        "icons/src/folder_screenshots.svg"
+      ],
+      "#6E4FE0": [
+        "icons/src/file_code.24.svg",
+        "icons/src/file_code.svg"
+      ],
+      "#1450C8": [
+        "icons/src/file_document.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/settings_apps.svg"
+      ],
+      "#FFE08A": [
+        "icons/src/file_explorer.svg",
+        "icons/src/folder_closed.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_open.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/network_share.svg",
+        "icons/src/user_folder.svg"
+      ],
+      "#FFF1B8": [
+        "icons/src/file_explorer.svg",
+        "icons/src/folder_closed.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_open.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/network_share.svg",
+        "icons/src/user_folder.svg"
+      ],
+      "#B87A0C": [
+        "icons/src/file_explorer.svg",
+        "icons/src/folder_closed.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/network_share.svg",
+        "icons/src/user_folder.svg"
+      ],
+      "#7FD690": [
+        "icons/src/file_image.svg"
+      ],
+      "#9A6224": [
+        "icons/src/file_package.svg",
+        "icons/src/installer.svg"
+      ],
+      "#7D93AD": [
+        "icons/src/file_recovery.svg",
+        "icons/src/recycle_bin_empty.16.svg",
+        "icons/src/recycle_bin_empty.24.svg",
+        "icons/src/recycle_bin_full.16.svg",
+        "icons/src/recycle_bin_full.24.svg"
+      ],
+      "#1565D8": [
+        "icons/src/folder_desktop.svg"
+      ],
+      "#C9D3DE": [
+        "icons/src/folder_open.svg"
+      ],
+      "#7F91A6": [
+        "icons/src/narrator.svg",
+        "icons/src/settings_devices.svg"
+      ],
+      "#56708E": [
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#AFBCCD": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B8C4D3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CFD7E1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F1F4F6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E0E5EC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F8F9FB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E9ECF1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EEF1F5": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#AAB8CA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C6CFDB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C1CBD8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C8D1DD": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D5DCE4": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B7C3D2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EAEEF2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FCFCFD": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E5E9EF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D7DEE6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DBE1E8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EBEEF3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DCE2E9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BFC9D7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E2E7ED": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C2CCD9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B4C0D0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BCC7D5": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C2CCD8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C5CEDB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EEF1F4": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CED6E1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#9DAEC3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#8FA2BA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B9C5D3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DBE1E9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D8DEE7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F7F8FA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DDE2EA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BAC5D3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C4CEDA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BFCAD7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B6C1D1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F3F5F7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E4E8EE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F7F9FA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EDF0F4": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E1E6EC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F0F2F5": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D0D8E2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F0F3F6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D7DDE6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BEC8D6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B3C0CF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C4CDDA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BBC6D4": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CBD3DE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#AEBBCC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C0CAD7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F4F6F8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EEF0F4": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B5C1D0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FEFEFF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D0D7E1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DEE3EA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D3DAE3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EFF2F5": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CAD3DE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D6DDE5": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CDD5E0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F5F7F9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EBEEF2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C5CFDB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F6F7F9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E7EBF0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D4DBE4": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D1D8E2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DFE4EB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B8C3D2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C9D2DD": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CBD4DE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CED6E0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F8FAFB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B6C2D1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FDFEFE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E8EBF0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E0E5EB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B3C0D0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F6F8FA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FCFDFD": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BEC9D6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CBD4DF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D0D8E1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#ACBACB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C7D0DC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D2D9E2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CCD4DF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EAEDF2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E9EDF1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FBFCFD": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E3E8EE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B5C1D1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B4C1D0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FEFEFE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C8D1DC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E3E8ED": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D9E0E7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E5EAEF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D2DAE3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C0CAD8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DDE2E9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F1F3F6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E8ECF1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#ECEFF3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D8DFE7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CAD2DE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#AAB8C9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B2BFCF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E1E5EC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B9C4D3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D6DCE5": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F3F5F8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FAFBFC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F9FAFB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DFE5EB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F5F6F8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EBEFF3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#5FD38A": [
+        "icons/src/resource_monitor.16.svg",
+        "icons/src/resource_monitor.24.svg",
+        "icons/src/resource_monitor.svg"
+      ],
+      "#6BD3FA": [
+        "icons/src/resource_monitor.16.svg",
+        "icons/src/resource_monitor.24.svg",
+        "icons/src/resource_monitor.svg"
+      ],
+      "#E6EBF1": [
+        "icons/src/settings_gaming.svg"
+      ],
+      "#1E252E": [
+        "icons/src/settings_time_language.16.svg",
+        "icons/src/settings_time_language.24.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/task_scheduler.16.svg",
+        "icons/src/task_scheduler.24.svg",
+        "icons/src/task_scheduler.svg"
+      ],
+      "#1E9E50": [
+        "icons/src/task_manager.16.svg",
+        "icons/src/task_manager.24.svg",
+        "icons/src/task_manager.svg"
+      ],
+      "#40DAF2": [
+        "icons/src/terminal.16.svg",
+        "icons/src/terminal.24.svg",
+        "icons/src/terminal.svg"
+      ],
+      "#065F46": [
+        "identity/shortcuts/boot-tcg.svg"
+      ],
+      "#4C1D95": [
+        "identity/shortcuts/boot-vbox.svg"
+      ],
+      "#B45309": [
+        "identity/shortcuts/boot-whpx.svg"
+      ]
+    },
+    "stroke-opacity": {
+      ".6": [
+        "icons/src/camera.16.svg",
+        "icons/src/camera.24.svg",
+        "icons/src/camera.svg",
+        "icons/src/computer.16.svg",
+        "icons/src/computer.24.svg",
+        "icons/src/computer_management.16.svg",
+        "icons/src/computer_management.24.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_manager.16.svg",
+        "icons/src/device_manager.24.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/device_speakers.16.svg",
+        "icons/src/device_speakers.24.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/live_captions.16.svg",
+        "icons/src/live_captions.24.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/network.16.svg",
+        "icons/src/network.24.svg",
+        "icons/src/network_computer.16.svg",
+        "icons/src/network_computer.24.svg",
+        "icons/src/resource_monitor.16.svg",
+        "icons/src/resource_monitor.24.svg",
+        "icons/src/resource_monitor.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_system.16.svg",
+        "icons/src/settings_system.24.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/system_information.16.svg",
+        "icons/src/system_information.24.svg",
+        "icons/src/system_information.svg",
+        "icons/src/terminal.16.svg",
+        "icons/src/terminal.24.svg"
+      ],
+      ".28": [
+        "icons/src/camera.svg",
+        "icons/src/cloud_files.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_generic.svg",
+        "icons/src/device_keyboard.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/device_mouse.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/event_viewer.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/file_email.svg",
+        "icons/src/file_explorer.svg",
+        "icons/src/file_package.svg",
+        "icons/src/file_recovery.svg",
+        "icons/src/folder_closed.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/gallery.svg",
+        "icons/src/home.svg",
+        "icons/src/installer.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/narrator.svg",
+        "icons/src/network_share.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/resource_monitor.svg",
+        "icons/src/security.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_accessibility.svg",
+        "icons/src/settings_accounts.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/settings_network.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_privacy_security.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/store.svg",
+        "icons/src/system_information.svg",
+        "icons/src/task_manager.svg",
+        "icons/src/task_scheduler.svg",
+        "icons/src/user_avatar_default.svg",
+        "icons/src/user_folder.svg",
+        "icons/src/voice_access.svg",
+        "icons/src/widgets.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      ".7": [
+        "icons/src/camera.svg",
+        "icons/src/cloud_files.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_generic.svg",
+        "icons/src/device_keyboard.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/event_viewer.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/file_email.svg",
+        "icons/src/gallery.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/narrator.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/resource_monitor.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_privacy_security.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/system_information.svg",
+        "icons/src/task_manager.svg",
+        "icons/src/task_scheduler.svg",
+        "icons/src/voice_access.svg",
+        "icons/src/widgets.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      ".5": [
+        "icons/src/computer.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg",
+        "icons/src/recycle_bin_full.svg",
+        "icons/src/start.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      ".8": [
+        "icons/src/computer.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg"
+      ],
+      ".3": [
+        "icons/src/control_panel.16.svg",
+        "icons/src/control_panel.24.svg",
+        "icons/src/device_generic.16.svg",
+        "icons/src/device_generic.24.svg",
+        "icons/src/device_keyboard.16.svg",
+        "icons/src/device_keyboard.24.svg",
+        "icons/src/device_mouse.16.svg",
+        "icons/src/device_mouse.24.svg",
+        "icons/src/device_printer.16.svg",
+        "icons/src/device_printer.24.svg",
+        "icons/src/device_scanner.16.svg",
+        "icons/src/device_scanner.24.svg",
+        "icons/src/disk_management.16.svg",
+        "icons/src/disk_management.24.svg",
+        "icons/src/dll_default.16.svg",
+        "icons/src/dll_default.24.svg",
+        "icons/src/drive_fixed.16.svg",
+        "icons/src/drive_fixed.24.svg",
+        "icons/src/drive_network.16.svg",
+        "icons/src/drive_network.24.svg",
+        "icons/src/drive_optical.16.svg",
+        "icons/src/drive_optical.24.svg",
+        "icons/src/event_viewer.16.svg",
+        "icons/src/event_viewer.24.svg",
+        "icons/src/exe_default.16.svg",
+        "icons/src/exe_default.24.svg",
+        "icons/src/file_archive.16.svg",
+        "icons/src/file_archive.24.svg",
+        "icons/src/file_audio.16.svg",
+        "icons/src/file_audio.24.svg",
+        "icons/src/file_calendar.16.svg",
+        "icons/src/file_calendar.24.svg",
+        "icons/src/file_code.16.svg",
+        "icons/src/file_code.24.svg",
+        "icons/src/file_default.16.svg",
+        "icons/src/file_default.24.svg",
+        "icons/src/file_disk_image.16.svg",
+        "icons/src/file_disk_image.24.svg",
+        "icons/src/file_document.16.svg",
+        "icons/src/file_document.24.svg",
+        "icons/src/file_email.16.svg",
+        "icons/src/file_email.24.svg",
+        "icons/src/file_font.16.svg",
+        "icons/src/file_font.24.svg",
+        "icons/src/file_image.16.svg",
+        "icons/src/file_image.24.svg",
+        "icons/src/file_package.16.svg",
+        "icons/src/file_package.24.svg",
+        "icons/src/file_pdf.16.svg",
+        "icons/src/file_pdf.24.svg",
+        "icons/src/file_video.16.svg",
+        "icons/src/file_video.24.svg",
+        "icons/src/gallery.16.svg",
+        "icons/src/gallery.24.svg",
+        "icons/src/home.16.svg",
+        "icons/src/home.24.svg",
+        "icons/src/narrator.16.svg",
+        "icons/src/narrator.24.svg",
+        "icons/src/optimize_drives.16.svg",
+        "icons/src/optimize_drives.24.svg",
+        "icons/src/services.16.svg",
+        "icons/src/services.24.svg",
+        "icons/src/settings.svg",
+        "icons/src/settings_apps.16.svg",
+        "icons/src/settings_apps.24.svg",
+        "icons/src/settings_devices.16.svg",
+        "icons/src/settings_devices.24.svg",
+        "icons/src/snapshot_manager.16.svg",
+        "icons/src/snapshot_manager.24.svg",
+        "icons/src/task_manager.16.svg",
+        "icons/src/task_manager.24.svg",
+        "icons/src/task_scheduler.16.svg",
+        "icons/src/task_scheduler.24.svg",
+        "icons/src/text_file.16.svg",
+        "icons/src/text_file.24.svg"
+      ],
+      ".35": [
+        "icons/src/control_panel.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/dll_default.svg",
+        "icons/src/drive_removable.svg",
+        "icons/src/exe_default.svg",
+        "icons/src/file_archive.svg",
+        "icons/src/file_audio.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/file_code.svg",
+        "icons/src/file_default.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/file_document.svg",
+        "icons/src/file_email.svg",
+        "icons/src/file_font.svg",
+        "icons/src/file_image.svg",
+        "icons/src/file_package.svg",
+        "icons/src/file_pdf.svg",
+        "icons/src/file_video.svg",
+        "icons/src/network.svg",
+        "icons/src/text_file.svg"
+      ],
+      "0.5": [
+        "icons/src/device_generic.svg"
+      ],
+      "1.0": [
+        "icons/src/device_manager.svg",
+        "icons/src/device_mouse.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/event_viewer.svg",
+        "icons/src/file_document.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/narrator.svg",
+        "icons/src/network_computer.svg",
+        "icons/src/network_share.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/security.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_accessibility.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/settings_privacy_security.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/system_information.svg",
+        "icons/src/task_scheduler.svg",
+        "icons/src/voice_access.svg"
+      ],
+      "0.85": [
+        "icons/src/device_printer.svg",
+        "icons/src/file_document.svg",
+        "icons/src/widgets.svg"
+      ],
+      ".55": [
+        "icons/src/file_explorer.svg",
+        "icons/src/folder_closed.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_open.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/network_share.svg",
+        "icons/src/recycle_bin_full.svg",
+        "icons/src/user_folder.svg"
+      ],
+      ".9": [
+        "icons/src/file_explorer.svg",
+        "icons/src/folder_closed.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_open.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/network_share.svg",
+        "icons/src/user_folder.svg"
+      ],
+      "0.6": [
+        "icons/src/file_package.svg",
+        "icons/src/installer.svg",
+        "icons/src/widgets.svg"
+      ],
+      "0.7": [
+        "icons/src/folder_libraries.svg",
+        "icons/src/live_captions.svg"
+      ],
+      ".75": [
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      ".85": [
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "0.8": [
+        "icons/src/settings_apps.svg"
+      ],
+      ".22": [
+        "icons/src/terminal.svg"
+      ],
+      "0.9": [
+        "icons/src/widgets.svg"
+      ]
+    },
+    "fill": {
+      "#1E252E": [
+        "icons/src/camera.16.svg",
+        "icons/src/settings_time_language.16.svg",
+        "icons/src/settings_time_language.24.svg"
+      ],
+      "#08245F": [
+        "icons/src/camera.svg",
+        "icons/src/cloud_files.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_generic.svg",
+        "icons/src/device_keyboard.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/device_mouse.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.16.svg",
+        "icons/src/drive_system.24.svg",
+        "icons/src/event_viewer.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/file_recovery.svg",
+        "icons/src/gallery.svg",
+        "icons/src/home.svg",
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg",
+        "icons/src/installer.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/narrator.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/resource_monitor.svg",
+        "icons/src/security.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_accessibility.svg",
+        "icons/src/settings_accounts.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/settings_network.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_privacy_security.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/store.16.svg",
+        "icons/src/store.24.svg",
+        "icons/src/store.svg",
+        "icons/src/system_information.svg",
+        "icons/src/task_manager.svg",
+        "icons/src/task_scheduler.svg",
+        "icons/src/user_avatar_default.svg",
+        "icons/src/voice_access.svg",
+        "icons/src/widgets.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "#8FE3FA": [
+        "icons/src/computer.16.svg",
+        "icons/src/computer.24.svg",
+        "icons/src/network.16.svg",
+        "icons/src/network.24.svg"
+      ],
+      "#A9B7C7": [
+        "icons/src/computer.16.svg",
+        "icons/src/computer.24.svg",
+        "icons/src/computer_management.16.svg",
+        "icons/src/computer_management.24.svg",
+        "icons/src/device_manager.16.svg",
+        "icons/src/device_manager.24.svg",
+        "icons/src/network.16.svg",
+        "icons/src/network.24.svg",
+        "icons/src/network_computer.16.svg",
+        "icons/src/network_computer.24.svg",
+        "icons/src/resource_monitor.16.svg",
+        "icons/src/resource_monitor.24.svg",
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg",
+        "icons/src/settings_system.16.svg",
+        "icons/src/settings_system.24.svg",
+        "icons/src/snapshot_manager.16.svg",
+        "icons/src/snapshot_manager.24.svg",
+        "icons/src/system_information.16.svg",
+        "icons/src/system_information.24.svg"
+      ],
+      "#FFFFFF": [
+        "icons/src/computer.svg",
+        "icons/src/control_panel.svg",
+        "icons/src/device_generic.24.svg",
+        "icons/src/device_keyboard.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/drive_removable.16.svg",
+        "icons/src/drive_removable.24.svg",
+        "icons/src/exe_default.svg",
+        "icons/src/file_explorer.svg",
+        "icons/src/file_pdf.16.svg",
+        "icons/src/file_pdf.24.svg",
+        "icons/src/file_recovery.16.svg",
+        "icons/src/file_recovery.24.svg",
+        "icons/src/file_recovery.svg",
+        "icons/src/file_video.16.svg",
+        "icons/src/file_video.24.svg",
+        "icons/src/file_video.svg",
+        "icons/src/folder_closed.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.16.svg",
+        "icons/src/folder_documents.24.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_open.svg",
+        "icons/src/folder_pictures.16.svg",
+        "icons/src/folder_pictures.24.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.16.svg",
+        "icons/src/folder_videos.24.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/live_captions.16.svg",
+        "icons/src/live_captions.24.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg",
+        "icons/src/network_share.svg",
+        "icons/src/recycle_bin_full.svg",
+        "icons/src/security.svg",
+        "icons/src/settings_accessibility.16.svg",
+        "icons/src/settings_accessibility.24.svg",
+        "icons/src/settings_time_language.16.svg",
+        "icons/src/settings_time_language.24.svg",
+        "icons/src/store.16.svg",
+        "icons/src/store.24.svg",
+        "icons/src/store.svg",
+        "icons/src/system_information.16.svg",
+        "icons/src/system_information.24.svg",
+        "icons/src/task_scheduler.16.svg",
+        "icons/src/task_scheduler.24.svg",
+        "icons/src/user_folder.svg",
+        "icons/src/voice_access.16.svg",
+        "icons/src/voice_access.24.svg",
+        "icons/src/widgets.24.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#AEE2FA": [
+        "icons/src/computer_management.16.svg",
+        "icons/src/computer_management.24.svg",
+        "icons/src/services.16.svg",
+        "icons/src/services.24.svg"
+      ],
+      "#5D6B7C": [
+        "icons/src/control_panel.16.svg",
+        "icons/src/control_panel.24.svg",
+        "icons/src/device_generic.16.svg",
+        "icons/src/device_generic.24.svg",
+        "icons/src/device_generic.svg",
+        "icons/src/disk_management.16.svg",
+        "icons/src/disk_management.24.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/drive_fixed.16.svg",
+        "icons/src/drive_fixed.24.svg",
+        "icons/src/drive_network.16.svg",
+        "icons/src/drive_network.24.svg",
+        "icons/src/drive_optical.16.svg",
+        "icons/src/drive_optical.24.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_removable.16.svg",
+        "icons/src/drive_removable.24.svg",
+        "icons/src/file_archive.16.svg",
+        "icons/src/file_archive.24.svg",
+        "icons/src/network.16.svg",
+        "icons/src/network.24.svg",
+        "icons/src/network_share.16.svg",
+        "icons/src/network_share.24.svg",
+        "icons/src/optimize_drives.16.svg",
+        "icons/src/optimize_drives.24.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/snapshot_manager.16.svg",
+        "icons/src/snapshot_manager.24.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/text_file.16.svg",
+        "icons/src/text_file.24.svg"
+      ],
+      "#C6CFD9": [
+        "icons/src/control_panel.svg"
+      ],
+      "#1E7BE4": [
+        "icons/src/control_panel.svg"
+      ],
+      "#2EB5F0": [
+        "icons/src/control_panel.svg"
+      ],
+      "#155CDE": [
+        "icons/src/control_panel.svg"
+      ],
+      "#4A5768": [
+        "icons/src/device_camera.16.svg",
+        "icons/src/device_camera.24.svg"
+      ],
+      "#5B7087": [
+        "icons/src/device_keyboard.16.svg",
+        "icons/src/device_keyboard.24.svg"
+      ],
+      "#22B4E8": [
+        "icons/src/device_manager.16.svg",
+        "icons/src/device_manager.24.svg",
+        "icons/src/device_scanner.16.svg",
+        "icons/src/device_scanner.24.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/drive_system.16.svg",
+        "icons/src/drive_system.24.svg",
+        "icons/src/folder_libraries.16.svg",
+        "icons/src/folder_libraries.24.svg",
+        "icons/src/optimize_drives.24.svg",
+        "icons/src/settings_apps.16.svg",
+        "icons/src/settings_apps.24.svg",
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg"
+      ],
+      "#9AA8B8": [
+        "icons/src/device_manager.16.svg",
+        "icons/src/device_manager.24.svg"
+      ],
+      "#1B74E2": [
+        "icons/src/device_mouse.16.svg",
+        "icons/src/device_mouse.24.svg",
+        "icons/src/device_printer.16.svg",
+        "icons/src/device_printer.24.svg",
+        "icons/src/disk_management.16.svg",
+        "icons/src/disk_management.24.svg",
+        "icons/src/event_viewer.16.svg",
+        "icons/src/event_viewer.24.svg",
+        "icons/src/file_calendar.16.svg",
+        "icons/src/file_calendar.24.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/file_document.16.svg",
+        "icons/src/file_document.24.svg",
+        "icons/src/file_email.16.svg",
+        "icons/src/file_email.24.svg",
+        "icons/src/file_email.svg",
+        "icons/src/folder_libraries.16.svg",
+        "icons/src/folder_libraries.24.svg",
+        "icons/src/home.16.svg",
+        "icons/src/home.24.svg",
+        "icons/src/optimize_drives.16.svg",
+        "icons/src/optimize_drives.24.svg",
+        "icons/src/services.16.svg",
+        "icons/src/services.24.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_apps.16.svg",
+        "icons/src/settings_apps.24.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_update.16.svg",
+        "icons/src/settings_update.24.svg",
+        "icons/src/settings_update.svg",
+        "icons/src/task_scheduler.16.svg",
+        "icons/src/task_scheduler.24.svg",
+        "icons/src/task_scheduler.svg"
+      ],
+      "#3A4452": [
+        "icons/src/device_printer.16.svg",
+        "icons/src/device_printer.24.svg",
+        "icons/src/device_printer.svg"
+      ],
+      "#1E9E50": [
+        "icons/src/device_printer.24.svg",
+        "icons/src/device_scanner.24.svg",
+        "icons/src/disk_management.16.svg",
+        "icons/src/disk_management.24.svg",
+        "icons/src/drive_fixed.16.svg",
+        "icons/src/drive_fixed.24.svg",
+        "icons/src/drive_network.16.svg",
+        "icons/src/drive_network.24.svg",
+        "icons/src/drive_optical.16.svg",
+        "icons/src/drive_optical.24.svg",
+        "icons/src/file_image.16.svg",
+        "icons/src/file_image.24.svg",
+        "icons/src/file_package.16.svg",
+        "icons/src/file_package.24.svg",
+        "icons/src/gallery.16.svg",
+        "icons/src/gallery.24.svg",
+        "icons/src/gallery.svg",
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg",
+        "icons/src/optimize_drives.16.svg",
+        "icons/src/optimize_drives.24.svg",
+        "icons/src/services.16.svg",
+        "icons/src/services.24.svg",
+        "icons/src/settings_apps.24.svg",
+        "icons/src/task_manager.16.svg",
+        "icons/src/task_manager.24.svg",
+        "icons/src/task_manager.svg"
+      ],
+      "#6E4FE0": [
+        "icons/src/disk_management.16.svg",
+        "icons/src/disk_management.24.svg",
+        "icons/src/folder_libraries.16.svg",
+        "icons/src/folder_libraries.24.svg",
+        "icons/src/settings_apps.16.svg",
+        "icons/src/settings_apps.24.svg"
+      ],
+      "#C3CEDA": [
+        "icons/src/dll_default.16.svg",
+        "icons/src/dll_default.24.svg",
+        "icons/src/event_viewer.16.svg",
+        "icons/src/event_viewer.24.svg",
+        "icons/src/file_audio.16.svg",
+        "icons/src/file_audio.24.svg",
+        "icons/src/file_calendar.16.svg",
+        "icons/src/file_calendar.24.svg",
+        "icons/src/file_code.16.svg",
+        "icons/src/file_code.24.svg",
+        "icons/src/file_default.16.svg",
+        "icons/src/file_default.24.svg",
+        "icons/src/file_disk_image.16.svg",
+        "icons/src/file_disk_image.24.svg",
+        "icons/src/file_document.16.svg",
+        "icons/src/file_document.24.svg",
+        "icons/src/file_email.16.svg",
+        "icons/src/file_email.24.svg",
+        "icons/src/file_font.16.svg",
+        "icons/src/file_font.24.svg",
+        "icons/src/file_image.16.svg",
+        "icons/src/file_image.24.svg",
+        "icons/src/file_package.16.svg",
+        "icons/src/file_package.24.svg",
+        "icons/src/file_pdf.16.svg",
+        "icons/src/file_pdf.24.svg",
+        "icons/src/file_video.16.svg",
+        "icons/src/file_video.24.svg",
+        "icons/src/text_file.16.svg",
+        "icons/src/text_file.24.svg"
+      ],
+      "#D5DBE3": [
+        "icons/src/dll_default.svg",
+        "icons/src/file_audio.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/file_code.svg",
+        "icons/src/file_default.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/file_document.svg",
+        "icons/src/file_email.svg",
+        "icons/src/file_font.svg",
+        "icons/src/file_image.svg",
+        "icons/src/file_package.svg",
+        "icons/src/file_pdf.svg",
+        "icons/src/file_video.svg",
+        "icons/src/text_file.svg"
+      ],
+      "#4CE08A": [
+        "icons/src/drive_fixed.svg",
+        "icons/src/drive_network.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/drive_system.svg"
+      ],
+      "#DBF3FF": [
+        "icons/src/drive_optical.16.svg",
+        "icons/src/drive_optical.24.svg",
+        "icons/src/file_disk_image.16.svg",
+        "icons/src/file_disk_image.24.svg"
+      ],
+      "#5E6A78": [
+        "icons/src/drive_removable.svg",
+        "icons/src/file_archive.svg"
+      ],
+      "#9EE7FF": [
+        "icons/src/drive_removable.svg"
+      ],
+      "#566777": [
+        "icons/src/drive_system.16.svg",
+        "icons/src/drive_system.24.svg"
+      ],
+      "#20874B": [
+        "icons/src/drive_system.16.svg",
+        "icons/src/drive_system.24.svg"
+      ],
+      "#197FDD": [
+        "icons/src/drive_system.16.svg",
+        "icons/src/drive_system.24.svg"
+      ],
+      "#1858C8": [
+        "icons/src/drive_system.16.svg",
+        "icons/src/drive_system.24.svg"
+      ],
+      "#2B9DEB": [
+        "icons/src/drive_system.16.svg",
+        "icons/src/drive_system.24.svg"
+      ],
+      "#9FB0C4": [
+        "icons/src/event_viewer.16.svg",
+        "icons/src/event_viewer.24.svg",
+        "icons/src/exe_default.16.svg",
+        "icons/src/exe_default.24.svg",
+        "icons/src/services.16.svg",
+        "icons/src/services.24.svg",
+        "icons/src/task_scheduler.16.svg",
+        "icons/src/task_scheduler.24.svg"
+      ],
+      "#F07A1A": [
+        "icons/src/event_viewer.16.svg",
+        "icons/src/event_viewer.24.svg",
+        "icons/src/folder_libraries.16.svg",
+        "icons/src/folder_libraries.24.svg",
+        "icons/src/settings_apps.16.svg",
+        "icons/src/settings_apps.24.svg"
+      ],
+      "#D93A30": [
+        "icons/src/event_viewer.16.svg",
+        "icons/src/event_viewer.24.svg"
+      ],
+      "#F0A21A": [
+        "icons/src/event_viewer.16.svg",
+        "icons/src/event_viewer.24.svg"
+      ],
+      "#392A11": [
+        "icons/src/event_viewer.16.svg",
+        "icons/src/event_viewer.24.svg"
+      ],
+      "#1B9BF0": [
+        "icons/src/exe_default.16.svg",
+        "icons/src/exe_default.24.svg",
+        "icons/src/file_explorer.16.svg",
+        "icons/src/file_explorer.24.svg"
+      ],
+      "#1B64D8": [
+        "icons/src/exe_default.16.svg",
+        "icons/src/exe_default.24.svg",
+        "icons/src/folder_desktop.16.svg",
+        "icons/src/folder_desktop.24.svg",
+        "icons/src/folder_downloads.16.svg",
+        "icons/src/folder_downloads.24.svg",
+        "icons/src/folder_music.16.svg",
+        "icons/src/folder_music.24.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/settings_apps.16.svg",
+        "icons/src/settings_apps.24.svg",
+        "icons/src/settings_devices.16.svg",
+        "icons/src/settings_devices.24.svg",
+        "icons/src/user_folder.16.svg",
+        "icons/src/user_folder.24.svg"
+      ],
+      "#A7B2BF": [
+        "icons/src/exe_default.svg"
+      ],
+      "#D68F21": [
+        "icons/src/file_archive.16.svg",
+        "icons/src/file_archive.24.svg"
+      ],
+      "#48586A": [
+        "icons/src/file_archive.16.svg",
+        "icons/src/file_archive.24.svg"
+      ],
+      "#E3AE3A": [
+        "icons/src/file_archive.svg"
+      ],
+      "#E9EDF2": [
+        "icons/src/file_archive.svg"
+      ],
+      "#AEBCCB": [
+        "icons/src/file_calendar.16.svg",
+        "icons/src/file_calendar.24.svg"
+      ],
+      "#B8C5D3": [
+        "icons/src/file_calendar.svg",
+        "icons/src/optimize_drives.16.svg",
+        "icons/src/optimize_drives.24.svg",
+        "icons/src/optimize_drives.svg"
+      ],
+      "#1450C8": [
+        "icons/src/file_document.16.svg",
+        "icons/src/file_document.24.svg",
+        "icons/src/file_explorer.16.svg",
+        "icons/src/file_explorer.24.svg",
+        "icons/src/file_font.16.svg",
+        "icons/src/file_font.24.svg",
+        "icons/src/home.16.svg",
+        "icons/src/home.24.svg",
+        "icons/src/settings_update.16.svg",
+        "icons/src/settings_update.24.svg",
+        "icons/src/settings_update.svg"
+      ],
+      "#FFF3CE": [
+        "icons/src/file_explorer.16.svg",
+        "icons/src/file_explorer.24.svg",
+        "icons/src/folder_closed.16.svg",
+        "icons/src/folder_closed.24.svg",
+        "icons/src/folder_desktop.16.svg",
+        "icons/src/folder_desktop.24.svg",
+        "icons/src/folder_documents.16.svg",
+        "icons/src/folder_documents.24.svg",
+        "icons/src/folder_downloads.16.svg",
+        "icons/src/folder_downloads.24.svg",
+        "icons/src/folder_libraries.16.svg",
+        "icons/src/folder_libraries.24.svg",
+        "icons/src/folder_music.16.svg",
+        "icons/src/folder_music.24.svg",
+        "icons/src/folder_pictures.16.svg",
+        "icons/src/folder_pictures.24.svg",
+        "icons/src/folder_screenshots.16.svg",
+        "icons/src/folder_screenshots.24.svg",
+        "icons/src/folder_videos.16.svg",
+        "icons/src/folder_videos.24.svg",
+        "icons/src/network_share.24.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/user_folder.16.svg",
+        "icons/src/user_folder.24.svg",
+        "icons/src/windows_tools.16.svg",
+        "icons/src/windows_tools.24.svg"
+      ],
+      "#FFE79A": [
+        "icons/src/file_explorer.16.svg",
+        "icons/src/file_explorer.24.svg",
+        "icons/src/folder_closed.16.svg",
+        "icons/src/folder_closed.24.svg",
+        "icons/src/folder_desktop.16.svg",
+        "icons/src/folder_desktop.24.svg",
+        "icons/src/folder_documents.16.svg",
+        "icons/src/folder_documents.24.svg",
+        "icons/src/folder_downloads.16.svg",
+        "icons/src/folder_downloads.24.svg",
+        "icons/src/folder_music.16.svg",
+        "icons/src/folder_music.24.svg",
+        "icons/src/folder_pictures.16.svg",
+        "icons/src/folder_pictures.24.svg",
+        "icons/src/folder_videos.16.svg",
+        "icons/src/folder_videos.24.svg",
+        "icons/src/user_folder.16.svg",
+        "icons/src/user_folder.24.svg"
+      ],
+      "#3FAE5A": [
+        "icons/src/file_image.svg"
+      ],
+      "#FFD75E": [
+        "icons/src/file_image.svg"
+      ],
+      "#F4C789": [
+        "icons/src/file_package.16.svg",
+        "icons/src/file_package.24.svg"
+      ],
+      "#CE9957": [
+        "icons/src/file_package.16.svg",
+        "icons/src/file_package.24.svg"
+      ],
+      "#AA7137": [
+        "icons/src/file_package.16.svg",
+        "icons/src/file_package.24.svg"
+      ],
+      "#FFE1AE": [
+        "icons/src/file_package.svg",
+        "icons/src/installer.svg"
+      ],
+      "#E8F0F8": [
+        "icons/src/file_recovery.16.svg",
+        "icons/src/file_recovery.24.svg"
+      ],
+      "#6E86A3": [
+        "icons/src/file_recovery.16.svg",
+        "icons/src/file_recovery.24.svg",
+        "icons/src/file_recovery.svg"
+      ],
+      "#7CC4FF": [
+        "icons/src/folder_desktop.svg"
+      ],
+      "#9CCBFA": [
+        "icons/src/folder_documents.svg"
+      ],
+      "#FFFCF0": [
+        "icons/src/folder_open.16.svg",
+        "icons/src/folder_open.24.svg"
+      ],
+      "#E6F3FF": [
+        "icons/src/folder_pictures.svg"
+      ],
+      "#FFE08A": [
+        "icons/src/folder_pictures.svg"
+      ],
+      "#1859AF": [
+        "icons/src/folder_screenshots.16.svg",
+        "icons/src/folder_screenshots.24.svg"
+      ],
+      "#2BB463": [
+        "icons/src/gallery.24.svg",
+        "icons/src/gallery.svg"
+      ],
+      "#F1C48B": [
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg"
+      ],
+      "#AF783B": [
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg"
+      ],
+      "#2BC6EE": [
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg"
+      ],
+      "#2484E8": [
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg"
+      ],
+      "#1767DC": [
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg"
+      ],
+      "#2389E8": [
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg"
+      ],
+      "#3A2A00": [
+        "icons/src/live_captions.16.svg",
+        "icons/src/live_captions.24.svg",
+        "icons/src/live_captions.svg"
+      ],
+      "#7F91A6": [
+        "icons/src/narrator.16.svg",
+        "icons/src/narrator.24.svg"
+      ],
+      "#687C94": [
+        "icons/src/network_computer.16.svg",
+        "icons/src/network_computer.24.svg"
+      ],
+      "#227BD9": [
+        "icons/src/network_computer.16.svg",
+        "icons/src/network_computer.24.svg"
+      ],
+      "#7D93AD": [
+        "icons/src/recycle_bin_empty.16.svg",
+        "icons/src/recycle_bin_empty.24.svg",
+        "icons/src/recycle_bin_full.16.svg",
+        "icons/src/recycle_bin_full.24.svg"
+      ],
+      "#E3E9F1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#AFBCCD": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B8C4D3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CFD7E1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F1F4F6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E0E5EC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F8F9FB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E9ECF1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EEF1F5": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#AAB8CA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C6CFDB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C1CBD8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C8D1DD": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D5DCE4": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B7C3D2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EAEEF2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FCFCFD": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E5E9EF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D7DEE6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DBE1E8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EBEEF3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DCE2E9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BFC9D7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E2E7ED": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C2CCD9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B4C0D0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BCC7D5": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C2CCD8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C5CEDB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EEF1F4": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DDE3EA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CED6E1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B9C5D3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DBE1E9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D8DEE7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F7F8FA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DDE2EA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BAC5D3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C4CEDA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BFCAD7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B6C1D1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F3F5F7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E4E8EE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F7F9FA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EDF0F4": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E1E6EC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F0F2F5": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D0D8E2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F0F3F6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D7DDE6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BEC8D6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B3C0CF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C4CDDA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BBC6D4": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CBD3DE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#AEBBCC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C0CAD7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F4F6F8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EEF0F4": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B5C1D0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FEFEFF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D0D7E1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DEE3EA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D3DAE3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EFF2F5": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CAD3DE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D6DDE5": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CDD5E0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F5F7F9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EBEEF2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C5CFDB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F6F7F9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E7EBF0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D4DBE4": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D1D8E2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DFE4EB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B8C3D2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C9D2DD": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CBD4DE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CED6E0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F8FAFB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B6C2D1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FDFEFE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E8EBF0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E0E5EB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B3C0D0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F6F8FA": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FCFDFD": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#BEC9D6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CBD4DF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D0D8E1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#ACBACB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C7D0DC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D2D9E2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CCD4DF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EAEDF2": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E9EDF1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FBFCFD": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E3E8EE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B5C1D1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B4C1D0": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FEFEFE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C8D1DC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E3E8ED": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D9E0E7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E5EAEF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D2DAE3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#C0CAD8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DDE2E9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F1F3F6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E8ECF1": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#ECEFF3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D8DFE7": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#CAD2DE": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#AAB8C9": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B2BFCF": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#E1E5EC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#B9C4D3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#D6DCE5": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F3F5F8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#FAFBFC": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F9FAFB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#DFE5EB": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#F5F6F8": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#EBEFF3": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "#0F766E": [
+        "icons/src/registry_editor.svg"
+      ],
+      "#2886E9": [
+        "icons/src/settings.16.svg",
+        "icons/src/settings.24.svg"
+      ],
+      "#E6EBF1": [
+        "icons/src/settings_gaming.16.svg",
+        "icons/src/settings_gaming.24.svg"
+      ],
+      "#F58FB0": [
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg"
+      ],
+      "#6BD3FA": [
+        "icons/src/settings_system.16.svg",
+        "icons/src/settings_system.24.svg"
+      ],
+      "#CED9E6": [
+        "icons/src/snapshot_manager.16.svg",
+        "icons/src/snapshot_manager.24.svg"
+      ],
+      "#338DDE": [
+        "icons/src/snapshot_manager.16.svg",
+        "icons/src/snapshot_manager.24.svg"
+      ],
+      "#2185E6": [
+        "icons/src/start.24.svg",
+        "icons/src/start.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#40DAF2": [
+        "icons/src/terminal.16.svg",
+        "icons/src/terminal.24.svg",
+        "icons/src/terminal.svg"
+      ],
+      "#56616F": [
+        "icons/src/terminal.svg"
+      ],
+      "#6B7888": [
+        "icons/src/text_file.svg"
+      ],
+      "#455970": [
+        "icons/src/windows_tools.16.svg"
+      ],
+      "#059669": [
+        "identity/shortcuts/boot-tcg.svg"
+      ],
+      "#7C3AED": [
+        "identity/shortcuts/boot-vbox.svg"
+      ],
+      "#F59E0B": [
+        "identity/shortcuts/boot-whpx.svg"
+      ]
+    },
+    "fill-opacity": {
+      "1.0": [
+        "icons/src/camera.16.svg",
+        "icons/src/computer.16.svg",
+        "icons/src/computer.24.svg",
+        "icons/src/computer_management.16.svg",
+        "icons/src/computer_management.24.svg",
+        "icons/src/device_camera.16.svg",
+        "icons/src/device_camera.24.svg",
+        "icons/src/device_generic.16.svg",
+        "icons/src/device_generic.24.svg",
+        "icons/src/device_generic.svg",
+        "icons/src/device_keyboard.svg",
+        "icons/src/device_manager.16.svg",
+        "icons/src/device_manager.24.svg",
+        "icons/src/device_mouse.16.svg",
+        "icons/src/device_mouse.24.svg",
+        "icons/src/device_printer.16.svg",
+        "icons/src/device_printer.24.svg",
+        "icons/src/device_scanner.16.svg",
+        "icons/src/device_scanner.24.svg",
+        "icons/src/disk_management.16.svg",
+        "icons/src/disk_management.24.svg",
+        "icons/src/drive_fixed.16.svg",
+        "icons/src/drive_fixed.24.svg",
+        "icons/src/drive_network.16.svg",
+        "icons/src/drive_network.24.svg",
+        "icons/src/drive_optical.16.svg",
+        "icons/src/drive_optical.24.svg",
+        "icons/src/drive_removable.16.svg",
+        "icons/src/drive_removable.24.svg",
+        "icons/src/event_viewer.16.svg",
+        "icons/src/event_viewer.24.svg",
+        "icons/src/exe_default.16.svg",
+        "icons/src/exe_default.24.svg",
+        "icons/src/file_archive.16.svg",
+        "icons/src/file_archive.24.svg",
+        "icons/src/file_calendar.16.svg",
+        "icons/src/file_calendar.24.svg",
+        "icons/src/file_calendar.svg",
+        "icons/src/file_document.16.svg",
+        "icons/src/file_document.24.svg",
+        "icons/src/file_email.16.svg",
+        "icons/src/file_email.24.svg",
+        "icons/src/file_email.svg",
+        "icons/src/file_explorer.16.svg",
+        "icons/src/file_explorer.24.svg",
+        "icons/src/file_image.16.svg",
+        "icons/src/file_image.24.svg",
+        "icons/src/file_package.16.svg",
+        "icons/src/file_package.24.svg",
+        "icons/src/file_pdf.24.svg",
+        "icons/src/file_recovery.16.svg",
+        "icons/src/file_recovery.24.svg",
+        "icons/src/file_recovery.svg",
+        "icons/src/file_video.16.svg",
+        "icons/src/file_video.24.svg",
+        "icons/src/file_video.svg",
+        "icons/src/folder_closed.16.svg",
+        "icons/src/folder_closed.24.svg",
+        "icons/src/folder_desktop.16.svg",
+        "icons/src/folder_desktop.24.svg",
+        "icons/src/folder_documents.16.svg",
+        "icons/src/folder_documents.24.svg",
+        "icons/src/folder_downloads.16.svg",
+        "icons/src/folder_downloads.24.svg",
+        "icons/src/folder_libraries.16.svg",
+        "icons/src/folder_libraries.24.svg",
+        "icons/src/folder_music.16.svg",
+        "icons/src/folder_music.24.svg",
+        "icons/src/folder_pictures.16.svg",
+        "icons/src/folder_pictures.24.svg",
+        "icons/src/folder_videos.16.svg",
+        "icons/src/folder_videos.24.svg",
+        "icons/src/gallery.16.svg",
+        "icons/src/gallery.24.svg",
+        "icons/src/gallery.svg",
+        "icons/src/home.16.svg",
+        "icons/src/home.24.svg",
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg",
+        "icons/src/narrator.16.svg",
+        "icons/src/narrator.24.svg",
+        "icons/src/network.16.svg",
+        "icons/src/network.24.svg",
+        "icons/src/network_computer.16.svg",
+        "icons/src/network_computer.24.svg",
+        "icons/src/network_share.16.svg",
+        "icons/src/network_share.24.svg",
+        "icons/src/obbrowse.16.svg",
+        "icons/src/obbrowse.24.svg",
+        "icons/src/optimize_drives.16.svg",
+        "icons/src/optimize_drives.24.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/resource_monitor.16.svg",
+        "icons/src/resource_monitor.24.svg",
+        "icons/src/services.16.svg",
+        "icons/src/services.24.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_accessibility.16.svg",
+        "icons/src/settings_accessibility.24.svg",
+        "icons/src/settings_apps.16.svg",
+        "icons/src/settings_apps.24.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_devices.16.svg",
+        "icons/src/settings_devices.24.svg",
+        "icons/src/settings_gaming.16.svg",
+        "icons/src/settings_gaming.24.svg",
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg",
+        "icons/src/settings_system.16.svg",
+        "icons/src/settings_system.24.svg",
+        "icons/src/settings_time_language.16.svg",
+        "icons/src/settings_time_language.24.svg",
+        "icons/src/settings_update.16.svg",
+        "icons/src/settings_update.24.svg",
+        "icons/src/settings_update.svg",
+        "icons/src/system_information.16.svg",
+        "icons/src/system_information.24.svg",
+        "icons/src/task_manager.16.svg",
+        "icons/src/task_manager.24.svg",
+        "icons/src/task_manager.svg",
+        "icons/src/task_scheduler.16.svg",
+        "icons/src/task_scheduler.24.svg",
+        "icons/src/task_scheduler.svg",
+        "icons/src/terminal.16.svg",
+        "icons/src/terminal.24.svg",
+        "icons/src/user_folder.16.svg",
+        "icons/src/user_folder.24.svg",
+        "icons/src/voice_access.16.svg",
+        "icons/src/voice_access.24.svg"
+      ],
+      "0.2": [
+        "icons/src/camera.svg",
+        "icons/src/cloud_files.svg",
+        "icons/src/computer_management.svg",
+        "icons/src/device_camera.svg",
+        "icons/src/device_generic.svg",
+        "icons/src/device_keyboard.svg",
+        "icons/src/device_manager.svg",
+        "icons/src/device_mouse.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/device_scanner.svg",
+        "icons/src/device_speakers.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/drive_optical.svg",
+        "icons/src/event_viewer.svg",
+        "icons/src/file_disk_image.svg",
+        "icons/src/file_recovery.svg",
+        "icons/src/gallery.svg",
+        "icons/src/home.svg",
+        "icons/src/installer.svg",
+        "icons/src/live_captions.svg",
+        "icons/src/narrator.svg",
+        "icons/src/obbrowse.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/resource_monitor.svg",
+        "icons/src/security.svg",
+        "icons/src/services.svg",
+        "icons/src/settings_accessibility.svg",
+        "icons/src/settings_accounts.svg",
+        "icons/src/settings_apps.svg",
+        "icons/src/settings_devices.svg",
+        "icons/src/settings_gaming.svg",
+        "icons/src/settings_network.svg",
+        "icons/src/settings_personalization.svg",
+        "icons/src/settings_privacy_security.svg",
+        "icons/src/settings_system.svg",
+        "icons/src/settings_time_language.svg",
+        "icons/src/snapshot_manager.svg",
+        "icons/src/store.svg",
+        "icons/src/system_information.svg",
+        "icons/src/task_manager.svg",
+        "icons/src/task_scheduler.svg",
+        "icons/src/user_avatar_default.svg",
+        "icons/src/voice_access.svg",
+        "icons/src/widgets.svg",
+        "icons/src/windows_tools.svg"
+      ],
+      "0.45": [
+        "icons/src/computer.16.svg",
+        "icons/src/computer.24.svg",
+        "icons/src/network.16.svg",
+        "icons/src/network.24.svg"
+      ],
+      ".14": [
+        "icons/src/computer.svg",
+        "icons/src/network.svg",
+        "icons/src/network_computer.svg"
+      ],
+      "0.5": [
+        "icons/src/control_panel.16.svg",
+        "icons/src/control_panel.24.svg",
+        "icons/src/device_generic.24.svg"
+      ],
+      "0.8": [
+        "icons/src/device_printer.16.svg",
+        "icons/src/device_printer.24.svg",
+        "icons/src/device_printer.svg",
+        "icons/src/settings_apps.16.svg",
+        "icons/src/settings_apps.24.svg"
+      ],
+      "0.9": [
+        "icons/src/device_scanner.svg",
+        "icons/src/settings_personalization.16.svg",
+        "icons/src/settings_personalization.24.svg",
+        "icons/src/store.16.svg",
+        "icons/src/store.24.svg",
+        "icons/src/store.svg",
+        "icons/src/widgets.24.svg"
+      ],
+      "0.35": [
+        "icons/src/device_scanner.svg"
+      ],
+      "0.6": [
+        "icons/src/disk_management.16.svg",
+        "icons/src/disk_management.24.svg",
+        "icons/src/disk_management.svg",
+        "icons/src/file_recovery.16.svg",
+        "icons/src/file_recovery.24.svg",
+        "icons/src/optimize_drives.16.svg",
+        "icons/src/optimize_drives.24.svg",
+        "icons/src/optimize_drives.svg",
+        "icons/src/snapshot_manager.svg"
+      ],
+      "0.7": [
+        "icons/src/drive_fixed.16.svg",
+        "icons/src/drive_fixed.24.svg",
+        "icons/src/drive_network.16.svg",
+        "icons/src/drive_network.24.svg",
+        "icons/src/drive_optical.16.svg",
+        "icons/src/drive_optical.24.svg",
+        "icons/src/drive_optical.svg"
+      ],
+      "0.3": [
+        "icons/src/drive_system.16.svg",
+        "icons/src/drive_system.24.svg",
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg",
+        "icons/src/store.16.svg",
+        "icons/src/store.24.svg"
+      ],
+      ".85": [
+        "icons/src/exe_default.svg"
+      ],
+      "0.85": [
+        "icons/src/file_document.16.svg",
+        "icons/src/file_document.24.svg",
+        "icons/src/settings_system.16.svg",
+        "icons/src/settings_system.24.svg"
+      ],
+      ".92": [
+        "icons/src/file_explorer.svg",
+        "icons/src/folder_closed.svg",
+        "icons/src/folder_desktop.svg",
+        "icons/src/folder_documents.svg",
+        "icons/src/folder_downloads.svg",
+        "icons/src/folder_libraries.svg",
+        "icons/src/folder_music.svg",
+        "icons/src/folder_pictures.svg",
+        "icons/src/folder_screenshots.svg",
+        "icons/src/folder_videos.svg",
+        "icons/src/network_share.svg",
+        "icons/src/user_folder.svg"
+      ],
+      "0.75": [
+        "icons/src/file_package.svg",
+        "icons/src/installer.svg",
+        "icons/src/text_file.16.svg",
+        "icons/src/text_file.24.svg"
+      ],
+      ".55": [
+        "icons/src/file_recovery.svg",
+        "icons/src/folder_desktop.svg"
+      ],
+      ".95": [
+        "icons/src/folder_open.svg"
+      ],
+      "1": [
+        "icons/src/installer.16.svg",
+        "icons/src/installer.24.svg",
+        "icons/src/store.16.svg",
+        "icons/src/store.24.svg",
+        "icons/src/store.svg"
+      ],
+      ".7": [
+        "icons/src/live_captions.16.svg",
+        "icons/src/live_captions.24.svg"
+      ],
+      ".16": [
+        "icons/src/security.svg"
+      ],
+      "0.86": [
+        "icons/src/store.16.svg",
+        "icons/src/store.24.svg",
+        "icons/src/store.svg"
+      ],
+      "0.72": [
+        "icons/src/store.16.svg",
+        "icons/src/store.24.svg",
+        "icons/src/store.svg"
+      ],
+      ".22": [
+        "icons/src/task_manager.svg"
+      ],
+      ".28": [
+        "identity/shortcuts/boot-vbox.svg"
+      ]
+    },
+    "stop-opacity": {
+      "0": [
+        "icons/src/installer.svg",
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg",
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg",
+        "icons/src/start.16.svg",
+        "icons/src/start.24.svg",
+        "icons/src/start.svg",
+        "icons/src/store.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      "0.42": [
+        "icons/src/installer.svg",
+        "icons/src/start.16.svg",
+        "icons/src/start.24.svg",
+        "icons/src/start.svg",
+        "icons/src/store.svg",
+        "identity/logo.svg",
+        "identity/shortcuts/boot-tcg.svg",
+        "identity/shortcuts/boot-vbox.svg",
+        "identity/shortcuts/boot-whpx.svg"
+      ],
+      ".55": [
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      ".35": [
+        "icons/src/recycle_bin_empty.svg",
+        "icons/src/recycle_bin_full.svg"
+      ],
+      ".92": [
+        "icons/src/recycle_bin_empty.svg"
+      ],
+      ".62": [
+        "icons/src/recycle_bin_empty.svg"
+      ],
+      ".9": [
+        "icons/src/recycle_bin_empty.svg"
+      ],
+      ".0": [
+        "icons/src/recycle_bin_empty.svg"
+      ],
+      ".22": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      ".6": [
+        "icons/src/recycle_bin_full.svg"
+      ],
+      "0.32": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg"
+      ]
+    },
+    "opacity": {
+      ".9": [
+        "icons/src/settings_personalization.svg"
+      ],
+      ".85": [
+        "icons/src/settings_system.svg"
+      ]
+    }
+  },
+  "contrast_tokens": {
+    "accent.amber": "text_primary",
+    "accent.gold": "text_primary",
+    "accent.green.dark": "accent",
+    "accent.green.light": "text_primary",
+    "accent.green.mid": "text_primary",
+    "accent.green.pale": "text_primary",
+    "accent.orange": "accent",
+    "accent.purple.dark": "window_bg",
+    "accent.purple.light": "accent",
+    "accent.red.dark": "accent",
+    "accent.red.light": "accent",
+    "accent.wood.dark": "accent",
+    "accent.wood.light": "text_primary",
+    "accent.yellow": "text_primary",
+    "archive.back": "accent",
+    "archive.edge": "text_primary",
+    "archive.front": "accent",
+    "archive.shade": "text_primary",
+    "archive.tab": "window_bg",
+    "archive.zipper": "text_on_accent",
+    "avatar.blue.light": "text_primary",
+    "avatar.blue.shade": "text_primary",
+    "blue.050": "text_primary",
+    "blue.100": "text_primary",
+    "blue.1000": "window_bg",
+    "blue.150": "text_primary",
+    "blue.200": "text_primary",
+    "blue.250": "text_primary",
+    "blue.300": "text_primary",
+    "blue.350": "text_primary",
+    "blue.400": "accent",
+    "blue.450": "accent",
+    "blue.500": "accent",
+    "blue.550": "accent",
+    "blue.600": "accent",
+    "blue.650": "window_bg",
+    "blue.700": "window_bg",
+    "blue.750": "window_bg",
+    "blue.800": "window_bg",
+    "blue.850": "window_bg",
+    "blue.900": "window_bg",
+    "blue.950": "window_bg",
+    "boot.tcg.edge": "text_on_accent",
+    "boot.tcg.fill": "accent",
+    "boot.vbox.edge": "text_on_accent",
+    "boot.vbox.fill": "accent",
+    "boot.whpx.edge": "text_on_accent",
+    "boot.whpx.fill": "accent",
+    "cloud.sky": "text_primary",
+    "drive.led": "accent",
+    "drive.optical": "text_primary",
+    "drive.system.blue": "window_bg",
+    "drive.system.edge": "window_bg",
+    "drive.system.light": "accent",
+    "drive.system.mid": "accent",
+    "event.outline": "window_bg",
+    "event.warning": "text_primary",
+    "folder.desktop": "text_primary",
+    "folder.documents": "text_primary",
+    "folder.glyph.bottom": "text_on_accent",
+    "folder.glyph.top": "text_on_accent",
+    "folder.libraries": "text_primary",
+    "folder.pictures": "text_primary",
+    "folder.screenshots": "window_bg",
+    "gallery.edge": "text_primary",
+    "gallery.hill": "accent",
+    "gallery.paper": "text_primary",
+    "glass.body.dark": "accent",
+    "glass.body.light": "text_primary",
+    "glass.interior.dark": "window_bg",
+    "glass.interior.light": "window_bg",
+    "glass.rim.dark": "accent",
+    "glass.rim.light": "accent",
+    "glass.rim.reflection": "accent",
+    "glass.rim.shadow": "accent",
+    "glass.wall.reflection": "text_primary",
+    "glass.wall.shade": "accent",
+    "image.hill.dark": "accent",
+    "image.hill.light": "text_primary",
+    "image.sky.bottom": "accent",
+    "image.sky.top": "text_primary",
+    "installer.blue.edge": "accent",
+    "installer.blue.face": "accent",
+    "installer.blue.shadow": "window_bg",
+    "installer.cyan": "text_primary",
+    "installer.wrapping.light": "text_primary",
+    "installer.wrapping.shade": "accent",
+    "logo.blue.dark": "accent",
+    "logo.blue.light": "accent",
+    "logo.blue.mid": "accent",
+    "logo.bottom.end": "text_primary",
+    "logo.bottom.start": "text_primary",
+    "logo.left.end": "accent",
+    "logo.left.start": "accent",
+    "logo.right.end": "text_primary",
+    "logo.right.start": "text_primary",
+    "logo.shadow": "window_bg",
+    "logo.top.end": "accent",
+    "logo.top.start": "accent",
+    "manila.back.bottom": "text_primary",
+    "manila.back.top": "text_primary",
+    "manila.edge": "window_bg",
+    "manila.front.bottom": "accent",
+    "manila.front.top": "accent",
+    "manila.highlight": "text_primary",
+    "manila.lip": "text_primary",
+    "manila.open": "text_primary",
+    "manila.paper": "text_primary",
+    "manila.reflected": "text_primary",
+    "manila.shadow": "text_on_accent",
+    "manila.tab": "text_primary",
+    "monitor.screen.dark": "window_bg",
+    "monitor.screen.light": "window_bg",
+    "network.monitor.blue": "accent",
+    "network.monitor.edge": "accent",
+    "neutral.020": "text_primary",
+    "neutral.040": "text_primary",
+    "neutral.060": "text_primary",
+    "neutral.080": "text_primary",
+    "neutral.100": "text_primary",
+    "neutral.124": "text_primary",
+    "neutral.148": "text_primary",
+    "neutral.172": "text_primary",
+    "neutral.196": "text_primary",
+    "neutral.220": "text_primary",
+    "neutral.244": "text_primary",
+    "neutral.268": "text_primary",
+    "neutral.292": "text_primary",
+    "neutral.316": "text_primary",
+    "neutral.340": "text_primary",
+    "neutral.364": "text_primary",
+    "neutral.388": "text_primary",
+    "neutral.412": "text_primary",
+    "neutral.436": "text_primary",
+    "neutral.460": "text_primary",
+    "neutral.484": "text_primary",
+    "neutral.508": "text_primary",
+    "neutral.532": "accent",
+    "neutral.556": "accent",
+    "neutral.580": "accent",
+    "neutral.604": "accent",
+    "neutral.628": "accent",
+    "neutral.652": "accent",
+    "neutral.676": "accent",
+    "neutral.700": "accent",
+    "neutral.724": "window_bg",
+    "neutral.748": "window_bg",
+    "neutral.772": "window_bg",
+    "neutral.796": "window_bg",
+    "neutral.820": "window_bg",
+    "neutral.900": "window_bg",
+    "neutral.950": "window_bg",
+    "package.edge": "window_bg",
+    "package.face": "text_primary",
+    "package.paper": "text_primary",
+    "package.shade": "accent",
+    "package.side": "accent",
+    "paper.facet.005": "text_primary",
+    "paper.facet.010": "text_primary",
+    "paper.facet.015": "text_primary",
+    "paper.facet.020": "text_primary",
+    "paper.facet.025": "text_primary",
+    "paper.facet.030": "text_primary",
+    "paper.facet.035": "text_primary",
+    "paper.facet.040": "text_primary",
+    "paper.facet.045": "text_primary",
+    "paper.facet.050": "text_primary",
+    "paper.facet.055": "text_primary",
+    "paper.facet.060": "text_primary",
+    "paper.facet.065": "text_primary",
+    "paper.facet.070": "text_primary",
+    "paper.facet.075": "text_primary",
+    "paper.facet.080": "text_primary",
+    "paper.facet.085": "text_primary",
+    "paper.facet.090": "text_primary",
+    "paper.facet.095": "text_primary",
+    "paper.facet.100": "text_primary",
+    "paper.facet.105": "text_primary",
+    "paper.facet.110": "text_primary",
+    "paper.facet.115": "text_primary",
+    "paper.facet.120": "text_primary",
+    "paper.facet.125": "text_primary",
+    "paper.facet.130": "text_primary",
+    "paper.facet.135": "text_primary",
+    "paper.facet.140": "text_primary",
+    "paper.facet.145": "text_primary",
+    "paper.facet.150": "text_primary",
+    "paper.facet.155": "text_primary",
+    "paper.facet.160": "text_primary",
+    "paper.facet.165": "text_primary",
+    "paper.facet.170": "text_primary",
+    "paper.facet.175": "text_primary",
+    "paper.facet.180": "text_primary",
+    "paper.facet.185": "text_primary",
+    "paper.facet.190": "text_primary",
+    "paper.facet.195": "text_primary",
+    "paper.facet.200": "text_primary",
+    "paper.facet.205": "text_primary",
+    "paper.facet.210": "text_primary",
+    "paper.facet.215": "text_primary",
+    "paper.facet.220": "text_primary",
+    "paper.facet.225": "text_primary",
+    "paper.facet.230": "text_primary",
+    "paper.facet.235": "text_primary",
+    "paper.facet.240": "text_primary",
+    "paper.facet.245": "text_primary",
+    "paper.facet.250": "text_primary",
+    "paper.facet.255": "text_primary",
+    "paper.facet.260": "text_primary",
+    "paper.facet.265": "text_primary",
+    "paper.facet.270": "text_primary",
+    "paper.facet.275": "text_primary",
+    "paper.facet.280": "text_primary",
+    "paper.facet.285": "text_primary",
+    "paper.facet.290": "text_primary",
+    "paper.facet.295": "text_primary",
+    "paper.facet.300": "text_primary",
+    "paper.facet.305": "text_primary",
+    "paper.facet.310": "text_primary",
+    "paper.facet.315": "text_primary",
+    "paper.facet.320": "text_primary",
+    "paper.facet.325": "text_primary",
+    "paper.facet.330": "text_primary",
+    "paper.facet.335": "text_primary",
+    "paper.facet.340": "text_primary",
+    "paper.facet.345": "text_primary",
+    "paper.facet.350": "text_primary",
+    "paper.facet.355": "text_primary",
+    "paper.facet.360": "text_primary",
+    "paper.facet.365": "text_primary",
+    "paper.facet.370": "text_primary",
+    "paper.facet.375": "text_primary",
+    "paper.facet.380": "text_primary",
+    "paper.facet.385": "text_primary",
+    "paper.facet.390": "text_primary",
+    "paper.facet.395": "text_primary",
+    "paper.facet.400": "text_primary",
+    "paper.facet.405": "text_primary",
+    "paper.facet.410": "text_primary",
+    "paper.facet.415": "text_primary",
+    "paper.facet.420": "text_primary",
+    "paper.facet.425": "text_primary",
+    "paper.facet.430": "text_primary",
+    "paper.facet.435": "text_primary",
+    "paper.facet.440": "text_primary",
+    "paper.facet.445": "text_primary",
+    "paper.facet.450": "text_primary",
+    "paper.facet.455": "text_primary",
+    "paper.facet.460": "text_primary",
+    "paper.facet.465": "text_primary",
+    "paper.facet.470": "text_primary",
+    "paper.facet.475": "text_primary",
+    "paper.facet.480": "text_primary",
+    "paper.facet.485": "text_primary",
+    "paper.facet.490": "text_primary",
+    "paper.facet.495": "text_primary",
+    "paper.facet.500": "text_primary",
+    "paper.facet.505": "text_primary",
+    "paper.facet.510": "text_primary",
+    "paper.facet.515": "text_primary",
+    "paper.facet.520": "text_primary",
+    "paper.facet.525": "text_primary",
+    "paper.facet.530": "text_primary",
+    "paper.facet.535": "text_primary",
+    "paper.facet.540": "text_primary",
+    "paper.facet.545": "text_primary",
+    "paper.facet.550": "text_primary",
+    "paper.facet.555": "text_primary",
+    "paper.facet.560": "text_primary",
+    "paper.facet.565": "text_primary",
+    "paper.facet.570": "text_primary",
+    "paper.facet.575": "text_primary",
+    "paper.facet.580": "text_primary",
+    "paper.facet.585": "text_primary",
+    "paper.facet.590": "text_primary",
+    "paper.facet.595": "text_primary",
+    "paper.facet.600": "text_primary",
+    "paper.facet.605": "text_primary",
+    "paper.facet.610": "text_primary",
+    "paper.facet.615": "text_primary",
+    "paper.facet.620": "text_primary",
+    "paper.facet.625": "accent",
+    "paper.facet.630": "accent",
+    "paper.font": "accent",
+    "paper.text": "window_bg",
+    "paper.white": "text_primary",
+    "pdf.red.dark": "accent",
+    "pdf.red.light": "accent",
+    "recovery.edge": "accent",
+    "recovery.paper": "text_primary",
+    "registry.edge": "window_bg",
+    "registry.face": "accent",
+    "registry.glint": "text_primary",
+    "registry.glow": "text_primary",
+    "registry.light": "text_primary",
+    "registry.shade": "accent",
+    "registry.shadow": "window_bg",
+    "registry.teal.dark": "accent",
+    "registry.teal.mid": "accent",
+    "settings.devices": "window_bg",
+    "settings.gaming.dark": "window_bg",
+    "settings.gaming.light": "accent",
+    "settings.gear.blue": "accent",
+    "settings.gear.light": "text_primary",
+    "settings.gear.shade": "accent",
+    "settings.personalize.blue": "accent",
+    "settings.personalize.pink": "accent",
+    "settings.personalize.rose": "text_primary",
+    "snapshot.blue": "accent",
+    "snapshot.rim": "text_primary",
+    "snapshot.sky": "text_primary",
+    "terminal.prompt": "accent",
+    "terminal.rim": "text_primary",
+    "terminal.slate.bottom": "window_bg",
+    "terminal.slate.top": "window_bg"
+  }
+}
