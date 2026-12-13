@@ -876,3 +876,26 @@ def test_specific_failure_beats_warning_and_summary(message, expected, warning_f
     records = [warning, message, summary] if warning_first else [summary, message, warning]
     assert os_probe.fetch_reason("\n".join(records).encode(), 128) == expected
     assert os_probe.fetch_reason(f"{warning}\n{summary}".encode(), 128) == 'SSH identity file: no such file or directory'
+
+
+@pytest.mark.parametrize("source", ["/bin/bash: line 1", "sh: 1", "/private/wrapper: line 42", "zsh:1"])
+@pytest.mark.parametrize("message,cause", [
+    ("/private/helper: No such file or directory", "no such file or directory"),
+    ("exec: /private/helper: Permission denied", "permission denied"),
+    ("helper: command not found", "command not found"),
+    ("exec: helper: not found", "command not found"),
+    ("helper: Exec format error", "exec format error"),
+    ("syntax error near unexpected token 'private'", "shell syntax error"),
+])
+def test_helper_failure_beats_ssh_disconnect(source, message, cause):
+    import os_probe
+    error = f"{source}: {message}"
+    disconnect = "kex_exchange_identification: Connection closed by remote host"
+    for records in ((error, disconnect), (disconnect, error)):
+        assert os_probe.fetch_reason("\n".join(records).encode(), 128) == f'cannot execute transport helper: {cause}'
+
+
+def test_line_number_does_not_identify_ssh():
+    import os_probe
+    message = b"private-script: line 2: private text"
+    assert os_probe.fetch_reason(message, 128) == "unrecognized transport error (Git exit 128)"

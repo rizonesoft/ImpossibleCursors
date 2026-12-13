@@ -195,18 +195,29 @@ def transport_fields(line):
 def transport_diagnosis(line):
     """Rank a single record by specificity. Never copy unknown text or operand values."""
     line = re.sub(r'^(?:fatal|error|remote|ssh):\s*', '', line).rstrip('.')
-    # OpenSSH names the source (command line or file) before the line number.
-    config = re.match(r"^.*?\bline [0-9]+:\s*(.*)", line)
-    if config:
-        detail = config[1]
+    # A line number is a location, not a diagnostic. Shell helpers, SSH configs and
+    # other subprocesses all use it. Classify only the message following the location.
+    location = re.fullmatch(r".+?(?:[: ]\s*line |:\s*)[0-9]+:\s*(.*)", line)
+    if location:
+        detail = location[1]
         if detail.startswith('bad configuration option'):
-            return 4, 'invalid SSH configuration option'
-        return 4, 'invalid SSH configuration'
+            return 5, 'invalid SSH configuration option'
+        if detail.startswith(('bad ', 'unsupported ', 'no argument after keyword', 'garbage at end of line',
+                              'missing argument', 'keyword ', 'invalid argument')):
+            return 5, 'invalid SSH configuration'
+        if detail.startswith(('syntax error', 'unexpected eof', 'parse error')):
+            return 5, 'cannot execute transport helper: shell syntax error'
+        if detail.endswith((': not found', ': command not found')) or detail.startswith('command not found:'):
+            return 5, 'cannot execute transport helper: command not found'
+        for reason in SYSTEM_ERRORS:
+            if detail.endswith(': ' + reason):
+                return 5, 'cannot execute transport helper: ' + reason
+        line = detail
     if re.match(r"^(?:bad|invalid|unsupported|unknown|illegal|unrecognized) .*(?:option|argument|configuration|algorithm|specification)", line):
         return 4, 'invalid SSH command option'
     for operation, field in transport_fields(line):
         if operation:
-            return 4, f"{operation}: {field}"
+            return 5, f"{operation}: {field}"
         status = re.match(r"(?:the requested url returned error|(?:rpc failed; )?http(?:/[0-9.]+)?)\s+([1-5][0-9]{2})\b", field)
         if status:
             return 4, f"HTTP {int(status[1])}"
