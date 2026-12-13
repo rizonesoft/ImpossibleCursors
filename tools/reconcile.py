@@ -110,7 +110,7 @@ def tree(repo, paths, commit):
     entries = git(repo, 'ls-tree', '-rz', commit, '--', 'resources', 'docs', 'gh-pages')
     for entry in entries.split(b'\0')[:-1]:
         meta, raw = entry.split(b'\t', 1)
-        name = raw.decode()
+        name = os.fsdecode(raw)
         mode, kind, oid = meta.decode().split()
         if name == paths.document['os']:
             target = paths.document['brand']
@@ -132,8 +132,8 @@ def tree(repo, paths, commit):
 
 
 def renames(repo, paths, base, tip):
-    fields = iter(git(repo, 'diff', '-M', '--name-status', '-z', '--diff-filter=R',
-                      base, tip, '--', 'resources').decode().split('\0')[:-1])
+    fields = iter(os.fsdecode(git(repo, 'diff', '-M', '--name-status', '-z', '--diff-filter=R',
+                      base, tip, '--', 'resources')).split('\0')[:-1])
     for _, old, new in zip(fields, fields, fields):
         src, dest = paths.to_brand(old), paths.to_brand(new)
         if src and dest:
@@ -194,31 +194,30 @@ def fingerprint(root, changed, old_manifest, incoming_manifest):
 
 def publish_state(path, data, previous):
     """Keep the displaced state until read-back. Its unlink is the last operation."""
-    with NamedTemporaryFile(dir=path.parent, prefix='.state-', delete=False) as stream:
-        tmp = Path(stream.name)
-        try:
-            stream.write(data)
-            stream.close()
-            tmp.chmod(0o644 if previous is None else path.stat().st_mode & 0o777)
-            if previous is None:
-                rename_atomic(tmp, path, RENAME_NOREPLACE)
-            else:
-                rename_atomic(tmp, path, RENAME_EXCHANGE)
-        except OSError:
-            tmp.unlink(missing_ok=True)
-            raise
+    stream = NamedTemporaryFile(dir=path.parent, prefix='.state-', delete=False)
+    tmp = Path(stream.name)
+    identity = os.fstat(stream.fileno())
     try:
+        with stream:
+            stream.write(data)
+        tmp.chmod(0o644 if previous is None else path.stat().st_mode & 0o777)
+        rename_atomic(tmp, path, RENAME_NOREPLACE if previous is None else RENAME_EXCHANGE)
         if previous is not None and (tmp.is_symlink() or tmp.read_bytes() != previous):
             raise ValueError(f'conflict: {STATE} changed during publication')
         if read(path.parent, path.name) != data:
             raise ValueError(f'write failed: {STATE}')
         if previous is not None:
             tmp.unlink()
-    except (OSError, ValueError):
-        if previous is None:
-            path.unlink()
-        else:
-            os.replace(tmp, path)
+    except BaseException:
+        # A cancellation can arrive inside rename, before it returns to Python.
+        # Identify the installed file by inode before undoing only our own swap.
+        if os.path.lexists(tmp) and os.path.samestat(identity, tmp.lstat()):
+            tmp.unlink()
+        elif os.path.lexists(path) and os.path.samestat(identity, path.lstat()):
+            if previous is None:
+                path.unlink()
+            elif os.path.lexists(tmp):
+                os.replace(tmp, path)
         raise
 
 
@@ -289,13 +288,13 @@ class Reconciliation:
         changes = []
         for entry in fields:
             oldmode, newmode, old, new, status = entry[1:].split()
-            names = [next(fields).decode()]
+            names = [os.fsdecode(next(fields))]
             if status.startswith(b'R'):
-                names.append(next(fields).decode())
+                names.append(os.fsdecode(next(fields)))
             elif old == new and {oldmode, newmode} == {b'100644', b'100755'}:
                 continue
             if any(self.art_path(name) for name in names):
-                changes.extend(names)
+                changes.extend(name if name.isprintable() else ascii(name) for name in names)
         self.guard_state()
         if changes:
             raise ValueError('\n'.join(changes))

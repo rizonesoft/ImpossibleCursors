@@ -205,3 +205,37 @@ def test_state_readback_error(pair, monkeypatch):
     assert failed and path.read_bytes() == old
     run(pair)
     assert json.loads(path.read_bytes())['base'] == tip(pair)
+
+
+@pytest.mark.parametrize('bootstrap', [False, True])
+def test_cancel_after_exchange(pair, monkeypatch, bootstrap):
+    import reconcile
+    root = pair['brand']
+    path = root / STATE
+    if not bootstrap:
+        run(pair)
+    old = path.read_bytes() if path.exists() else None
+    push(pair, {ART+'b': 'updated'})
+    original = reconcile.rename_atomic
+
+    def cancel(source, dest, flags):
+        original(source, dest, flags)
+        if dest == path:
+            raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(reconcile, 'rename_atomic', cancel)
+        with pytest.raises(KeyboardInterrupt):
+            reconcile.main(['run'], root=root)
+    assert (path.read_bytes() if path.exists() else None) == old
+    assert not list(path.parent.glob('.state-*'))
+    run(pair)
+    assert json.loads(path.read_bytes())['base'] == tip(pair)
+
+
+def test_unusual_paths(pair):
+    run(pair)
+    invalid = os.fsdecode(b'bad-' + bytes([255]))
+    push(pair, {invalid: 'ignore', ART+invalid: 'new', ART+'a': 'updated', ART+'two\nlines': 'new'})
+    out = check(pair, tip(pair))
+    assert set(out.splitlines()) == {ART+'a', ascii(ART+invalid), ascii(ART+'two\nlines')}
