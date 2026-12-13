@@ -37,9 +37,7 @@ import io
 import itertools
 import json
 import math
-import os
 import re
-import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -556,19 +554,8 @@ def render(svg, size, *, captures=None):
 
     if "palette:" in svg or "var(" in svg:
         svg = palette.transform(svg.encode(), palette.theme_lookup(), token_theme="light", allow_literals=True).decode()
-    with subprocess.Popen(["rsvg-convert", "-w", str(size), "-h", str(size)], stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, start_new_session=True) as proc:
-        try:
-            data, _ = proc.communicate(svg.encode(), timeout=60)
-        except BaseException:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            proc.communicate()
-            raise
-        if proc.returncode:
-            raise ValueError("rsvg-convert failed")
+    from render import supervised
+    data = supervised(["rsvg-convert", "-w", str(size), "-h", str(size)], svg.encode(), 60)
     with Image.open(io.BytesIO(data)) as image:
         if image.format != "PNG" or image.size != (size, size):
             raise ValueError(f"invalid rsvg-convert output at {size}px")

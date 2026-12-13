@@ -61,7 +61,8 @@ def fixture(root):
         (path / f'{name}.24.svg').write_bytes(drawing('paper.white'))
         hand = name in ('manual', 'browser')
         key = 'app_browser' if name == 'browser' else name
-        status[key] = dict(status='hand-authored' if hand else 'generated', category='system', requested_by=['desktop'])
+        status[key] = dict(status='hand-authored' if hand else 'generated', category='app' if folder == 'apps' else 'system',
+                           requested_by=['desktop'])
         if hand:
             (path / f'{name}.svg').write_bytes(drawing('blue.050'))
         else:

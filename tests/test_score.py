@@ -22,7 +22,7 @@ def points(root):
 def peer(root, data=None):
     path = root / 'icons/status.json'
     status = json.loads(path.read_bytes())
-    status['app_other'] = status['sample']
+    status['app_other'] = dict(status['sample'], category='app')
     path.write_text(json.dumps(status))
     for suffix in ('', '.24', '.16'):
         path = root / f'icons/apps/other{suffix}.svg'

@@ -8,4 +8,6 @@ def category(name, record):
     value = record.get('category')
     if value not in ('folder', 'drive', 'file', 'system', 'app'):
         raise ValueError(f'icons/status.json: {name}: missing or invalid category')
+    if name.startswith('app_') and value != 'app':
+        raise ValueError(f'icons/status.json: {name}: application category must be app')
     return value

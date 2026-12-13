@@ -192,6 +192,8 @@ def family(folder, name, files, spec, lookup, *, native_check=native):
 def draft(name, raw, record, spec, lookup, *, captures=None, library=None):
     """A draft is one registered composition, independent of the published families."""
     try:
+        if any(i['name'] == name and i['provider'] == 'glyph' for i in spec['icons']):
+            raise ValueError(f'{name} is a font-drawn glyph')
         dependencies()
         import icon_engine
         if library is None:

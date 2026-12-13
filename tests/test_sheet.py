@@ -98,19 +98,29 @@ def test_all_views_and_revision(repo):
 
 def test_neighbours_and_closest(repo):
     write_family(repo, 'aaa', 'palette:logo.blue.mid', status='draft')
-    for name in reversed('bcdefgh'):
-        write_family(repo, name, 'palette:logo.blue.dark')
-    write_family(repo, 'outside', 'palette:logo.blue.mid', category='file')
+    file = repo / 'palette.json'
+    data = json.loads(file.read_bytes())
+    for i, name in reversed(list(enumerate('bcdefgh', 1))):
+        colour = f'#FF{i*30:02X}00'
+        data['roles']['test.' + name] = dict(light=colour, dark=colour)
+        write_family(repo, name, 'palette:test.' + name)
+    data['roles']['test.light'] = dict(light='#2285E6', dark='#FF0000')
+    data['roles']['test.dark'] = dict(light='#FF0000', dark='#2385E6')
+    file.write_text(json.dumps(data))
+    for theme in ('light', 'dark'):
+        write_family(repo, 'outside_' + theme, 'palette:test.' + theme, category='file')
     result = run(repo)
-    assert 'neighbours: b, c, d, e, f, g  ' in result and result.count('outside') == 2
+    assert 'neighbours: b, c, d, e, f, g  ' in result
+    assert "'light': 'outside_light', 'dark': 'outside_dark'" in result
     with Image.open(path(repo)) as image:
         for y in (368,800):
             for i in range(7):
                 for x, size in ((18,24),(59,48)):
                     tile = Image.new('RGB', (size,size), (243 if y==368 else 32,)*3)
-                    tile.paste((21,92,222) if i else (33,133,230), (size//8,)*2 + (7*size//8,)*2)
+                    tile.paste((255,30*i,0) if i else (33,133,230), (size//8,)*2 + (7*size//8,)*2)
                     assert crop(image,x+92*i,y,size) == tile.tobytes()
-            assert crop(image,751,y,16) == crop(image,703,y,16) == crop(image,32,y-216,16)
+            assert crop(image,703,y,16) == crop(image,32,y-216,16)
+            assert image.getpixel((751,y)) == (34 if y == 368 else 35, 133, 230)
 
 
 def test_errors(repo):
@@ -202,3 +212,51 @@ def test_published_count_excludes_draft(repo, monkeypatch, capsys):
     draft.write_bytes(square('palette:absent'))
     assert check.main(repo) == 1
     assert 'palette:absent' in capsys.readouterr().err
+
+
+def floor(repo, key):
+    from parts import compose, Part
+    root = repo / 'icons/drafts'
+    root.mkdir()
+    (root / f'{key}.svg').write_text(compose(key, Part('tile')))
+    record = dict(category='system', definition=dict(status='draft', parts=[dict(name='tile')]))
+    (root / f'{key}.json').write_text(json.dumps(record))
+
+
+def test_glyph(repo):
+    floor(repo, 'add')
+    run(repo, 'add', error='font-drawn glyph')
+    assert not path(repo, 'add').exists()
+
+
+def test_draft_converters(repo, monkeypatch):
+    import check_icons
+    import icon_engine
+    import render
+    import sheet
+    floor(repo, 'first_tile')
+    monkeypatch.setattr(icon_engine, 'ROOT', repo)
+    monkeypatch.setattr(render, 'ROOT', repo)
+    launches, checks = [], []
+    supervise, raster = render.supervised, check_icons.render
+
+    def trace(command, source, timeout):
+        launches.append(command)
+        return supervise(command, source, timeout)
+
+    def inspect(svg, size, **options):
+        checks.append(size)
+        before = len(launches)
+        result = raster(svg, size, **options)
+        assert len(launches) == before + 1
+        return result
+
+    monkeypatch.setattr(render, 'supervised', trace)
+    monkeypatch.setattr(check_icons, 'render', inspect)
+    sheet.run('first_tile')
+    assert checks == [256, 16, 24]
+
+
+def test_app_category(repo):
+    write_family(repo, 'app_new', 'palette:logo.blue.dark', category='folder')
+    run(repo, 'app_new', error='category')

@@ -56,7 +56,8 @@ def test_inventory(tmp_path):
         groups = {
             'folder': FOLDERS | {'folder_libraries', 'folder_screenshots', 'network_share', 'user_folder',
                                  'obbrowse', 'file_explorer', 'windows_tools'},
-            'drive': DRIVES | {'drive_fixed', 'drive_network', 'drive_optical'},
+            'drive': DRIVES | {'drive_fixed', 'drive_network', 'drive_optical',
+                               'disk_management', 'optimize_drives', 'snapshot_manager'},
             'file': PAGES | {'file_audio', 'file_calendar', 'file_code', 'file_disk_image', 'file_document',
                              'file_email', 'file_font', 'file_package', 'file_pdf', 'file_video', 'exe_default'},
         }

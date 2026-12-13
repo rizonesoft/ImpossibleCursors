@@ -121,7 +121,7 @@ def test_metadata(small, tmp_path):
         assert archive(small, tmp_path / key)['defaults'] == defaults
 
 
-@pytest.mark.parametrize('key,value', [('missing', None), ('orphan', None), ('status', 'finished'), ('category', 'typo'), ('category', None),
+@pytest.mark.parametrize('key,value', [('missing', None), ('orphan', None), ('status', 'finished'), ('category', 'folder'), ('category', 'typo'), ('category', None),
                                        ('requested_by', 'one'), ('requested_by', [''])])
 def test_status_refusal(small, key, value):
     file = small / 'icons/status.json'

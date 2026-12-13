@@ -48,9 +48,6 @@ def sources(root, key, spec):
             raise ValueError(f'unknown icon or incomplete draft: {key}')
         entry = engine.mapping(engine.parse(metadata), ('category', 'definition'))
         category = pack_inputs.category(key, entry)
-        problems = list(validate.draft(key, raw, entry['definition'], spec, palette.theme_lookup(roles=roles)))
-        if problems:
-            raise ValueError('\n'.join(problems))
         paths[key] = draft
 
     finished = sorted(k for k in records if records[k]['status'] != 'draft' and k != key)
@@ -77,6 +74,12 @@ def layout(key, spec, inputs):
     files, paths, roles, finished, neighbours = inputs
     converter = shutil.which('rsvg-convert')
     lookup = {theme: palette.theme_lookup(theme, roles) for theme in score.GROUNDS}
+    draft = paths[key]
+    if draft.parent.name == 'drafts':
+        metadata = engine.parse(files[str(draft.with_suffix('.json'))])
+        problems = list(validate.draft(key, files[str(draft)], metadata['definition'], spec, lookup['light']))
+        if problems:
+            raise ValueError('\n'.join(problems))
     cache = {}
 
     def drawing(name, size):
