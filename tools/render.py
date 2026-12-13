@@ -1,5 +1,6 @@
 """Render Brand icon families and their two-base SHA-256 inventory."""
 import argparse
+from contextlib import contextmanager
 import fcntl
 from hashlib import sha256
 import io
@@ -301,68 +302,103 @@ def render_locked(out, theme, executable):
     stale = owned - hashes.keys()
     listing = (header + ''.join(f'{value}  {path}\n' for path, value in hashes.items())).encode()
     if updated or stale or not (out / LIST).exists() or (out / LIST).read_bytes() != listing:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
-        discard = True
-        try:
-            if out.exists():
-                shutil.copytree(out, stage, dirs_exist_ok=True, copy_function=os.link, symlinks=True)
-            else:
-                stage.chmod(0o755)
-            # Never traverse a link introduced between the inventory and the copy.
-            snapshot(stage)
-            for path in stale:
-                (stage / path).unlink(missing_ok=True)
-            for path, data in updated.items():
-                (stage / path).parent.mkdir(exist_ok=True)
-                palette.save(stage / path, data)
-            palette.save(stage / LIST, listing)
-            if out != CANONICAL:
-                os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, out, listing))
-            prepared = snapshot(stage)
-            verify_inputs()
-            existed = out.exists()
-            if snapshot(out) != before:
-                raise ValueError('output changed during rendering')
-            # Failure before the atomic rename leaves our original stage in place.
-            identity = stage.stat()
-            discard = False
-            try:
-                rename_atomic(stage, out, RENAME_EXCHANGE if existed else RENAME_NOREPLACE)
-            except OSError:
-                discard = stage.exists() and os.path.samestat(identity, stage.lstat()) and snapshot(stage) == prepared
-                raise
-            try:
-                verify_inputs()
-                if (existed and snapshot(stage) != before) or snapshot(out) != prepared:
-                    raise ValueError('output changed during publication')
-            except BaseException as error:
-                if existed:
-                    rename_atomic(stage, out, RENAME_EXCHANGE)
-                else:
-                    rename_atomic(out, stage, RENAME_NOREPLACE)
-                if snapshot(stage) != prepared:
-                    raise ValueError(f'{error}. Concurrent output preserved at {stage}') from error
-                discard = True
-                raise
-            discard = True
-        finally:
-            if discard and stage.exists():
-                try:
-                    shutil.rmtree(stage)
-                except OSError as exc:
-                    print(f'render: cleanup needed at {stage}: {exc}', file=sys.stderr)
+        with anchored(out) as target:
+            publish(out, target, before, stale, updated, listing, verify_inputs)
     else:
         verify_inputs()
         if snapshot(out) != before:
             raise ValueError('output changed during rendering')
     if records != prior:
         try:
-            cache.parent.mkdir(parents=True, exist_ok=True)
-            palette.save(cache, json.dumps(records, sort_keys=True).encode())
-        except OSError as exc:
+            with anchored(cache) as target:
+                palette.save(target, json.dumps(records, sort_keys=True).encode())
+        except (ValueError, OSError) as exc:
             print(f'render: output complete, cache unavailable: {exc}', file=sys.stderr)
     print(f'{len(families)} families, {len(updated)} PNGs rendered')
+
+
+@contextmanager
+def anchored(selected):
+    """Walk from the repository root without following links. Pin the parent inode."""
+    flags = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
+    fd = os.open(ROOT, flags)
+    try:
+        for part in selected.parent.relative_to(ROOT).parts:
+            try:
+                os.mkdir(part, dir_fd=fd)
+            except FileExistsError:
+                pass
+            try:
+                child = os.open(part, flags, dir_fd=fd)
+            except OSError as exc:
+                raise ValueError(f'unsafe output parent: {selected.parent}') from exc
+            os.close(fd)
+            fd = child
+        target = Path(f'/proc/self/fd/{fd}') / selected.name
+        verify_parent(selected, target)
+        yield target
+    finally:
+        os.close(fd)
+
+
+def verify_parent(selected, target):
+    if not checked(selected).parent.samefile(target.parent):
+        raise ValueError(f'output parent changed: {selected.parent}')
+
+
+def publish(selected, out, before, stale, updated, listing, verify_inputs):
+    stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
+    discard = True
+    try:
+        if out.exists():
+            shutil.copytree(out, stage, dirs_exist_ok=True, copy_function=os.link, symlinks=True)
+        else:
+            stage.chmod(0o755)
+        # Never traverse a link introduced between the inventory and the copy.
+        snapshot(stage)
+        for path in stale:
+            (stage / path).unlink(missing_ok=True)
+        for path, data in updated.items():
+            (stage / path).parent.mkdir(exist_ok=True)
+            palette.save(stage / path, data)
+        palette.save(stage / LIST, listing)
+        if selected != CANONICAL:
+            os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, selected, listing))
+        prepared = snapshot(stage)
+        verify_inputs()
+        verify_parent(selected, out)
+        existed = out.exists()
+        if snapshot(out) != before:
+            raise ValueError('output changed during rendering')
+        # Failure before the atomic rename leaves our original stage in place.
+        identity = stage.stat()
+        discard = False
+        try:
+            rename_atomic(stage, out, RENAME_EXCHANGE if existed else RENAME_NOREPLACE)
+        except OSError:
+            discard = stage.exists() and os.path.samestat(identity, stage.lstat()) and snapshot(stage) == prepared
+            raise
+        try:
+            verify_inputs()
+            verify_parent(selected, out)
+            if (existed and snapshot(stage) != before) or snapshot(out) != prepared:
+                raise ValueError('output changed during publication')
+        except BaseException as error:
+            if existed:
+                rename_atomic(stage, out, RENAME_EXCHANGE)
+            else:
+                rename_atomic(out, stage, RENAME_NOREPLACE)
+            if snapshot(stage) != prepared:
+                raise ValueError(f'{error}. Concurrent output preserved at {stage.resolve()}') from error
+            discard = True
+            raise
+        discard = True
+    finally:
+        if discard and stage.exists():
+            try:
+                shutil.rmtree(stage)
+            except OSError as exc:
+                print(f'render: cleanup needed at {stage.resolve()}: {exc}', file=sys.stderr)
 
 
 def main():

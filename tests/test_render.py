@@ -311,7 +311,7 @@ def test_late_save_and_cache_failure(repo, monkeypatch):
     original_save = render.palette.save
 
     def full(path, data):
-        if path.parent == render.CACHE:
+        if path.parent.samefile(render.CACHE):
             raise OSError('cache full')
         original_save(path, data)
 
@@ -530,3 +530,29 @@ def test_link_during_copy(repo, monkeypatch):
     with pytest.raises(ValueError, match='output'):
         render.render(out, 'light', shutil.which('rsvg-convert'))
     assert snapshot(outside) == {'a.png': b'keep'}
+
+
+@pytest.mark.parametrize('when', ['conversion', 'publication'])
+def test_parent_replaced(repo, monkeypatch, when):
+    import render
+    monkeypatch.setattr(render, 'ROOT', repo)
+    monkeypatch.setattr(render, 'CANONICAL', repo / COLOR)
+    monkeypatch.setattr(render, 'CACHE', repo / 'build/render-cache')
+    parent = repo / 'nested'
+    parent.mkdir()
+    outside = repo.parent / 'outside'
+    outside.mkdir()
+    out = parent / 'preview'
+    phase = 'rename_atomic' if when == 'publication' else 'convert'
+    original = getattr(render, phase)
+
+    def relocate(*args):
+        monkeypatch.setattr(render, phase, original)
+        parent.rename(repo / 'saved')
+        parent.symlink_to(outside)
+        return original(*args)
+
+    monkeypatch.setattr(render, phase, relocate)
+    with pytest.raises(ValueError, match='output'):
+        render.render(out, 'light', shutil.which('rsvg-convert'))
+    assert not list(outside.iterdir()) and not list((repo / 'saved').iterdir())
