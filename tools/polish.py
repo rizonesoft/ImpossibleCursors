@@ -1,6 +1,7 @@
 """Record one agent judgement against fresh evidence without modifying the artwork."""
 
 import re
+from itertools import chain
 
 import icon_engine as engine
 import part_new
@@ -99,7 +100,7 @@ def annotation_names(failed):
     return ''.join(chr(65 + POINTS.index(name)) for name in failed)
 
 
-def annotated(guide, key, failed=None, *, filename=None, alternate=None):
+def annotated(guide, key, failed=None, *, filename=None, alternatives=()):
     """Append failures to File or use an adjacent continuation for a full row."""
     before, rows, index, tail = part_new.draft_rows(guide)
     require((key, False) in index, f'missing draft row: {key}')
@@ -109,7 +110,7 @@ def annotated(guide, key, failed=None, *, filename=None, alternate=None):
     actual = fields[2].split(marker, 1)[0].strip()
     expected = filename or key + '.svg'
     require(
-        any(actual in (name, f'`{name}`') for name in (expected, alternate) if name),
+        any(actual in (name, f'`{name}`') for name in chain((expected,), alternatives)),
         f'{GUIDE}: {key} lists {actual}, expected {expected}',
     )
     continuation = ('+' + key, False)
@@ -172,16 +173,18 @@ def record(key, spec):
             recorded = matches[0]
         if copy != prior or capped:
             # An application may have moved between draft and native layouts.
-            live = (
-                [] if capped or not key.startswith('app_') else [p for p in candidates if read(p) is not None]
-            )
-            alternate = live[0].split('/')[-1] if len(live) == 1 else None
+            def alternatives():
+                if not capped and key.startswith('app_'):
+                    live = [p for p in candidates if read(p) is not None]
+                    if len(live) == 1:
+                        yield live[0].split('/')[-1]
+
             recovery = annotated(
                 guide,
                 key,
                 last['failed'] if capped else None,
                 filename=recorded.split('/')[-1],
-                alternate=alternate,
+                alternatives=alternatives(),
             )
 
             def unchanged():

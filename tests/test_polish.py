@@ -632,3 +632,45 @@ def test_recovery_conflicts(draft, problem, monkeypatch):
     assert (draft / GUIDE).read_bytes() == (b'editor save' if problem == 'edited' else before[1])
     assert mirror.read_bytes() == (b'concurrent edit' if problem == 'concurrent' else before[2])
     assert mirror.is_symlink() == (problem == 'link')
+
+
+def test_unreadable_application_recovery(draft, monkeypatch):
+    import icon_engine
+    import polish as recorder
+    import render
+
+    import reconcile
+
+    key = 'app_browser'
+    application(draft)
+    prepare(draft, key=key)
+    polish(draft, key=key)
+    canonical = draft / 'icons/polish/app_browser.json'
+    mirror = draft / 'build/icons/app_browser.polish.json'
+    accepted = canonical.read_bytes()
+    guide = (draft / GUIDE).read_bytes()
+    mirror.unlink()
+    original = reconcile.read
+    reads = []
+
+    def unreadable(root, name):
+        if str(name).endswith('.svg'):
+            reads.append(mirror.exists() and mirror.read_bytes() == accepted)
+            raise PermissionError('unreadable SVG')
+        return original(root, name)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(icon_engine, 'ROOT', draft)
+        patch.setattr(render, 'ROOT', draft)
+        patch.setattr(reconcile, 'read', unreadable)
+        with pytest.raises(PermissionError, match='unreadable SVG'):
+            recorder.run(key)
+    assert reads == [True]
+    assert mirror.read_bytes() == canonical.read_bytes() == accepted
+    mirror.unlink()
+    main = draft / 'icons/apps/browser.svg'
+    main.rename(draft / 'moved.svg')
+    main.symlink_to(draft / 'moved.svg')
+    polish(draft, 'unsafe', key)
+    assert mirror.read_bytes() == canonical.read_bytes() == accepted
+    assert (draft / GUIDE).read_bytes() == guide
