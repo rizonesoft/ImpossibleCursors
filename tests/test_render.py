@@ -37,17 +37,19 @@ def snapshot(folder):
     return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
 
 
-@pytest.mark.parametrize('revision,count', [(SEED, 234), ('HEAD', None)])
+@pytest.mark.parametrize('revision,count', [(SEED, 234), ('working', None)])
 def test_cold_inventory(tmp_path, revision, count):
     root = tmp_path / 'repo'
-    archive = tmp_path / 'icons.tar'
-    git(REPO, 'archive', '-o', str(archive), revision, 'icons')
-    with tarfile.open(archive) as tree:
-        tree.extractall(root, filter='data')
-    tooling(root)
-    if revision != SEED:
+    if revision == SEED:
+        archive = tmp_path / 'icons.tar'
+        git(REPO, 'archive', '-o', str(archive), revision, 'icons')
+        with tarfile.open(archive) as tree:
+            tree.extractall(root, filter='data')
+    else:
+        shutil.copytree(REPO / 'icons', root / 'icons')
         shutil.copy2(REPO / 'palette.json', root)
         shutil.copytree(REPO / 'contract', root / 'contract')
+    tooling(root)
     expected = {name: data for name, data in snapshot(root / COLOR).items()
                 if name.endswith('.png') or name == LIST}
     if count is None:

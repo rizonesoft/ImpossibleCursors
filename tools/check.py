@@ -19,7 +19,7 @@ ERRORS = (ValueError, OSError, TypeError, KeyError, AttributeError, contract.Con
 
 def drawing(path, data, spec, lookup):
     icon = path.parts[0] == 'icons'
-    literals = path.parent == Path('icons/apps') or path == Path('icons/src/recycle_bin_full.svg')
+    literals = path.parent == Path('icons/apps')
     try:
         text = data.decode()
         if icon:

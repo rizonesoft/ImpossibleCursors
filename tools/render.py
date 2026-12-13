@@ -179,7 +179,6 @@ def inventory(theme):
             raise ValueError('pinned OS sizes exceed supported export sizes')
     roles = {} if seed else palette.read(ROOT / 'palette.json')['roles']
     lookup = palette.theme_lookup(theme, roles)
-    generated = palette.theme_lookup(theme, roles, generated=True)
     families = {}
     owners = {}
     for key in sources:
@@ -199,8 +198,7 @@ def inventory(theme):
                 raise ValueError(f'missing drawing: {key}')
             raw = sources[key]
             try:
-                paints = generated if key == 'src/recycle_bin_full.svg' else lookup
-                svg = palette.transform(raw, paints, token_theme=theme,
+                svg = palette.transform(raw, lookup, token_theme=theme,
                                         tokens={} if seed else spec['tokens'],
                                         allow_literals=seed or folder == 'apps')
                 if not seed:

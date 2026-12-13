@@ -617,10 +617,7 @@ def main(argv=None):
                 raw = (git(args.root, "show", ":contract/os.json") if args.staged else
                        (args.root / "contract/os.json").read_bytes())
                 tokens = json.loads(raw)["tokens"]
-            paints = lookup
-            if filename == "icons/src/recycle_bin_full.svg":
-                paints = palette.theme_lookup("light", roles, generated=True)
-            return palette.transform(text.encode(), paints, tokens=tokens, token_theme="light",
+            return palette.transform(text.encode(), lookup, tokens=tokens, token_theme="light",
                                      allow_literals=filename.startswith("icons/apps/")).decode()
         except (KeyError, ValueError, TypeError, OSError, subprocess.CalledProcessError) as error:
             problems.append(f"palette: {filename}: {error}")

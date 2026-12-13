@@ -110,7 +110,7 @@ def test_coverage():
     ('icons/src/x.svg', '<rect stroke="palette:bad.paint"/>', 'stroke'),
     ('icons/src/x.svg', '<rect fill="url(#x-g) palette:paper.white"/>', 'fill'),
     ('icons/apps/x.svg', '<path fill="#fff"/>', None),
-    ('icons/src/recycle_bin_full.svg', '<path fill="#FFFFFF"/>', None),
+    ('icons/src/recycle_bin_full.svg', '<path fill="#FFFFFF"/>', 'literal fill=#FFFFFF'),
     ('icons/src/x.svg', '<path fill="var(--accent)"/>', None),
 ])
 def test_source(source, body, needle):

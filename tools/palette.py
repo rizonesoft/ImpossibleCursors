@@ -356,7 +356,7 @@ def migrate(svg, roles):
     return transform(svg, lookup)
 
 
-def theme_lookup(theme="light", roles=None, *, generated=False):
+def theme_lookup(theme="light", roles=None):
     if roles is None:
         roles = read()["roles"]
     require(isinstance(roles, dict), "expected a role map")
@@ -366,9 +366,6 @@ def theme_lookup(theme="light", roles=None, *, generated=False):
         color = entry[theme]
         require(HEX.fullmatch(color), f"invalid {theme} colour for {key}")
         lookup["palette:" + key] = color
-    if generated:
-        # Until the generator migrates, map its known literal paints as well.
-        lookup.update({entry["light"]: entry[theme] for entry in roles.values()})
     return lookup
 
 
@@ -376,8 +373,12 @@ GENERATED = ROOT / "icons/src/recycle_bin_full.svg"
 
 
 def resolve(svg, theme="light", roles=None, *, source=None):
-    generated = source is not None and source.resolve() == GENERATED
-    return transform(svg, theme_lookup(theme, roles, generated=generated), token_theme=theme)
+    try:
+        return transform(svg, theme_lookup(theme, roles), token_theme=theme)
+    except ValueError as exc:
+        if source is None:
+            raise
+        raise ValueError(f"{source}: {exc}") from exc
 
 
 def drawing_output(path, data):
@@ -433,7 +434,7 @@ def main():
             if args.action == "migrate":
                 drawing_output(args.out or args.input, migrate(svg, read()["roles"]))
             else:
-                data = resolve(svg, args.theme, source=args.input)
+                data = resolve(svg, args.theme)
                 if args.out:
                     require(
                         args.input.resolve() != args.out.resolve(),
