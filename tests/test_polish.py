@@ -302,6 +302,8 @@ def test_fifth_pass_is_terminal(draft):
     assert 'pass' in result
     polish(draft, 'cap reached')
     assert ROW in (draft / GUIDE).read_text()
+    (draft / 'icons/src/sample.svg').unlink()
+    polish(draft, 'cap reached')
 
 
 def test_replay_after_rejection(draft):
@@ -388,3 +390,19 @@ def test_app_filename(draft):
     (draft / GUIDE).write_text(part_new.HEADER + '| app_browser | `browser.svg` | T1 | 2026-12-14 |\n')
     prepare(draft, key='app_browser')
     assert 'revise' in polish(draft, key='app_browser')
+    main = draft / 'icons/apps/browser.svg'
+    guide = (draft / GUIDE).read_bytes()
+    for n in range(2, 6):
+        main.write_bytes(square().replace(b'36', str(36 - n).encode()))
+        prepare(draft, n, key='app_browser')
+        polish(draft, key='app_browser')
+    capped = (draft / GUIDE).read_bytes()
+    history = draft / 'icons/polish/app_browser.json'
+    prior = history.read_bytes()
+    main.rename(draft / 'browser.svg')
+    (draft / GUIDE).write_bytes(guide)
+    shutil.rmtree(draft / 'build')
+    polish(draft, 'cap reached', key='app_browser')
+    assert (draft / GUIDE).read_bytes() == capped
+    assert (draft / 'build/icons/app_browser.polish.json').read_bytes() == history.read_bytes() == prior
+    polish(draft, 'cap reached', key='app_browser')

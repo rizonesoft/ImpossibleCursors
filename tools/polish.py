@@ -149,12 +149,15 @@ def record(key, spec):
     reasons = score.reasons(key, rejection)
     attempt = len(reasons) + 1
     last = rounds[-1] if rounds else None
-    filename = key + '.svg'
-    if record and key.startswith('app_'):
-        app = key[4:] + '.svg'
-        if read('icons/apps/' + app) is not None:
-            filename = app
     capped = last and last['failed'] and last['round'] == CAP
+    if capped or (last and last['attempt'] == attempt and not last['failed']):
+        # Recovery belongs to the accepted drawing, even if the artist moved it.
+        files = engine.mapping(last['score']['inputs'])
+        app = key.removeprefix('app_') + '.svg'
+        filename = app if key.startswith('app_') and 'icons/apps/' + app in files else key + '.svg'
+    else:
+        inputs = score.snapshot(key, spec)
+        filename = inputs[1][key].name
     recovery = annotated(guide, key, last['failed'] if capped else None, filename=filename)
     if last and copy != prior:
         engine.publish(mirror, copy, prior)
@@ -177,7 +180,6 @@ def record(key, spec):
     for suffix in ('score.json', 'sheet.png'):
         field = suffix.split('.')[0] + '_sha256'
         require(artifacts[suffix] and item[field] == render.digest(artifacts[suffix]), f'stale {suffix}')
-    inputs = score.snapshot(key, spec)
     views = sheet.sources(root, key, spec)
     points, report = score.compute(key, spec, *inputs)
     pixels = bytearray()
