@@ -455,6 +455,7 @@ def preserve_nested_previews(selected, out, stage, copied):
 def publish(selected, out, before, stale, updated, listing, verify_inputs, exports):
     stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
     discard = True
+    preserve_original = False
     try:
         if out.exists():
             replaced = set(updated) | stale | {LIST}
@@ -465,6 +466,7 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                         and (Path(folder) / name).is_file() and not (Path(folder) / name).is_symlink()]
 
             def retain(source, target):
+                nonlocal preserve_original
                 relative = Path(source).relative_to(out)
                 if str(relative) in exports:
                     # Keep verified PNGs independent from in-place restores.
@@ -478,8 +480,17 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                     content = shared_digest(source)
                     if Path(source).lstat().st_ctime_ns != record[-1]:
                         raise ValueError('output changed during staging')
+                try:
+                    os.link(source, target, follow_symlinks=False)
+                except OSError as exc:
+                    if exc.errno not in (errno.EPERM, errno.EACCES, errno.EMLINK, errno.EOPNOTSUPP, errno.EXDEV):
+                        raise
+                    # A readable file can be protected from linking. Publish a
+                    # copy but keep the original tree for any outstanding writers.
+                    preserve_original = True
+                    return shutil.copy2(source, target, follow_symlinks=False)
+                if isinstance(record[-1], int):
                     before[relative] = (*record[:-1], content)
-                os.link(source, target, follow_symlinks=False)
                 return target
 
             shutil.copytree(out, stage, dirs_exist_ok=True, ignore=skip_replaced,
@@ -525,7 +536,10 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                 raise ValueError(f'{error}. Concurrent output preserved at {stage.resolve()}') from error
             discard = True
             raise
-        discard = True
+        discard = not preserve_original
+        if preserve_original:
+            print(f'render: could not link all unrelated files. Check the originals at {stage.resolve()} '
+                  'for later saves before cleanup.', file=sys.stderr)
     finally:
         if discard and stage.exists():
             try:

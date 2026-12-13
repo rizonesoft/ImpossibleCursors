@@ -1164,3 +1164,32 @@ def test_existing_hard_links(repo, monkeypatch, managed):
     assert note.read_bytes() == backup.read_bytes() == data
     assert note.samefile(backup) == (not managed)
     assert '0 PNGs rendered' in invoke(repo, '--out', 'preview')
+
+
+def test_protected_note_preserves_original(repo, monkeypatch, capsys):
+    import errno
+    import render
+    invoke(repo, '--out', 'preview')
+    observe_root(repo, monkeypatch)
+    out = repo / 'preview'
+    note = out / 'notes'
+    note.write_bytes(b'saved')
+    note.chmod(0o644)
+    triple(repo, 'a', 'palette:accent.gold')
+    original = os.link
+
+    def protected(source, target, **kwargs):
+        if Path(source).name == 'notes':
+            raise PermissionError(errno.EPERM, 'protected hardlink')
+        return original(source, target, **kwargs)
+
+    monkeypatch.setattr(os, 'link', protected)
+    with note.open('ab') as stream:
+        render.render(out, 'light', shutil.which('rsvg-convert'))
+        assert note.read_bytes() == b'saved'
+        retained, = repo.glob('.renders-*')
+        assert str(retained) in capsys.readouterr().err
+        stream.write(b' again')
+    assert (retained / 'notes').read_bytes() == b'saved again'
+    assert '0 PNGs rendered' in invoke(repo, '--out', 'preview')
+    assert (retained / 'notes').read_bytes() == b'saved again'
