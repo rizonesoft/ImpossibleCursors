@@ -189,7 +189,7 @@ def family(folder, name, files, spec, lookup, *, native_check=native):
             yield f'{path}: {error}'
 
 
-def draft(name, raw, record, spec, lookup, *, captures=None, library=None):
+def draft(name, raw, record, spec, lookup, *, captures=None, library=None, measurements=None):
     """A draft is one registered composition, independent of the published families."""
     try:
         if any(i['name'] == name and i['provider'] == 'glyph' for i in spec['icons']):
@@ -219,7 +219,10 @@ def draft(name, raw, record, spec, lookup, *, captures=None, library=None):
                 pixels = (check_icons.render(svg, size) if captures is None else
                           check_icons.render(svg, size, captures=captures))
                 for problem in native(ET.fromstring(svg), size, pixels, decoration(name), draft=True):
-                    yield f'{name} at {size}px: {problem}'
+                    if measurements is None:
+                        yield f'{name} at {size}px: {problem}'
+                    else:
+                        measurements.append(f'{problem} in {name} at {size}px')
             except (OSError, ValueError, subprocess.TimeoutExpired) as error:
                 yield f'{name} at {size}px: render: {error}'
     except (ValueError, TypeError, KeyError, OSError) as error:

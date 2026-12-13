@@ -16,6 +16,7 @@ GROUNDS = {'light': 243, 'dark': 32}
 VIEWS = {16: 16, 20: 24, 24: 24, 32: None, 48: None}
 JUDGED = ('optical_size', 'light', 'stroke', 'corners', 'legibility', 'recognition', 'cohesion')
 MIN_DISTANCE = 5
+REJECTIONS = 'icons/rejections.json'
 
 
 def different(first, second):
@@ -42,6 +43,7 @@ def summarize(values, threshold):
 def snapshot(key, spec):
     root = engine.ROOT
     files = engine.inputs()
+    files[REJECTIONS] = reconcile.read(root, REJECTIONS)
     files[engine.LEDGER] = reconcile.read(root, engine.LEDGER)
     roles = engine.parse(files['palette.json'], 'palette.json')['roles']
     mains = engine.verify(root, spec, roles=roles, incomplete=key)
@@ -99,7 +101,11 @@ def measure(key, spec, files, families, roles):
     checked = set()
     if single:
         entry = engine.parse(files[str(path.with_suffix('.json'))])
-        problems = list(validate.draft(key, files[str(path)], entry['definition'], spec, lookups['light']))
+        measurements = []
+        problems = list(validate.draft(key, files[str(path)], entry['definition'], spec, lookups['light'],
+                                       measurements=measurements))
+        for finding in measurements:
+            record(finding)
         if problems:
             raise ValueError('\n'.join(problems))
     else:
@@ -184,6 +190,15 @@ def measure(key, spec, files, families, roles):
     return points
 
 
+def reasons(key, raw):
+    if raw is None:
+        return []
+    values = engine.parse(raw, REJECTIONS).get(key, [])
+    if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() and v.isprintable() for v in values):
+        raise ValueError('invalid rejection history')
+    return values
+
+
 def compute(key, spec, files, families, roles):
     try:
         points = measure(key, spec, files, families, roles)
@@ -191,7 +206,7 @@ def compute(key, spec, files, families, roles):
         raise ValueError(f'render: {error}') from error
     evidence = {p: render.digest(data) if data is not None else None for p, data in files.items()}
     report = engine.encode(dict(name=key, inputs=evidence, channel_delta=validate.MIN_DELTA,
-                                grounds=GROUNDS, points=points))
+                                grounds=GROUNDS, points=points, rejections=reasons(key, files[REJECTIONS])))
     return points, report
 
 

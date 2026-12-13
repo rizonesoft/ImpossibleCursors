@@ -185,14 +185,17 @@ def test_failed_replace_and_annotation(draft, monkeypatch):
 
     monkeypatch.setattr(icon_engine, 'ROOT', draft)
     monkeypatch.setattr(render, 'ROOT', draft)
-    publish = icon_engine.publish
+    import reconcile
 
-    def interrupted(path, *args):
-        if path == stop:
+    exchange = reconcile.rename_atomic
+
+    def interrupted(first, target, flags):
+        if target.samefile(draft / stop):
+            assert first.read_bytes() and first.read_bytes() != old
             raise OSError('write failed')
-        return publish(path, *args)
+        return exchange(first, target, flags)
 
-    monkeypatch.setattr(icon_engine, 'publish', interrupted)
+    monkeypatch.setattr(reconcile, 'rename_atomic', interrupted)
     for n in range(1, 6):
         revise(draft, n)
         prepare(draft, n)
@@ -299,3 +302,54 @@ def test_fifth_pass_is_terminal(draft):
     assert 'pass' in result
     polish(draft, 'cap reached')
     assert ROW in (draft / GUIDE).read_text()
+
+
+def test_replay_after_rejection(draft):
+    prepare(draft, fail=None)
+    polish(draft)
+    prior = (draft / HISTORY).read_bytes()
+    (draft / 'icons/rejections.json').write_text(json.dumps({'sample': ['Too pale']}))
+    polish(draft, 'stale')
+    assert (draft / HISTORY).read_bytes() == prior
+
+
+def test_preexisting_rejection(draft):
+    (draft / 'icons/rejections.json').write_text(json.dumps({'sample': ['Too pale']}))
+    prepare(draft)
+    assert 'round 1' in polish(draft)
+    revise(draft, 2)
+    prepare(draft, 2)
+    assert 'round 2' in polish(draft)
+
+
+def test_measurable_document(draft):
+    from parts import Part, compose
+
+    key = 'plain_page'
+    (draft / GUIDE).write_text(part_new.HEADER + '| plain_page | plain_page.svg | T1 | 2026-12-14 |\n')
+    source = draft / 'icons/drafts/plain_page.svg'
+    source.parent.mkdir()
+    source.write_text(compose(key, Part('document')))
+    source.with_suffix('.json').write_text(
+        json.dumps({'category': 'file', 'definition': {'status': 'draft', 'parts': [{'name': 'document'}]}})
+    )
+    prepare(draft, key=key, mechanical='contrast', fail=None)
+    assert 'contrast' in polish(draft, key=key)
+    (entry,) = json.loads((draft / 'icons/polish/plain_page.json').read_bytes())['rounds']
+    assert entry['score']['points']['contrast']['measurements']['light/16']['value'] == 0
+    assert 'contrast' in entry['failed']
+
+
+def test_wrong_digest_never_renders(draft, monkeypatch):
+    import icon_engine
+    import polish as recorder
+    import render
+
+    doc = prepare(draft)
+    doc['sheet_sha256'] = '0' * 64
+    (draft / (BUILD + 'judgement.json')).write_text(json.dumps(doc))
+    monkeypatch.setattr(icon_engine, 'ROOT', draft)
+    monkeypatch.setattr(render, 'ROOT', draft)
+    monkeypatch.setattr(render, 'supervised', lambda *a: pytest.fail('unnecessary converter launch'))
+    with pytest.raises(ValueError, match='stale sheet'):
+        recorder.run('sample')

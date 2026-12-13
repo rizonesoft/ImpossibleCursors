@@ -79,7 +79,8 @@ def layout(key, spec, inputs, *, subject_pixels=None):
     draft = paths[key]
     if draft.parent.name == 'drafts':
         metadata = engine.parse(files[str(draft.with_suffix('.json'))])
-        problems = list(validate.draft(key, files[str(draft)], metadata['definition'], spec, lookup['light']))
+        problems = list(validate.draft(key, files[str(draft)], metadata['definition'], spec, lookup['light'],
+                                       measurements=[]))
         if problems:
             raise ValueError('\n'.join(problems))
     cache = {}

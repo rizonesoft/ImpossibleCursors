@@ -13,7 +13,7 @@ import reconcile
 
 CAP = 5
 GUIDE = part_new.GUIDE
-REJECTIONS = 'icons/rejections.json'
+REJECTIONS = score.REJECTIONS
 MECHANICAL = ('grid', 'palette', 'profile', 'native', 'contrast', 'distance')
 POINTS = MECHANICAL + score.JUDGED
 SUBMISSION = {'round', 'revision', 'judged', 'score_sha256', 'sheet_sha256'}
@@ -65,7 +65,16 @@ def history(key, raw):
     for row in rounds:
         engine.mapping(row, SUBMISSION | {'attempt', 'subject', 'score', 'failed'})
         new_attempt = previous is None or not previous['failed']
-        attempt = (previous['attempt'] if previous else 0) + int(new_attempt)
+        report = engine.mapping(row['score'])
+        reasons = report['rejections']
+        require(isinstance(reasons, list) and all(text(v) for v in reasons), 'invalid recorded rejections')
+        attempt = len(reasons) + 1
+        if previous:
+            prior = previous['score']['rejections']
+            require(
+                reasons[: len(prior)] == prior and attempt == previous['attempt'] + int(new_attempt),
+                'invalid attempt history',
+            )
         n = 1 if new_attempt else previous['round'] + 1
         require(type(row['attempt']) is int and row['attempt'] == attempt and n <= CAP, 'invalid attempt')
         check_submission(row, n)
@@ -73,7 +82,6 @@ def history(key, raw):
             digest(row['subject']) and (new_attempt or row['subject'] != previous['subject']),
             'invalid subject history',
         )
-        report = engine.mapping(row['score'])
         require(
             report['name'] == key
             and render.digest(engine.encode(report)) == row['score_sha256']
@@ -120,14 +128,6 @@ def annotated(guide, key, failed=None):
     return (before + part_new.HEADER + ''.join(rows) + tail).encode()
 
 
-def attempt_number(key, raw):
-    if raw is None:
-        return 1
-    reasons = engine.parse(raw, REJECTIONS).get(key, [])
-    require(isinstance(reasons, list) and all(text(reason) for reason in reasons), 'invalid rejection history')
-    return len(reasons) + 1
-
-
 def record(key, spec):
     root = engine.ROOT
     canonical = f'icons/polish/{key}.json'
@@ -143,7 +143,8 @@ def record(key, spec):
     record = engine.ownership(root).get(key)
     require(record is None or record['status'] == 'draft', 'polish requires a draft')
     rejection = read(REJECTIONS)
-    attempt = attempt_number(key, rejection)
+    reasons = score.reasons(key, rejection)
+    attempt = len(reasons) + 1
     last = rounds[-1] if rounds else None
     if last and copy != prior:
         engine.publish(mirror, copy, prior)
@@ -152,24 +153,28 @@ def record(key, spec):
         engine.publish(GUIDE, guide, annotated(guide, key, last['failed']))
         raise ValueError('cap reached after five rounds')
     annotated(guide, key)
+    if last:
+        past = last['score']['rejections']
+        require(reasons[: len(past)] == past, 'rejection history changed')
     if last and last['attempt'] != attempt:
         require(not last['failed'] and last['attempt'] + 1 == attempt, 'invalid attempt transition')
         last = None
-    require(rounds or attempt == 1, 'missing prior polish history')
     require(not last or last['round'] < CAP, 'cap reached after five rounds')
     require(not last or last['failed'], 'already passed')
     number = last['round'] + 1 if last else 1
     artifacts = {suffix: read(prefix + suffix) for suffix in ('score.json', 'sheet.png', 'judgement.json')}
     item = engine.mapping(engine.parse(artifacts['judgement.json'], 'judgement'), SUBMISSION)
     check_submission(item, number)
+    for suffix in ('score.json', 'sheet.png'):
+        field = suffix.split('.')[0] + '_sha256'
+        require(artifacts[suffix] and item[field] == render.digest(artifacts[suffix]), f'stale {suffix}')
     inputs = score.snapshot(key, spec)
     views = sheet.sources(root, key, spec)
     points, report = score.compute(key, spec, *inputs)
     pixels = bytearray()
     png, _ = sheet.compute(key, spec, views, subject_pixels=pixels)
     for suffix, data in [('score.json', report), ('sheet.png', png)]:
-        field = suffix.split('.')[0] + '_sha256'
-        require(artifacts[suffix] == data and item[field] == render.digest(data), f'stale {suffix}')
+        require(artifacts[suffix] == data, f'stale {suffix}')
     require(all(points[k]['status'] != 'not measured' for k in MECHANICAL), 'incomplete mechanical score')
     subject = render.digest(pixels)
     require(not last or last['subject'] != subject, 'unchanged subject, revise the drawing')
