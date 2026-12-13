@@ -5707,7 +5707,7 @@
       "kind": "icon",
       "name": "registry_editor",
       "requested_by": [],
-      "sha256": "6ac0f82978df153cc56caa9e2e931b2b06ba8c03ec031e788002b7c8bdfc0dc2",
+      "sha256": "ba7331311d7aa68faa9a1e3b74b0d0c8e0f4752ff62b943675653b3dac0052fd",
       "sizes": [
         16,
         24,
@@ -5723,11 +5723,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "f215f47374af8c9157f103609ebf11664743b644a17d1d787eca6566d2bd5369",
+          "sha256": "1ef1a697ecdfd887441e405c68faa1537b4b01d2f7bffbbac0058f83c46e101b",
           "source": "icons/src/registry_editor.16.svg"
         },
         "24": {
-          "sha256": "e88b0eeaefe4fd86d50cb8a78e1b25606332a7dc8a8059f6796c2700bfd9a514",
+          "sha256": "4c3bba1f9f18148bfc1e734af116a54a3d7984140634e778d4b19db55df85619",
           "source": "icons/src/registry_editor.24.svg"
         }
       }

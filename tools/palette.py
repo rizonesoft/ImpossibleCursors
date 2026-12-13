@@ -266,7 +266,7 @@ TAG = re.compile(rb"<[^\s/>]+")
 ATTRIBUTE = re.compile(rb"""\s+([^\s=]+)\s*=\s*(['"])(.*?)\2""", re.DOTALL)
 
 
-def transform(svg, lookup):
+def transform(svg, lookup, *, tokens=None, token_theme=None, allow_literals=False):
     parser = expat.ParserCreate("UTF-8")
     parser.ordered_attributes = True
     pieces = []
@@ -274,7 +274,7 @@ def transform(svg, lookup):
     root = True
 
     def start(tag, attrs):
-        nonlocal cursor, root
+        nonlocal cursor, root, tokens
         if root:
             prefix, _, name = tag.rpartition(":")
             namespaces = dict(zip(attrs[::2], attrs[1::2], strict=True))
@@ -300,14 +300,26 @@ def transform(svg, lookup):
             value = paint_value(attrs[i + 1])
             if value in ("none", ""):
                 continue
-            key = value.upper() if value.startswith("#") else value
+            token = re.fullmatch(r"var\(--([A-Za-z0-9_]+)\)", value)
             raw = attr[3].rstrip()
-            require(
-                raw.endswith(value.encode()) and key in lookup, f"unknown paint {value}"
-            )
+            require(raw.endswith(value.encode()), f"{attrs[i]} unknown paint {value}")
+            if token:
+                if tokens is None:
+                    tokens = read(ROOT / "contract/os.json")["tokens"]
+                require(token[1] in tokens["values"], f"{attrs[i]} unknown token {value}")
+                if token_theme is None:
+                    continue
+                colors = tokens["values"][token[1]]
+                replacement = colors.get(token_theme, colors[tokens["fallback_theme"]])
+            elif allow_literals and re.fullmatch(r"#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{2})?)?", value):
+                continue
+            else:
+                key = value.upper() if value.startswith("#") else value
+                require(key in lookup, f"{attrs[i]} unknown paint {value}")
+                replacement = lookup[key]
             end = attr.start(3) + len(raw)
             pieces.extend(
-                (svg[cursor : end - len(value.encode())], lookup[key].encode())
+                (svg[cursor : end - len(value.encode())], replacement.encode())
             )
             cursor = end
 

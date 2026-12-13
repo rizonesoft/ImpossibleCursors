@@ -10,3 +10,5 @@ The art in `icons/`, `identity/` and `wallpapers/` is original Impossible OS art
 The cursors arrived in Impossible OS at commit `bc842e37a`; `cursors/COPYING` is upstream's notice, copied verbatim, and travels with every copy of the cursors. They stay until our own cursor set replaces them (phase 6 of the [brand split design](docs/specs/2026-11-25-brand-split-design.md)).
 
 The agent kits (`.agents/`, `.claude/`, `.codex/`, `.conclave/`, `scripts/` and the `docs/` files listed in `.conclave/kits.json`) come from the operator's own Conclave-SDK and are not art.
+
+The SVG profile validator in `tools/svg_profile.py` adapts the GPL-3.0-only validator in Impossible OS `scripts/brand_contract.py` at `67eaf06b1b26b04e6faf1709c635d92136beafea`.

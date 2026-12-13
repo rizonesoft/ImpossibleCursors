@@ -561,7 +561,7 @@ def test_registry_cube_faces_meet():
     # Probe each three-face junction inside the cube, away from the gaps between cubes.
     from tools.palette import resolve
     tree = qa.ElementTree.fromstring(resolve((REPO / "icons/src/registry_editor.svg").read_bytes()))
-    tops = tree.findall(".//{*}polygon[@fill='url(#registry_editor-rfl0) #5EEAD4']")
+    tops = tree.findall(".//{*}polygon[@fill='url(#registry_editor-rfl0)']")
     assert len(tops) == 26
     for size in (96, 128, 256):
         image = qa.Image.open(REPO / f"icons/color/{size}/registry_editor.png")

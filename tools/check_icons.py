@@ -36,10 +36,10 @@ import argparse
 import io
 import itertools
 import json
-import os
-import signal
 import math
+import os
 import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -537,8 +537,8 @@ SCALE, SPREAD = 8, 64
 def render(svg, size):
     from PIL import Image
 
-    if "palette:" in svg:
-        svg = palette.resolve(svg.encode()).decode()
+    if "palette:" in svg or "var(" in svg:
+        svg = palette.transform(svg.encode(), palette.theme_lookup(), token_theme="light", allow_literals=True).decode()
     with subprocess.Popen(["rsvg-convert", "-w", str(size), "-h", str(size)], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, start_new_session=True) as proc:
         try:
@@ -598,12 +598,14 @@ def main(argv=None):
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args(argv)
     problems, counts = [], {}
-    roles = lookup = None
+    roles = lookup = tokens = None
     changed_palette = args.staged and bool(git(args.root, "diff", "--cached", "--name-only", "--", "palette.json"))
 
+    changed_contract = args.staged and bool(git(args.root, "diff", "--cached", "--name-only", "--", "contract/os.json"))
+
     def light(filename, text):
-        nonlocal roles, lookup
-        if text is None or (filename.startswith("icons/apps/") and "palette:" not in text):
+        nonlocal roles, lookup, tokens
+        if text is None or (filename.startswith("icons/apps/") and "palette:" not in text and "var(" not in text):
             return text
         try:
             if lookup is None:
@@ -611,23 +613,29 @@ def main(argv=None):
                         (args.root / "palette.json").read_bytes())
                 roles = json.loads(data, object_pairs_hook=palette.unique)["roles"]
                 lookup = palette.theme_lookup("light", roles)
+            if "var(" in text and tokens is None:
+                raw = (git(args.root, "show", ":contract/os.json") if args.staged else
+                       (args.root / "contract/os.json").read_bytes())
+                tokens = json.loads(raw)["tokens"]
+            paints = lookup
             if filename == "icons/src/recycle_bin_full.svg":
-                return palette.resolve(text.encode(), roles=roles, source=palette.GENERATED).decode()
-            return palette.transform(text.encode(), lookup).decode()
-        except (KeyError, ValueError, TypeError, subprocess.CalledProcessError) as error:
+                paints = palette.theme_lookup("light", roles, generated=True)
+            return palette.transform(text.encode(), paints, tokens=tokens, token_theme="light",
+                                     allow_literals=filename.startswith("icons/apps/")).decode()
+        except (KeyError, ValueError, TypeError, OSError, subprocess.CalledProcessError) as error:
             problems.append(f"palette: {filename}: {error}")
             return None
 
     for where in ("identity", "identity/shortcuts"):
         files, read, touched = from_index(args.root, where) if args.staged else from_tree(args.root, where)
         for f in files:
-            if (f == "logo.svg" if where == "identity" else f.endswith(".svg")):
-                if touched is None or changed_palette or f in touched:
-                    light(f"{where}/{f}", read(f))
+            relevant = f == "logo.svg" if where == "identity" else f.endswith(".svg")
+            if relevant and (touched is None or changed_palette or changed_contract or f in touched):
+                light(f"{where}/{f}", read(f))
 
     for where in FOLDERS:
         files, read, touched = from_index(args.root, where) if args.staged else from_tree(args.root, where)
-        if changed_palette and where == "icons/src":
+        if changed_palette or changed_contract:
             touched = files
         icons = set()
         for f in sorted(touched if touched is not None else files):

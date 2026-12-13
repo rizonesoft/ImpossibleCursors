@@ -57,13 +57,18 @@ def icon_key(path):
     return prefix + name(path.name.split('.')[0])
 
 
-def inventory(root, sizes):
+def inventory(root, sizes, errors=None):
     fingerprints = hashes(root)
+
+    def report(message):
+        if errors is None:
+            raise ValueError(message)
+        errors.append(message)
 
     def verify(file, digest):
         base = root / ('icons/color' if file.suffix == '.png' else 'icons')
         if fingerprints.pop(file.relative_to(base).as_posix(), None) != digest:
-            raise ValueError(f'{file}: missing or stale fingerprint')
+            report(f'fingerprint: missing or stale {file.relative_to(root)}')
 
     metadata = read(root / 'icons/status.json')
     if not isinstance(metadata, dict):
@@ -110,13 +115,13 @@ def inventory(root, sizes):
                     image.load()
             yield dict(kind='icon', name=key, status=meta['status'], requested_by=requests,
                        sizes=sizes, variants=variants, **main)
-        if sources:
-            raise ValueError(f'orphan icon drawing: {min(sources)}')
+        for orphan in sorted(sources):
+            report(f'orphan icon drawing: {orphan.relative_to(root)}')
     if metadata or not seen:
         raise ValueError(f'icons/status.json: unmatched icons {sorted(metadata)}')
 
-    if fingerprints:
-        raise ValueError(f'orphan fingerprint: {min(fingerprints)}')
+    for orphan in sorted(fingerprints):
+        report(f'orphan fingerprint: {orphan}')
 
     identity = root / 'identity'
     statuses = read(root / 'pack/identity.json')
@@ -132,7 +137,7 @@ def inventory(root, sizes):
                    requested_by=[], sizes=identity_sizes(path), **drawing(root, path))
 
 
-def outputs(root, cache=None, *, subset=False):
+def outputs(root, cache=None, *, subset=False, errors=None):
     # Match git archive release verification before following any input path.
     for folder in ('icons', 'identity', 'contract', 'pack', 'cursors', 'wallpapers', 'design'):
         for path in (root / folder, *(root / folder).rglob('*')):
@@ -147,7 +152,7 @@ def outputs(root, cache=None, *, subset=False):
             spec, pin = contract.load(root)
         except contract.ContractError as error:
             raise ValueError(str(error)) from error
-        assets.extend(inventory(root, spec['sizes']))
+        assets.extend(inventory(root, spec['sizes'], errors))
     defaults = read(root / 'defaults.json')
     cursors = root / 'cursors'
     names = read(cursors / 'names.json')
@@ -244,15 +249,25 @@ def publish(path, data):
 
 
 def pack(root, build=False, *, subset=False):
-    files = outputs(root, FrameCache(root, publish) if build else None, subset=subset)
+    errors = []
+    try:
+        files = outputs(root, FrameCache(root, publish) if build else None, subset=subset,
+                        errors=None if build else errors)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
+        if errors:
+            raise ValueError('\n'.join([*errors, str(exc)])) from exc
+        raise
     for path in files:
         if path.resolve() != path:
             raise ValueError(f'{path}: linked output path')
     for path, data in files.items():
         if not path.exists() or path.read_bytes() != data:
             if not build:
-                raise ValueError(f'{path}: missing or stale, run python3 tools/pack.py build')
-            publish(path, data)
+                errors.append(f'{path.relative_to(root)}: missing or stale, run python3 tools/pack.py build')
+            else:
+                publish(path, data)
+    if errors:
+        raise ValueError('\n'.join(errors))
 
 
 if __name__ == '__main__':
