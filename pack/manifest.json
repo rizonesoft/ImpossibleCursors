@@ -2981,7 +2981,7 @@
       "kind": "icon",
       "name": "app_chess",
       "requested_by": [],
-      "sha256": "0e4fcb3a18f7ba8a1213da807f1bad713c3d57a9b8bb43180b5ca350a6d10a09",
+      "sha256": "a3d418871da88572d21e08ce706d86142d7c97d7c6d3f74399ea76f15c4f33f3",
       "sizes": [
         16,
         24,
@@ -3126,7 +3126,7 @@
       "kind": "icon",
       "name": "app_compare",
       "requested_by": [],
-      "sha256": "11c3d5d760903b3c64e3f93fba3cd80e282d32bc0e6aa94c1fe760c47413d74a",
+      "sha256": "6d71a6a4715ed6b44cdcee652ff4cd416099d5077516efc624c8e9ea6adb1911",
       "sizes": [
         16,
         24,
@@ -3300,7 +3300,7 @@
       "kind": "icon",
       "name": "app_magnifier",
       "requested_by": [],
-      "sha256": "c8dace751535b815bdada3b55f22a82981756990ae6717c61ce64bec161fe69f",
+      "sha256": "c09f54975c89b8055a6cf4ec9f8585be38eccbc4834fc6f0d724be153087077d",
       "sizes": [
         16,
         24,
@@ -3329,7 +3329,7 @@
       "kind": "icon",
       "name": "app_mail",
       "requested_by": [],
-      "sha256": "636e5497e83d14dc4141e2ab3f8b38bc15a46a2089ef7445f68abc87191ed0c6",
+      "sha256": "35b1432ff8e5d67d20184bacee4e2106ee818dc6f501740787cd7242560af50d",
       "sizes": [
         16,
         24,
@@ -3619,7 +3619,7 @@
       "kind": "icon",
       "name": "app_photos",
       "requested_by": [],
-      "sha256": "cb99f29a1a17f95bcb76384ed7420bfec1bf40194429823677e79d6a32ce96b2",
+      "sha256": "36633625b52e8f728987a967bf1d2dfcb1c96a0d19975070de4cfbdeed99681e",
       "sizes": [
         16,
         24,
@@ -3677,7 +3677,7 @@
       "kind": "icon",
       "name": "app_rename",
       "requested_by": [],
-      "sha256": "90de76b0654c492afbf7a94bec52540248280fc1e2cf6baf31085fcd4bd68666",
+      "sha256": "2800f812dd54cf3b0c1373cea99dd39c3154c42a6f58fedf16a1b2be1c9d141e",
       "sizes": [
         16,
         24,
@@ -3735,7 +3735,7 @@
       "kind": "icon",
       "name": "app_solitaire",
       "requested_by": [],
-      "sha256": "c7bdaacf87ff3a68267aab9d6b88281a644f01095355ee67184e192e2be26502",
+      "sha256": "9f0e5557cc225e374266ac8a5324892ad765e8c598462875bd12e19cd563679b",
       "sizes": [
         16,
         24,
@@ -3764,7 +3764,7 @@
       "kind": "icon",
       "name": "app_soundrecorder",
       "requested_by": [],
-      "sha256": "7d461d0071e7bbf9d4d41912a9a91dc7ff8c51649fbae17135e36dbc3ac768fa",
+      "sha256": "c7e583f55fe91e98bf366a80fb8656a69dfe0bc4d79e89fe130a137568a08472",
       "sizes": [
         16,
         24,
@@ -3851,7 +3851,7 @@
       "kind": "icon",
       "name": "app_stillframe",
       "requested_by": [],
-      "sha256": "97f7e0eabb763244aa49f6e930b5b865268934406027b73ec7d9b726556202cf",
+      "sha256": "f80c26fafbebd66da713de03124bb4927b1545ce9ca083c881dfc0108bf9dc49",
       "sizes": [
         16,
         24,
@@ -4054,7 +4054,7 @@
       "kind": "icon",
       "name": "computer",
       "requested_by": [],
-      "sha256": "6d72e703232a36d056c289cc604b3358fde0e24bd9aa86675639d38885792a40",
+      "sha256": "1794de0d1e19d7be2dc208317ddbe7654703602f1d487428bf236568fa45b985",
       "sizes": [
         16,
         24,
@@ -4228,7 +4228,7 @@
       "kind": "icon",
       "name": "device_manager",
       "requested_by": [],
-      "sha256": "0ac0d4064cbbc9b6a44c14b102632387b091625eaee8bd9b0bbbf6c05aba8e08",
+      "sha256": "11ab809bd953e8997db53b13e2f2900245834e5c9a16b3dcfdf39d5c1d2d7683",
       "sizes": [
         16,
         24,
@@ -4924,7 +4924,7 @@
       "kind": "icon",
       "name": "file_image",
       "requested_by": [],
-      "sha256": "a3e1bdcf461f8a58216ba5f9db89dfedc12ba23e4d1e78212a5f20feae4340ea",
+      "sha256": "f6ced879dfad68470b2ec4e27ab5ef791d97b7206087c86b0d9023ad101a2815",
       "sizes": [
         16,
         24,
@@ -4953,7 +4953,7 @@
       "kind": "icon",
       "name": "file_package",
       "requested_by": [],
-      "sha256": "4ecfbb4579260590be83e8ea00c4ad3099f25b994a1d91f1a590849ffe8b0dcb",
+      "sha256": "ddb491ed8385e44c17089ff54e3ec9a75e2f0996f8f352c402fad6811d69c2da",
       "sizes": [
         16,
         24,
@@ -4969,11 +4969,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "211d78ca80674fa6e30c0ce1fdef7c58ea00512726b08a14f532146236fd04a6",
+          "sha256": "309c5a5c3c9bb40a676f7246d6798eb55b97eef73b72fef2ebf0781d4317d929",
           "source": "icons/src/file_package.16.svg"
         },
         "24": {
-          "sha256": "02597c37f86fa110da5fc7fe44b0e8cfa298c042605168ebddc4682e99f9f148",
+          "sha256": "66dc46d6946d5189bee885d54fb6c4ffdc895cb7efad2dd08e57a56dbadb4180",
           "source": "icons/src/file_package.24.svg"
         }
       }
@@ -4982,7 +4982,7 @@
       "kind": "icon",
       "name": "file_pdf",
       "requested_by": [],
-      "sha256": "723341f772aa0e8dbe10a9969ca4965f2d46016595b413e8e97f570d4714b4e3",
+      "sha256": "9a3cf8064d41a16b38a070026bec72b0647d908bbd8132eafdd6502e248f061c",
       "sizes": [
         16,
         24,
@@ -4998,11 +4998,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "8b5daa19310034a90b0742fadcf1e194f8e7e4b45c6e3bcb6a21a56f98fe149a",
+          "sha256": "3eec41141b557af7d9e3b5440ab667d0d7246c76767b61916f74a9193ae2a864",
           "source": "icons/src/file_pdf.16.svg"
         },
         "24": {
-          "sha256": "efc4b9e950806adcca271849e6b6cb9e6acc1de9a9b2f3d987f089dd2b2cebf8",
+          "sha256": "317d440a80edac41816d04d6fa34dc6128ca5e13f83b6b94e6c84af30fb27bdf",
           "source": "icons/src/file_pdf.24.svg"
         }
       }
@@ -5359,7 +5359,7 @@
       "kind": "icon",
       "name": "gallery",
       "requested_by": [],
-      "sha256": "1e0a421d9a4bbc42ee4e96a02c305915705304c736f0ef998538bfe39797aee9",
+      "sha256": "dee0ad517ae6c9d2b30d5a04c879278f7ecfd3b88735401331fa10574160f39e",
       "sizes": [
         16,
         24,
@@ -5417,7 +5417,7 @@
       "kind": "icon",
       "name": "installer",
       "requested_by": [],
-      "sha256": "67f38404fc791593aaf2c5c05394ea782ecd04f695e1c08e0a7ec7a864b8092d",
+      "sha256": "6f34a64d0743c16d17399e6afe5d5a1052ba69f7765f7a7b937c2539f0735758",
       "sizes": [
         16,
         24,
@@ -5504,7 +5504,7 @@
       "kind": "icon",
       "name": "network",
       "requested_by": [],
-      "sha256": "bc89dcce7283894336cc3189432967be53fcc7966f35809fba3d0756332c591e",
+      "sha256": "ff040961fae70469848f9f917ff0ce4fb1317749ed0158efa3d9877a0731d090",
       "sizes": [
         16,
         24,
@@ -5533,7 +5533,7 @@
       "kind": "icon",
       "name": "network_computer",
       "requested_by": [],
-      "sha256": "e6d569d4ec26581bea3c28d78e247b59379edb759cde43d22cbb0e0ab1ee3be7",
+      "sha256": "036b6ad38a56e5c2972393d2a4a7744608b79842ce78d849b3b8620c741941a8",
       "sizes": [
         16,
         24,
@@ -5997,7 +5997,7 @@
       "kind": "icon",
       "name": "settings_network",
       "requested_by": [],
-      "sha256": "d33a9f30c38490f0a19d6b9b826e9b940d88372ef42081df9d35079d03f4a781",
+      "sha256": "ae0e9a2a2c66107d2cd740846c9d3c26bc7b9c109db393f8ee8c47fe58845977",
       "sizes": [
         16,
         24,
@@ -6013,11 +6013,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "2ac0a604c77fe03dda5f95d794e2369087da4401d82b02df242b8c85bc2a9713",
+          "sha256": "3c3d0eb121a20ce550313591f4cc47b6ff3fdf70072cf7f596d963658ae2aec3",
           "source": "icons/src/settings_network.16.svg"
         },
         "24": {
-          "sha256": "5924e33cc79c4119f67bdd0770ffda6e7fe66abaabde08bfd0f8c2a476442423",
+          "sha256": "d0e8b0878d0425c3cfcbe4ca54b3e968840e874cba9472d8acd1cb6532eed900",
           "source": "icons/src/settings_network.24.svg"
         }
       }
@@ -6026,7 +6026,7 @@
       "kind": "icon",
       "name": "settings_personalization",
       "requested_by": [],
-      "sha256": "31376fd140361beb5e8fbf71264d95f1ac63143a59e5c0de719691715d6505d5",
+      "sha256": "0942ab8cd8db1c175c250f904c9bdca3b235d464936c23989b45737a30d130d8",
       "sizes": [
         16,
         24,
@@ -6084,7 +6084,7 @@
       "kind": "icon",
       "name": "settings_system",
       "requested_by": [],
-      "sha256": "ea4809e9181717163b75293cb819324024ca68249ec7b4abed87f94990a569b2",
+      "sha256": "6f4243d27d41733c251b57b36933745ddbd68b432a1881a35997dd0162172d71",
       "sizes": [
         16,
         24,
@@ -6142,7 +6142,7 @@
       "kind": "icon",
       "name": "settings_update",
       "requested_by": [],
-      "sha256": "e4ccfb578bd582ca411ced77f35fcf790484f752aa52b9f1c2f7b6443418e6ad",
+      "sha256": "cb9c235bf05b315ee5be948eb656b166635f0616e3a00c67eec5ab9b13390a33",
       "sizes": [
         16,
         24,
@@ -6158,11 +6158,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "7acf10c703e1dfe90beaddd08195e6cb5172c15aceeb4423fc5315c9a703e97a",
+          "sha256": "9836b687367a56af449aa91d5f346ecfbb501480f7f2267d0b83bea788aadc73",
           "source": "icons/src/settings_update.16.svg"
         },
         "24": {
-          "sha256": "75a521b2ebb5133248f96cb447f54adb9468dc60fa8c4e38ed3f526316b8641a",
+          "sha256": "cd8f9928ff502f64a37492a9d151abe5f3d41400e6d15d6ca6f63dfdf912ef1c",
           "source": "icons/src/settings_update.24.svg"
         }
       }
@@ -6461,7 +6461,7 @@
       "kind": "icon",
       "name": "voice_access",
       "requested_by": [],
-      "sha256": "6ba629d46e6e3c6c73b77bf8217d2ea10746dcf7cb7f671800fb45d6eed0a263",
+      "sha256": "83880ff531350d43cfae211f0089a50f39631aadbae9e8f83c86ab49703d3af9",
       "sizes": [
         16,
         24,
