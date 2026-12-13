@@ -381,7 +381,7 @@ def opacity(value):
         return 1.0
 
 
-def check_drawing(text, name, owner, size, others, *, raster=None):
+def check_drawing(text, name, owner, size, others, *, raster=None, captures=None):
     """Problems with one drawing. `owner` is its id prefix, `size` its pixel size (None for the main drawing),
     `others` the prefixes this drawing must not use (the small drawings' own)."""
     try:
@@ -486,7 +486,8 @@ def check_drawing(text, name, owner, size, others, *, raster=None):
     # clipping, transparent gradients and cancellation of overlapping contours.
     if painted and not problems:
         try:
-            pixels = render(text, size or 256)
+            pixels = (render(text, size or 256) if captures is None else
+                      render(text, size or 256, captures=captures))
             painted = any(any(row[3::4]) for row in pixels)
             if raster and size:
                 problems.extend(raster(root, size, pixels))
@@ -548,7 +549,7 @@ def from_index(root, where):
 SCALE, SPREAD = 8, 64
 
 
-def render(svg, size):
+def render(svg, size, *, captures=None):
     from PIL import Image
 
     if "palette:" in svg or "var(" in svg:
@@ -567,7 +568,11 @@ def render(svg, size):
         if proc.returncode:
             raise ValueError("rsvg-convert failed")
     with Image.open(io.BytesIO(data)) as image:
+        if image.format != "PNG" or image.size != (size, size):
+            raise ValueError(f"invalid rsvg-convert output at {size}px")
         pixels = image.convert("RGBA").tobytes()
+        if captures is not None:
+            captures[size] = data
     return [pixels[i:i + 4 * size] for i in range(0, len(pixels), 4 * size)]
 
 

@@ -189,7 +189,7 @@ def family(folder, name, files, spec, lookup):
             yield f'{path}: {error}'
 
 
-def draft(name, raw, record, spec, lookup):
+def draft(name, raw, record, spec, lookup, *, captures=None):
     """A draft is one registered composition, independent of the published families."""
     try:
         dependencies()
@@ -207,11 +207,12 @@ def draft(name, raw, record, spec, lookup):
             yield from problems
             return
         svg = palette.transform(raw, lookup, tokens=spec['tokens'], token_theme='light').decode()
-        problems, _ = check_icons.check_drawing(svg, path.name, name, None, [name + '-16', name + '-24'])
+        problems, _ = check_icons.check_drawing(svg, path.name, name, None, [name + '-16', name + '-24'], captures=captures)
         yield from problems
         for size in check_icons.SMALL:
             try:
-                pixels = check_icons.render(svg, size)
+                pixels = (check_icons.render(svg, size) if captures is None else
+                          check_icons.render(svg, size, captures=captures))
                 for problem in native(ET.fromstring(svg), size, pixels, decoration(name), draft=True):
                     yield f'{name} at {size}px: {problem}'
             except (OSError, ValueError, subprocess.TimeoutExpired) as error:

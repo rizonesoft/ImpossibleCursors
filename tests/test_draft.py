@@ -128,11 +128,14 @@ def test_os(archives, program):
 ])
 def test_refusal(program, archives, args, error):
     (program / 'linked').symlink_to(archives[0][0])
-    before = snapshot(program)
+    def inventory():
+        return [(p.relative_to(root), p.read_bytes() if p.is_file() else None)
+                for root in (program, archives[0][0]) for p in sorted(root.rglob('*'))]
+    before = inventory()
     output = run(program, archives[0][0], *args, *REQUEST, error=error)
     if error == 'available':
         assert 'badge' in output and 'document' in output
-    assert snapshot(program) == before
+    assert inventory() == before
 
 
 def test_pin(program, archives):
@@ -186,7 +189,7 @@ sys.path.insert(0, {str(pack / 'tools')!r})
 import reconcile
 original = reconcile.publish
 def interrupt(path, *args, **kwargs):
-    if path.name == 'brand.json' and path.name == {stop!r}:
+    if {stop!r} == 'brand.json' and path.name.startswith('.brand.json.brand-swap-'):
         os._exit(73)
     original(path, *args, **kwargs)
     if path.name == {stop!r}:
@@ -254,3 +257,68 @@ def test_os_default_does_not_create_program_pin(program, archives):
     saved = snapshot(program)
     run(program, pack, *PRINTER, *REQUEST)
     assert saved == snapshot(program)
+
+
+def test_interrupted_save(program, archives):
+    pack = archives[0][0]
+    script = program / 'edit_crash.py'
+    script.write_text(f"""import sys, runpy, os
+sys.dont_write_bytecode = True
+sys.path.insert(0, {str(pack / 'tools')!r})
+import reconcile
+original = reconcile.rename_atomic
+def save(first, second, flags):
+    if second.name == 'brand.json':
+        second.write_text('concurrent edit')
+        original(first, second, flags)
+        os._exit(73)
+    return original(first, second, flags)
+reconcile.rename_atomic = save
+runpy.run_path({str(pack / 'tools/icon_engine.py')!r}, run_name='__main__')
+""")
+    code, _, err = run_tree([sys.executable, str(script), 'draft', *PRINTER, *REQUEST], cwd=program)
+    assert code == 73, err
+    run(program, pack, *PRINTER, *REQUEST, error='conflict')
+    assert (program / 'brand.json').read_text() == 'concurrent edit'
+
+
+def test_changed_pin(program, archives):
+    pack = archives[0][0]
+    script = program / 'move_pin.py'
+    script.write_text(f"""import sys, runpy
+sys.dont_write_bytecode = True
+sys.path.insert(0, {str(pack / 'tools')!r})
+import draft
+from pathlib import Path
+original = draft.publish
+def save(root, path, *args, **kwargs):
+    if path.name == 'separate.json':
+        Path('brand.json').write_text('new pin')
+    return original(root, path, *args, **kwargs)
+draft.publish = save
+runpy.run_path({str(pack / 'tools/icon_engine.py')!r}, run_name='__main__')
+""")
+    run(program, pack, *PRINTER, *REQUEST, '--requests', 'separate.json', script=script, error='pin')
+    assert (program / 'brand.json').read_text() == 'new pin'
+    assert not (program / 'separate.json').exists()
+
+
+@pytest.mark.parametrize('bad', ['../other.svg', '/other.svg', 'icons/other.svg', 'wrong.svg'])
+def test_bad_record_path(program, archives, bad):
+    file = program / 'brand.json'
+    data = json.loads(file.read_bytes())
+    data['requests'].append(dict(name='other', kind='icon', what='thing', needed_by='T1',
+                                 metaphor='tile:system', draft_sha256='1'*64, draft_path=bad))
+    file.write_text(json.dumps(data))
+    before = snapshot(program)
+    run(program, archives[0][0], *PRINTER, *REQUEST, error='draft_path')
+    assert snapshot(program) == before
+
+
+def test_render_counts(program, archives):
+    tool = program / 'rsvg-convert'
+    tool.write_text(f'#!/bin/sh\necho "$2" >> sizes\nexec "{shutil.which("rsvg-convert")}" "$@"\n')
+    tool.chmod(0o755)
+    run(program, archives[0][0], *PRINTER, *REQUEST, env=dict(os.environ, PATH=f"{program}:{os.environ['PATH']}"))
+    sizes = [int(v) for v in (program / 'sizes').read_text().split()]
+    assert sorted(sizes) == list(render.SIZES)

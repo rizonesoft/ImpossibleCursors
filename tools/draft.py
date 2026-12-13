@@ -58,7 +58,7 @@ def pin(root):
     return file, raw
 
 
-def compose_draft(args, spec, lookup):
+def compose_draft(args, spec, lookup, captures):
     from parts import available, Part, compose
     if args.metaphor is None:
         category = args.category or 'system'
@@ -74,15 +74,48 @@ def compose_draft(args, spec, lookup):
         items = [dict(name=n, params={'strong_edge': True} if n == 'document' else {}) for n in names]
     record = dict(status='draft', parts=items[:1], overlays=items[1:])
     raw = compose(args.name, *(Part(item['name'], **item['params']) for item in items)).encode()
-    problems = list(validate.draft(args.name, raw, record, spec, lookup))
+    problems = list(validate.draft(args.name, raw, record, spec, lookup, captures=captures))
     if problems:
         raise ValueError('\n'.join(problems))
     return raw, metaphor
 
 
+def settle(target):
+    """Finish an interrupted request exchange or restore the displaced editor save."""
+    prefix = '.' + target.name + '.brand-swap-'
+    slots = [p for p in target.parent.iterdir() if p.name.startswith(prefix)]
+    if not slots:
+        return
+    if len(slots) != 1 or not re.fullmatch('[0-9a-f]{64}-[0-9a-f]{64}', slots[0].name[len(prefix):]):
+        raise ValueError(f'conflict: ambiguous request recovery beside {target.name}')
+    slot = slots[0]
+    old, new = slot.name[len(prefix):].split('-')
+    pending = reconcile.read(slot.parent, slot.name)
+    live = reconcile.read(target.parent, target.name)
+    if render.digest(pending) == new:
+        # Killed before exchange or after rollback. Leave the destination alone.
+        reconcile.publish(slot, None, pending)
+    elif live is not None and render.digest(live) == new:
+        if render.digest(pending) == old:
+            reconcile.publish(slot, None, pending)
+        else:
+            reconcile.rename_atomic(slot, target, reconcile.RENAME_EXCHANGE)
+            reconcile.publish(slot, None, live)
+            raise ValueError(f'conflict: restored concurrent edit to {target.name}')
+    else:
+        raise ValueError(f'conflict: keep both {slot.name} and {target.name}')
+
+
 def publish(root, path, data, previous=None):
     with render.anchored(path, root) as target:
-        reconcile.publish(target, data, previous)
+        if previous is None:
+            reconcile.publish(target, data)
+        else:
+            # The slot name binds both byte versions even if killed inside renameat2.
+            slot = target.with_name(f'.{path.name}.brand-swap-{render.digest(previous)}-{render.digest(data)}')
+            reconcile.publish(slot, data, mode=target.stat().st_mode & 0o777)
+            reconcile.rename_atomic(slot, target, reconcile.RENAME_EXCHANGE)
+            settle(target)
         render.verify_parent(path, target, root)
 
 
@@ -97,6 +130,15 @@ def check_requests(entries, filename):
                 or not re.fullmatch('[0-9a-f]{64}', item['draft_sha256'])
                 or item['name'] in seen):
             raise ValueError(f'{filename}: invalid or duplicate requests')
+        if 'draft_path' in item:
+            path = item['draft_path']
+            try:
+                reconcile.checked(path)
+                destination(Path.cwd(), Path(path))
+                if Path(path).name != item['name'] + '.svg':
+                    raise ValueError('wrong SVG name')
+            except (TypeError, ValueError) as error:
+                raise ValueError(f'{filename}: invalid draft_path: {error}') from error
         seen.add(item['name'])
 
 
@@ -109,6 +151,9 @@ def file_request(root, args):
     if not args.needed_by.strip() or not what:
         raise ValueError('expected nonempty --what and --needed-by')
     folder = destination(root, args.into)
+    program = destination(root, Path('brand.json'))
+    with render.anchored(program, root) as anchored:
+        settle(anchored)
     source, original = pin(root)
     os_pin = source == 'todo/imports.json'
     default = 'docs/design/brand-requests.json' if os_pin else 'brand.json'
@@ -118,6 +163,9 @@ def file_request(root, args):
     if target.suffix != '.json' or target == root / 'todo/imports.json':
         raise ValueError(f'unsafe requests file: {target}')
     relative = target.relative_to(root).as_posix()
+    if target != program and target.parent.is_dir():
+        with render.anchored(target, root) as anchored:
+            settle(anchored)
     previous = reconcile.read(root, relative)
     if source == relative and previous != original:
         raise ValueError('conflict: pin changed')
@@ -132,7 +180,8 @@ def file_request(root, args):
     if name in status and status[name]['status'] in ('generated', 'hand-authored'):
         raise ValueError(f'{name} already has finished artwork')
     lookup = palette.theme_lookup(roles=palette.read(ROOT / 'palette.json')['roles'])
-    raw, metaphor = compose_draft(args, spec, lookup)
+    captures = {}
+    raw, metaphor = compose_draft(args, spec, lookup, captures)
     drawing = folder / (name + '.svg')
     entry = dict(name=name, kind='icon', what=what, metaphor=metaphor, needed_by=args.needed_by.strip(),
                  draft_sha256=render.digest(raw), draft_path=drawing.relative_to(root).as_posix())
@@ -144,7 +193,8 @@ def file_request(root, args):
     converter = shutil.which('rsvg-convert')
     for size in render.SIZES:
         try:
-            outputs[folder / str(size) / (name + '.png')] = render.convert(converter, resolved, size)
+            png = captures.get(size) or render.convert(converter, resolved, size)
+            outputs[folder / str(size) / (name + '.png')] = png
         except subprocess.TimeoutExpired as exc:
             raise ValueError(f'{name}: rsvg-convert timed out at {size}px') from exc
     # Install only absent files. A killed command can reuse exactly matching files on retry.
@@ -166,7 +216,14 @@ def file_request(root, args):
         raise ValueError('conflict: pin or requests changed')
     if not matches:
         entries.append(entry)
-        publish(root, target, encode(doc), previous)
+        updated = encode(doc)
+        publish(root, target, updated, previous)
+        if source != relative and reconcile.read(root, source) != original:
+            with render.anchored(target, root) as anchored:
+                reconcile.publish(anchored, previous, updated)
+            raise ValueError('conflict: pin changed during publication')
+        if reconcile.read(root, relative) != updated:
+            raise ValueError('conflict: request changed during publication')
     print(f"{entry['draft_path']} requested in {relative}")
 
 
