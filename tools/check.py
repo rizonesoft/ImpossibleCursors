@@ -52,16 +52,17 @@ def verify(root, snapshot):
     try:
         if (root / 'palette.json').is_symlink():
             raise ValueError('linked palette.json')
-        lookup = palette.theme_lookup(roles=palette.read(root / 'palette.json')['roles'])
+        roles = palette.read(root / 'palette.json')['roles']
+        lookup = palette.theme_lookup(roles=roles)
     except ERRORS as error:
         errors.append(f'palette: {error}')
-        lookup = None
+        roles = lookup = None
     mains = {}
     try:
         engine = root / 'tools/icon_engine.py'
         if engine.resolve() != engine or not engine.is_file():
             raise ValueError('missing or linked generation checker')
-        mains = runpy.run_path(str(engine))['verify'](root, spec)
+        mains = runpy.run_path(str(engine))['verify'](root, spec, roles=roles)
     except ERRORS as error:
         errors.append(f'generation: {error}')
     icons = sorted((root / 'icons').glob('*/*.svg'))

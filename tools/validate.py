@@ -191,9 +191,10 @@ def family(folder, name, files, spec, lookup):
 
 def draft(name, raw, record, spec, lookup):
     """A draft is one registered composition, independent of the published families."""
-    import icon_engine
-    from parts import Part, compose
     try:
+        dependencies()
+        import icon_engine
+        from parts import Part, compose
         parts, scope = icon_engine.definition(icon_engine.encode(record), Part, status='draft')
         if any(part.uses_paper for part in parts):
             paper = icon_engine.reconcile.read(icon_engine.ROOT, 'parts/paper.json')

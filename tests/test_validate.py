@@ -330,3 +330,45 @@ def test_alpha_channel(alpha, passes):
     import validate
     rows = [bytes([179, 243, 243, alpha])*16]*16
     assert (not any('contrast' in e and '#F3F3F3' in e for e in validate.visibility(rows, 16))) == passes
+
+
+def test_palette_snapshot(repo, monkeypatch):
+    import icon_engine
+    for path in (REPO / 'icons/src').glob('computer*.svg'):
+        shutil.copy2(path, repo / 'icons/src')
+    for path in ('icons/defs/computer.json', 'icons/status.json', 'icons/fingerprints.json'):
+        shutil.copyfile(REPO / path, repo / path)
+    monkeypatch.setattr(icon_engine, 'ROOT', repo)
+    original = icon_engine.verify
+    captured = []
+    lookup = icon_engine.palette.theme_lookup
+
+    def save(*args, **kwargs):
+        result = original(*args, **kwargs)
+        data = palette.read(repo / 'palette.json')
+        data['roles']['logo.blue.mid']['light'] = '#FAFAFA'
+        (repo / 'palette.json').write_text(json.dumps(data))
+        return result
+
+    def record(*args, **kwargs):
+        table = lookup(*args, **kwargs)
+        captured.append(table[BLUE])
+        return table
+
+    monkeypatch.setattr(icon_engine, 'verify', save)
+    monkeypatch.setattr(icon_engine.palette, 'theme_lookup', record)
+    icon_engine.validate_one('computer')
+    assert captured == [LOOKUP[BLUE]]
+    with pytest.raises(ValueError, match='stale generation'):
+        icon_engine.validate_one('computer')
+
+
+def test_draft_pillow(monkeypatch):
+    from parts import Part, compose
+    import validate
+    raw = compose('sample', Part('tile')).encode()
+    record = dict(status='draft', parts=[dict(name='tile')])
+    monkeypatch.setitem(sys.modules, 'PIL', None)
+    errors = list(validate.draft('sample', raw, record, SPEC, LOOKUP))
+    assert any('sample' in e and 'Install Pillow' in e for e in errors)
+    assert raw == compose('sample', Part('tile')).encode()

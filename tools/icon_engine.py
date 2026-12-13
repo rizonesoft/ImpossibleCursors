@@ -122,13 +122,14 @@ def generated(root, name, raw, current, old, roles, tokens, verify, library):
     return svg, record, True
 
 
-def plan(root, spec, verify=False, only=None, mains=None):
+def plan(root, spec, verify=False, only=None, mains=None, roles=None):
     """Compute every change before publication, including deletions from the ledger."""
     icons = root / 'icons'
     status = ownership(root, only)
     prior = reconcile.read(root, LEDGER)
     old = {} if prior is None else parse(prior, LEDGER)
-    roles = parse(reconcile.read(root, 'palette.json'), 'palette.json')['roles']
+    if roles is None:
+        roles = parse(reconcile.read(root, 'palette.json'), 'palette.json')['roles']
     definitions, sources = {}, {}
     for folder in ('defs', 'src', 'apps'):
         directory = icons / folder
@@ -188,9 +189,9 @@ def plan(root, spec, verify=False, only=None, mains=None):
     return prior, records, changes, rebuilt
 
 
-def verify(root, spec, only=None):
+def verify(root, spec, only=None, roles=None):
     mains = {}
-    prior, records, changes, _ = plan(root, spec, verify=True, only=only, mains=mains)
+    prior, records, changes, _ = plan(root, spec, verify=True, only=only, mains=mains, roles=roles)
     if only is not None:
         previous = parse(prior, LEDGER) if prior else {}
         prior = encode({only: previous[only]} if only in previous else {})
@@ -277,14 +278,15 @@ def validate_one(name):
     if not render.NAME.fullmatch(name + '.svg') or '.' in name:
         raise ValueError(f'invalid icon name: {name}')
     with contract.pinned(ROOT) as (spec, pin):
-        mains = verify(ROOT, spec, only=name)
+        roles = parse(reconcile.read(ROOT, 'palette.json'), 'palette.json')['roles']
+        mains = verify(ROOT, spec, only=name, roles=roles)
         (path, main), = mains.items()
         folder, name = Path(path).parent.name, Path(path).stem
         files = {name + '.svg': main}
         for size in (16, 24):
             file = f'{name}.{size}.svg'
             files[file] = reconcile.read(ROOT, f'icons/{folder}/{file}')
-        lookup = palette.theme_lookup(roles=palette.read(ROOT / 'palette.json')['roles'])
+        lookup = palette.theme_lookup(roles=roles)
         problems = list(validate.family(folder, name, files, spec, lookup))
         if problems:
             raise ValueError('\n'.join(problems))
