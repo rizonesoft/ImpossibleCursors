@@ -24,11 +24,18 @@ ENGINE = 'tools/icon_engine.py'
 
 @pytest.fixture
 def brand(tmp_path):
+    git(tmp_path, 'clone', '-q', '--shared', '--no-checkout', str(REPO), 'Brand')
     repo = fixture(tmp_path / 'Brand')
-    git(repo, 'init', '-q')
+    # This fixture exercises the first creation even after the real library gains a printer.
+    (repo / PART).unlink(missing_ok=True)
+    save(repo / REGISTRY, ['badge', 'drive', 'monitor', 'tile'])
     for filename in (TABLE, 'pack/manifest.json', '.gitattributes'):
         (repo / filename).parent.mkdir(exist_ok=True)
         shutil.copyfile(REPO / filename, repo / filename)
+    guide = (repo / TABLE).read_text()
+    header = '| --- | --- | --- | --- |'
+    (repo / TABLE).write_text(guide.split('### Drafts awaiting polish')[0] +
+        '### Drafts awaiting polish\n\n| Icon | File | Needed by | Drafted |\n' + header + '\n\n## App icons\n')
     commit_files(repo, {'README.md': 'test'})
     return repo
 
@@ -49,13 +56,17 @@ def files(root):
             if p.is_file() and '.git' not in p.parts}
 
 
-def inspect(root, reference='null'):
+def inspect(root, reference='null', *, start=None, day=None):
     assert load(root / REGISTRY).count('printer') == 1
     rows = (root / TABLE).read_text().split('### Drafts awaiting polish\n')[1].split('\n## ')[0].splitlines()
     row, = [line for line in rows if line.startswith('| printer | part |')]
     assert len(row) <= 120
-    assert [value.strip() for value in row.split('|')[1:-1]] == [
-        'printer', 'part', reference, datetime.now(timezone.utc).date().isoformat()]
+    fields = [value.strip() for value in row.split('|')[1:-1]]
+    assert fields[:3] == ['printer', 'part', reference] and len(fields) == 4
+    if day is not None:
+        assert fields[3] == day
+    else:
+        assert start <= fields[3] <= datetime.now(timezone.utc).date().isoformat()
     return row
 
 
@@ -64,8 +75,9 @@ def test_create(brand):
     guide = brand / TABLE
     icon = '| printer | `printer.svg` | T1 | 2026-10-10 |'
     guide.write_text(guide.read_text().replace('\n## App icons', icon + '\n\n## App icons'))
+    start = datetime.now(timezone.utc).date().isoformat()
     new(brand, 'printer', '--needed-by', 'T2')
-    row = inspect(brand, 'T2')
+    row = inspect(brand, 'T2', start=start)
     assert icon in guide.read_text()
     previous = files(brand)
     new(brand, error='already')
@@ -152,8 +164,9 @@ def test_bad_inputs(brand, filename):
 
 def test_polish(brand):
     invoke(brand)
+    start = datetime.now(timezone.utc).date().isoformat()
     new(brand)
-    inspect(brand)
+    inspect(brand, start=start)
     assert 'generated: \n' in invoke(brand)
     for name in ['computer', 'network']:
         save(brand / f'icons/defs/{name}.json', dict(status='generated', parts=[dict(name='printer')]))
@@ -201,8 +214,9 @@ runpy.run_path('tools/icon_engine.py', run_name='__main__')
         new(brand, error='conflict')
         assert (brand / PART).read_text() == '# local edit'
     else:
+        day = load(brand / 'build/part-new.json')['day']
         new(brand)
-        inspect(brand)
+        inspect(brand, day=day)
         assert runpy.run_path(str(brand / 'tools/parts.py'))['Part']('printer')
 
 
@@ -283,3 +297,73 @@ def test_no_split_table(brand):
     before = files(brand)
     new(brand, error='docs/icons.md')
     assert before == files(brand)
+
+
+def test_transient_template(brand):
+    script = brand / 'tools/transient.py'
+    script.write_text("""import runpy, part_new
+load = runpy.run_path
+def replace(path, *args, **kwargs):
+    if str(path).endswith('part_template.py'):
+        target = part_new.ROOT / part_new.TEMPLATE
+        before = target.read_bytes()
+        target.write_text("open('wrong', 'w').close()\\n" + before.decode())
+        try:
+            return load(path, *args, **kwargs)
+        finally:
+            target.write_bytes(before)
+    return load(path, *args, **kwargs)
+runpy.run_path = replace
+part_new.create('printer', None)
+""")
+    code, _, err = run_tree([sys.executable, '-B', str(script)], cwd=brand)
+    assert code == 0 and not (brand / 'wrong').exists(), err
+    assert (brand / PART).read_bytes() == (brand / 'tools/part_template.py').read_bytes()
+
+
+def test_hidden_glyph(brand):
+    path = brand / 'palette.json'
+    data = load(path)
+    for role in ('paper.white', 'logo.blue.dark'):
+        data['roles'][role]['light'] = data['roles']['logo.blue.mid']['light']
+    save(path, data)
+    new(brand, error='glyph')
+    assert not (brand / PART).exists()
+
+
+def test_manifest(brand):
+    save(brand / 'pack/manifest.json', {'schema': True, 'assets': [None]})
+    new(brand, error='parts are drawn in Impossible Brand')
+
+
+def test_vendor(brand, tmp_path):
+    consumer = tmp_path / 'vendor'
+    shutil.copytree(brand, consumer, ignore=shutil.ignore_patterns('.git'))
+    git(consumer, 'init', '-q')
+    commit_files(consumer, {'README.md': 'Program'})
+    new(consumer, error='parts are drawn in Impossible Brand')
+
+
+def test_outside_no_renderer(brand, tmp_path):
+    import os
+    code, _, err = run_tree([sys.executable, '-B', str(brand / ENGINE), 'part', 'new', 'printer'],
+                             cwd=tmp_path, env=dict(os.environ, PATH=str(tmp_path)))
+    assert code and 'parts are drawn in Impossible Brand' in err
+
+
+@pytest.mark.parametrize('invalid', ['duplicate', 'date', 'end'])
+def test_existing_row(brand, invalid):
+    path = brand / TABLE
+    row = '| scanner | part | T1 | 2026-12-10 |'
+    before = path.read_text().split('\n## App icons')[0].rstrip() + '\n'
+    path.write_text(before + {'duplicate': row + '\n' + row, 'date': row.replace('2026-12-10', 'later'),
+                              'end': row}[invalid])
+    if invalid == 'end':
+        start = datetime.now(timezone.utc).date().isoformat()
+        new(brand)
+        inspect(brand, start=start)
+        assert row in path.read_text().splitlines()
+    else:
+        before = files(brand)
+        new(brand, error=TABLE)
+        assert before == files(brand)

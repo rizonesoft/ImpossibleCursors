@@ -17,8 +17,11 @@ import validate
 
 if __name__ == '__main__' and sys.argv[1:2] in (['validate'], ['draft'], ['part']):
     try:
+        if sys.argv[1:3] == ['part', 'new']:
+            import part_new
+            part_new.require_checkout()
         validate.dependencies()
-    except ValueError as error:
+    except (ValueError, OSError) as error:
         sys.exit(f'icon_engine: {error}')
 
 import render

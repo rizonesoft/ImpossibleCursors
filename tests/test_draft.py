@@ -35,6 +35,8 @@ def archives(tmp_path_factory):
     for name in ('palette.json', '.gitattributes', 'icons/status.json', 'pack/manifest.json'):
         (source / name).parent.mkdir(exist_ok=True)
         shutil.copy2(REPO / name, source / name)
+    # Both pinned fixtures predate the sample printer part.
+    (source / 'parts/registry.json').write_text(json.dumps(['badge', 'document', 'tile']))
     result = []
     for version in ('first', 'second'):
         commit_files(source, {'README.md': version})

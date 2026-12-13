@@ -1,14 +1,16 @@
 """Create a registered, reusable draft part in the Brand checkout."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
+import json
 import re
 import runpy
+import subprocess
+import xml.etree.ElementTree as ET
 
 import contract
-import draft
+import check_icons
 import palette
 import reconcile
-import render
 import validate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,14 +35,24 @@ def table(data, name, reference, day):
         raise ValueError(f'{GUIDE}: expected one drafts table')
     before, rest = text.split(HEADER)
     rows, tail = [], rest.splitlines(keepends=True)
+    seen = set()
     while tail and tail[0].strip():
         line = tail.pop(0)
         fields = [value.strip() for value in line.strip().split('|')]
         if len(fields) != 6 or fields[0] or fields[-1] or not all(fields[1:-1]):
             raise ValueError(f'{GUIDE}: malformed drafts row')
-        if fields[1].strip('`') == name and fields[2].strip('`') == 'part':
+        try:
+            if date.fromisoformat(fields[4]).isoformat() != fields[4]:
+                raise ValueError
+        except ValueError:
+            raise ValueError(f'{GUIDE}: invalid draft date') from None
+        key = fields[1].strip('`'), fields[2].strip('`') == 'part'
+        if key in seen:
+            raise ValueError(f'{GUIDE}: duplicate draft row')
+        seen.add(key)
+        if key == (name, True):
             raise ValueError(f'{GUIDE}: part {name} already listed')
-        rows.append(line)
+        rows.append(line if line.endswith('\n') else line + '\n')
     if ''.join(tail).lstrip().startswith('|'):
         raise ValueError(f'{GUIDE}: split drafts table')
     row = f'| {name} | part | {reference} | {day} |'
@@ -51,6 +63,7 @@ def table(data, name, reference, day):
 
 
 def check_part(name, library):
+    import render
     Part, compose = library['Part'], library['compose']
     # Use a neutral destination. The new part can be reused by unrelated icons.
     raw = compose('sample', Part(name)).encode()
@@ -63,17 +76,43 @@ def check_part(name, library):
     if problems:
         raise ValueError('\n'.join(problems))
 
+    for opts in ({}, dict(width=12, stroke=1.6)):
+        sample = compose('sample', Part(name, **opts)).encode()
+        svg = palette.transform(sample, lookup, token_theme='light').decode()
+        tile = ET.fromstring(svg)
+        tile.remove(tile.find('{*}path'))
+        for size in check_icons.SMALL:
+            full = check_icons.render(svg, size)
+            base = check_icons.render(ET.tostring(tile, encoding='unicode'), size)
+            changed = {x for a, b in zip(full, base) for x in range(size)
+                       if max(abs(a[x*4+c] - b[x*4+c]) for c in range(3)) >= validate.MIN_DELTA}
+            if len(changed) < 4:
+                raise ValueError(f'glyph: insufficient contrast at {size}px')
 
-def create(name, needed_by):
-    from icon_engine import parse
+
+def require_checkout():
     refusal = 'parts are drawn in Impossible Brand'
     if (Path.cwd() != ROOT or not (ROOT / '.git').is_dir() or (ROOT / '.git').is_symlink()
             or read('tools/brand-revision') != b'$Format:%H$\n'):
         raise ValueError(refusal)
-    manifest = read('pack/manifest.json')
-    pack = parse(manifest, 'pack/manifest.json') if manifest else {}
-    if pack.get('schema') != 1 or not isinstance(pack.get('assets'), list) or not pack['assets']:
+    # The initial Brand tree distinguishes a real author checkout from vendored files.
+    seed = '0a43272787bbcd741f3743672e7ad1a49146dc74'
+    if subprocess.run(['git', '--no-replace-objects', 'merge-base', '--is-ancestor', seed, 'HEAD'],
+                      cwd=ROOT, stderr=subprocess.DEVNULL).returncode:
         raise ValueError(refusal)
+    manifest = read('pack/manifest.json')
+    pack = json.loads(manifest, object_pairs_hook=palette.unique) if manifest else {}
+    if (not isinstance(pack, dict) or type(pack.get('schema')) is not int or pack['schema'] != 1
+            or not isinstance(pack.get('assets'), list) or not pack['assets']
+            or not all(isinstance(a, dict) and a.get('name') and a.get('kind') and a.get('source')
+                       for a in pack['assets'])
+            or not any(a['kind'] == 'icon' for a in pack['assets'])):
+        raise ValueError(refusal)
+
+
+def create(name, needed_by):
+    import render
+    require_checkout()
     if not re.fullmatch(r'[a-z0-9]+(?:_[a-z0-9]+)*', name):
         raise ValueError(f'invalid part name: {name}')
     with render.render_lock():
@@ -81,6 +120,8 @@ def create(name, needed_by):
 
 
 def apply(name, reference):
+    import draft
+    import render
     from icon_engine import parse, encode
     module = f'parts/{name}.py'
     marker = read(PENDING)
@@ -125,7 +166,9 @@ def apply(name, reference):
         marker = encode(dict(name=name, reference=reference, day=day, before=before, after=after))
     elif after != pending['after']:
         raise ValueError('conflict: part template changed')
-    library['_LIBRARY'][name] = runpy.run_path(str(ROOT / TEMPLATE))
+    module_scope = {'__name__': 'part_template'}
+    exec(compile(template, TEMPLATE, 'exec'), module_scope)
+    library['_LIBRARY'][name] = module_scope
     check_part(name, library)
     if read(TEMPLATE) != template:
         raise ValueError('conflict: template changed during validation')
