@@ -97,6 +97,35 @@ def test_cold_identity(tmp_path):
     before = {p: p.stat().st_mtime_ns for p in (root / 'icons').rglob('*') if p.is_file()}
     assert '0 PNGs rendered' in invoke(root)
     assert before == {p: p.stat().st_mtime_ns for p in (root / 'icons').rglob('*') if p.is_file()}
+    check_family_edits(root)
+
+
+def check_family_edits(root):
+    assert len(read(root / 'icons/status.json')) == 128
+    for file, old, new, names in [
+        ('monitor.py', 'logo.blue.mid', 'paper.white', MONITORS),
+        ('drive.py', 'x="4.5"', 'x="4.4"', DRIVES),
+        ('folder.py', 'manila.highlight', 'paper.white', FOLDERS),
+        ('glyph.py', 'folder.glyph.top', 'paper.white', FOLDERS - {'folder_open', 'folder_closed'}),
+        ('document.py', 'neutral.748', 'paper.white', PAGES),
+        ('mark.py', ' fill="', ' fill-opacity=".4" fill="', PAGES - {'file_default'}),
+        ('paper.json', 'paper.facet.210', 'paper.white', {BIN}),
+    ]:
+        before = assets(root)
+        assert sum(p.suffix == '.svg' for p in before) == 384
+        assert sum(p.suffix == '.png' for p in before) == 1152
+        path = root / 'parts' / file
+        assert old in path.read_text()
+        path.write_text(path.read_text().replace(old, new))
+        output = invoke(root)
+        assert output.splitlines()[0] == 'generated: ' + ', '.join(sorted(names))
+        after = assets(root)
+        assert after.keys() == before.keys()
+        changed = {p for p, data in before.items() if after[p] != data}
+        assert {p for p in changed if p.suffix == '.svg'} == {
+            Path(f'icons/src/{name}.svg') for name in names}
+        assert {(p.stem, int(p.parent.name)) for p in changed if p.suffix == '.png'} == {
+            (name, size) for name in names for size in (32, 48, 64, 72, 96, 128, 256)}
 
 
 @pytest.fixture
@@ -118,31 +147,6 @@ def test_handover_refusal(small):
     before = assets(small)
     invoke(small, error='move this change into the definition')
     assert assets(small) == before and not (small / 'icons/fingerprints.json').exists()
-
-
-def test_family_edits(small):
-    invoke(small)
-    for file, old, new, names in [
-        ('monitor.py', 'logo.blue.mid', 'paper.white', MONITORS),
-        ('drive.py', 'x="4.5"', 'x="4.4"', DRIVES),
-        ('folder.py', 'manila.highlight', 'paper.white', FOLDERS),
-        ('glyph.py', 'folder.glyph.top', 'paper.white', FOLDERS - {'folder_open', 'folder_closed'}),
-        ('document.py', 'neutral.748', 'paper.white', PAGES),
-        ('mark.py', ' fill="', ' fill-opacity=".4" fill="', PAGES - {'file_default'}),
-        ('paper.json', 'paper.facet.210', 'paper.white', {BIN}),
-    ]:
-        before = assets(small)
-        path = small / 'parts' / file
-        assert old in path.read_text()
-        path.write_text(path.read_text().replace(old, new))
-        output = invoke(small)
-        assert output.splitlines()[0] == 'generated: ' + ', '.join(sorted(names))
-        after = assets(small)
-        assert after.keys() == before.keys()
-        changed = {p for p, data in before.items() if after[p] != data}
-        assert {p.name for p in changed if p.suffix == '.svg'} == {n + '.svg' for n in names}
-        assert {(p.stem, int(p.parent.name)) for p in changed if p.suffix == '.png'} == {
-            (name, size) for name in names for size in (32, 48, 64, 72, 96, 128, 256)}
 
 
 def test_publication_protection(small):
