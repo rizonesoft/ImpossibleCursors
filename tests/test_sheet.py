@@ -1,0 +1,204 @@
+"""Decode real command output, including native pixel and peer choices."""
+import json
+import os
+import shutil
+
+from PIL import Image
+import pytest
+
+from test_draft import archives, program, run as draft_command
+from test_validate import ENGINE, command, repo, square
+
+
+def write_family(root, name, colour, category='system', status='hand-authored'):
+    file = root / 'icons/status.json'
+    records = json.loads(file.read_bytes())
+    records[name] = dict(category=category, status=status, requested_by=[])
+    file.write_text(json.dumps(records))
+    for suffix in ('', '.16', '.24'):
+        (root / f'icons/src/{name}{suffix}.svg').write_bytes(square(colour))
+
+
+def run(root, name='sample', **options):
+    return command(root, ENGINE, 'sheet', name, **options)
+
+
+def path(root, key='sample'):
+    return root / f'build/icons/{key}.sheet.png'
+
+
+def test_sheet(repo):
+    write_family(repo, 'other', 'palette:logo.blue.dark')
+    assert 'other' in run(repo)
+    with Image.open(path(repo)) as image:
+        assert image.size == (1120, 864)
+        assert image.getpixel((32, 152)) == (33, 133, 230)
+
+
+@pytest.mark.parametrize('value', [None, 'typo'])
+def test_category(repo, value):
+    file = repo / 'icons/status.json'
+    data = json.loads(file.read_bytes())
+    if value:
+        data['sample']['category'] = value
+    else:
+        data['sample'].pop('category', None)
+    file.write_text(json.dumps(data))
+    command(repo, ENGINE, 'validate', 'sample', error='category')
+    run(repo, error='category')
+
+
+def crop(image, x, y, size):
+    return image.crop((x-size//2, y-size//2, x+size//2, y+size//2)).tobytes()
+
+
+def test_all_views_and_revision(repo):
+    from test_validate import BLUE
+    file = repo / 'palette.json'
+    data = json.loads(file.read_bytes())
+    data['roles'][BLUE.split(':')[1]]['dark'] = '#FFAA11'
+    file.write_text(json.dumps(data))
+    stale = repo / 'icons/color/16/sample.png'
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b'old')
+    for size, width in [(16, 30), (24, 24)]:
+        (repo / f'icons/src/sample.{size}.svg').write_bytes(square().replace(b'36', str(width).encode()))
+    assert 'neighbours: none' in run(repo)
+    first = path(repo).stat()
+    run(repo)
+    assert path(repo).stat().st_mtime_ns == first.st_mtime_ns
+    with Image.open(path(repo)) as sheet:
+        before = sheet.copy()
+        for offset, ground, colour in [(0, 243, (33, 133, 230)), (432, 32, (255, 170, 17))]:
+            for x, size, side in [(32,16,10), (96,20,10), (160,24,12), (228,32,24), (304,48,36),
+                                  (392,64,48), (492,72,54), (608,96,72), (752,128,96), (976,256,192)]:
+                y = 152+offset
+                assert sheet.getpixel((x, y)) == colour
+                assert sheet.getpixel((x-size//2, y)) == (ground,)*3
+                if size != 20:
+                    expected = Image.new('RGB', (size, size), (ground,)*3)
+                    start = size//8
+                    expected.paste(colour, (start,start,start+side,start+side))
+                    assert crop(sheet,x,y,size) == expected.tobytes()
+                else:
+                    assert sheet.getpixel((x+3,y)) == (ground,)*3
+                    assert sheet.getpixel((x+1,y)) == colour
+            for i, size in enumerate((16,20,24,32,48)):
+                x = 849+i*58
+                assert sheet.getpixel((x-1, 341+offset)) == (ground,)*3
+                assert sheet.getpixel((x, 341+offset)) == (255,)*3
+                assert sheet.getpixel((x, 368+offset)) == colour
+    (repo / 'icons/src/sample.16.svg').write_bytes(square('palette:logo.blue.dark'))
+    run(repo)
+    with Image.open(path(repo)) as sheet:
+        assert sheet.getpixel((32,152)) == (21,92,222)
+        assert crop(sheet,32,152,16) != crop(before,32,152,16)
+        assert crop(sheet,96,152,20) == crop(before,96,152,20)
+
+
+def test_neighbours_and_closest(repo):
+    write_family(repo, 'aaa', 'palette:logo.blue.mid', status='draft')
+    for name in reversed('bcdefgh'):
+        write_family(repo, name, 'palette:logo.blue.dark')
+    write_family(repo, 'outside', 'palette:logo.blue.mid', category='file')
+    result = run(repo)
+    assert 'neighbours: b, c, d, e, f, g  ' in result and result.count('outside') == 2
+    with Image.open(path(repo)) as image:
+        for y in (368,800):
+            for i in range(7):
+                for x, size in ((18,24),(59,48)):
+                    tile = Image.new('RGB', (size,size), (243 if y==368 else 32,)*3)
+                    tile.paste((21,92,222) if i else (33,133,230), (size//8,)*2 + (7*size//8,)*2)
+                    assert crop(image,x+92*i,y,size) == tile.tobytes()
+            assert crop(image,751,y,16) == crop(image,703,y,16) == crop(image,32,y-216,16)
+
+
+def test_errors(repo):
+    run(repo)
+    old = path(repo).read_bytes()
+    source = repo / 'icons/src/sample.24.svg'
+    source.unlink()
+    run(repo, error='missing')
+    source.symlink_to(repo / 'icons/src/sample.svg')
+    run(repo, error='unsafe')
+    source.unlink()
+    source.write_bytes(square('#FFFFFF'))
+    run(repo, error='palette')
+    run(repo, '../sample', error='invalid icon')
+    assert path(repo).read_bytes() == old
+
+
+def test_encoder_retry(repo):
+    run(repo)
+    old = path(repo).read_bytes()
+    (repo / 'icons/src/sample.16.svg').write_bytes(square('palette:logo.blue.dark'))
+    folder = repo / 'bin'
+    folder.mkdir()
+    (folder / 'rsvg-convert').symlink_to(shutil.which('rsvg-convert'))
+    env = dict(os.environ, PATH=str(folder))
+    run(repo, error='ImageMagick', env=env)
+    assert path(repo).read_bytes() == old
+    encoder = folder / 'magick'
+    encoder.write_text('#!/bin/sh\n/bin/sleep 60 &\nwait\n')
+    encoder.chmod(0o755)
+    run(repo, error='timed out', env=env)
+    assert path(repo).read_bytes() == old
+    run(repo)
+    assert path(repo).read_bytes() != old
+
+
+def test_single_draft(repo, archives, program):
+    draft_command(program, archives[0][0], 'first_tile', '--floor', '--needed-by', 'T1')
+    root = repo / 'icons/drafts'
+    root.mkdir()
+    source = root / 'first_tile.svg'
+    shutil.copyfile(program / 'brand-drafts/first_tile.svg', source)
+    entry = dict(category='system', definition=dict(status='draft', parts=[dict(name='tile')]))
+    source.with_suffix('.json').write_text(json.dumps(entry))
+    assert 'sample' in run(repo, 'first_tile')
+    with Image.open(path(repo, 'first_tile')) as sheet:
+        for x, size in ((32,16), (96,20), (160,24), (976,256)):
+            assert len(set(crop(sheet, x, 152, size))) > 2
+    source.write_bytes(square())
+    run(repo, 'first_tile', error='differs from its parts')
+    write_family(repo, 'first_tile', 'palette:logo.blue.mid')
+    run(repo, 'first_tile', error='ambiguous')
+
+
+def test_changed_during_layout(repo, monkeypatch):
+    import sheet
+    import icon_engine
+    import render
+    run(repo)
+    old = path(repo).read_bytes()
+    monkeypatch.setattr(icon_engine, 'ROOT', repo)
+    monkeypatch.setattr(render, 'ROOT', repo)
+    encode = sheet.encode
+
+    def replace(*args):
+        (repo / 'icons/src/sample.svg').write_bytes(square('palette:logo.blue.dark'))
+        return encode(*args)
+
+    monkeypatch.setattr(sheet, 'encode', replace)
+    with pytest.raises(ValueError, match='inputs changed'):
+        sheet.run('sample')
+    assert path(repo).read_bytes() == old
+
+
+def test_published_count_excludes_draft(repo, monkeypatch, capsys):
+    import check
+    import pack
+    from gitfixtures import REPO
+    (repo / 'pack').mkdir()
+    shutil.copyfile(REPO / 'pack/manifest.json', repo / 'pack/manifest.json')
+    (repo / 'identity').mkdir()
+    shutil.copyfile(REPO / 'identity/logo.svg', repo / 'identity/logo.svg')
+    (repo / 'icons/drafts').mkdir()
+    draft = repo / 'icons/drafts/new.svg'
+    draft.write_bytes(square())
+    monkeypatch.setattr(pack, 'pack', lambda *args, **kwargs: None)
+    assert check.main(repo) == 0
+    assert ': 3 icon drawings' in capsys.readouterr().out
+    draft.write_bytes(square('palette:absent'))
+    assert check.main(repo) == 1
+    assert 'palette:absent' in capsys.readouterr().err

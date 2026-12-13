@@ -126,7 +126,7 @@ def small(tmp_path):
     for f in ROOT.glob('icons/apps/notepad*.svg'):
         (root / 'icons/apps').mkdir(exist_ok=True, parents=True)
         shutil.copy(f, root / 'icons/apps')
-    (root / 'icons/status.json').write_text('{"app_notepad":{"status":"hand-authored","requested_by":[]}}')
+    (root / 'icons/status.json').write_text('{"app_notepad":{"status":"hand-authored","category":"app","requested_by":[]}}')
     for size in read(root / 'contract/os.json')['sizes']:
         folder = root / f'icons/color/{size}'
         folder.mkdir(parents=True)

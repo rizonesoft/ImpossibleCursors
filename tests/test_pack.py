@@ -121,7 +121,7 @@ def test_metadata(small, tmp_path):
         assert archive(small, tmp_path / key)['defaults'] == defaults
 
 
-@pytest.mark.parametrize('key,value', [('missing', None), ('orphan', None), ('status', 'finished'),
+@pytest.mark.parametrize('key,value', [('missing', None), ('orphan', None), ('status', 'finished'), ('category', 'typo'), ('category', None),
                                        ('requested_by', 'one'), ('requested_by', [''])])
 def test_status_refusal(small, key, value):
     file = small / 'icons/status.json'
@@ -236,3 +236,8 @@ def test_missing_approved_family(small, catalog, folder, stem, key):
     error = command(small, 'build', False).decode()
     assert key in error.split() and f'icons/{folder}/{stem}.svg' in error
     assert (small / MANIFEST).read_bytes() == before
+
+
+def test_last_release_before_categories():
+    import release
+    release.verify_archive('bc154d57f128cefd7680198db71b9ce7fbad9b61', git(ROOT, 'rev-parse', 'HEAD').strip())

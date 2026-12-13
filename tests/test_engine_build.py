@@ -61,7 +61,7 @@ def fixture(root):
         (path / f'{name}.24.svg').write_bytes(drawing('paper.white'))
         hand = name in ('manual', 'browser')
         key = 'app_browser' if name == 'browser' else name
-        status[key] = dict(status='hand-authored' if hand else 'generated', requested_by=['desktop'])
+        status[key] = dict(status='hand-authored' if hand else 'generated', category='system', requested_by=['desktop'])
         if hand:
             (path / f'{name}.svg').write_bytes(drawing('blue.050'))
         else:
@@ -446,7 +446,7 @@ def test_index_independence(repo):
 def test_definition_bin(repo):
     path = repo / 'icons/status.json'
     state = load(path)
-    state[BIN] = dict(status='generated', requested_by=[])
+    state[BIN] = dict(status='generated', category='system', requested_by=[])
     save(path, state)
     for suffix in ('.16', '.24'):
         drawing_path = f'icons/src/{BIN}{suffix}.svg'

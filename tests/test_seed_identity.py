@@ -53,6 +53,15 @@ def test_inventory(tmp_path):
     assert len(expected) == 128
     for name, item in expected.items():
         item['status'] = 'generated' if name in NAMES else 'hand-authored'
+        groups = {
+            'folder': FOLDERS | {'folder_libraries', 'folder_screenshots', 'network_share', 'user_folder',
+                                 'obbrowse', 'file_explorer', 'windows_tools'},
+            'drive': DRIVES | {'drive_fixed', 'drive_network', 'drive_optical'},
+            'file': PAGES | {'file_audio', 'file_calendar', 'file_code', 'file_disk_image', 'file_document',
+                             'file_email', 'file_font', 'file_package', 'file_pdf', 'file_video', 'exe_default'},
+        }
+        item['category'] = 'app' if name.startswith('app_') else next(
+            (category for category, members in groups.items() if name in members), 'system')
     assert read(REPO / 'icons/status.json') == expected
     manifest = read(tmp_path / 'pack/manifest.json')
     for item in manifest['assets']:

@@ -58,7 +58,7 @@ def icon_key(path):
     return prefix + name(path.name.split('.')[0])
 
 
-def inventory(root, sizes, errors=None):
+def inventory(root, sizes, errors=None, *, before_categories=False):
     fingerprints = hashes(root)
 
     def report(message):
@@ -95,6 +95,8 @@ def inventory(root, sizes, errors=None):
             meta = metadata.pop(key, None)
             if not isinstance(meta, dict) or meta.get('status') not in STATUSES:
                 raise ValueError(f'{key}: missing or invalid icon status')
+            if not before_categories or 'category' in meta:
+                pack_inputs.category(key, meta)
             requests = meta.get('requested_by')
             if not isinstance(requests, list) or not all(isinstance(r, str) and r.strip() for r in requests):
                 raise ValueError(f'{key}: invalid requested_by')
@@ -138,7 +140,7 @@ def inventory(root, sizes, errors=None):
                    requested_by=[], sizes=identity_sizes(path), **drawing(root, path))
 
 
-def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None):
+def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, before_categories=False):
     # Match git archive release verification before following any input path.
     for folder in pack_inputs.DIRECTORIES:
         for path in (root / folder, *(root / folder).rglob('*')):
@@ -153,7 +155,7 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None):
             spec, pin = snapshot if snapshot is not None else contract.load(root)
         except contract.ContractError as error:
             raise ValueError(str(error)) from error
-        assets.extend(inventory(root, spec['sizes'], errors))
+        assets.extend(inventory(root, spec['sizes'], errors, before_categories=before_categories))
     defaults = read(root / 'defaults.json')
     cursors = root / 'cursors'
     names = read(cursors / 'names.json')
@@ -249,11 +251,11 @@ def publish(path, data):
         raise OSError(f'{path}: write verification failed')
 
 
-def pack(root, build=False, *, subset=False, snapshot=None):
+def pack(root, build=False, *, subset=False, snapshot=None, before_categories=False):
     errors = []
     try:
         files = outputs(root, FrameCache(root, publish) if build else None, subset=subset,
-                        errors=None if build else errors, snapshot=snapshot)
+                        errors=None if build else errors, snapshot=snapshot, before_categories=before_categories)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
         if errors:
             raise ValueError('\n'.join([*errors, str(exc)])) from exc

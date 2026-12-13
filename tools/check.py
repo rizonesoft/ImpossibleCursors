@@ -97,7 +97,7 @@ def verify(root, snapshot):
         for error in errors:
             print(' '.join(error.splitlines()), file=sys.stderr)
         return 1
-    print(f"Brand pack verified against {pin['commit']}: {len(icons)} icon drawings")
+    print(f"Brand pack verified against {pin['commit']}: {sum(map(len, families.values()))} icon drawings")
     return 0
 
 

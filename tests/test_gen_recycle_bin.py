@@ -57,7 +57,7 @@ def test_generate(tmp_path):
         for path in (REPO / SVG.parent).glob('recycle_bin_full.*.svg'):
             shutil.copy2(path, target.parent)
         (root / 'icons/status.json').write_text(json.dumps({
-            SVG.stem: {'status': 'generated', 'requested_by': []}}))
+            SVG.stem: {'status': 'generated', 'category': 'system', 'requested_by': []}}))
         code, out, err = run_tree([sys.executable, 'tools/icon_engine.py', 'build'], cwd=root)
         assert code == 0, (out, err)
         data = target.read_bytes()

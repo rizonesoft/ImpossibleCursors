@@ -12,10 +12,11 @@ if __name__ == '__main__':
 
 import contract
 import palette
+import pack_inputs
 import reconcile
 import validate
 
-if __name__ == '__main__' and sys.argv[1:2] in (['score'], ['validate'], ['draft'], ['part']):
+if __name__ == '__main__' and sys.argv[1:2] in (['sheet'], ['score'], ['validate'], ['draft'], ['part']):
     try:
         if sys.argv[1:3] == ['part', 'new']:
             import part_new
@@ -66,6 +67,7 @@ def ownership(root, only=None):
             raise ValueError(f'{label}: invalid status name')
         if not isinstance(record, dict) or record.get('status') not in ('generated', 'hand-authored', 'draft'):
             raise ValueError(f'{label}: invalid status')
+        pack_inputs.category(name, record)
         requests = record.get('requested_by')
         if not isinstance(requests, list) or not all(isinstance(r, str) and r.strip() for r in requests):
             raise ValueError(f'{label}: invalid requested_by')
@@ -310,6 +312,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('build')
+    commands.add_parser('sheet').add_argument('name')
     commands.add_parser('score').add_argument('name')
     commands.add_parser('validate').add_argument('name')
     import draft
@@ -325,6 +328,9 @@ if __name__ == '__main__':
             part_new.create(args.name, args.needed_by)
         elif args.command == 'draft':
             draft.run(args)
+        elif args.command == 'sheet':
+            import sheet
+            sheet.run(args.name)
         elif args.command == 'score':
             import score
             score.run(args.name)

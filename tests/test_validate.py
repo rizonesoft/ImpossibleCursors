@@ -39,7 +39,7 @@ def repo(tmp_path):
         (tmp_path / 'icons' / path).mkdir(parents=True)
     family(tmp_path)
     (tmp_path / 'icons/status.json').write_text(json.dumps({
-        'sample': dict(status='hand-authored', requested_by=[])}))
+        'sample': dict(status='hand-authored', category='system', requested_by=[])}))
     (tmp_path / 'icons/fingerprints.json').write_text('{}\n')
     return tmp_path
 
@@ -116,7 +116,7 @@ def test_glyph(repo, size):
     name = 'folder_documents'
     for path in (REPO / 'icons/src').glob(name + '*.svg'):
         shutil.copyfile(path, repo / 'icons/src' / path.name)
-    (repo / 'icons/status.json').write_text(json.dumps({name: dict(status='hand-authored', requested_by=[])}))
+    (repo / 'icons/status.json').write_text(json.dumps({name: dict(status='hand-authored', category='system', requested_by=[])}))
     run(repo, name)
     target = repo / f'icons/src/{name}.{size}.svg'
     source = target.read_bytes()

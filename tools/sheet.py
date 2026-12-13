@@ -1,0 +1,181 @@
+"""Blind, actual-size comparisons from the same SVG sources as mechanical scoring."""
+import io
+from pathlib import Path
+import shutil
+import subprocess
+
+from PIL import Image, ImageDraw, ImageFont
+
+import contract
+import icon_engine as engine
+import icon_quality
+import pack_inputs
+import palette
+import reconcile
+import render
+import score
+import validate
+
+WIDTH, HEIGHT = 1120, 432
+COLUMNS = (64, 64, 64, 72, 80, 96, 104, 128, 160, 288)
+TIMEOUT = 15
+
+
+def sources(root, key, spec):
+    files = engine.inputs()
+    files[engine.LEDGER] = reconcile.read(root, engine.LEDGER)
+    roles = engine.parse(files['palette.json'], 'palette.json')['roles']
+    records = engine.ownership(root)
+    mains = engine.verify(root, spec, roles=roles)
+    paths = {}
+    for name in mains:
+        source = Path('icons') / name
+        label = ('app_' if source.parent.name == 'apps' else '') + source.stem
+        paths[label] = source
+
+    def read(path):
+        files[str(path)] = reconcile.read(root, str(path))
+        return files[str(path)]
+
+    draft = Path('icons/drafts') / (key + '.svg')
+    raw, metadata = read(draft), read(draft.with_suffix('.json'))
+    if key in records:
+        if raw is not None or metadata is not None:
+            raise ValueError(f'ambiguous draft: {key}')
+        category = records[key]['category']
+    else:
+        if raw is None or metadata is None:
+            raise ValueError(f'unknown icon or incomplete draft: {key}')
+        entry = engine.mapping(engine.parse(metadata), ('category', 'definition'))
+        category = pack_inputs.category(key, entry)
+        problems = list(validate.draft(key, raw, entry['definition'], spec, palette.theme_lookup(roles=roles)))
+        if problems:
+            raise ValueError('\n'.join(problems))
+        paths[key] = draft
+
+    finished = sorted(k for k in records if records[k]['status'] != 'draft' and k != key)
+    neighbours = [k for k in finished if records[k]['category'] == category][:6]
+    lookup = palette.theme_lookup(roles=roles)
+    for name in [key, *finished]:
+        source = paths[name]
+        if source == draft:
+            continue
+        sizes = (16, 24, None) if name == key or name in neighbours else (16,)
+        for size in sizes:
+            path = source.with_suffix(f'.{size}.svg') if size else source
+            data = read(path) if size else mains[str(path.relative_to('icons'))]
+            if data is None:
+                raise ValueError(f'missing: {path}')
+            files[str(path)] = data
+            problems = list(validate.drawing(path, data, spec, lookup))
+            if problems:
+                raise ValueError('\n'.join(problems))
+    return files, paths, roles, finished, neighbours
+
+
+def layout(key, spec, inputs):
+    files, paths, roles, finished, neighbours = inputs
+    converter = shutil.which('rsvg-convert')
+    lookup = {theme: palette.theme_lookup(theme, roles) for theme in score.GROUNDS}
+    cache = {}
+
+    def drawing(name, size):
+        source = paths[name]
+        native = score.VIEWS.get(size)
+        if native and source.parent.name != 'drafts':
+            source = source.with_suffix(f'.{native}.svg')
+        svg = palette.transform(files[str(source)], lookup[theme], tokens=spec['tokens'],
+                                token_theme=theme, allow_literals=source.parent.name == 'apps')
+        if (svg, size) not in cache:
+            data = render.convert(converter, svg, size)
+            with Image.open(io.BytesIO(data)) as image:
+                cache[svg, size] = image.convert('RGBA')
+        return cache[svg, size]
+
+    def place(name, size, x, y):
+        row.alpha_composite(drawing(name, size), (x-size//2, y-size//2))
+
+    def small(name):
+        image = Image.alpha_composite(Image.new('RGBA', (16, 16), background), drawing(name, 16))
+        rgb = image.convert('RGB').tobytes()
+        return [rgb[i:i+3] for i in range(0, len(rgb), 3)]
+
+    rows, closest = [], {}
+    font = ImageFont.load_default(size=13)
+    for theme, level in score.GROUNDS.items():
+        background = (level,)*3
+        ink = '#354559' if theme == 'light' else '#CFD8E5'
+        rule = '#CCD1D7' if theme == 'light' else '#454A51'
+        row = Image.new('RGBA', (WIDTH, HEIGHT), background)
+        pen = ImageDraw.Draw(row)
+
+        def label(x, y, text):
+            pen.text((x, y), text, font=font, anchor='mm', fill=ink)
+
+        left = 0
+        for size, width in zip(icon_quality.SIZES, COLUMNS, strict=True):
+            centre = left + width//2
+            label(centre, 14, f'{size} px')
+            place(key, size, centre, 152)
+            left += width
+        pen.line((16, 292, WIDTH-16, 292), fill=rule)
+        for x in (644, 810):
+            pen.line((x, 308, x, 416), fill=rule)
+        label(322, 316, 'Subject and neighbours  /  24 + 48 px')
+        for i, name in enumerate([key, *neighbours]):
+            place(name, 24, 18 + i*92, 368)
+            place(name, 48, 59 + i*92, 368)
+        label(46, 411, 'Subject')
+        if not neighbours:
+            label(322, 368, 'No finished neighbours')
+        label(727, 316, 'Closest  /  16 px')
+        if finished:
+            subject = small(key)
+            match = min(finished, key=lambda name: score.different(subject, small(name)))
+            closest[theme] = match
+            place(key, 16, 703, 368)
+            place(match, 16, 751, 368)
+        else:
+            label(727, 368, 'No match')
+        label(965, 316, 'Page edge  /  16 to 48 px')
+        for i, size in enumerate(score.VIEWS):
+            x = 849 + i*58
+            pen.rectangle((x, 340, x+27, 395), fill='white')
+            place(key, size, x, 368)
+            label(x, 411, str(size))
+        rows.append(row.convert('RGB').tobytes())
+    return b''.join(rows), closest
+
+
+def encode(executable, pixels):
+    cmd = [executable, '-size', f'{WIDTH}x{HEIGHT}', '-depth', '8', 'rgb:-', '-append', '-strip', 'png24:-']
+    data = render.supervised(cmd, pixels, TIMEOUT)
+    with Image.open(io.BytesIO(data)) as image:
+        if (image.format != 'PNG' or image.size != (WIDTH, HEIGHT*2) or image.n_frames != 1
+                or image.mode != 'RGB' or image.tobytes() != pixels):
+            raise ValueError('invalid ImageMagick sheet')
+    return data
+
+
+def run(key):
+    root = engine.ROOT
+    if not render.NAME.fullmatch(key + '.svg') or '.' in key:
+        raise ValueError(f'invalid icon name: {key}')
+    executable = shutil.which('magick') or shutil.which('convert')
+    if not executable:
+        raise ValueError('Install ImageMagick (magick or convert) to render a sheet')
+    target = f'build/icons/{key}.sheet.png'
+    with render.render_lock():
+        render.checked(root / 'build/contract.lock')
+        with contract.pinned(root) as (spec, pin):
+            previous = reconcile.read(root, target)
+            inputs = sources(root, key, spec)
+            try:
+                pixels, closest = layout(key, spec, inputs)
+                data = encode(executable, pixels)
+            except subprocess.TimeoutExpired as error:
+                raise ValueError(f'sheet: {error}') from error
+            if sources(root, key, spec) != inputs:
+                raise ValueError('sheet inputs changed, retry')
+            engine.publish(target, previous, data)
+    print(f'{target}  neighbours: {", ".join(inputs[-1]) or "none"}  closest: {closest}')
