@@ -22,8 +22,6 @@ timeout.
 """
 import argparse
 import datetime
-import errno
-import functools
 import json
 import os
 import re
@@ -81,208 +79,19 @@ class Clock:
             raise NotMet("deadline: the probe ran out of time")
 
 
-# Recognize diagnostic fields, never arbitrary substrings of a URL, path or hostname.
-# Git adds a generic failure after a transport error. Keep that as a last resort.
-SYSTEM_ERRORS = {os.strerror(number).lower() for number in errno.errorcode}
-TRANSPORT_CAUSES = {
-    "bad port": "invalid SSH port",
-    "bad owner or permissions": "invalid SSH file ownership or permissions",
-    "option requires an argument": "invalid SSH command option",
-    "hostname contains invalid characters": "invalid SSH hostname",
-    "no matching cipher found": "no compatible SSH cipher",
-    "no matching mac found": "no compatible SSH MAC",
-    "unable to negotiate": "SSH negotiation failed",
-    "transport not allowed": "transport prohibited by Git policy",
-    "bad object": "invalid local Git object",
-    "bad config line": "invalid Git configuration",
-    "could not lock config file": "cannot lock Git configuration",
-    "early eof": "incomplete transfer",
-    "the remote end hung up unexpectedly": "remote disconnected",
-    "unexpected disconnect": "remote disconnected",
-    "no matching host key type found": "no compatible SSH host key type",
-    "no matching key exchange method found": "no compatible SSH key exchange",
-    "too many authentication failures": "too many authentication failures",
-    "host key verification failed": "host key verification failed",
-    "remote host identification has changed": "remote host identification changed",
-    "authentication failed": "authentication failed",
-    "could not read username": "authentication failed",
-    "could not read password": "authentication failed",
-    "permission denied": "access denied",
-    "access denied": "access denied",
-    "repository not found": "remote repository unavailable",
-    "does not appear to be a git repository": "remote repository unavailable",
-    "couldn't find remote ref": "remote branch main missing",
-    "could not resolve proxy": "proxy lookup failed",
-    "could not resolve host": "host lookup failed",
-    "could not resolve hostname": "host lookup failed",
-    "name or service not known": "host lookup failed",
-    "temporary failure in name resolution": "host lookup failed",
-    "certificate has expired": "certificate expired",
-    "certificate is not yet valid": "certificate not yet valid",
-    "self-signed certificate": "self-signed certificate",
-    "unable to get local issuer certificate": "missing certificate issuer",
-    "certificate verification failed": "certificate verification failed",
-    "connection timed out": "connection timed out",
-    "operation timed out": "connection timed out",
-    "timeout was reached": "connection timed out",
-    "no route to host": "no route to host",
-    "network is unreachable": "network unreachable",
-    "connection refused": "connection refused",
-    "connection reset": "connection reset",
-    "connection closed": "connection closed",
-    "broken pipe": "broken pipe",
-    "read-only file system": "read-only file system",
-    "no space left": "no disk space",
-    "disk quota exceeded": "disk quota exceeded",
-}
-TRANSPORT_SUMMARIES = {
-    "cannot lock ref": "cannot lock local reference",
-    "ssl certificate": "certificate verification failed",
-    "server certificate": "certificate verification failed",
-    "failed to connect": "connection failed",
-    "couldn't connect": "connection failed",
-    "unable to fork": "cannot start transport process",
-    "could not read from remote repository": "cannot read remote repository",
-}
-
-
-def operation_context(line):
-    """Identify the operation and object type without including its operand."""
-    if line.startswith(('identity file ', 'warning: identity file ')):
-        return 'SSH identity file'
-    if line.startswith(('load key ', 'load pubkey ', 'sign_and_send_pubkey:')):
-        return 'SSH key'
-    match = re.match(r"(?:cannot|can't|could not|unable to|failed to) "
-                     r"(exec|spawn|run|fork|open|read|write|create|lock|rename|remove|access)\b\s*(.*)", line)
-    if not match:
-        return None
-    verb, operand = match.groups()
-    if verb in ('exec', 'spawn', 'run', 'fork'):
-        return 'cannot execute transport'
-    for prefix, role in (
-        ('user config file', 'SSH user config'), ('system config file', 'SSH system config'),
-        ('config file', 'Git config'), ('config lock', 'Git config lock'),
-        ('ref ', 'Git reference'), ('object ', 'Git object'), ('directory ', 'directory'),
-        ('username', 'username'), ('password', 'password'),
+def fetch_failure(stderr, code):
+    """Recognize only actionable Git signals. Never reproduce transport text."""
+    for label, signals in (
+        ("authentication failed", (b"Authentication failed", b"Permission denied (publickey",
+                                   b"could not read Username", b"returned error: 401", b"returned error: 403")),
+        ("network error", (b"Could not resolve host", b"Could not resolve hostname", b"Failed to connect",
+                           b"Connection timed out", b"Connection refused", b"Network is unreachable")),
+        ("remote repository unavailable", (b"does not appear to be a git repository", b"Repository not found")),
+        ("remote ref unavailable", (b"couldn't find remote ref",)),
     ):
-        if operand.startswith(prefix):
-            return f'cannot {verb} {role}'
-    return f'cannot {verb} file'
-
-
-def transport_fields(line):
-    """Separate quoted operands, transport headers and nested system errors."""
-    if line.startswith("unable to access '"):
-        _, separator, line = line.rpartition("': ")
-        if not separator:
-            return
-    elif line.startswith("'"):
-        _, separator, line = line.rpartition("' ")
-        if not separator:
-            return
-    # A system error can contain its own colon. Match the complete suffix before splitting.
-    system_error = next((reason for reason in SYSTEM_ERRORS if line.endswith(": " + reason)), None)
-    if system_error:
-        yield operation_context(line), system_error
-    if re.fullmatch(r"transport '[^']+' not allowed", line):
-        yield None, "transport not allowed"
-        return
-    # Work from the innermost cause out, keeping paths and endpoint names out of the result.
-    line = line.replace("the requested url returned error: ", "the requested url returned error ")
-    for field in reversed(line.split(': ')):
-        yield None, field.strip(' .!@')
-
-
-@functools.lru_cache(maxsize=1)
-def public_git_settings():
-    """Use Git's built-in setting names only. Never enumerate configured keys or values."""
-    try:
-        code, output = run_git(['help', '--config'], Path(__file__).parent, CALL_SECONDS)
-    except NotMet:
-        return {}
-    if code:
-        return {}
-    return {name.lower(): name for name in output.decode('ascii', 'ignore').splitlines()
-            if re.fullmatch(r'[\w-]+\.(?:<\w+>\.)?[\w-]+', name)}
-
-
-def configuration_failure(line):
-    if line.startswith('unknown fetch negotiation algorithm'):
-        return 'invalid Git setting fetch.negotiationAlgorithm'
-    match = re.match(r"(?:bad .*?config value .* for |(?:invalid|unknown|bad) value for (?:config )?)'([^']+)'", line)
-    if not match:
-        return None
-    settings = public_git_settings()
-    key = match[1]
-    name = settings.get(key)
-    if not name and key.count('.') >= 2:
-        section, option = key.partition('.')[0], key.rpartition('.')[2]
-        name = settings.get(f'{section}.<name>.{option}') or settings.get(f'{section}.<url>.{option}')
-    return f'invalid Git setting {name}' if name else 'invalid Git configuration value'
-
-
-def transport_diagnosis(line):
-    """Rank a single record by specificity. Never copy unknown text or operand values."""
-    line = re.sub(r'^(?:fatal|error|remote|ssh):\s*', '', line).rstrip('.')
-    setting = configuration_failure(line)
-    if setting:
-        return 5, setting
-    # OpenSSH reports "command-line line N" or "file line N".
-    # Shell wrappers delimit the source with a colon ("bash: line N", "sh: N").
-    config = re.fullmatch(r"(?:command-line:?|.+?[^:])\s+line [0-9]+:\s*(.*)", line)
-    location = re.fullmatch(r".+?:\s*(?:line )?[0-9]+:\s*(.*)", line)
-    if config or location:
-        detail = (config or location)[1]
-        if detail.startswith('bad configuration option'):
-            return 5, 'invalid SSH configuration option'
-        if config:
-            return 5, 'invalid SSH configuration'
-        if detail.startswith(('syntax error', 'unexpected eof', 'parse error')):
-            return 5, 'cannot execute transport helper: shell syntax error'
-        if detail.endswith((': not found', ': command not found')) or detail.startswith('command not found:'):
-            return 5, 'cannot execute transport helper: command not found'
-        for reason in SYSTEM_ERRORS:
-            if detail.endswith(': ' + reason):
-                return 5, 'cannot execute transport helper: ' + reason
-        if detail.startswith(('bad ', 'invalid ', 'unsupported ', 'no argument after keyword',
-                              'garbage at end of line', 'missing argument', 'keyword ')):
-            return 5, 'invalid SSH configuration'
-        line = detail
-    if re.match(r"^(?:bad|invalid|unsupported|unknown|illegal|unrecognized) .*(?:option|argument|configuration|algorithm|specification)", line):
-        return 4, 'invalid SSH command option'
-    for operation, field in transport_fields(line):
-        if operation:
-            return 5, f"{operation}: {field}"
-        status = re.match(r"(?:the requested url returned error|(?:rpc failed; )?http(?:/[0-9.]+)?)\s+([1-5][0-9]{2})\b", field)
-        if status:
-            return 4, f"HTTP {int(status[1])}"
-        curl = re.match(r"(?:rpc failed; )?curl \(?([0-9]{1,3})\b", field)
-        if curl:
-            return 4, f"curl {int(curl[1])}"
-        for prefix, cause in TRANSPORT_CAUSES.items():
-            if field == prefix or field.startswith(prefix + ' '):
-                return 4, cause
-        if field in SYSTEM_ERRORS:
-            return 4, field
-        for prefix, cause in TRANSPORT_SUMMARIES.items():
-            if field == prefix or field.startswith(prefix + ' '):
-                return (1 if prefix == "could not read from remote repository" else 3), cause
-    return 0, None
-
-
-def fetch_reason(stderr, code):
-    """Prefer specific failures, then transport summaries, warnings and Git's generic footer."""
-    best = 0
-    reason = f"unrecognized transport error (Git exit {code})"
-    for raw in stderr.decode('utf-8', 'replace').lower().splitlines():
-        line = raw.strip()
-        warning = re.match(r'^(?:(?:remote|ssh):\s*)?warning:\s*', line)
-        rank, cause = transport_diagnosis(line[warning.end():] if warning else line)
-        if warning:
-            rank = min(rank, 2)
-        if rank > best:
-            best, reason = rank, cause
-    return reason
+        if any(signal in stderr for signal in signals):
+            return f"git fetch failed: {label}"
+    return f"git fetch failed (exit {code})"
 
 
 def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):
@@ -310,7 +119,7 @@ def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):
         proc.communicate()
         raise NotMet(f"deadline: git {' '.join(args[:2])} in {cwd} took longer than {limit:.1f} s") from None
     if proc.returncode and args[0] == "fetch":
-        raise NotMet(f"git fetch failed: {fetch_reason(err, proc.returncode)}")
+        raise NotMet(fetch_failure(err, proc.returncode))
     return proc.returncode, out
 
 

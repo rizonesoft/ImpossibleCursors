@@ -683,7 +683,7 @@ def test_probe_does_not_inherit_caller_repository(world):
 def test_fetch_preserves_process_transport_policy(world):
     env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "protocol.file.allow", "GIT_CONFIG_VALUE_0": "never"}
     code, out = run_probe(world["brand"], "fetch", env=env)
-    assert code == 1 and "Impossible OS: git fetch failed: transport prohibited by Git policy" in out
+    assert code == 1 and "Impossible OS: git fetch failed (exit 128)" in out
 
 
 def test_locator_and_fetch_preserve_process_rewrite(world):
@@ -765,166 +765,15 @@ def test_fetch_keeps_selected_checkout_when_link_changes(world, tmp_path):
     assert git(second, "rev-parse", "origin/main") == old
     assert git(first, "rev-parse", "origin/main") == new
 
-
-@pytest.mark.parametrize("message,reason", [
-    ("The requested URL returned error: 503", "HTTP 503"),
-    ("The requested URL returned error: 403", "HTTP 403"),
-    ("RPC failed; HTTP 429 curl 22 The requested URL returned error: 429", "HTTP 429"),
-    ("Failed to connect to host: Connection timed out", "connection timed out"),
-    ("Failed to connect to host: Connection refused", "connection refused"),
-    ("Failed to connect to host: No route to host", "no route to host"),
-    ("Failed to connect to host", "connection failed"),
-    ("RPC failed; curl 92 HTTP/2 stream was not closed cleanly", "curl 92"),
+@pytest.mark.parametrize("error,expected", [
+    (b"fatal: Authentication failed for 'private'", "git fetch failed: authentication failed"),
+    (b"fatal: unable to access 'private': Could not resolve host: private", "git fetch failed: network error"),
+    (b"fatal: 'private' does not appear to be a git repository", "git fetch failed: remote repository unavailable"),
+    (b"fatal: couldn't find remote ref refs/heads/main", "git fetch failed: remote ref unavailable"),
+    (b"fatal: bad fetch.recursesubmodules argument: private", "git fetch failed (exit 17)"),
+    (b"command-line line 0: invalid time value.", "git fetch failed (exit 17)"),
+    (b"private", "git fetch failed (exit 17)"),
 ])
-def test_transport_cause(message, reason):
+def test_fetch_failure_classes(error, expected):
     import os_probe
-    diagnostic = f"fatal: unable to access 'private-fixture-marker': {message}"
-    assert os_probe.fetch_reason(diagnostic.encode(), 128) == reason
-
-
-@pytest.mark.parametrize("cause,reason", [
-    ("Host key verification failed.", "host key verification failed"),
-    ("ssh: Could not resolve hostname certificate.example: Temporary failure in name resolution", "host lookup failed"),
-    ("ssh: connect to host certificate.example port 22: Connection timed out", "connection timed out"),
-    ("ssh: connect to host certificate.example port 22: Network is unreachable", "network unreachable"),
-    ("git@certificate.example: Permission denied (publickey).", "access denied"),
-    ("fatal: unable to access 'https://certificate.example/path': Failed to connect to certificate.example port 443: Connection timed out", "connection timed out"),
-    ("fatal: unable to access 'https://certificate.example/path': SSL certificate problem: certificate has expired", "certificate expired"),
-    ("fatal: unable to access 'https://certificate.example/path': Could not resolve proxy: private", "proxy lookup failed"),
-    ("fatal: unable to access 'https://certificate.example/path': Recv failure: Connection reset by peer", "connection reset"),
-    ("fatal: 'private certificate' does not appear to be a git repository", "remote repository unavailable"),
-    ("error: cannot lock ref 'refs/remotes/origin/main': Read-only file system", "cannot lock Git reference: read-only file system"),
-    ("fatal: unable to create 'private': No space left on device", "cannot create file: no space left on device"),
-])
-@pytest.mark.parametrize("summary_first", [True, False])
-def test_transport_diagnosis_uses_cause_not_context(cause, reason, summary_first):
-    import os_probe
-    summary = "fatal: Could not read from remote repository."
-    records = [summary, cause] if summary_first else [cause, summary]
-    assert os_probe.fetch_reason("\n".join(records).encode(), 128) == reason
-
-
-def test_unrecognized_transport_never_quotes_private_fields():
-    import os_probe
-    message = b"fatal: unable to access 'https://certificate.example/HTTP 503': private-fixture-marker"
-    assert os_probe.fetch_reason(message, 128) == 'unrecognized transport error (Git exit 128)'
-
-
-def test_system_causes_do_not_require_a_transport_specific_list():
-    import errno
-    import os_probe
-    for value in errno.errorcode:
-        cause = os.strerror(value)
-        diagnostic = f"error: cannot exec '/private/path': {cause}\nfatal: unable to fork"
-        reason = os_probe.fetch_reason(diagnostic.encode(), 128)
-        assert 'private' not in reason and cause.lower() in reason, (cause, reason)
-
-
-def test_missing_transport_executable(tmp_path):
-    import os_probe
-    env = dict(os.environ, **GIT_ENV, GIT_SSH_COMMAND=str(tmp_path / 'missing-ssh'), LC_ALL='C')
-    code, _, err = run_tree(['git', 'ls-remote', 'ssh://example.invalid/owner/repo'], cwd=tmp_path, env=env)
-    assert code and 'No such file or directory' in err
-    assert os_probe.fetch_reason(err.encode(), code) == 'cannot execute transport: no such file or directory'
-
-
-@pytest.mark.parametrize("prefix,context", [
-    ("Can't open user config file", "cannot open SSH user config"),
-    ("Could not open system config file", "cannot open SSH system config"),
-    ("Could not lock config file", "cannot lock Git config"),
-    ("Warning: Identity file", "SSH identity file"),
-    ("Load key", "SSH key"),
-    ("cannot run", "cannot execute transport"),
-    ("cannot spawn", "cannot execute transport"),
-    ("cannot open", "cannot open file"),
-])
-@pytest.mark.parametrize("cause", ["No such file or directory", "Permission denied", "Too many open files"])
-def test_operation_and_system_cause(prefix, context, cause):
-    import os_probe
-    diagnostic = f"{prefix} '/private/path': {cause}\nfatal: Could not read from remote repository."
-    assert os_probe.fetch_reason(diagnostic.encode(), 128) == f"{context}: {cause.lower()}"
-
-
-def test_missing_ssh_config(tmp_path):
-    import os_probe
-    env = dict(os.environ, **GIT_ENV, GIT_SSH_COMMAND=f'ssh -F {tmp_path}/private-config', LC_ALL='C')
-    code, _, err = run_tree(['git', 'ls-remote', 'ssh://example.invalid/owner/repo'], cwd=tmp_path, env=env)
-    assert code and 'user config file' in err
-    assert os_probe.fetch_reason(err.encode(), code) == 'cannot open SSH user config: no such file or directory'
-
-
-@pytest.mark.parametrize("message,expected", [
-    ("command-line: line 0: Bad configuration option: privateoption", "invalid SSH configuration option"),
-    ("command-line line 0: no argument after keyword \"privateoption\"", "invalid SSH configuration"),
-    ("/private/config: line 7: Bad configuration option: privateoption", "invalid SSH configuration option"),
-    ("/private/config line 2: Bad yes/no argument.", "invalid SSH configuration"),
-    ("Bad port 'private'", "invalid SSH port"),
-    ("Bad owner or permissions on /private/config", "invalid SSH file ownership or permissions"),
-    ("ssh: illegal option -- private", "invalid SSH command option"),
-    ("ssh: option requires an argument -- private", "invalid SSH command option"),
-    ("Connection closed by UNKNOWN port 65535", "connection closed"),
-    ("kex_exchange_identification: read: Connection reset by peer", "connection reset"),
-    ("Host key verification failed.", "host key verification failed"),
-    ("fatal: unable to access 'private': The requested URL returned error: 503", "HTTP 503"),
-    ("fatal: unable to access 'private': Failed to connect to private", "connection failed"),
-])
-@pytest.mark.parametrize("warning_first", [True, False])
-def test_specific_failure_beats_warning_and_summary(message, expected, warning_first):
-    import os_probe
-    warning = "Warning: Identity file /private/key not accessible: No such file or directory."
-    summary = "fatal: Could not read from remote repository."
-    records = [warning, message, summary] if warning_first else [summary, message, warning]
-    assert os_probe.fetch_reason("\n".join(records).encode(), 128) == expected
-    assert os_probe.fetch_reason(f"{warning}\n{summary}".encode(), 128) == 'SSH identity file: no such file or directory'
-
-
-@pytest.mark.parametrize("source", ["/bin/bash: line 1", "sh: 1", "/private/wrapper: line 42", "zsh:1"])
-@pytest.mark.parametrize("message,cause", [
-    ("/private/helper: No such file or directory", "no such file or directory"),
-    ("exec: /private/helper: Permission denied", "permission denied"),
-    ("helper: command not found", "command not found"),
-    ("exec: helper: not found", "command not found"),
-    ("helper: Exec format error", "exec format error"),
-    ("syntax error near unexpected token 'private'", "shell syntax error"),
-])
-def test_helper_failure_beats_ssh_disconnect(source, message, cause):
-    import os_probe
-    error = f"{source}: {message}"
-    disconnect = "kex_exchange_identification: Connection closed by remote host"
-    for records in ((error, disconnect), (disconnect, error)):
-        assert os_probe.fetch_reason("\n".join(records).encode(), 128) == f'cannot execute transport helper: {cause}'
-
-
-def test_line_number_does_not_identify_ssh():
-    import os_probe
-    message = b"private-script: line 2: private text"
-    assert os_probe.fetch_reason(message, 128) == "unrecognized transport error (Git exit 128)"
-
-
-@pytest.mark.parametrize('source', ['command-line line 0', 'command-line: line 0', '/private/config line 9'])
-@pytest.mark.parametrize('detail', ['invalid time value.', 'integer expected.', 'private unknown setting.',
-                                    'invalid format', 'Bad yes/no argument.'])
-def test_ssh_source_preserves_config_context_without_message_allowlist(source, detail):
-    import os_probe
-    message = f"{source}: {detail}\nfatal: Could not read from remote repository."
-    assert os_probe.fetch_reason(message.encode(), 128) == 'invalid SSH configuration'
-
-
-@pytest.mark.parametrize("key", ["protocol.version", "fetch.parallel", "fetch.prune", "protocol.allow"])
-def test_preflight_names_the_git_setting_without_its_value(world, key):
-    env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": key, "GIT_CONFIG_VALUE_0": "private-bad-value"}
-    code, out = run_probe(world["brand"], "fetch", env=env)
-    assert code == 1 and key in out.splitlines()[-1] and 'private-bad-value' not in out, out
-
-
-@pytest.mark.parametrize("message,key", [
-    ("unknown value for config 'protocol.version': private", "protocol.version"),
-    ("bad numeric config value 'private' for 'http.postbuffer': invalid unit", "http.postBuffer"),
-    ("bad boolean config value 'private' for 'remote.private.prune'", "remote.<name>.prune"),
-    ("unknown fetch negotiation algorithm 'private'", "fetch.negotiationAlgorithm"),
-    ("bad config line 3 in file /private/file", "invalid Git configuration"),
-])
-def test_config_diagnosis_uses_public_names(message, key):
-    import os_probe
-    reason = os_probe.fetch_reason(f"fatal: {message}".encode(), 128)
-    assert key in reason and 'private' not in reason, reason
+    assert os_probe.fetch_failure(error, 17) == expected
