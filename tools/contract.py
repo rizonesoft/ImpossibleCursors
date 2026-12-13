@@ -142,6 +142,20 @@ def _positive(mapping, fields, prefix):
 def _profile_and_tokens(data):
     profile = _object(data["profile"], "profile")
     _names(profile.get("drawing_attributes"), "profile.drawing_attributes")
+    _names(profile.get("forbidden"), "profile.forbidden")
+    _positive(_object(profile.get("limits"), "profile.limits"),
+              ("elements", "nesting", "path_commands", "use_depth"), "profile.limits")
+    costs = _object(profile.get("geometry_cost"), "profile.geometry_cost")
+    _positive(costs, ("circle", "ellipse", "line", "rect", "rect_rounded"), "profile.geometry_cost")
+    for name in ("polygon", "polyline", "path"):
+        _require(_label(costs.get(name)), f"profile.geometry_cost.{name}")
+    paint = _object(profile.get("paint"), "profile.paint")
+    for key in ("fill", "stroke", "stop-color"):
+        _names(paint.get(key), f"profile.paint.{key}")
+    references = _object(profile.get("references"), "profile.references")
+    for key in ("href", "clip-path"):
+        field = f"profile.references.{key}"
+        _names(_object(references.get(key), field).get("targets"), field + ".targets")
     elements = _object(profile.get("elements"), "profile.elements")
     for name, element in elements.items():
         where = f"profile.elements.{name}"
@@ -161,7 +175,7 @@ def _profile_and_tokens(data):
         _require(fallback in colors, "tokens.fallback_theme")
         if themes is None:
             themes = set(colors)
-        _require(set(colors) == themes and {"light", "dark"} <= themes, where)
+        _require(set(colors) == themes, where)
         for theme, color in colors.items():
             _require(_label(theme) and isinstance(color, str) and re.fullmatch(r"#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?", color),
                      f"{where}.{theme}")
@@ -171,7 +185,10 @@ def _schema_icons(data, limits):
     # OS scripts/brand_contract.py emits one row per provider. A glyph
     # may already serve a name that the spec reserves for a colour icon.
     pairs = set()
-    for i, icon in enumerate(_list(data["icons"], "icons")):
+    packed = []
+    icons = _list(data["icons"], "icons")
+    glyphs = [i.get("name") for i in icons if isinstance(i, dict) and i.get("provider") == "glyph"]
+    for i, icon in enumerate(icons):
         where = f"icons[{i}]"
         _object(icon, where)
         name, provider = icon.get("name"), icon.get("provider")
@@ -181,44 +198,67 @@ def _schema_icons(data, limits):
         sources = _names(icon.get("sources"), where + ".sources")
         _require(len(set(sources)) == len(sources), where + ".sources")
         if provider == "glyph":
-            _require("kernel_table" in sources, where + ".sources")
+            _require("kernel_table" in sources and set(sources) <= {"kernel_table", "literal"}, where + ".sources")
         else:
-            _require(len(name) <= limits["name_bytes"], where + ".name")
+            _require(set(sources) <= {"spec", "kernel_table", "literal", "irespack"}, where + ".sources")
+            _require(len(name) <= limits["name_bytes"], "limits.name_bytes")
+            if "irespack" in sources:
+                packed.append(name)
             _require("used_for" in icon and (_label(icon["used_for"]) or
                      (icon["used_for"] is None and "spec" not in sources)), where + ".used_for")
-            _require("lookup" in icon and icon["lookup"] in (None, "glyph", "colour"), where + ".lookup")
+            lookup = "glyph" if name in glyphs else "colour" if "kernel_table" in sources else None
+            _require("lookup" in icon and icon["lookup"] == lookup, where + ".lookup")
             _require(icon.get("required") is bool({"kernel_table", "irespack"} & set(sources)), where + ".required")
-            missing = _list(icon.get("missing"), where + ".missing")
-            _require(all(map(_label, missing)) and icon.get("wired") is (not missing), where + ".wired")
+            missing = [key for key in ("irespack", "kernel_table") if key not in sources]
+            if "kernel_table" in sources and lookup != "colour":
+                missing.append("lookup")
+            _require(icon.get("missing") == missing, where + ".missing")
+            _require(icon.get("wired") is (not missing), where + ".wired")
         pairs.add((name, provider))
+
+    # The OS budgets the complete IRES pack, including the aligned header.
+    count = len(packed)
+    sizes = data["sizes"]
+    names = sum(len(name.encode()) + 1 for name in packed)
+    header = 16 + 2 * len(sizes) + count * (4 + 8 * len(sizes)) + names
+    _require(count <= limits["pack_icons"], "limits.pack_icons")
+    _require(names <= limits["name_table"], "limits.name_table")
+    _require(((header + 3) & ~3) + count * sum(n*n*4 for n in sizes) <= limits["ires_bytes"], "limits.ires_bytes")
     return pairs
 
 
 def _schema_cursors(data):
     cursors = _object(data["cursors"], "cursors")
-    files = set()
+    files = {}
+    fold = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
     guest = cursors.get("guest_dir")
     _require(_label(guest) and all(part not in ("", ".", "..") for part in guest.split("/")), "cursors.guest_dir")
     rules = _object(cursors.get("rules"), "cursors.rules")
-    _positive(rules, ["target_size"], "cursors.rules")
+    _positive(rules, ("target_size", "read_prefix_bytes", "magic", "image_type", "max_nominal",
+                      "all_frames_max_axis", "distance_cutoff", "max_axis", "save_under", "frame_pixels"),
+              "cursors.rules")
+    _require(rules.get("all_frames_hotspot_inside") is True, "cursors.rules.all_frames_hotspot_inside")
     _require(rules.get("selection") == "closest_nominal_first", "cursors.rules.selection")
     for i, item in enumerate(_list(cursors.get("files"), "cursors.files")):
         where = f"cursors.files[{i}]"
         name = _object(item, where).get("name")
-        _require(_label(name) and CURSOR_NAME.fullmatch(name) and name not in files, where + ".name")
-        _require(item.get("source") == f"resources/cursors/{name}", where + ".source")
-        files.add(name)
+        _require(_label(name) and not re.search(r"[\\/\x00-\x1f]", name) and name not in (".", "..")
+                 and name.translate(fold) not in files, where + ".name")
+        _require(len(name.encode()) <= data["limits"]["guest_name_bytes"], "limits.guest_name_bytes")
+        source = item.get("source")
+        _require(_label(source) and source.rsplit("/", 1)[-1] == name, where + ".source")
+        files[name.translate(fold)] = name
     seen = set()
     for i, item in enumerate(_list(cursors.get("shapes"), "cursors.shapes")):
         where = f"cursors.shapes[{i}]"
         name = _object(item, where).get("name")
         shape = item.get("shape")
-        _require(_label(name) and name in files, where + ".name")
+        _require(_label(name) and name.translate(fold) in files, where + ".name")
         _require(_label(shape) and shape not in seen, where + ".shape")
         _require(item.get("path") == ("C:/" + guest + "/" + name).replace("/", "\\"), where + ".path")
         seen.add(shape)
     _require(files and seen, "cursors.files or cursors.shapes")
-    return files
+    return set(files.values())
 
 
 def _schema_one(data):

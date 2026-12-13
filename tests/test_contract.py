@@ -538,25 +538,11 @@ def test_show_on_a_fixture_reports_the_exact_commit(os_world, order):
 
 
 def schema_one():
-    return {
-        "schema": 1,
-        "profile": {"elements": {"svg": {"attributes": ["width"], "drawing": True},
-                                 "g": {"attributes": [], "drawing": True}},
-                    "drawing_attributes": ["fill"]},
-        "tokens": {"fallback_theme": "dark", "values": {"accent": {"light": "#ABCDEF", "dark": "#012345FF"}}},
-        "sizes": [16, 24],
-        "limits": {"ires_sizes": 2, "ires_bytes": 33554432, "guest_name_bytes": 251,
-                   "name_bytes": 63, "name_table": 4096, "pack_icons": 64},
-        "icons": [{"name": "settings", "provider": "glyph", "sources": ["kernel_table"]},
-                  {"name": "settings", "provider": "colour", "sources": ["spec"],
-                   "lookup": "glyph", "used_for": "Settings", "required": False, "wired": False,
-                   "missing": ["irespack", "kernel_table"]}],
-        "cursors": {"files": [{"name": "default", "source": "resources/cursors/default"}],
-                    "guest_dir": "Impossible/System/Cursors",
-                    "rules": {"selection": "closest_nominal_first", "target_size": 24},
-                    "shapes": [{"name": "default", "shape": "CURSOR_ARROW",
-                                "path": r"C:\Impossible\System\Cursors\default"}]},
-    }
+    # Real producer output, independent of the contract a later pull installs.
+    code, raw, error = run_tree(["git", "--no-replace-objects", "show",
+        "21fcfe9351cbd1c3fc4a2f6b82995f5135776b18:contract/os.json"], cwd=REPO)
+    assert code == 0, error
+    return json.loads(raw)
 
 
 def publish_schema(world, data):
@@ -574,7 +560,9 @@ def test_schema_one_roundtrip(os_world):
     assert not code, report
     code, text = cli(root, "show")
     assert not code and text.splitlines()[0] == "commit " + revision
-    assert text.splitlines()[3:] == ["+ icon settings (colour)", "+ icon settings (glyph)", "+ cursor default"]
+    expected = sorted(f"+ icon {i['name']} ({i['provider']})" for i in data["icons"])
+    expected += sorted(f"+ cursor {c['name']}" for c in data["cursors"]["files"])
+    assert text.splitlines()[3:] == expected
     code, out, err = run_tree([sys.executable, "-c",
         "import json,contract;print(json.dumps(contract.load()))"], cwd=root / "tools")
     assert code == 0, err
@@ -585,18 +573,21 @@ def test_schema_one_roundtrip(os_world):
     again = contract.load(root)[1]
     assert again["previous"] == revision
     assert again["changes"] == {k: {"added": [], "removed": []} for k in ("icons", "cursors")}
-    data["icons"].pop()
+    data["icons"] = [i for i in data["icons"] if (i["name"], i["provider"]) != ("settings", "colour")]
     code, report = cli(root, "pull", publish_schema(os_world, data))
     assert not code and report.splitlines()[3:] == ["- icon settings (colour)"]
 
 
 @pytest.mark.parametrize("field,value", [
     ("schema", 2), ("schema", True), ("limits.ires_sizes", None), ("limits.name_bytes", False),
-    ("sizes", [24, 16]), ("sizes", [16, 24, 32]), ("sizes", [16, 65536]),
+    ("sizes", [24, 16]), ("sizes", list(range(1, 18))), ("sizes", [16, 65536]),
     ("cursors.shapes.0.name", "missing"), ("cursors.files.0.source", "elsewhere"),
     ("profile.elements.g.drawing", 1), ("profile.elements.svg.attributes", "width"),
     ("tokens.fallback_theme", "absent"), ("tokens.values.accent.dark", "#ZZZZZZ"),
-    ("icons.0.sources", []), ("icons.1.used_for", "  "),
+    ("icons.0.sources", []), ("icons.60.used_for", "  "),
+    ("cursors.rules.read_prefix_bytes", None), ("profile.limits", None),
+    ("limits.pack_icons", 1), ("limits.name_table", 1), ("limits.ires_bytes", 1),
+    ("limits.guest_name_bytes", 1),
 ])
 def test_schema_one_refusal_preserves_pin(os_world, field, value):
     root = os_world["brand"]
@@ -611,6 +602,27 @@ def test_schema_one_refusal_preserves_pin(os_world, field, value):
         del target[parts[-1]]
     else:
         target[parts[-1]] = value
-    code, reason = cli(root, "pull", publish_schema(os_world, data))
-    assert code == 1 and parts[0] in reason and "Traceback" not in reason, reason
+    code, reason, err = run_tree([sys.executable, root/"tools/contract.py", "pull", publish_schema(os_world, data)])
+    diagnostic = parts[0] + "".join(f"[{p}]" if p.isdigit() else "." + p for p in parts[1:])
+    assert code == 1 and diagnostic in reason and "Traceback" not in reason + err, (reason, err)
     assert pair(root) == before
+
+
+def test_schema_one_false_wiring():
+    data = schema_one()
+    settings = next(i for i in data["icons"] if i["name"] == "settings" and i["provider"] == "colour")
+    settings.update(wired=True, missing=[])
+    with pytest.raises(contract.ContractError, match="missing"):
+        contract.validate(data)
+
+
+def test_schema_one_guest_paths_and_themes():
+    data = schema_one()
+    for item in data["cursors"]["files"]:
+        item["source"] = "art/cursors/" + item["name"]
+    for shape in data["cursors"]["shapes"]:
+        shape["name"] = shape["name"].upper()
+        shape["path"] = shape["path"].rsplit(chr(92), 1)[0] + chr(92) + shape["name"]
+    for colors in data["tokens"]["values"].values():
+        del colors["light"]
+    contract.validate(data)
