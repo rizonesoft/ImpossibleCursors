@@ -481,12 +481,17 @@ def test_interrupted_mirror(draft, key, n, monkeypatch):
     (prefix / f'{key}.judgement.json').write_text(json.dumps(doc))
     moved = draft / 'moved.svg'
     main.rename(moved)
+    siblings = list(main.parent.glob('browser.*.svg')) if n == 2 else []
+    for path in siblings:
+        path.rename(draft / path.name)
     for _ in range(2):
         output = polish(draft, 'missing' if key == 'app_browser' else 'incomplete draft', key)
-        assert key in output
+        assert (str(main.relative_to(draft)) if key == 'app_browser' else key) in output
         assert mirror.read_bytes() == canonical.read_bytes() == accepted
         assert (draft / GUIDE).read_bytes() == guide
     moved.rename(main)
+    for path in siblings:
+        (draft / path.name).rename(path)
     change(n + 1)
     polish(draft, 'stale', key)
     prepare(draft, n + 1, key=key)
@@ -519,9 +524,43 @@ def test_changed_association(draft):
     assert 'lists browser.svg' in result
     assert (draft / GUIDE).read_bytes() == old
     assert mirror.read_bytes() == (draft / 'icons/polish/app_browser.json').read_bytes() == original
+    mirror.unlink()
+    (draft / GUIDE).write_bytes(old.replace(b'browser.svg', b'app_browser.svg'))
+    polish(draft, key=key)
+    assert len(json.loads(mirror.read_bytes())['rounds']) == 2
 
 
-@pytest.mark.parametrize('problem', ['divergent', 'link', 'concurrent', 'guide', 'canonical'])
+def test_concurrent_creation(draft, monkeypatch):
+    import icon_engine
+    import polish as recorder
+    import render
+
+    import reconcile
+
+    prepare(draft)
+    polish(draft)
+    mirror = draft / (BUILD + 'polish.json')
+    accepted = mirror.read_bytes()
+    mirror.unlink()
+    link = reconcile.os.link
+
+    def create(source, target, *args, **kwargs):
+        if target.name == mirror.name:
+            mirror.write_bytes(b'editor save')
+        return link(source, target, *args, **kwargs)
+
+    monkeypatch.setattr(icon_engine, 'ROOT', draft)
+    monkeypatch.setattr(render, 'ROOT', draft)
+    monkeypatch.setattr(reconcile.os, 'link', create)
+    with pytest.raises(FileExistsError):
+        recorder.run('sample')
+    assert mirror.read_bytes() == b'editor save'
+    assert (draft / HISTORY).read_bytes() == accepted
+
+
+@pytest.mark.parametrize(
+    'problem', ['divergent', 'link', 'concurrent', 'guide', 'canonical', 'restored', 'edited']
+)
 def test_recovery_conflicts(draft, problem, monkeypatch):
     import icon_engine
     import polish as recorder
@@ -558,6 +597,20 @@ def test_recovery_conflicts(draft, problem, monkeypatch):
             return original(source, target, flags)
 
         monkeypatch.setattr(reconcile, 'rename_atomic', save)
+    if problem in ('restored', 'edited'):
+        original_publish = icon_engine.publish
+
+        def restore(path, old, data):
+            if path == BUILD + 'polish.json' and old == previous:
+                if problem == 'restored':
+                    canonical.write_bytes(previous)
+                else:
+                    (draft / GUIDE).write_bytes(b'editor save')
+            original_publish(path, old, data)
+
+        monkeypatch.setattr(icon_engine, 'publish', restore)
+    evidence = [draft / (BUILD + name) for name in ('score.json', 'sheet.png', 'judgement.json')]
+    artifacts = [path.read_bytes() for path in evidence]
     before = canonical.read_bytes(), (draft / GUIDE).read_bytes(), mirror.read_bytes()
     monkeypatch.setattr(icon_engine, 'ROOT', draft)
     monkeypatch.setattr(render, 'ROOT', draft)
@@ -569,9 +622,13 @@ def test_recovery_conflicts(draft, problem, monkeypatch):
             'concurrent': 'conflict',
             'guide': 'other.svg',
             'canonical': 'polish history',
+            'restored': 'history or guide changed',
+            'edited': 'history or guide changed',
         }[problem],
     ):
         recorder.run('sample')
-    assert canonical.read_bytes() == before[0] and (draft / GUIDE).read_bytes() == before[1]
+    assert [path.read_bytes() for path in evidence] == artifacts
+    assert canonical.read_bytes() == (previous if problem == 'restored' else before[0])
+    assert (draft / GUIDE).read_bytes() == (b'editor save' if problem == 'edited' else before[1])
     assert mirror.read_bytes() == (b'concurrent edit' if problem == 'concurrent' else before[2])
     assert mirror.is_symlink() == (problem == 'link')

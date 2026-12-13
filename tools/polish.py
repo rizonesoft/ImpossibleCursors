@@ -99,7 +99,7 @@ def annotation_names(failed):
     return ''.join(chr(65 + POINTS.index(name)) for name in failed)
 
 
-def annotated(guide, key, failed=None, *, filename=None):
+def annotated(guide, key, failed=None, *, filename=None, alternate=None):
     """Append failures to File or use an adjacent continuation for a full row."""
     before, rows, index, tail = part_new.draft_rows(guide)
     require((key, False) in index, f'missing draft row: {key}')
@@ -108,7 +108,10 @@ def annotated(guide, key, failed=None, *, filename=None):
     marker = ' [5: '
     actual = fields[2].split(marker, 1)[0].strip()
     expected = filename or key + '.svg'
-    require(actual in (expected, f'`{expected}`'), f'{GUIDE}: {key} lists {actual}, expected {expected}')
+    require(
+        any(actual in (name, f'`{name}`') for name in (expected, alternate) if name),
+        f'{GUIDE}: {key} lists {actual}, expected {expected}',
+    )
     continuation = ('+' + key, False)
     if marker in fields[2] or continuation in index:
         require(failed, 'cap reached')
@@ -149,6 +152,7 @@ def record(key, spec):
     reasons = score.reasons(key, rejection)
     attempt = len(reasons) + 1
     last = rounds[-1] if rounds else None
+    recorded = None
     if last:
         past = last['score']['rejections']
         require(reasons[: len(past)] == past, 'rejection history changed')
@@ -158,19 +162,39 @@ def record(key, spec):
 
         # Recover the accepted record before resolving the next drawing.
         capped = last['failed'] and last['round'] == CAP
-        if copy != prior or capped:
+        if copy != prior or capped or key.startswith('app_'):
             files = engine.mapping(last['score']['inputs'])
             candidates = [f'icons/src/{key}.svg', f'icons/drafts/{key}.svg']
             if key.startswith('app_'):
                 candidates.append(f'icons/apps/{key[4:]}.svg')
             matches = [path for path in candidates if digest(files.get(path))]
             require(len(matches) == 1, 'invalid recorded drawing association')
-            recovery = annotated(
-                guide, key, last['failed'] if capped else None, filename=matches[0].split('/')[-1]
+            recorded = matches[0]
+        if copy != prior or capped:
+            # An application may have moved between draft and native layouts.
+            live = (
+                [] if capped or not key.startswith('app_') else [p for p in candidates if read(p) is not None]
             )
-            require(read(canonical) == prior and read(GUIDE) == guide, 'polish history or guide changed')
+            alternate = live[0].split('/')[-1] if len(live) == 1 else None
+            recovery = annotated(
+                guide,
+                key,
+                last['failed'] if capped else None,
+                filename=recorded.split('/')[-1],
+                alternate=alternate,
+            )
+
+            def unchanged():
+                require(read(canonical) == prior and read(GUIDE) == guide, 'polish history or guide changed')
+
+            unchanged()
             if copy != prior:
                 engine.publish(mirror, copy, prior)
+                try:
+                    unchanged()
+                except (OSError, ValueError):
+                    engine.publish(mirror, prior, copy)
+                    raise
                 copy = prior
             if capped:
                 engine.publish(GUIDE, guide, recovery)
@@ -180,7 +204,10 @@ def record(key, spec):
     require(not last or last['round'] < CAP, 'cap reached after five rounds')
     require(not last or last['failed'], 'already passed')
     inputs = score.snapshot(key, spec)
-    filename = inputs[1][key].name
+    path = inputs[1][key]
+    if inputs[0][str(path)] is None:
+        raise ValueError(f'missing: {recorded or path}')
+    filename = path.name
     annotated(guide, key, filename=filename)
     number = last['round'] + 1 if last else 1
     artifacts = {suffix: read(prefix + suffix) for suffix in ('score.json', 'sheet.png', 'judgement.json')}
