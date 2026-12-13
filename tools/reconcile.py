@@ -211,7 +211,7 @@ def publication_signals():
     try:
         for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGQUIT):
             previous = signal.getsignal(sig)
-            if previous in (signal.SIG_IGN, None):
+            if previous is signal.SIG_IGN or previous is None:
                 continue
             handlers[sig] = previous
             signal.signal(sig, cancel)

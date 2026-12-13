@@ -383,12 +383,55 @@ def interrupt(source, dest, flags):
 reconcile.rename_atomic = interrupt
 for expected in (1, 0):
     result = reconcile.main(['run'])
-    assert [signal.getsignal(sig) for sig in managed] == before
-    assert result == expected
-assert observed == [signal.SIG_IGN, signal.SIG_IGN]
+    if any(signal.getsignal(sig) is not prior for sig, prior in zip(managed, before)):
+        raise SystemExit('handler identity changed')
+    if result != expected:
+        raise SystemExit('publication outcome changed')
+if len(observed) != 2 or any(handler is not signal.SIG_IGN for handler in observed):
+    raise SystemExit('ignored disposition changed')
 """
-    code, out, err = run_tree([sys.executable, '-B', '-c', script, ignored], cwd=root,
+    code, out, err = run_tree([sys.executable, '-B', '-O', '-c', script, ignored], cwd=root,
                               env=os.environ | GIT_ENV, timeout=45)
     assert code == 0 and 'injected publication failure' in err, (out, err)
     assert (root / STATE).read_bytes() != old
     assert json.loads((root / STATE).read_bytes())['base'] == tip(pair)
+
+
+def test_callable_cancellation(pair):
+    root = pair['brand']
+    run(pair)
+    old = (root / STATE).read_bytes()
+    push(pair, {ART+'b': 'updated'})
+    script = """
+import os, signal, sys
+sys.path.insert(0, 'tools')
+import reconcile
+
+class Caller:
+    called = False
+
+    def __eq__(self, other):
+        return other is signal.SIG_IGN or other is self
+
+    def __call__(self, number, frame):
+        self.called = True
+
+caller = Caller()
+signal.signal(signal.SIGTERM, caller)
+original = reconcile.rename_atomic
+
+def cancel(source, dest, flags):
+    original(source, dest, flags)
+    if dest.name == 'state.json':
+        os.kill(os.getpid(), signal.SIGTERM)
+
+reconcile.rename_atomic = cancel
+result = reconcile.main(['run'])
+if caller.called or signal.getsignal(signal.SIGTERM) is not caller:
+    raise SystemExit('caller ran or changed')
+sys.exit(result)
+"""
+    code, out, err = run_tree([sys.executable, '-B', '-c', script], cwd=root,
+                              env=os.environ | GIT_ENV, timeout=45)
+    assert code == 1 and 'publication cancelled by SIGTERM' in err and 'caller ran' not in err, (out, err)
+    assert (root / STATE).read_bytes() == old
