@@ -299,10 +299,15 @@ def test_late_save(pair, monkeypatch, operation):
     batch = reconcile.Batch(root, [])
     batch.plan()
     original = reconcile.read
+    reads = 0
 
     def save(directory, relative):
+        nonlocal reads
         value = original(directory, relative)
         if directory == root and relative == name:
+            reads += 1
+            if reads == 1:  # Preflight. Inject after the final read before publication.
+                return value
             monkeypatch.setattr(reconcile, 'read', original)
             (root / name).write_text('late save')
         return value
@@ -363,3 +368,74 @@ def test_unrelated_icon(pair):
     push(pair, {'resources/icons/src/item.svg': 'art', 'resources/icons/color/16/item.png': 'art',
                 'resources/icons/color/SOURCES.sha256': f'{digest}  src/item.svg\n{digest}  16/item.png\n'})
     run(pair)
+
+
+def test_missing_document_and_edit(pair):
+    root = pair['brand']
+    (root / RULES).unlink()
+    (root / (LOCAL+'a')).write_text('local')
+    push(pair, {DOC: BASE.replace('Original', 'New'), ART+'a': 'incoming'})
+    before = snapshot(root)
+    out = run(pair, ok=False)
+    assert 'conflict: docs/icons.md' in out and 'conflict: wallpapers/a' in out
+    assert snapshot(root) == before
+
+
+def test_manual_diff(pair):
+    push(pair, {DOC: BASE.replace('Draw.', 'Revised drawing.')})
+    out = run(pair, ok=False)
+    assert '-- **The icon engine.** Draw.' in out
+    assert '+- **The icon engine.** Revised drawing.' in out
+
+
+def test_late_resolution(pair, monkeypatch):
+    import reconcile
+    root = pair['brand']
+    path = root / (LOCAL+'a')
+    path.write_text('merge')
+    push(pair, {ART+'a': 'incoming', ART+'b': 'other'})
+    batch = reconcile.Batch(root, [token(run(pair, ok=False))])
+    batch.plan()
+    original = reconcile.publish
+
+    def save(*args, **kwargs):
+        original(*args, **kwargs)
+        path.write_text('changed')
+
+    monkeypatch.setattr(reconcile, 'publish', save)
+    with pytest.raises(ValueError, match='wallpapers/a'):
+        batch.apply()
+    assert path.read_text() == 'changed'
+
+
+def test_partial_file_cleanup(pair, monkeypatch):
+    from pathlib import Path
+    import reconcile
+    root = pair['brand']
+    push(pair, {ART+'b': 'incoming'})
+    original = Path.write_bytes
+
+    def fail(path, data):
+        original(path, data[:2])
+        raise OSError('disk full')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, 'write_bytes', fail)
+        assert reconcile.main(['run'], root=root) == 1
+    assert (root / (LOCAL+'b')).read_text() == 'two'
+    run(pair)
+    assert not list(root.rglob('.reconcile-*'))
+
+
+def test_accepted_manifest_only(pair):
+    root = pair['brand']
+    manifest = 'icons/color/SOURCES.sha256'
+    bad = '0' * 64 + '  src/item.svg\n'
+    good = hashlib.sha256(b'art').hexdigest() + '  src/item.svg\n'
+    push(pair, {'resources/'+manifest: bad, 'resources/icons/src/item.svg': 'art'})
+    commit_files(root, {'reconcile/state.json': json.dumps({
+        'base': git(pair['os'], 'rev-parse', 'origin/main').strip(), 'reconciled': '2026-12-13'}),
+        'icons/src/item.svg': 'art', manifest: bad + '1'*64 + '  apps/local.svg\n'})
+    push(pair, {'resources/'+manifest: good})
+    out = run(pair, '--accept', token(run(pair, ok=False)), ok=False)
+    assert 'regenerate' in out and 'item.svg' in out

@@ -1,6 +1,7 @@
 """Reconcile committed OS art with Brand without staging files."""
 import argparse
 import ctypes
+from difflib import unified_diff
 from hashlib import sha256
 import json
 import os
@@ -62,10 +63,14 @@ def publish(path, data, expected=None, mode=None):
     tmp = folder / 'asset'
     try:
         if data is not None:
-            tmp.write_bytes(data)
-            if mode is None:
-                mode = 0o644 if expected is None else path.stat().st_mode & 0o777
-            tmp.chmod(mode)
+            try:
+                tmp.write_bytes(data)
+                if mode is None:
+                    mode = 0o644 if expected is None else path.stat().st_mode & 0o777
+                tmp.chmod(mode)
+            except OSError:
+                tmp.unlink(missing_ok=True)
+                raise
         if expected is None:
             try:
                 os.link(tmp, path)
@@ -155,11 +160,11 @@ def family(name):
     return re.sub(r'\.(16|24)$', '', Path(name).stem)
 
 
-def fingerprint(root, changed, old_manifest):
+def fingerprint(root, changed, old_manifest, incoming_manifest):
     families = {family(name) for name in changed if name != MANIFEST}
     manifest = read(root, MANIFEST) or b''
     if MANIFEST in changed:
-        for line in set((old_manifest or b'').splitlines()) ^ set(manifest.splitlines()):
+        for line in set((old_manifest or b'').splitlines()) ^ set((incoming_manifest or b'').splitlines()):
             families.add(family(line.decode().split('  ', 1)[-1]))
     entries = {}
     for line in manifest.decode().splitlines():
@@ -201,6 +206,7 @@ class Batch:
         self.staged = self.staged_paths()
         self.accept = set(accept)
         self.errors = []
+        self.observed = {}
         self.writes = {}
         self.moves = []
         self.changed = {name for name in self.before.keys() | self.after.keys()
@@ -222,7 +228,8 @@ class Batch:
         if name in self.staged:
             self.errors.append(f'conflict: {name} (staged)')
         try:
-            return read(self.root, name)
+            self.observed[name] = read(self.root, name)
+            return self.observed[name]
         except (ValueError, OSError) as exc:
             self.errors.append(f'conflict: {name} ({exc})')
             return None
@@ -240,7 +247,7 @@ class Batch:
     def document(self, name):
         base, tip, local = self.blob(self.before, name), self.blob(self.after, name), self.local(name)
         if None in (base, tip, local):
-            raise ValueError(f'conflict: {name} (missing document)')
+            raise ValueError('missing document')
         _, old = sections(base)
         _, new = sections(tip)
         lines, here = sections(local)
@@ -263,6 +270,9 @@ class Batch:
                 continue
             if heading in manual or current != original or None in (original, proposed):
                 chosen = None if current is None else '\n'.join(current).encode()
+                delta = unified_diff(original or [], proposed or [], fromfile='OS base', tofile='OS tip',
+                                     lineterm='', n=1)
+                print('\n'.join(delta), file=sys.stderr)
                 self.conflict(name, chosen, f'OS section changed: {heading}')
             else:
                 replacements.append((start, end, proposed))
@@ -304,7 +314,10 @@ class Batch:
             self.rename(src, dest)
         for name in sorted(pending):
             if name == self.paths.document['brand']:
-                self.document(name)
+                try:
+                    self.document(name)
+                except (OSError, ValueError) as exc:
+                    self.errors.append(f'conflict: {name} ({exc})')
                 continue
             local, incoming = self.local(name), self.blob(self.after, name)
             if local == incoming:
@@ -318,11 +331,19 @@ class Batch:
         if self.errors:
             raise ValueError('\n'.join(self.errors))
 
-    def apply(self):
+    def verify(self, expected):
         self.check_index()
+        for name, content in expected.items():
+            if read(self.root, name) != content:
+                raise ValueError(f'conflict: {name} changed during reconciliation')
+
+    def apply(self):
+        self.verify(self.observed)
+        expected = self.observed.copy()
         for src, dest, local, result, receipt in self.moves:
             if read(self.root, src) != local or read(self.root, dest) is not None:
                 raise ValueError(f'conflict: {src} -> {dest}')
+            expected[src], expected[dest] = None, result
             digest = sha256(result).digest()
             previous = read(receipt.parent, receipt.name)
             if previous != digest:
@@ -340,9 +361,11 @@ class Batch:
             if read(self.root, name) != local:
                 raise ValueError(f'conflict: {name}')
             publish(self.root / name, incoming, local)
-        self.check_index()
+            expected[name] = incoming
         if any(name.startswith('icons/') for name in self.changed):
-            fingerprint(self.root, {n for n in self.changed if n.startswith('icons/')}, self.blob(self.before, MANIFEST))
+            fingerprint(self.root, {n for n in self.changed if n.startswith('icons/')},
+                        self.blob(self.before, MANIFEST), self.blob(self.after, MANIFEST))
+        self.verify(expected)
 
 
 def main(argv=None, root=ROOT):
