@@ -581,6 +581,9 @@ def test_upgrade_preownership_preview(repo):
     before = snapshot(out)
     assert not build(repo, *options)[0]
     assert snapshot(out) == before
+    assert render.PREVIEW_MARK not in os.listxattr(out)
+    assert not build(repo, *options, '--adopt-preview')[0]
+    assert snapshot(out) == before
     assert os.getxattr(out, render.PREVIEW_MARK)
     os.removexattr(out, render.PREVIEW_MARK)
     (out / '16/a.png').write_bytes(b'hand export')
@@ -663,3 +666,37 @@ def test_comparison_bytes_never_grant_ownership(repo, copies):
     restored = snapshot(out)
     assert 'unowned' in invoke(repo, *options, '--theme', 'contrast', ok=False)
     assert snapshot(out) == restored
+
+
+def test_reused_path_with_stale_cache(repo):
+    options = ('--out', 'preview')
+    build(repo, *options)
+    out = repo / 'preview'
+    copies = {name: (out / name).read_bytes() for name in [LIST, '16/a.png']}
+    shutil.rmtree(out)
+    (out / '16').mkdir(parents=True)
+    for name, data in copies.items():
+        (out / name).write_bytes(data)
+    assert 'unowned' in invoke(repo, *options, '--theme', 'contrast', ok=False)
+    assert snapshot(out) == copies
+
+
+def test_explicit_legacy_update_after_source_edit(repo):
+    import render
+    options = ('--out', 'preview')
+    build(repo, *options)
+    out = repo / 'preview'
+    os.removexattr(out, render.PREVIEW_MARK)
+    shutil.rmtree(repo / 'build/render-cache')
+    triple(repo, 'b', 'palette:accent.gold')
+    before = snapshot(out)
+    assert '--adopt-preview' in invoke(repo, *options, ok=False)
+    assert snapshot(out) == before
+    assert build(repo, *options, '--adopt-preview')[0] == Counter(SIZES*3)
+    assert snapshot(out) != before
+    assert not build(repo, *options)[0]
+    os.removexattr(out, render.PREVIEW_MARK)
+    (out / '16/a.png').write_bytes(b'hand export')
+    edited = snapshot(out)
+    assert 'unowned' in invoke(repo, *options, '--adopt-preview', ok=False)
+    assert snapshot(out) == edited

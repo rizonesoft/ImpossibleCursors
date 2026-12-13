@@ -216,7 +216,7 @@ def preview_digest(directory, out, listing):
     return sha256(identity + listing).digest()
 
 
-def previous_outputs(out, prior=None):
+def previous_outputs(out, prior=None, adopt=False):
     """Return the listed paths, upgrade permission and any immutable comparison list."""
     path = out / LIST
     if not path.exists():
@@ -263,9 +263,9 @@ def previous_outputs(out, prior=None):
             if digest(data) != value:
                 raise ValueError(f'unowned preview output: {out / name}. Choose a fresh directory')
             confirmed.add(name)
-        if matching_receipt(prior, names, pngs):
+        if adopt:
             return set(pngs), True, None
-        if not confirmed:
+        if not confirmed and not matching_receipt(prior, names, pngs):
             raise ValueError(f'unowned preview inventory: {path}')
         # Matching bytes prove reproducibility, never ownership. Without a
         # destination receipt, only missing files can be restored.
@@ -286,7 +286,7 @@ def matching_receipt(prior, names, pngs):
     return True
 
 
-def render(out, theme, executable):
+def render(out, theme, executable, adopt=False):
     """Serialize the complete transaction, including post-exchange verification."""
     directory = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -294,12 +294,12 @@ def render(out, theme, executable):
             fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError('another render is running in this checkout') from None
-        render_locked(destination(out, theme), theme, executable)
+        render_locked(destination(out, theme), theme, executable, adopt)
     finally:
         os.close(directory)
 
 
-def render_locked(out, theme, executable):
+def render_locked(out, theme, executable, adopt):
     cache = checked(CACHE / (digest(os.fsencode(out)) + '.json'))
     header, families = inventory(theme)
     before = snapshot(out)
@@ -307,9 +307,9 @@ def render_locked(out, theme, executable):
         prior = json.loads(cache.read_bytes())
     except (FileNotFoundError, ValueError):
         prior = {}
-    owned, upgrade, comparison = previous_outputs(out, prior)
-    if comparison is not None:
-        prior = prior.get('comparison-only', {}) if isinstance(prior, dict) else {}
+    owned, upgrade, comparison = previous_outputs(out, prior, adopt)
+    if isinstance(prior, dict) and 'comparison-only' in prior:
+        prior = prior['comparison-only']
     for name in families:
         for size in SIZES:
             filename = f'{size}/{name}.png'
@@ -347,7 +347,7 @@ def render_locked(out, theme, executable):
     rendered = len(updated)
     if comparison is not None:
         if listing != comparison:
-            raise ValueError(f'unowned preview inventory: {out / LIST}. Choose a fresh directory')
+            raise ValueError(f'unowned preview inventory: {out / LIST}. Use a fresh directory or --adopt-preview for your legacy exports')
         updated = {p: data for p, data in updated.items() if Path(p) not in before}
         print('Verified unowned preview. Only missing exports may be restored.')
     if upgrade or updated or stale or not (out / LIST).exists() or (out / LIST).read_bytes() != listing:
@@ -476,12 +476,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, default=CANONICAL)
     parser.add_argument('--theme', choices=('light', 'dark', 'contrast'), default='light')
+    parser.add_argument('--adopt-preview', action='store_true',
+                        help='take ownership of a verified legacy --out inventory before updating it')
     args = parser.parse_args()
     try:
         executable = shutil.which('rsvg-convert')
         if not executable:
             raise ValueError('rsvg-convert missing. Install with sudo apt install librsvg2-bin')
-        render(args.out, args.theme, executable)
+        if args.adopt_preview and ROOT / args.out == CANONICAL:
+            raise ValueError('--adopt-preview requires a separate --out directory')
+        render(args.out, args.theme, executable, args.adopt_preview)
         return 0
     except (OSError, ValueError, KeyError, TypeError, contract.ContractError, subprocess.TimeoutExpired) as exc:
         print(f'render: {exc}', file=sys.stderr)
