@@ -251,6 +251,7 @@ def test_supervisor_cancellation(pair, sig):
 import os, signal, sys
 sys.path.insert(0, 'tools')
 import reconcile
+signal.signal(getattr(signal, sys.argv[1]), signal.SIG_DFL)
 original = reconcile.rename_atomic
 
 def cancel(source, dest, flags):
@@ -308,6 +309,7 @@ import os, signal, sys
 from pathlib import Path
 sys.path.insert(0, 'tools')
 import reconcile
+signal.signal(signal.SIGTERM, signal.SIG_DFL)
 create = reconcile.NamedTemporaryFile
 remove = Path.unlink
 
@@ -346,3 +348,47 @@ def test_distinct_escaped_names(pair):
     push(pair, {new: 'other'})
     out = check(pair, tip(pair))
     assert set(out.splitlines()) == {ART+'a', ascii(outside), ascii(new)}
+
+
+@pytest.mark.parametrize('ignored', ['SIGINT', 'SIGQUIT', 'SIGHUP', 'SIGTERM'])
+def test_ignored_signal_and_restoration(pair, ignored):
+    root = pair['brand']
+    run(pair)
+    old = (root / STATE).read_bytes()
+    push(pair, {ART+'b': 'updated'})
+    script = """
+import os, signal, sys
+sys.path.insert(0, 'tools')
+import reconcile
+
+managed = (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP, signal.SIGTERM)
+ignored = getattr(signal, sys.argv[1])
+def caller(number, frame):
+    raise AssertionError('unexpected delivery')
+
+for sig in managed:
+    signal.signal(sig, signal.SIG_IGN if sig == ignored else caller)
+before = [signal.getsignal(sig) for sig in managed]
+original = reconcile.rename_atomic
+observed = []
+
+def interrupt(source, dest, flags):
+    original(source, dest, flags)
+    if dest.name == 'state.json':
+        observed.append(signal.getsignal(ignored))
+        os.kill(os.getpid(), ignored)
+        if len(observed) == 1:
+            raise OSError('injected publication failure')
+
+reconcile.rename_atomic = interrupt
+for expected in (1, 0):
+    result = reconcile.main(['run'])
+    assert [signal.getsignal(sig) for sig in managed] == before
+    assert result == expected
+assert observed == [signal.SIG_IGN, signal.SIG_IGN]
+"""
+    code, out, err = run_tree([sys.executable, '-B', '-c', script, ignored], cwd=root,
+                              env=os.environ | GIT_ENV, timeout=45)
+    assert code == 0 and 'injected publication failure' in err, (out, err)
+    assert (root / STATE).read_bytes() != old
+    assert json.loads((root / STATE).read_bytes())['base'] == tip(pair)

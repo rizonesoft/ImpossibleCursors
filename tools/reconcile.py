@@ -210,7 +210,10 @@ def publication_signals():
 
     try:
         for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGQUIT):
-            handlers[sig] = signal.getsignal(sig)
+            previous = signal.getsignal(sig)
+            if previous in (signal.SIG_IGN, None):
+                continue
+            handlers[sig] = previous
             signal.signal(sig, cancel)
         yield checkpoint
     finally:
