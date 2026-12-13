@@ -1103,13 +1103,13 @@ def test_cold_skip_existing_hashes(repo, monkeypatch):
     invoke(repo)
     observe_root(repo, monkeypatch)
     shutil.rmtree(repo / 'build/render-cache')
-    read = Path.read_bytes
+    read = render.regular_output
 
     def check(path):
         assert not (path.is_relative_to(repo / COLOR) and path.suffix == '.png')
         return read(path)
 
-    monkeypatch.setattr(Path, 'read_bytes', check)
+    monkeypatch.setattr(render, "regular_output", check)
     render.render(repo / COLOR, 'light', shutil.which('rsvg-convert'))
 
 
@@ -1261,3 +1261,24 @@ def test_unreadable_unrelated_links(repo, monkeypatch, change):
     render.render(out, 'light', shutil.which('rsvg-convert'))
     assert note.samefile(backup) and os.path.samestat(note.stat(), identity)
     assert note.read_bytes() == b'private'
+
+
+def test_nonregular_replacement_during_snapshot(repo, monkeypatch):
+    import render
+    note = repo / 'private'
+    note.write_bytes(b'note')
+    os.link(note, repo / 'backup')
+    original = os.open
+
+    def replace(path, flags, **kwargs):
+        if isinstance(path, Path) and path.name == 'private':
+            path.unlink()
+            os.mkfifo(path)
+            # Fail before entering a blocking syscall on the old implementation.
+            assert flags & os.O_NONBLOCK
+        return original(path, flags, **kwargs)
+
+    monkeypatch.setattr(os, 'open', replace)
+    with pytest.raises(ValueError, match='unsafe output'):
+        render.snapshot(repo)
+    assert note.is_fifo() and (repo / 'backup').read_bytes() == b'note'

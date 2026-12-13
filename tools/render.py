@@ -14,6 +14,7 @@ import re
 import shutil
 import select
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -218,15 +219,39 @@ def descend(folder):
             yield from descend(path)
 
 
+@contextmanager
+def regular_output(path):
+    """Inspect the opened file, even if a restore changed its type since snapshot."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError(f'unsafe output entry: {path}')
+        with os.fdopen(fd, 'rb', closefd=False) as stream:
+            yield stream
+    finally:
+        os.close(fd)
+
+
+def output_bytes(path):
+    with regular_output(path) as stream:
+        return stream.read()
+
+
+def copy_output(source, target):
+    with regular_output(source) as src, open(target, 'xb') as dst:
+        shutil.copyfileobj(src, dst)
+    shutil.copystat(source, target, follow_symlinks=False)
+    return target
+
+
 def shared_digest(path):
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with regular_output(path) as stream:
+            return file_digest(stream, 'sha256').digest()
     except PermissionError:
         # A private file can be retained by inode without reading its contents.
         # Managed exports still require their own successful verification.
         return b''
-    with os.fdopen(fd, 'rb') as stream:
-        return file_digest(stream, 'sha256').digest()
 
 
 def snapshot(folder):
@@ -269,7 +294,7 @@ def previous_outputs(out, adopt=False):
     """Return verified output paths and whether to establish preview ownership."""
     path = out / LIST
     if path.exists():
-        listing = path.read_bytes()
+        listing = output_bytes(path)
     elif out == CANONICAL and (ROOT / '.git').exists() and out.exists() and any(out.glob('*/*.png')):
         git = shutil.which('git') or shutil.which('git', path=os.defpath)
         if not git:
@@ -323,7 +348,7 @@ def previous_outputs(out, adopt=False):
                 raise ValueError(f'incomplete source inventory: {path}')
         for name, value in pngs.items():
             try:
-                data = (out / name).read_bytes()
+                data = output_bytes(out / name)
             except FileNotFoundError:
                 continue
             if digest(data) != value:
@@ -350,7 +375,7 @@ def render_locked(out, theme, executable, adopt):
     owned, upgrade = previous_outputs(out, adopt)
     header, families, tokens = inventory(theme)
     try:
-        prior = json.loads(cache.read_bytes())
+        prior = json.loads(output_bytes(cache))
     except (FileNotFoundError, ValueError):
         prior = {}
     for name in families:
@@ -379,7 +404,7 @@ def render_locked(out, theme, executable, adopt):
         paths = {size: f'{size}/{name}.png' for size in SIZES}
         current = {}
         if renderer and isinstance(old, list) and old[:1] == [key]:
-            current = {path: digest((out / path).read_bytes()) for path in paths.values() if (out / path).is_file()}
+            current = {path: digest(output_bytes(out / path)) for path in paths.values() if (out / path).is_file()}
         if len(current) != len(paths) or old != [key, current]:
             for size, path in paths.items():
                 svg = drawings.get(size, drawings[0])[1]
@@ -395,7 +420,7 @@ def render_locked(out, theme, executable, adopt):
     stale = owned - hashes.keys()
     listing = (header + ''.join(f'{value}  {path}\n' for path, value in hashes.items())).encode()
     rendered = len(updated)
-    if upgrade or updated or stale or not (out / LIST).exists() or (out / LIST).read_bytes() != listing:
+    if upgrade or updated or stale or not (out / LIST).exists() or output_bytes(out / LIST) != listing:
         with anchored(out) as target:
             publish(out, target, before, stale, updated, listing, verify_inputs, set(hashes))
     else:
@@ -453,7 +478,7 @@ def preserve_nested_previews(selected, out, stage, copied):
             if exc.errno == errno.ENODATA:
                 continue
             raise
-        listing = (stage / item).read_bytes()
+        listing = output_bytes(stage / item)
         logical = selected / nested
         if mark == preview_digest(out / nested, logical, listing):
             os.setxattr(staged, PREVIEW_MARK, preview_digest(staged, logical, listing))
@@ -492,7 +517,7 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                     for name in names:
                         name.unlink(missing_ok=True)
                     preserve_original = True
-                    shutil.copy2(source, names[0], follow_symlinks=False)
+                    copy_output(source, names[0])
                     for name in names[1:]:
                         os.link(names[0], name, follow_symlinks=False)
                     return names, False
@@ -501,7 +526,7 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
             def retain(source, target):
                 relative = Path(source).relative_to(out)
                 if str(relative) in exports:
-                    return shutil.copy2(source, target, follow_symlinks=False)
+                    return copy_output(source, target)
                 record = before.get(relative)
                 if not record or record[-1] is None:
                     raise ValueError('output changed during staging')
