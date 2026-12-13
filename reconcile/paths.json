@@ -15,7 +15,11 @@
     "identity/wordmark-dark-bg.png": "resources/brand/wordmark-dark-bg.png",
     "identity/wordmark-light-bg.png": "resources/brand/wordmark-light-bg.png"
   },
-  "local_only": ["CREDITS.md"],
+  "local_only": ["CREDITS.md", "cursors/names.json", "cursors/mac", "cursors/windows-11"],
+  "derived": {
+    "resources/logo.svg": "resources/brand/logo.svg",
+    "gh-pages/logo.svg": "resources/brand/logo.svg"
+  },
   "protect_deletion": ["cursors/COPYING"],
   "document": {
     "os": "docs/design/icons.md",
@@ -28,9 +32,9 @@
       "The logo and the Start button",
       "Which icons go where?",
       "What about cursors?",
-      "What happens when an icon is missing?",
-      "Adding or changing an icon"
+      "What happens when an icon is missing?"
     ],
+    "manual_headings": ["Adding or changing an icon"],
     "manual": {
       "heading": "How are icons rendered?",
       "paragraph": "- **The icon engine.**"

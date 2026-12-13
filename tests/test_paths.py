@@ -45,10 +45,17 @@ def test_seed():
 
 
 def test_each_pair_is_needed():
+    check_required_pairs(json.loads(MAP.read_text()))
+
+
+def check_required_pairs(current):
     from reconcile_paths import PathMap
+    names = git(REPO, 'ls-tree', '-r', '--name-only', BRAND).splitlines()
     for group in ('files', 'trees'):
-        for name in json.loads(MAP.read_text())[group]:
-            data = json.loads(MAP.read_text())
+        for name in current[group]:
+            if not any(n == name or n.startswith(name + '/') for n in names):
+                continue
+            data = dict(current, **{group: current[group].copy()})
             del data[group][name]
             with pytest.raises((ValueError, AssertionError)):
                 inventory(PathMap(data))
@@ -73,7 +80,7 @@ def test_notice():
     from reconcile_paths import PathMap
     paths = PathMap.load(MAP)
     assert paths.to_os('CREDITS.md') is None
-    assert paths.local_only == {'CREDITS.md'}
+    assert paths.local_only == {'CREDITS.md', 'cursors/mac', 'cursors/windows-11', 'cursors/names.json'}
     assert paths.protected == {'cursors/COPYING'}
     notice = paths.to_brand('resources/cursors/COPYING')
     assert notice == 'cursors/COPYING'
@@ -92,7 +99,8 @@ def test_document():
     assert (doc['os'], doc['brand']) == ('docs/design/icons.md', 'docs/icons.md')
     assert paths.to_os(doc['brand']) is None
     text = git(REPO, 'show', f"{BRAND}:docs/icons.md")
-    assert doc['headings'] == [line[3:] for line in text.splitlines() if line.startswith('## ')]
+    assert doc['manual_headings'] == ['Adding or changing an icon']
+    assert doc['headings'] + doc['manual_headings'] == [line[3:] for line in text.splitlines() if line.startswith('## ')]
     sample = '## How are icons rendered?\n\nRenderer.\n\n- **The icon engine.** Generate.\n\n## Other\n'
     adjacent = sample.replace("Renderer.\n\n", "- **Rendering.** Renderer.\n")
     assert paths.engine(adjacent) == paths.engine(sample)
@@ -111,3 +119,43 @@ def test_swapped_destinations():
     files[a], files[b] = files[b], files[a]
     with pytest.raises(AssertionError):
         inventory(PathMap(data))
+
+
+@pytest.mark.parametrize('folder', ['fonts', 'boot', 'icons/FluentSystemIcons-Light.css'])
+def test_os_interface_excluded(folder):
+    from reconcile_paths import PathMap
+    data = json.loads(MAP.read_text())
+    data['trees']['identity/new'] = 'resources/' + folder
+    with pytest.raises(ValueError):
+        PathMap(data)
+
+
+def test_mixed_document_ownership():
+    from reconcile_paths import PathMap
+    paths = PathMap.load(MAP)
+    sample = ('## How are icons rendered?\n\n- **The icon engine.** Generate.\n\n'
+              '  The drawing must pass.\n\n* Renderer cache by scale.\n')
+    assert paths.engine(sample) != paths.engine(sample.replace('must pass', 'may skip'))
+    assert paths.engine(sample) == paths.engine(sample.replace('by scale', 'by theme'))
+
+
+def test_new_pair_keeps_seed_coverage():
+    from reconcile_paths import PathMap
+    data = json.loads(MAP.read_text())
+    data['files']['identity/banner.svg'] = 'resources/brand/banner.svg'
+    paths = PathMap(data)
+    assert paths.to_brand('resources/brand/banner.svg') == 'identity/banner.svg'
+    inventory(paths)
+    check_required_pairs(data)
+
+
+def test_current_boundaries():
+    from reconcile_paths import PathMap
+    paths = PathMap.load(MAP)
+    for name in ('cursors/names.json', 'cursors/windows-11/new', 'cursors/mac/new'):
+        assert paths.to_os(name) is None
+        with pytest.raises(ValueError):
+            paths.to_brand('resources/' + name)
+    assert paths.to_os('wallpapers/faultline-dark.jpg') == 'resources/backgrounds/faultline-dark.jpg'
+    assert paths.derived == {'resources/logo.svg': 'resources/brand/logo.svg',
+                             'gh-pages/logo.svg': 'resources/brand/logo.svg'}
