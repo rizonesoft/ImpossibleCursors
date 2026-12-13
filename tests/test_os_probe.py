@@ -899,3 +899,12 @@ def test_line_number_does_not_identify_ssh():
     import os_probe
     message = b"private-script: line 2: private text"
     assert os_probe.fetch_reason(message, 128) == "unrecognized transport error (Git exit 128)"
+
+
+@pytest.mark.parametrize('source', ['command-line line 0', 'command-line: line 0', '/private/config line 9'])
+@pytest.mark.parametrize('detail', ['invalid time value.', 'integer expected.', 'private unknown setting.',
+                                    'invalid format', 'Bad yes/no argument.'])
+def test_ssh_source_preserves_config_context_without_message_allowlist(source, detail):
+    import os_probe
+    message = f"{source}: {detail}\nfatal: Could not read from remote repository."
+    assert os_probe.fetch_reason(message.encode(), 128) == 'invalid SSH configuration'

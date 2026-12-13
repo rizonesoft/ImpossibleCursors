@@ -195,15 +195,15 @@ def transport_fields(line):
 def transport_diagnosis(line):
     """Rank a single record by specificity. Never copy unknown text or operand values."""
     line = re.sub(r'^(?:fatal|error|remote|ssh):\s*', '', line).rstrip('.')
-    # A line number is a location, not a diagnostic. Shell helpers, SSH configs and
-    # other subprocesses all use it. Classify only the message following the location.
-    location = re.fullmatch(r".+?(?:[: ]\s*line |:\s*)[0-9]+:\s*(.*)", line)
-    if location:
-        detail = location[1]
+    # OpenSSH reports "command-line line N" or "file line N".
+    # Shell wrappers delimit the source with a colon ("bash: line N", "sh: N").
+    config = re.fullmatch(r"(?:command-line:?|.+?[^:])\s+line [0-9]+:\s*(.*)", line)
+    location = re.fullmatch(r".+?:\s*(?:line )?[0-9]+:\s*(.*)", line)
+    if config or location:
+        detail = (config or location)[1]
         if detail.startswith('bad configuration option'):
             return 5, 'invalid SSH configuration option'
-        if detail.startswith(('bad ', 'unsupported ', 'no argument after keyword', 'garbage at end of line',
-                              'missing argument', 'keyword ', 'invalid argument')):
+        if config:
             return 5, 'invalid SSH configuration'
         if detail.startswith(('syntax error', 'unexpected eof', 'parse error')):
             return 5, 'cannot execute transport helper: shell syntax error'
@@ -212,6 +212,9 @@ def transport_diagnosis(line):
         for reason in SYSTEM_ERRORS:
             if detail.endswith(': ' + reason):
                 return 5, 'cannot execute transport helper: ' + reason
+        if detail.startswith(('bad ', 'invalid ', 'unsupported ', 'no argument after keyword',
+                              'garbage at end of line', 'missing argument', 'keyword ')):
+            return 5, 'invalid SSH configuration'
         line = detail
     if re.match(r"^(?:bad|invalid|unsupported|unknown|illegal|unrecognized) .*(?:option|argument|configuration|algorithm|specification)", line):
         return 4, 'invalid SSH command option'
