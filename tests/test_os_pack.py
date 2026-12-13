@@ -446,3 +446,29 @@ def test_hidden_mac_results():
     hidden = report.replace('| Drawing |', '<!--\n| Drawing |').replace('The least peak', '-->\nThe least peak')
     with pytest.raises(ValueError, match='visual'):
         verify_record('mac', evidence, hidden)
+
+
+@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+def test_loop_order_and_canvas(theme):
+    src = ROOT / 'cursors' / theme / 'src'
+    info = read(src / 'hotspots.json')
+    for drawing, anchor in [('wait', [16, 16]), ('progress', [1, 1])]:
+        assert info['hotspots'][drawing] == anchor
+        start = (src / drawing / '00.svg').read_text()
+        assert start.count('rotate(0)') == 1
+        assert ('translate(16 16)' if drawing == 'wait' else 'M1 1V17') in start
+        for i in range(25):
+            # A single moving group advances one turn, including the wrap to frame zero.
+            actual = (src / drawing / f'{i % 24:02}.svg').read_text()
+            assert actual == start.replace('rotate(0)', f'rotate({i * 15 % 360})')
+    for svg in sorted(src.rglob('*.svg')):
+        data = svg.read_bytes()
+        assert data.count(b'viewBox="0 0 32 32"') == 1
+        padded = data.replace(b'viewBox="0 0 32 32"', b'viewBox="-4 -4 40 40"')
+        for size in (24, 32, 48, 64, 96):
+            margin = size // 8
+            code, png, err = run_tree(['rsvg-convert', '-w', str(size + 2 * margin)],
+                                      cwd=src, text=False, input_data=padded)
+            assert code == 0, err
+            bounds = Image.open(io.BytesIO(png)).convert('RGBA').getchannel('A').getbbox()
+            assert bounds and min(bounds[:2]) >= margin and max(bounds[2:]) <= size + margin, (svg, size, bounds)

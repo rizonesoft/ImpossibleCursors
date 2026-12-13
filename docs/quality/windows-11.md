@@ -4,7 +4,7 @@ The earlier hotspot review started from `7fb01f6`. Six drawings needed a 96 px c
 
 ## December 2026 visual review
 
-I checked each drawing and both loops against `ef05f6f` at all five sizes on both grounds. The shortcut arrow has space before the right border. The three menu bars have equal vertical margins. Help has a separate dot and a continuous light outline. The red slashes join their rings. The small prohibition badge has a white backing and the full slash has a light edge. The index finger meets the hotspot at 96 px with alpha 244 instead of 110. Closing the hand no longer shifts the wrist. Seven drawings account for ten changed exports including aliases.
+I checked each drawing and both loops against `ef05f6f` at all five sizes on both grounds. The shortcut arrow has space before the right border. The three menu bars have equal vertical margins. Help has a separate dot and a continuous light outline. The red slashes join their rings. The small prohibition badge has a white backing and the full slash has a light edge. The index finger meets the hotspot at 96 px with alpha 244 instead of 110. Closing the hand no longer shifts the wrist. Seven still drawings account for ten changed exports including aliases. With wait, watch and progress, the batch changes thirteen exports from nine drawings.
 
 ## Reproduce the inspection
 

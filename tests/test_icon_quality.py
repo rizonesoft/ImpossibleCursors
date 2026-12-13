@@ -455,6 +455,9 @@ def test_cli_derives_ground_outcome(tmp_path, monkeypatch, capsys):
         else:
             qa.main()
             assert "Pending repair: camera 20 px on light" in capsys.readouterr().out
+            monkeypatch.setattr(sys, "argv", [*sys.argv, "--release"])
+            with pytest.raises(ValueError, match="unresolved icon repairs"):
+                qa.main()
 
 
 def revise_camera(tmp_path, monkeypatch, size, note=None, clipping=None):

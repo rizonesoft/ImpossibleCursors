@@ -365,6 +365,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("family", choices=FAMILIES)
     parser.add_argument("--check", action="store_true", help="compare measurements and require all observations")
+    parser.add_argument("--release", action="store_true", help="check evidence and reject pending repairs")
     parser.add_argument("--sheets", type=Path, help="write light and dark inspection sheets here")
     args = parser.parse_args()
     start = time.monotonic()
@@ -404,10 +405,12 @@ def main():
             check_states(pair)
     path = ROOT / f"docs/quality/{args.family}.csv"
     data = output.getvalue().encode()
-    if args.check:
+    if args.check or args.release:
         pending = verify(names, data, path.read_bytes(), path.with_suffix(".md").read_text(), sizes)
         for name, size, ground in pending:
             print(f"Pending repair: {name} {size} px on {ground}")
+        if args.release and pending:
+            raise ValueError(f"{args.family}: {len(pending)} unresolved icon repairs")
     elif not path.exists() or path.read_bytes() != data:
         save(path, data)
     if args.sheets:
