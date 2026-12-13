@@ -112,13 +112,17 @@ def renderer_key(executable):
     binary = Path(executable)
     contents = binary.read_bytes()
     key = sha256(contents)
+    legacy = key.hexdigest()
+    changed = 0
     ldd = shutil.which('ldd', path=os.defpath)
     if ldd and contents.startswith(b'\x7fELF'):
         for line in supervised([ldd, str(binary)], b'', 15).splitlines():
             path = line.partition(b'=>')[-1].strip().split(b' (0x')[0]
             if path.startswith(b'/'):
-                key.update(Path(os.fsdecode(path)).read_bytes())
-    return key.hexdigest()
+                library = Path(os.fsdecode(path))
+                key.update(library.read_bytes())
+                changed = max(changed, library.stat().st_ctime_ns, library.lstat().st_ctime_ns)
+    return key.hexdigest(), legacy, changed
 
 
 def convert(executable, source, size, timeout=30):
@@ -317,7 +321,7 @@ def render_locked(out, theme, executable, adopt):
         if inventory(theme) != (header, families, tokens):
             raise ValueError('input changed during rendering, retry')
 
-    renderer = renderer_key(executable)
+    renderer, legacy, changed = renderer_key(executable)
     hashes = {}
     records = {}
     updated = {}
@@ -327,7 +331,14 @@ def render_locked(out, theme, executable, adopt):
         old = prior.get(name) if isinstance(prior, dict) else None
         paths = {size: f'{size}/{name}.png' for size in SIZES}
         current = {path: digest((out / path).read_bytes()) for path in paths.values() if (out / path).is_file()}
-        if len(current) != len(paths) or old != [key, current]:
+        # The first renderer keyed only on the executable. During verified
+        # adoption, reuse complete families whose PNGs postdate the libraries.
+        valid = old == [key, current]
+        if upgrade and not valid and old and len(current) == len(paths):
+            legacy_key = digest(json.dumps([legacy, *inputs[1:]]).encode())
+            valid = old == [legacy_key, current] and all(
+                changed < before[Path(path)][2] for path in paths.values())
+        if len(current) != len(paths) or not valid:
             for size, path in paths.items():
                 svg = drawings.get(size, drawings[0])[1]
                 try:

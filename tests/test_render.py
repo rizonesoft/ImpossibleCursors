@@ -385,10 +385,10 @@ def test_renderer_identity_includes_linked_libraries(tmp_path, monkeypatch):
         return read(path)
 
     monkeypatch.setattr(Path, 'read_bytes', track)
-    initial = render.renderer_key(converter)
+    initial = render.renderer_key(converter)[0]
     assert reads == [converter]
     library.write_bytes(b'second')
-    assert render.renderer_key(converter) != initial
+    assert render.renderer_key(converter)[0] != initial
 
 
 @pytest.mark.parametrize('name', ['16/a.png', LIST])
@@ -808,3 +808,26 @@ def test_unmarked_refusal_before_contract_load(repo):
     before = snapshot(repo)
     refuse_unmarked(repo, '--out', 'preview')
     assert snapshot(repo) == before
+
+
+@pytest.mark.parametrize('state,count', [('intact', 0), ('partial', 9), ('older', 27)])
+def test_original_elf_preview_adoption(repo, state, count):
+    converter = Path(shutil.which('rsvg-convert'))
+    assert converter.read_bytes().startswith(b'\x7fELF')
+    options = ('--out', 'preview')
+    tool = repo / 'tools/render.py'
+    original = 'e3d28d5127f3d00387581580bc5f3d0aff058d0b'
+    tool.write_text(git(REPO, 'show', original + ':tools/render.py'))
+    assert '27 PNGs rendered' in invoke(repo, *options)
+    before = snapshot(repo / 'preview')
+    if state == 'partial':
+        (repo / 'preview/24/a.png').unlink()
+    if state == 'older':
+        for png in (repo / 'preview').rglob('*.png'):
+            os.utime(png, (1, 1))
+    shutil.copy2(REPO / 'tools/render.py', tool)
+    refuse_unmarked(repo, *options)
+    result = invoke(repo, *options, '--adopt-preview')
+    assert result.strip() == f'3 families, {count} PNGs rendered'
+    assert snapshot(repo / 'preview') == before
+    assert invoke(repo, *options).strip() == '3 families, 0 PNGs rendered'
