@@ -80,17 +80,28 @@ class Clock:
 
 
 def fetch_reason(stderr, code):
-    """Return only fixed descriptions. Transport stderr can contain private URLs."""
+    """Keep protocol status codes and fixed causes only. Never echo a remote URL."""
     text = stderr.lower()
+    # Prefer structured transport status over a generic Git or connection failure.
+    status = re.search(rb"\b(?:requested url returned error:|http(?:/[0-9.]+)?)\s+([1-5][0-9]{2})\b", text)
+    if status:
+        return f"HTTP {int(status[1])}"
+    curl = re.search(rb"\bcurl (?:\()?([0-9]{1,3})\b", text)
+    if curl:
+        return f"curl {int(curl[1])}"
     for markers, cause in (
         ((b"authentication failed", b"could not read username"), "authentication failed"),
-        ((b"permission denied", b"access denied", b"error: 403"), "access denied"),
+        ((b"permission denied", b"access denied"), "access denied"),
         ((b"does not appear to be a git repository", b"repository not found"), "remote repository unavailable"),
         ((b"couldn't find remote ref",), "remote branch main missing"),
         ((b"could not resolve", b"name or service not known"), "host lookup failed"),
         ((b"certificate",), "certificate verification failed"),
-        ((b"connection refused", b"failed to connect"), "connection refused"),
-        ((b"timed out",), "connection timed out"),
+        ((b"timed out", b"timeout was reached"), "connection timed out"),
+        ((b"no route to host",), "no route to host"),
+        ((b"network is unreachable",), "network unreachable"),
+        ((b"connection refused",), "connection refused"),
+        ((b"connection reset",), "connection reset"),
+        ((b"failed to connect", b"couldn't connect"), "connection failed"),
         ((b"cannot lock ref",), "cannot lock local reference"),
         ((b"no space left",), "no disk space"),
         ((b"could not read from remote repository",), "cannot read remote repository"),

@@ -764,3 +764,19 @@ def test_fetch_keeps_selected_checkout_when_link_changes(world, tmp_path):
     assert link.samefile(second)
     assert git(second, "rev-parse", "origin/main") == old
     assert git(first, "rev-parse", "origin/main") == new
+
+
+@pytest.mark.parametrize("message,reason", [
+    ("The requested URL returned error: 503", "HTTP 503"),
+    ("The requested URL returned error: 403", "HTTP 403"),
+    ("RPC failed; HTTP 429 curl 22 The requested URL returned error: 429", "HTTP 429"),
+    ("Failed to connect to host: Connection timed out", "connection timed out"),
+    ("Failed to connect to host: Connection refused", "connection refused"),
+    ("Failed to connect to host: No route to host", "no route to host"),
+    ("Failed to connect to host", "connection failed"),
+    ("RPC failed; curl 92 HTTP/2 stream was not closed cleanly", "curl 92"),
+])
+def test_transport_cause(message, reason):
+    import os_probe
+    diagnostic = f"fatal: unable to access 'private-fixture-marker': {message}"
+    assert os_probe.fetch_reason(diagnostic.encode(), 128) == reason
