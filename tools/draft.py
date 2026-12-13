@@ -1,0 +1,180 @@
+"""File a consumer's local draft using only an extracted Brand revision."""
+import fcntl
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+
+import contract
+import palette
+import reconcile
+import render
+import validate
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def arguments(parser):
+    parser.add_argument('name')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--metaphor')
+    mode.add_argument('--floor', action='store_true')
+    parser.add_argument('--category', choices=('system', 'files', 'media', 'tools'))
+    parser.add_argument('--into', type=Path, default=Path('brand-drafts'))
+    parser.add_argument('--requests', type=Path)
+    parser.add_argument('--needed-by', required=True)
+    parser.add_argument('--what')
+
+
+def destination(root, relative):
+    path = render.checked(root / relative, root)
+    parts = path.relative_to(root).parts
+    if (not parts or 'icons' in parts or path.is_relative_to(ROOT)
+            or parts[0] in ('pack', 'parts', 'contract') or ROOT.is_relative_to(path)):
+        raise ValueError(f'unsafe destination: {path}')
+    return path
+
+
+def pin(root):
+    from icon_engine import parse
+    file = 'brand.json'
+    raw = reconcile.read(root, file)
+    if raw is not None:
+        revision = parse(raw, file).get('commit')
+    else:
+        file = 'todo/imports.json'
+        raw = reconcile.read(root, file)
+        sources = parse(raw, file).get('sources')
+        if not isinstance(sources, dict):
+            raise ValueError(f'{file}: expected sources')
+        matches = [v.get('commit') for v in sources.values() if isinstance(v, dict) and v.get('kind') == 'brand']
+        if len(matches) != 1:
+            raise ValueError(f'{file}: expected one Brand pin')
+        revision = matches[0]
+    archived = reconcile.read(ROOT, 'tools/brand-revision').decode().strip()
+    if not contract.COMMIT.fullmatch(archived) or revision != archived:
+        raise ValueError(f'{file}: use the Git archive matching the consumer pin')
+    return file, raw
+
+
+def compose_draft(args, spec, lookup):
+    from parts import available, Part, compose
+    if args.metaphor is None:
+        category = args.category or 'system'
+        metaphor = 'tile:' + category
+        items = [dict(name='tile', params=dict(category=category))]
+    else:
+        if args.category:
+            raise ValueError('--category requires the floor')
+        metaphor = args.metaphor
+        names = metaphor.split(',')
+        if len(names) > 2 or any(n not in available() for n in names):
+            raise ValueError(f"invalid metaphor, available parts: {', '.join(available())}")
+        items = [dict(name=n, params={'strong_edge': True} if n == 'document' else {}) for n in names]
+    record = dict(status='draft', parts=items[:1], overlays=items[1:])
+    raw = compose(args.name, *(Part(item['name'], **item['params']) for item in items)).encode()
+    problems = list(validate.draft(args.name, raw, record, spec, lookup))
+    if problems:
+        raise ValueError('\n'.join(problems))
+    return raw, metaphor
+
+
+def publish(root, path, data, previous=None):
+    with render.anchored(path, root) as target:
+        reconcile.publish(target, data, previous)
+        render.verify_parent(path, target, root)
+
+
+def check_requests(entries, filename):
+    if not isinstance(entries, list):
+        raise ValueError(f'{filename}: expected requests list')
+    fields = ('name', 'kind', 'what', 'metaphor', 'needed_by', 'draft_sha256')
+    seen = set()
+    for item in entries:
+        if (not isinstance(item, dict)
+                or not all(isinstance(item.get(k), str) and item[k].strip() for k in fields)
+                or not re.fullmatch('[0-9a-f]{64}', item['draft_sha256'])
+                or item['name'] in seen):
+            raise ValueError(f'{filename}: invalid or duplicate requests')
+        seen.add(item['name'])
+
+
+def file_request(root, args):
+    from icon_engine import parse, encode
+    name = args.name
+    if '.' in name or not render.NAME.fullmatch(name + '.svg'):
+        raise ValueError(f'invalid icon name: {name}')
+    what = name.replace('_', ' ') if args.what is None else args.what.strip()
+    if not args.needed_by.strip() or not what:
+        raise ValueError('expected nonempty --what and --needed-by')
+    folder = destination(root, args.into)
+    source, original = pin(root)
+    os_pin = source == 'todo/imports.json'
+    default = 'docs/design/brand-requests.json' if os_pin else 'brand.json'
+    target = destination(root, args.requests or Path(default))
+    if os_pin and target == root / 'brand.json':
+        raise ValueError('unsafe program pin in OS repository')
+    if target.suffix != '.json' or target == root / 'todo/imports.json':
+        raise ValueError(f'unsafe requests file: {target}')
+    relative = target.relative_to(root).as_posix()
+    previous = reconcile.read(root, relative)
+    if source == relative and previous != original:
+        raise ValueError('conflict: pin changed')
+    doc = parse(previous, relative) if previous is not None else {'requests': []}
+    entries = doc.get('requests')
+    check_requests(entries, relative)
+    # A Git archive is immutable. Validate both contract files without acquiring a writable pull lock.
+    spec, _, _ = contract._load(ROOT)
+    if any(i['name'] == name and i['provider'] == 'glyph' for i in spec['icons']):
+        raise ValueError(f'{name} is a font-drawn glyph')
+    status = parse(reconcile.read(ROOT, 'icons/status.json'), 'icons/status.json')
+    if name in status and status[name]['status'] in ('generated', 'hand-authored'):
+        raise ValueError(f'{name} already has finished artwork')
+    lookup = palette.theme_lookup(roles=palette.read(ROOT / 'palette.json')['roles'])
+    raw, metaphor = compose_draft(args, spec, lookup)
+    drawing = folder / (name + '.svg')
+    entry = dict(name=name, kind='icon', what=what, metaphor=metaphor, needed_by=args.needed_by.strip(),
+                 draft_sha256=render.digest(raw), draft_path=drawing.relative_to(root).as_posix())
+    matches = [r for r in entries if r['name'] == name]
+    if matches and matches != [entry]:
+        raise ValueError(f'conflict: existing request for {name}')
+    resolved = palette.transform(raw, lookup, tokens=spec['tokens'], token_theme='light')
+    outputs = {drawing: raw}
+    converter = shutil.which('rsvg-convert')
+    for size in render.SIZES:
+        try:
+            outputs[folder / str(size) / (name + '.png')] = render.convert(converter, resolved, size)
+        except subprocess.TimeoutExpired as exc:
+            raise ValueError(f'{name}: rsvg-convert timed out at {size}px') from exc
+    # Install only absent files. A killed command can reuse exactly matching files on retry.
+    missing = []
+    for path, data in outputs.items():
+        current = reconcile.read(root, path.relative_to(root).as_posix())
+        if current is None:
+            missing.append(path)
+        elif current != data:
+            raise ValueError(f'conflict: edited draft {path}')
+    if reconcile.read(root, source) != original or reconcile.read(root, relative) != previous:
+        raise ValueError('conflict: pin or requests changed')
+    for path in missing:
+        publish(root, path, outputs[path])
+    for path, data in outputs.items():
+        if reconcile.read(root, path.relative_to(root).as_posix()) != data:
+            raise ValueError(f'conflict: draft changed at {path}')
+    if reconcile.read(root, source) != original or reconcile.read(root, relative) != previous:
+        raise ValueError('conflict: pin or requests changed')
+    if not matches:
+        entries.append(entry)
+        publish(root, target, encode(doc), previous)
+    print(f"{entry['draft_path']} requested in {relative}")
+
+
+def run(args):
+    root = Path.cwd()
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        file_request(root, args)
+    finally:
+        os.close(fd)

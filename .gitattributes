@@ -9,3 +9,6 @@ scripts/** linguist-vendored
 .agents/** linguist-vendored
 .claude/** linguist-vendored
 .codex/** linguist-vendored
+
+# Identify the engine in a consumer's extracted Git archive.
+tools/brand-revision export-subst

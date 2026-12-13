@@ -19,6 +19,10 @@ _LIBRARY = {name: runpy.run_path(str(path)) for name, path in _FILES.items()}
 _HEADER = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">'
 
 
+def available():
+    return sorted(_LIBRARY)
+
+
 def _stem(name):
     if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9]+(?:_[a-z0-9]+)*', name):
         raise ValueError(f'invalid icon name: {name!r}')

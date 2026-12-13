@@ -7,12 +7,15 @@ import runpy
 import shutil
 import sys
 
+if __name__ == '__main__':
+    sys.dont_write_bytecode = True
+
 import contract
 import palette
 import reconcile
 import validate
 
-if __name__ == '__main__' and sys.argv[1:2] == ['validate']:
+if __name__ == '__main__' and sys.argv[1:2] in (['validate'], ['draft']):
     try:
         validate.dependencies()
     except ValueError as error:
@@ -297,9 +300,13 @@ if __name__ == '__main__':
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('build')
     commands.add_parser('validate').add_argument('name')
+    import draft
+    draft.arguments(commands.add_parser('draft'))
     args = parser.parse_args()
     try:
-        if args.command == 'validate':
+        if args.command == 'draft':
+            draft.run(args)
+        elif args.command == 'validate':
             validate_one(args.name)
             print(f'validated {args.name}')
         else:

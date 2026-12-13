@@ -39,12 +39,13 @@ def digest(data):
     return sha256(data).hexdigest()
 
 
-def checked(path):
+def checked(path, root=None):
+    root = root or ROOT
     try:
-        relative = path.relative_to(ROOT)
+        relative = path.relative_to(root)
     except ValueError:
         raise ValueError(f'output outside repository: {path}') from None
-    node = ROOT
+    node = root
     for part in relative.parts:
         node /= part
         if part in ('..', '.git') or node.is_symlink():
@@ -447,12 +448,13 @@ def render_locked(out, theme, executable, adopt, *, verify_generation=None):
 
 
 @contextmanager
-def anchored(selected):
+def anchored(selected, root=None):
     """Walk from the repository root without following links. Pin the parent inode."""
     flags = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
-    fd = os.open(ROOT, flags)
+    root = root or ROOT
+    fd = os.open(root, flags)
     try:
-        for part in selected.parent.relative_to(ROOT).parts:
+        for part in selected.parent.relative_to(root).parts:
             try:
                 os.mkdir(part, dir_fd=fd)
             except FileExistsError:
@@ -464,14 +466,14 @@ def anchored(selected):
             os.close(fd)
             fd = child
         target = Path(f'/proc/self/fd/{fd}') / selected.name
-        verify_parent(selected, target)
+        verify_parent(selected, target, root)
         yield target
     finally:
         os.close(fd)
 
 
-def verify_parent(selected, target):
-    if not checked(selected).parent.samefile(target.parent):
+def verify_parent(selected, target, root=None):
+    if not checked(selected, root).parent.samefile(target.parent):
         raise ValueError(f'output parent changed: {selected.parent}')
 
 
