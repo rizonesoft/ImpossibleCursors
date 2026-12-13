@@ -1111,3 +1111,29 @@ def test_cold_skip_existing_hashes(repo, monkeypatch):
 
     monkeypatch.setattr(Path, 'read_bytes', check)
     render.render(repo / COLOR, 'light', shutil.which('rsvg-convert'))
+
+
+@pytest.mark.parametrize('relative', ['notes', '16/hand.png', 'scratch/notes'])
+def test_open_unrelated_file_survives_publication(repo, monkeypatch, relative):
+    import render
+    invoke(repo, '--out', 'preview')
+    observe_root(repo, monkeypatch)
+    out = repo / 'preview'
+    note = out / relative
+    note.parent.mkdir(exist_ok=True)
+    note.write_bytes(b'first')
+    triple(repo, 'a', 'palette:accent.gold')
+    remove = shutil.rmtree
+    with note.open('r+b') as stream:
+        def late_save(path, *args, **kwargs):
+            if Path(path).name.startswith('.renders-'):
+                stream.write(b'saved')
+                stream.flush()
+            return remove(path, *args, **kwargs)
+
+        monkeypatch.setattr(shutil, 'rmtree', late_save)
+        render.render(out, 'light', shutil.which('rsvg-convert'))
+        assert note.read_bytes() == b'saved'
+        stream.write(b' again')
+        stream.flush()
+        assert note.read_bytes() == b'saved again'

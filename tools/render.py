@@ -380,7 +380,7 @@ def render_locked(out, theme, executable, adopt):
     rendered = len(updated)
     if upgrade or updated or stale or not (out / LIST).exists() or (out / LIST).read_bytes() != listing:
         with anchored(out) as target:
-            publish(out, target, before, stale, updated, listing, verify_inputs)
+            publish(out, target, before, stale, updated, listing, verify_inputs, set(hashes))
     else:
         verify_inputs()
         if snapshot(out) != before:
@@ -442,13 +442,11 @@ def preserve_nested_previews(selected, out, stage, copied):
             os.setxattr(staged, PREVIEW_MARK, preview_digest(staged, logical, listing))
 
 
-def publish(selected, out, before, stale, updated, listing, verify_inputs):
+def publish(selected, out, before, stale, updated, listing, verify_inputs, exports):
     stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
     discard = True
     try:
         if out.exists():
-            # Never link the stage to live files. Hard links would change ctime
-            # and could carry an in-place edit into an already verified stage.
             replaced = set(updated) | stale | {LIST}
 
             def skip_replaced(folder, names):
@@ -456,7 +454,22 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs):
                 return [name for name in names if str(relative / name) in replaced
                         and (Path(folder) / name).is_file() and not (Path(folder) / name).is_symlink()]
 
-            shutil.copytree(out, stage, dirs_exist_ok=True, ignore=skip_replaced, symlinks=True)
+            def retain(source, target):
+                relative = Path(source).relative_to(out)
+                if str(relative) in exports:
+                    # Keep verified PNGs independent from in-place restores.
+                    return shutil.copy2(source, target, follow_symlinks=False)
+                # Retain unrelated open files by inode so saves through existing
+                # descriptors survive the exchange and old-directory cleanup.
+                if relative not in before:
+                    raise ValueError('output changed during staging')
+                os.link(source, target, follow_symlinks=False)
+                # Adding a link changes only ctime in our file snapshot.
+                before[relative] = (*before[relative][:-1], Path(target).lstat().st_ctime_ns)
+                return target
+
+            shutil.copytree(out, stage, dirs_exist_ok=True, ignore=skip_replaced,
+                            copy_function=retain, symlinks=True)
         else:
             stage.chmod(0o755)
         # Never traverse a link introduced between the inventory and the copy.
