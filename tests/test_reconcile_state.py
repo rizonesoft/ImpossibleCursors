@@ -366,8 +366,11 @@ ignored = getattr(signal, sys.argv[1])
 def caller(number, frame):
     raise AssertionError('unexpected delivery')
 
-for sig in managed:
-    signal.signal(sig, signal.SIG_IGN if sig == ignored else caller)
+if signal.getsignal(ignored) is not signal.SIG_IGN:
+    raise SystemExit('ignored signal not inherited')
+others = [sig for sig in managed if sig != ignored]
+for i, sig in enumerate(others):
+    signal.signal(sig, caller if i else signal.SIG_DFL)
 before = [signal.getsignal(sig) for sig in managed]
 original = reconcile.rename_atomic
 observed = []
@@ -390,7 +393,12 @@ for expected in (1, 0):
 if len(observed) != 2 or any(handler is not signal.SIG_IGN for handler in observed):
     raise SystemExit('ignored disposition changed')
 """
-    code, out, err = run_tree([sys.executable, '-B', '-O', '-c', script, ignored], cwd=root,
+    launcher = """
+import os, signal, sys
+signal.signal(getattr(signal, sys.argv[1]), signal.SIG_IGN)
+os.execv(sys.executable, [sys.executable, '-B', '-O', '-c', sys.argv[2], sys.argv[1]])
+"""
+    code, out, err = run_tree([sys.executable, '-B', '-c', launcher, ignored, script], cwd=root,
                               env=os.environ | GIT_ENV, timeout=45)
     assert code == 0 and 'injected publication failure' in err, (out, err)
     assert (root / STATE).read_bytes() != old
