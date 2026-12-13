@@ -20,7 +20,10 @@ def drawing(path, data, spec, lookup):
     literals = path.parent == Path('icons/apps') or path == Path('icons/src/recycle_bin_full.svg')
     try:
         text = data.decode()
-        svg_profile._check_prolog(text)
+        if icon:
+            svg_profile.check_prolog(text)
+        elif '<!DOCTYPE' in text:
+            raise ValueError('SVG doctypes are unsupported')
         root = ET.fromstring(text)
     except (ValueError, ET.ParseError) as error:
         yield f'profile: {error} in {path}'
@@ -28,14 +31,17 @@ def drawing(path, data, spec, lookup):
 
     stem = path.stem
     prefix = stem.replace('.', '-') + '-'
-    bad_paint = False
+    invalid = False
     for el in root.iter():
         kind = el.tag.removeprefix(svg_profile.SVG_NS)
+        if not icon and (kind == 'style' or 'style' in el.attrib):
+            yield f'palette: use paint attributes instead of style in {path}'
+            invalid = True
         if icon:
             profile = spec['profile']
             if kind in profile['forbidden'] or kind not in profile['elements']:
                 yield f'profile: {kind} in {path}'
-                return
+                invalid = True
             ident = el.get('id')
             if ident is not None and kind in ('linearGradient', 'radialGradient', 'clipPath'):
                 sibling = '.' not in stem and ident.startswith((stem + '-16-', stem + '-24-'))
@@ -50,13 +56,17 @@ def drawing(path, data, spec, lookup):
             token = svg_profile.TOKEN.fullmatch(value)
             if token and token[1] in spec['tokens']['values']:
                 continue
-            if value not in lookup:
-                bad_paint = True
+            if lookup is None and value.startswith('palette:'):
+                continue
+            if not lookup or value not in lookup:
+                invalid = True
                 reason = 'literal' if value.startswith('#') else 'unknown'
                 yield f'palette: {reason} {attr}={value} in {path}'
-    if bad_paint:
+    if invalid:
         return
     try:
+        if lookup is None and 'palette:' in text:
+            return
         if 'palette:' in text:
             text = palette.transform(data, lookup, tokens=spec['tokens'], allow_literals=literals).decode()
         if icon:
@@ -80,17 +90,24 @@ def missing(spec, manifest):
 
 def main(root=ROOT):
     try:
-        spec, pin = contract.load(root)
+        root = root.resolve()
+        with contract.pinned(root) as snapshot:
+            return verify(root, snapshot)
     except ERRORS as error:
         print(f'contract: {error}', file=sys.stderr)
         return 1
 
+
+def verify(root, snapshot):
+    spec, pin = snapshot
     errors = []
     try:
+        if (root / 'palette.json').is_symlink():
+            raise ValueError('linked palette.json')
         lookup = palette.theme_lookup(roles=palette.read(root / 'palette.json')['roles'])
     except ERRORS as error:
         errors.append(f'palette: {error}')
-        lookup = {}
+        lookup = None
     icons = sorted((root / 'icons').glob('*/*.svg'))
     sources = [*icons, root / 'identity/logo.svg', *sorted((root / 'identity/shortcuts').glob('*.svg'))]
     for path in sources:
@@ -107,7 +124,7 @@ def main(root=ROOT):
     except ERRORS as error:
         errors.append(f'manifest: pack/manifest.json: {error}')
     try:
-        pack.pack(root)
+        pack.pack(root, snapshot=snapshot)
     except ERRORS as error:
         errors.extend(str(error).splitlines())
     if errors:

@@ -435,14 +435,21 @@ def _load(root):
     return data, source, names
 
 
-def load(root=ROOT):
-    """The pinned (contract, source), after recovery; refuses a missing or damaged pin."""
+@contextlib.contextmanager
+def pinned(root=ROOT):
+    """Recover and hold one validated pin for the duration of a consumer operation."""
     with locked(root):
         recover(root)
         pin = _load(root)
-    if pin is None:
-        raise ContractError("no contract pulled yet")
-    return pin[0], pin[1]
+        if pin is None:
+            raise ContractError("no contract pulled yet")
+        yield pin[0], pin[1]
+
+
+def load(root=ROOT):
+    """The pinned (contract, source), after recovery. Refuse a missing or damaged pin."""
+    with pinned(root) as pin:
+        return pin
 
 
 def show(root=ROOT, notes=None):

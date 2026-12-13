@@ -24,7 +24,7 @@ def test_registry_paint():
 
 def test_shared_tokens(tmp_path):
     data = SVG.format('<path fill="var(--accent)" stroke="palette:paper.white" d="M0 0"/>')
-    assert palette.resolve(data.encode()) == data.replace('palette:paper.white', '#FFFFFF').encode()
+    assert palette.transform(data.encode(), palette.theme_lookup()) == data.replace('palette:paper.white', '#FFFFFF').encode()
     with pytest.raises(ValueError, match='fill.*absent'):
         palette.resolve(data.replace('accent', 'absent').encode())
 
@@ -52,7 +52,8 @@ def test_staged_token(tmp_path):
 
 def test_command():
     code, out, err = run_tree([sys.executable, 'tools/check.py'], cwd=REPO, timeout=90)
-    assert code == 0 and '384' in out, (out, err)
+    count = sum(1 for folder in ('apps', 'src') for _ in (REPO / 'icons' / folder).glob('*.svg'))
+    assert code == 0 and out.endswith(f': {count} icon drawings\n'), (out, err)
 
 
 def test_simultaneous_failures_and_recovery(tmp_path):
@@ -60,6 +61,11 @@ def test_simultaneous_failures_and_recovery(tmp_path):
         shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
     for file in ('LICENSE', 'defaults.json', 'palette.json'):
         shutil.copyfile(REPO / file, tmp_path / file)
+    manifest = tmp_path / 'pack/manifest.json'
+    data = json.loads(manifest.read_bytes())
+    data['assets'] = [a for a in data['assets'] if a['name'] != 'settings'
+                      and (a.get('theme'), a['name']) != ('mac', 'text')]
+    manifest.write_text(json.dumps(data))
     changed = ['icons/color/16/camera.png', 'icons/color/24/camera.png', 'pack/manifest.json']
     for file in changed:
         with (tmp_path / file).open('ab') as stream:
@@ -78,6 +84,8 @@ def test_simultaneous_failures_and_recovery(tmp_path):
     for expected in ['profile: filter in icons/src/camera.svg', 'camera.24.svg', 'absent.role', 'stroke',
                      'computer.svg', 'x-24-clip', *changed[:3]]:
         assert any(expected in line for line in lines), lines
+    assert 'missing: icon settings (needed for The Settings app)' in lines
+    assert 'missing: cursor mac/text' in lines
     assert (tmp_path / 'contract/os.json').read_bytes() == pin
     assert before == {p: (tmp_path / p).read_bytes() for p in changed}
 
@@ -197,3 +205,68 @@ def test_contract_only_staged_change(tmp_path):
     shutil.copy(REPO / 'contract/os.json', file)
     code, out, err = run_tree(args)
     assert code == 1 and 'stroke' in out + err and 'accent' in out + err
+
+
+@pytest.mark.parametrize('theme', ['light', 'dark', 'contrast'])
+def test_artist_resolution(tmp_path, theme):
+    source = tmp_path / 'artist.svg'
+    source.write_text(SVG.format('<rect width="1" height="1" fill="var(--accent)"/>'))
+    args = [sys.executable, REPO / 'tools/palette.py', 'resolve', source, '--theme', theme]
+    code, out, err = run_tree(args)
+    tokens = json.loads((REPO / 'contract/os.json').read_bytes())['tokens']
+    colors = tokens['values']['accent']
+    expected = colors.get(theme, colors[tokens['fallback_theme']])
+    assert code == 0 and f'fill="{expected}"' in out and 'var(' not in out, (out, err)
+
+
+@pytest.mark.parametrize('body', ['<path style="fill:#fff"/>', '<style>path { fill: #fff }</style><path/>'])
+def test_identity_css(body):
+    import check
+    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    path = Path('identity/logo.svg')
+    assert any('style' in e and str(path) in e for e in check.drawing(path, SVG.format(body).encode(), spec, {}))
+
+
+def test_standalone_and_combined():
+    import check
+    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    lookup = palette.theme_lookup()
+    mixed = SVG.format('<filter/><path stroke="#fff"/>').encode()
+    errors = list(check.drawing(Path('icons/src/x.svg'), mixed, spec, lookup))
+    assert len(errors) == 2 and 'filter' in errors[0] and 'stroke' in errors[1]
+    art = b'<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:path fill="palette:paper.white"/></s:svg>'
+    assert not list(check.drawing(Path('identity/logo.svg'), art, spec, lookup))
+
+
+def test_single_pin(monkeypatch, capsys):
+    import fcntl
+
+    import check
+
+    import contract
+    original = contract._load
+    reads = []
+
+    def load(root):
+        reads.append(root)
+        return original(root)
+
+    def inspect(*args):
+        with (REPO / 'build/contract.lock').open() as stream, pytest.raises(BlockingIOError):
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return []
+
+    monkeypatch.setattr(contract, '_load', load)
+    monkeypatch.setattr(check, 'missing', inspect)
+    assert check.main() == 0, capsys.readouterr()
+    assert reads == [REPO]
+
+
+def test_external_palette(tmp_path):
+    for folder in ('tools', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
+        shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
+    for file in ('LICENSE', 'defaults.json'):
+        shutil.copyfile(REPO / file, tmp_path / file)
+    (tmp_path / 'palette.json').symlink_to(REPO / 'palette.json')
+    code, _out, err = run_tree([sys.executable, 'tools/check.py'], cwd=tmp_path, timeout=90)
+    assert code == 1 and 'palette.json' in err

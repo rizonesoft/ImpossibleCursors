@@ -137,19 +137,19 @@ def inventory(root, sizes, errors=None):
                    requested_by=[], sizes=identity_sizes(path), **drawing(root, path))
 
 
-def outputs(root, cache=None, *, subset=False, errors=None):
+def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None):
     # Match git archive release verification before following any input path.
     for folder in ('icons', 'identity', 'contract', 'pack', 'cursors', 'wallpapers', 'design'):
         for path in (root / folder, *(root / folder).rglob('*')):
             if path.is_symlink():
                 raise ValueError(f'{path}: linked pack path')
-    for file in ('defaults.json', 'LICENSE'):
+    for file in ('defaults.json', 'LICENSE', 'palette.json'):
         if (root / file).is_symlink():
             raise ValueError(f'{file}: linked pack path')
     assets = []
     if not subset:
         try:
-            spec, pin = contract.load(root)
+            spec, pin = snapshot if snapshot is not None else contract.load(root)
         except contract.ContractError as error:
             raise ValueError(str(error)) from error
         assets.extend(inventory(root, spec['sizes'], errors))
@@ -248,11 +248,11 @@ def publish(path, data):
         raise OSError(f'{path}: write verification failed')
 
 
-def pack(root, build=False, *, subset=False):
+def pack(root, build=False, *, subset=False, snapshot=None):
     errors = []
     try:
         files = outputs(root, FrameCache(root, publish) if build else None, subset=subset,
-                        errors=None if build else errors)
+                        errors=None if build else errors, snapshot=snapshot)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
         if errors:
             raise ValueError('\n'.join([*errors, str(exc)])) from exc

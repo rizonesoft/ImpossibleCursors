@@ -16,7 +16,7 @@ NUMBER = re.compile(r"[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?")
 PATH_ARGS = {"m": 2, "l": 2, "h": 1, "v": 1, "c": 6, "s": 4, "q": 4, "t": 2, "a": 7, "z": 0}
 
 
-def _check_prolog(text: str) -> None:
+def check_prolog(text: str) -> None:
     text = strip_comments(text)          # comment text is not markup
     head = text[:text.find("<svg")] if "<svg" in text else text
     declaration = re.match(r"\s*<\?xml\s([^?]*)\?>", head.lstrip("\ufeff"))
@@ -192,7 +192,7 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False) -> No
     profile, tokens = contract["profile"], contract["tokens"]["values"]
     check_geometry_costs(profile)
     limits = profile["limits"]
-    _check_prolog(text)
+    check_prolog(text)
     try:
         root = ET.fromstring(text)
     except ET.ParseError as error:

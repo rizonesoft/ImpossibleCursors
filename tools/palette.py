@@ -377,7 +377,7 @@ GENERATED = ROOT / "icons/src/recycle_bin_full.svg"
 
 def resolve(svg, theme="light", roles=None, *, source=None):
     generated = source is not None and source.resolve() == GENERATED
-    return transform(svg, theme_lookup(theme, roles, generated=generated))
+    return transform(svg, theme_lookup(theme, roles, generated=generated), token_theme=theme)
 
 
 def drawing_output(path, data):
