@@ -464,7 +464,14 @@ def fetch(root):
             fetched += 1
     summary = f"fetched {fetched} of {len(targets)} checkouts"
     # Unattended preflight reports only the last line.
-    print("; ".join([summary, *failures]))
+    for failure in failures:
+        print(failure)
+    if failures:
+        first = " ".join(failures[0].splitlines())
+        summary += f", {len(failures)} failed: {first}"
+        if len(summary) > 200:
+            summary = summary[:197] + "..."
+    print(summary)
     return 1 if failures else 0
 
 

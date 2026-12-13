@@ -13,6 +13,7 @@ from PIL import Image
 from xcursor import FrameCache, encode, validate_os
 
 import contract
+import pack_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -139,11 +140,11 @@ def inventory(root, sizes, errors=None):
 
 def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None):
     # Match git archive release verification before following any input path.
-    for folder in ('icons', 'identity', 'contract', 'pack', 'cursors', 'wallpapers', 'design'):
+    for folder in pack_inputs.DIRECTORIES:
         for path in (root / folder, *(root / folder).rglob('*')):
             if path.is_symlink():
                 raise ValueError(f'{path}: linked pack path')
-    for file in ('defaults.json', 'LICENSE', 'palette.json'):
+    for file in pack_inputs.FILES:
         if (root / file).is_symlink():
             raise ValueError(f'{file}: linked pack path')
     assets = []

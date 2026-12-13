@@ -15,15 +15,22 @@ STALE = 'pack/manifest.json: missing or stale'
 
 @pytest.fixture
 def repo(tmp_path):
+    return make_repo(tmp_path, REPO)
+
+
+def make_repo(tmp_path, source):
     root = tmp_path / 'brand'
     root.mkdir()
     git(root, 'init', '-q', '-b', 'main')
     for name in ('.githooks', 'scripts', 'tools', 'design', 'contract', 'pack', 'icons',
                  'identity', 'cursors', 'wallpapers', 'defaults.json', 'palette.json', 'LICENSE', '.gitignore'):
-        if (REPO / name).is_dir():
-            shutil.copytree(REPO / name, root / name, ignore=shutil.ignore_patterns('__pycache__', 'tests'))
+        if (source / name).is_symlink():
+            raise ValueError(f"linked fixture root {name}")
+        if (source / name).is_dir():
+            shutil.copytree(source / name, root / name, symlinks=True,
+                            ignore=shutil.ignore_patterns('__pycache__', 'tests'))
         else:
-            shutil.copy2(REPO / name, root / name)
+            shutil.copy2(source / name, root / name)
     commit_files(root, {'README.md': 'fixture'})
     git(root, 'config', 'core.hooksPath', '.githooks')
     return root
@@ -126,6 +133,7 @@ def test_failed_fetch(world):
 
 
 def test_failed_batch(tmp_path, monkeypatch):
+    monkeypatch.setenv('PYTEST_ADDOPTS', '--collect-only')
     names = [c['name'] for c in PROFILE['preflight']]
     assert names == ['fetch', 'todo-graph', 'plan-sync', 'review-pin', 'icons', 'brand-check', 'tests']
     git(tmp_path, 'init', '-q', '-b', 'main')
@@ -156,3 +164,48 @@ def test_without_bosun(tmp_path):
     code, out, err = run_tree([shutil.which('bash'), 'scripts/test.sh', '--queued'],
                               cwd=REPO, env=dict(os.environ, PATH=str(tmp_path)))
     assert code == 0 and out.count('-m pytest -q') == 4, (out, err)
+
+
+def test_replacement_cannot_mask_stale_index(repo):
+    manifest = repo / 'pack/manifest.json'
+    good = git(repo, 'rev-parse', ':pack/manifest.json').strip()
+    manifest.write_bytes(manifest.read_bytes() + b'\n')
+    git(repo, 'add', 'pack')
+    stale = git(repo, 'rev-parse', ':pack/manifest.json').strip()
+    git(repo, 'replace', stale, good)
+    code, out = hook(repo)
+    assert code and STALE in out, out
+
+
+def test_fixture_does_not_copy_external_files(tmp_path):
+    source = tmp_path / 'source'
+    external = tmp_path / 'external'
+    external.mkdir()
+    (external / 'marker').write_text('outside')
+    for name in ('.githooks', 'scripts', 'tools', 'design', 'contract', 'pack', 'icons',
+                 'identity', 'cursors', 'wallpapers', 'defaults.json', 'palette.json', 'LICENSE', '.gitignore'):
+        (source / name).mkdir(parents=True)
+    (source / 'design/new').symlink_to(external)
+    root = make_repo(tmp_path, source)
+    assert 'marker' not in git(root, 'ls-files')
+
+
+def test_long_fetch_reason(world):
+    root = world['brand']
+    (root / '.conclave').mkdir()
+    (root / '.conclave/local.toml').write_text(f'[paths]\nimpossible_os = "{"missing/" * 30}"\n')
+    out = checks(root, 'fetch')
+    assert 'FAIL check fetch' in out and 'Impossible OS: paths.impossible_os is not a git checkout' in out, out
+
+
+def test_docs_hook_order_without_packages(repo):
+    (repo / 'README.md').write_text('docs')
+    git(repo, 'add', 'README.md')
+    fake = repo.parent / 'python3'
+    log = repo.parent / 'commands'
+    fake.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\nexec "{shutil.which("python3")}" -S "$@"\n')
+    fake.chmod(0o755)
+    code, out = hook(repo, PATH=f"{repo.parent}:{os.environ['PATH']}")
+    commands = log.read_text()
+    assert commands.index('todo-graph.py') < commands.index('check_icons.py --staged') < commands.index('check.py --staged')
+    assert code == 0, out

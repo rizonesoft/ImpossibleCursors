@@ -10,7 +10,7 @@ import palette
 import svg_profile
 
 import contract
-import pack
+from pack_inputs import INPUTS
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS = (ValueError, OSError, TypeError, KeyError, AttributeError, contract.ContractError,
@@ -99,6 +99,8 @@ def main(root=ROOT):
 
 
 def verify(root, snapshot):
+    import pack
+
     spec, pin = snapshot
     errors = []
     try:
@@ -135,13 +137,9 @@ def verify(root, snapshot):
     return 0
 
 
-INPUTS = ('icons', 'identity', 'contract', 'pack', 'cursors', 'wallpapers', 'design',
-          'defaults.json', 'LICENSE', 'palette.json')
-
-
 def materialize(root, target):
     """Use raw index blobs, independent of working-tree attributes and checkout filters."""
-    listing = subprocess.run(['git', 'ls-files', '--stage', '-z', '--', *INPUTS], cwd=root,
+    listing = subprocess.run(['git', '--no-replace-objects', 'ls-files', '--stage', '-z', '--', *INPUTS], cwd=root,
                              stdout=subprocess.PIPE, check=True).stdout
     files = []
     for entry in listing.split(b'\0')[:-1]:
@@ -151,24 +149,28 @@ def materialize(root, target):
         if mode not in (b'100644', b'100755') or stage != b'0' or name.is_absolute() or '..' in name.parts:
             raise ValueError(f'{name}: expected an ordinary staged file')
         files.append((name, oid))
-    with tempfile.TemporaryFile(dir=target) as blobs:
-        subprocess.run(['git', 'cat-file', '--batch'], cwd=root, check=True, stdout=blobs,
-                       input=b''.join(oid + b'\n' for _, oid in files))
-        blobs.seek(0)
+    # Request one blob at a time. Git flushes each reply before reading another request.
+    command = ['git', '--no-replace-objects', 'cat-file', '--batch']
+    with subprocess.Popen(command, cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as git:
         for name, oid in files:
-            found, kind, size = blobs.readline().split()
+            git.stdin.write(oid + b'\n')
+            git.stdin.flush()
+            found, kind, size = git.stdout.readline().split()
             if found != oid or kind != b'blob':
                 raise ValueError(f'{name}: unexpected Git object')
             path = target / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(blobs.read(int(size)))
-            if blobs.read(1) != b'\n':
+            path.write_bytes(git.stdout.read(int(size)))
+            if git.stdout.read(1) != b'\n':
                 raise ValueError(f'{name}: incomplete Git object')
+        git.stdin.close()
+        if git.wait():
+            raise subprocess.CalledProcessError(git.returncode, command)
 
 
 def staged(root=ROOT):
     try:
-        diff = subprocess.run(['git', 'diff', '--cached', '--quiet', '--no-renames', '--', *INPUTS], cwd=root)
+        diff = subprocess.run(['git', '--no-replace-objects', 'diff', '--cached', '--quiet', '--no-renames', '--', *INPUTS], cwd=root)
         if diff.returncode != 1:
             diff.check_returncode()
             return 0
