@@ -54,6 +54,9 @@ def test_cold_inventory(tmp_path, revision, count):
         count = len(SIZES) * sum(p.name.count('.') == 1 for p in (root / 'icons').glob('*/*.svg'))
     assert len(expected) == count + 1
     invoke(root, '--out', 'empty')
+    canonical = snapshot(root / COLOR)
+    invoke(root)
+    assert snapshot(root / COLOR) == canonical
     actual = snapshot(root / 'empty')
     assert actual.keys() == expected.keys()
     for name in expected:
@@ -143,6 +146,9 @@ def test_preview(repo):
     data['tokens']['values']['accent']['dark'] = '#123456'
     contract.write_text(json.dumps(data))
     repin(repo)
+    build(repo, '--theme', 'dark', '--out', 'build/dark')
+    assert Image.open(repo / 'build/dark/16/c.png').getpixel((1, 1))[:3] == (18, 52, 86)
+    assert snapshot(repo / COLOR) == before
     assert build(repo, *options)[0] == Counter(SIZES)
     assert Image.open(out / '16/c.png').getpixel((1, 1))[:3] == (18, 52, 86)
     assert (out / LIST).is_file() and snapshot(repo / COLOR) == before
@@ -382,7 +388,8 @@ def test_unowned_collision(repo, name):
     assert name in error and snapshot(out) == before
 
 
-def test_mid_render_edit(repo, monkeypatch):
+@pytest.mark.parametrize('edit', ['drawing', 'token'])
+def test_mid_render_edit(repo, monkeypatch, edit):
     import render
     out = repo / COLOR
     build(repo)
@@ -395,9 +402,16 @@ def test_mid_render_edit(repo, monkeypatch):
     source.write_text(drawing('palette:accent.gold'))
 
     def convert(*args):
-        data = original(*args)
-        source.write_text(drawing('palette:accent.green.dark'))
-        return data
+        png = original(*args)
+        if edit == 'drawing':
+            source.write_text(drawing('palette:accent.green.dark'))
+        else:
+            contract = repo / 'contract/os.json'
+            data = json.loads(contract.read_bytes())
+            data['tokens']['values']['accent']['light'] = '#654321'
+            contract.write_text(json.dumps(data))
+            repin(repo)
+        return png
 
     monkeypatch.setattr(render, 'convert', convert)
     with pytest.raises(ValueError, match='input changed'):
@@ -572,6 +586,16 @@ def test_nested_preview_rebuild(repo):
     assert not build(repo, *outer)[0]
 
 
+def refuse_unmarked(repo, *options):
+    import render
+    cache = repo / 'build/render-cache'
+    before = snapshot(cache)
+    error = invoke(repo, *options, ok=False)
+    assert '--adopt-preview' in error and 'fresh' in error
+    assert snapshot(cache) == before
+    assert render.PREVIEW_MARK not in os.listxattr(repo / 'preview')
+
+
 def test_upgrade_preownership_preview(repo):
     import render
     options = ('--out', 'preview')
@@ -579,12 +603,18 @@ def test_upgrade_preownership_preview(repo):
     out = repo / 'preview'
     os.removexattr(out, render.PREVIEW_MARK)
     before = snapshot(out)
-    assert not build(repo, *options)[0]
+    refuse_unmarked(repo, *options)
     assert snapshot(out) == before
     assert render.PREVIEW_MARK not in os.listxattr(out)
     assert not build(repo, *options, '--adopt-preview')[0]
     assert snapshot(out) == before
     assert os.getxattr(out, render.PREVIEW_MARK)
+    triple(repo, 'b', 'palette:accent.gold')
+    assert build(repo, *options)[0] == Counter(SIZES)
+    shutil.rmtree(repo / 'build/render-cache')
+    triple(repo, 'a', 'palette:accent.gold')
+    assert build(repo, *options)[0] == Counter(SIZES*3)
+    assert not build(repo, *options)[0]
     os.removexattr(out, render.PREVIEW_MARK)
     (out / '16/a.png').write_bytes(b'hand export')
     edited = snapshot(out)
@@ -602,7 +632,10 @@ def test_upgrade_partial_preview(repo):
     for size in SIZES:
         (out / str(size) / 'a.png').unlink()
     (out / '16/b.png').unlink()
-    assert build(repo, *options)[0] == Counter(SIZES*2)
+    partial = snapshot(out)
+    refuse_unmarked(repo, *options)
+    assert snapshot(out) == partial
+    assert build(repo, *options, '--adopt-preview')[0] == Counter(SIZES*2)
     assert snapshot(out) == before
     assert not build(repo, *options)[0]
 
@@ -616,7 +649,10 @@ def test_cold_legacy_preview(repo):
     os.removexattr(out, render.PREVIEW_MARK)
     shutil.rmtree(repo / 'build/render-cache')
     (out / '16/b.png').unlink()
-    assert build(repo, *options)[0] == Counter(SIZES*3)
+    partial = snapshot(out)
+    refuse_unmarked(repo, *options)
+    assert snapshot(out) == partial
+    assert build(repo, *options, '--adopt-preview')[0] == Counter(SIZES*3)
     assert snapshot(out) == before
     assert not build(repo, *options)[0]
 
@@ -641,7 +677,10 @@ def test_legacy_all_exports_missing_with_receipt(repo):
     os.removexattr(out, render.PREVIEW_MARK)
     for path in out.rglob('*.png'):
         path.unlink()
-    assert build(repo, *options)[0] == Counter(SIZES*3)
+    partial = snapshot(out)
+    refuse_unmarked(repo, *options)
+    assert snapshot(out) == partial
+    assert build(repo, *options, '--adopt-preview')[0] == Counter(SIZES*3)
     assert snapshot(out) == before
 
 
@@ -660,12 +699,9 @@ def test_comparison_bytes_never_grant_ownership(repo, copies):
     before = snapshot(out)
     assert 'unowned' in invoke(repo, *options, '--theme', 'contrast', ok=False)
     assert snapshot(out) == before
-    build(repo, *options)
+    assert 'unowned' in invoke(repo, *options, ok=False)
     assert render.PREVIEW_MARK not in os.listxattr(out)
-    assert not build(repo, *options)[0]
-    restored = snapshot(out)
-    assert 'unowned' in invoke(repo, *options, '--theme', 'contrast', ok=False)
-    assert snapshot(out) == restored
+    assert snapshot(out) == before
 
 
 def test_reused_path_with_stale_cache(repo):
@@ -679,6 +715,8 @@ def test_reused_path_with_stale_cache(repo):
         (out / name).write_bytes(data)
     assert 'unowned' in invoke(repo, *options, '--theme', 'contrast', ok=False)
     assert snapshot(out) == copies
+    assert 'unowned' in invoke(repo, *options, ok=False)
+    assert snapshot(out) == copies
 
 
 def test_explicit_legacy_update_after_source_edit(repo):
@@ -690,7 +728,7 @@ def test_explicit_legacy_update_after_source_edit(repo):
     shutil.rmtree(repo / 'build/render-cache')
     triple(repo, 'b', 'palette:accent.gold')
     before = snapshot(out)
-    assert '--adopt-preview' in invoke(repo, *options, ok=False)
+    refuse_unmarked(repo, *options)
     assert snapshot(out) == before
     assert build(repo, *options, '--adopt-preview')[0] == Counter(SIZES*3)
     assert snapshot(out) != before
@@ -700,3 +738,16 @@ def test_explicit_legacy_update_after_source_edit(repo):
     edited = snapshot(out)
     assert 'unowned' in invoke(repo, *options, '--adopt-preview', ok=False)
     assert snapshot(out) == edited
+
+
+def test_adoption_requires_complete_sources(repo):
+    import render
+    build(repo, '--out', 'preview')
+    out = repo / 'preview'
+    os.removexattr(out, render.PREVIEW_MARK)
+    listing = out / LIST
+    listing.write_text(''.join(line for line in listing.read_text().splitlines(True)
+                               if 'src/a.16.svg' not in line))
+    before = snapshot(out)
+    assert 'inventory' in invoke(repo, '--out', 'preview', '--adopt-preview', ok=False)
+    assert snapshot(out) == before
