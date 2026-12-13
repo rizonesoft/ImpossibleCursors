@@ -146,3 +146,58 @@ def test_pack_default(tmp_path, monkeypatch):
         else:
             with pytest.raises(ValueError, match='default'):
                 qa.inventory(baseline)
+
+
+def committed_file(commit, path):
+    code, data, err = run_tree(
+        ['git', '--no-replace-objects', 'show', f'{commit}:{path}'], cwd=REPO, text=False)
+    assert code == 0, err
+    return data
+
+
+def check_default(catalogue, defaults, manifest, data):
+    import hashlib
+    import io
+    from PIL import Image
+
+    name = catalogue['default']
+    assert name == 'silk' and catalogue['pairs'].count(name) == 1
+    assert defaults['wallpaper'] == manifest['defaults']['wallpaper'] == name, 'default mismatch'
+    pair, = [item for item in manifest['wallpapers'] if item['name'] == name]
+    path = pair['dark']
+    assert path == 'wallpapers/silk-dark.jpg' and catalogue['files'].count(path) == 1, 'dark path'
+    asset, = [item for item in manifest['assets']
+              if item['kind'] == 'wallpaper' and item['name'] == name + '-dark']
+    assert asset['source'] == path and asset['sha256'] == hashlib.sha256(data).hexdigest()
+    with Image.open(io.BytesIO(data)) as image:
+        image.load()
+        assert image.format == 'JPEG' and image.size == (2560, 1440)
+        assert asset['sizes'] == list(image.size)
+    assert data == committed_file('bcc9eb8cf8563948e59bd02e026c4a36ffcad3d5', path), 'selected master'
+
+
+def test_committed_default():
+    import hashlib
+    import json
+    from gitfixtures import git
+
+    commit = git(REPO, 'rev-parse', 'HEAD').strip()
+    catalogue, defaults, manifest = [
+        json.loads(committed_file(commit, path))
+        for path in ('design/wallpapers.json', 'defaults.json', 'pack/manifest.json')]
+    pair, = [item for item in manifest['wallpapers'] if item['name'] == manifest['defaults']['wallpaper']]
+    dark = committed_file(commit, pair['dark'])
+    check_default(catalogue, defaults, manifest, dark)
+
+    with pytest.raises(AssertionError, match='default mismatch'):
+        other = dict(defaults, wallpaper='vesper')
+        check_default(catalogue, other, dict(manifest, defaults=other), dark)
+    with pytest.raises(AssertionError, match='dark path'):
+        wrong = [dict(item, dark=item['light']) if item is pair else item for item in manifest['wallpapers']]
+        check_default(catalogue, defaults, dict(manifest, wallpapers=wrong), dark)
+
+    light = committed_file(commit, 'wallpapers/silk-light.jpg')
+    asset, = [item for item in manifest['assets'] if item['source'] == pair['dark']]
+    asset['sha256'] = hashlib.sha256(light).hexdigest()
+    with pytest.raises(AssertionError, match='selected master'):
+        check_default(catalogue, defaults, manifest, light)
