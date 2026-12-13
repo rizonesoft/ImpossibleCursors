@@ -108,7 +108,26 @@ os.execv({real!r}, [{real!r}, *sys.argv[1:]])
 
 def build(root, *args, ok=True):
     (root / 'calls').write_text('')
-    result = invoke(root, *args, ok=ok, path=root / 'bin')
+    code = '''
+import sys
+from pathlib import Path
+sys.path.insert(0, 'tools')
+import render
+launch = render.supervised
+def record(command, source, timeout):
+    if '-w' in command:
+        size = command[command.index('-w') + 1]
+        with open('calls', 'a') as stream:
+            print(size, file=stream)
+        if size == '24' and Path('fail').exists():
+            source = b'invalid'
+    return launch(command, source, timeout)
+render.supervised = record
+sys.exit(render.main())
+'''
+    status, out, err = run_tree([sys.executable, '-B', '-c', code, *args], cwd=root, timeout=240)
+    assert status == (0 if ok else 1) and 'Traceback' not in err, (out, err)
+    result = out + err
     return Counter(map(int, (root / 'calls').read_text().split())), result
 
 
@@ -859,6 +878,7 @@ def test_restore_during_adoption(repo, monkeypatch):
     out = repo / 'preview'
     before = snapshot(out)
     png = out / '24/a.png'
+    cache = snapshot(repo / 'build/render-cache')
     png.unlink()
     monkeypatch.setattr(render, 'ROOT', repo)
     monkeypatch.setattr(render, 'CANONICAL', repo / COLOR)
@@ -875,6 +895,7 @@ def test_restore_during_adoption(repo, monkeypatch):
         render.render(out, 'light', shutil.which('rsvg-convert'), adopt=True)
     assert snapshot(out) == before
     assert render.PREVIEW_MARK not in os.listxattr(out)
+    assert snapshot(repo / 'build/render-cache') == cache
 
 
 def test_recover_committed_inventory(repo):
@@ -995,3 +1016,98 @@ render.render(render.CANONICAL, 'light', shutil.which('rsvg-convert'))
     assert snapshot(recovery) == retained
     assert snapshot(repo / COLOR) != before
     assert not list((repo / 'icons').glob('.renders-*'))
+
+
+def test_same_size_restore(repo, monkeypatch):
+    import render
+    invoke(repo)
+    observe_root(repo, monkeypatch)
+    triple(repo, 'b', 'palette:accent.gold')
+    out = repo / COLOR
+    png = out / '16/a.png'
+    original = render.convert
+    changed = bytes(len(png.read_bytes()))
+    cache = snapshot(repo / 'build/render-cache')
+
+    def restore(*args):
+        monkeypatch.setattr(render, 'convert', original)
+        stat = png.stat()
+        png.write_bytes(changed)
+        os.utime(png, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        return original(*args)
+
+    monkeypatch.setattr(render, 'convert', restore)
+    with pytest.raises(ValueError, match='output changed'):
+        render.render(out, 'light', shutil.which('rsvg-convert'))
+    assert png.read_bytes() == changed
+    assert snapshot(repo / 'build/render-cache') == cache
+
+
+@pytest.mark.parametrize('status', [0, 1])
+def test_helper_after_launcher_exit(tmp_path, status):
+    import render
+    import time
+    import signal
+    escaped = tmp_path / 'escaped'
+    started = tmp_path / 'group'
+    script = f"""
+import os, time
+from pathlib import Path
+Path({str(started)!r}).write_text(str(os.getpgrp()))
+if os.fork():
+    os._exit({status})
+time.sleep(0.4)
+Path({str(escaped)!r}).touch()
+"""
+    try:
+        if status:
+            with pytest.raises(ValueError):
+                render.supervised([sys.executable, '-c', script], b'', 3)
+        else:
+            render.supervised([sys.executable, '-c', script], b'', 3)
+        time.sleep(0.6)
+        assert not escaped.exists()
+    finally:
+        if started.exists():
+            try:
+                os.killpg(int(started.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def test_wrapper_is_uncacheable(repo):
+    for _ in range(2):
+        assert '27 PNGs rendered' in invoke(repo, path=repo / 'bin')
+
+
+def test_unavailable_dependency_scan(repo, monkeypatch):
+    import render
+    observe_root(repo, monkeypatch)
+    launch = render.supervised
+
+    def unavailable(command, *args):
+        if Path(command[0]).name == 'ldd':
+            raise ValueError('ldd failed')
+        return launch(command, *args)
+
+    monkeypatch.setattr(render, 'supervised', unavailable)
+    calls = observe_calls(repo, monkeypatch)
+    for _ in range(2):
+        calls.clear()
+        render.render(repo / COLOR, 'light', shutil.which('rsvg-convert'))
+        assert calls == expected_calls('abc')
+
+
+def test_cold_skip_existing_hashes(repo, monkeypatch):
+    import render
+    invoke(repo)
+    observe_root(repo, monkeypatch)
+    shutil.rmtree(repo / 'build/render-cache')
+    read = Path.read_bytes
+
+    def check(path):
+        assert not (path.is_relative_to(repo / COLOR) and path.suffix == '.png')
+        return read(path)
+
+    monkeypatch.setattr(Path, 'read_bytes', check)
+    render.render(repo / COLOR, 'light', shutil.which('rsvg-convert'))

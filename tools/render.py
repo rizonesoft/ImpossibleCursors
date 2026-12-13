@@ -68,7 +68,8 @@ def destination(path, theme):
 
 def supervised(command, source, timeout):
     """A Linux group leader watches both the caller and the converter, even on SIGKILL."""
-    with tempfile.TemporaryFile() as stream, tempfile.TemporaryFile() as output:
+    with (tempfile.TemporaryFile() as stream, tempfile.TemporaryFile() as output,
+          tempfile.TemporaryFile() as result):
         stream.write(source)
         stream.seek(0)
         parent = os.pidfd_open(os.getpid())
@@ -87,8 +88,13 @@ def supervised(command, source, timeout):
                 poll.register(done, select.POLLIN)
                 if (done, select.POLLIN) not in poll.poll(int(timeout * 1000)):
                     os.killpg(os.getpid(), signal.SIGKILL)
-                os._exit(0 if child.wait() == 0 else 1)
+                os.write(result.fileno(), b'ok' if child.wait() == 0 else b'failed')
             except BaseException:
+                os.write(result.fileno(), b'failed')
+            finally:
+                # The supervisor is in the group too. Send the exit result first.
+                if os.getpgrp() == os.getpid():
+                    os.killpg(os.getpid(), signal.SIGKILL)
                 os._exit(1)
         try:
             _, status = os.waitpid(leader, 0)
@@ -99,9 +105,11 @@ def supervised(command, source, timeout):
                 pass
             os.waitpid(leader, 0)
             raise
-        if os.WIFSIGNALED(status):
+        result.seek(0)
+        outcome = result.read()
+        if not outcome and os.WIFSIGNALED(status):
             raise subprocess.TimeoutExpired(command, timeout)
-        if status:
+        if outcome != b'ok':
             raise ValueError(f'{Path(command[0]).name} failed')
         output.seek(0)
         return output.read()
@@ -114,10 +122,14 @@ def renderer_key(executable):
     key = sha256(contents)
     linked = False
     ldd = shutil.which('ldd', path=os.defpath)
-    if contents.startswith(b'\x7fELF'):
-        if not ldd:
+    if not contents.startswith(b'\x7fELF'):
+        return None
+    if ldd:
+        try:
+            dependencies = supervised([ldd, str(binary)], b'', 15)
+        except ValueError:
             return None
-        for line in supervised([ldd, str(binary)], b'', 15).splitlines():
+        for line in dependencies.splitlines():
             path = line.partition(b'=>')[-1].strip().split(b' (0x')[0]
             if path.startswith(b'/'):
                 library = Path(os.fsdecode(path))
@@ -125,9 +137,7 @@ def renderer_key(executable):
                 linked = True
             elif b'=> not found' in line:
                 return None
-        if not linked:
-            return None
-    return key.hexdigest()
+    return key.hexdigest() if linked else None
 
 
 def convert(executable, source, size, timeout=30):
@@ -223,7 +233,8 @@ def snapshot(folder):
             except OSError as exc:
                 if exc.errno != errno.ENODATA:
                     raise
-        files[path.relative_to(folder)] = (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_mode, mark)
+        files[path.relative_to(folder)] = (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_mode, mark,
+                                             stat.st_ctime_ns if path.is_file() else None)
     return files
 
 
@@ -332,9 +343,11 @@ def render_locked(out, theme, executable, adopt):
                 raise ValueError(f'unowned output collision: {filename}')
 
     renderer = renderer_key(executable)
+    fallback = digest(Path(executable).read_bytes()) if renderer is None else None
 
     def verify_inputs():
-        if renderer_key(executable) != renderer:
+        if (renderer_key(executable) != renderer or
+                (fallback and digest(Path(executable).read_bytes()) != fallback)):
             raise ValueError('renderer changed during rendering, retry')
         if inventory(theme) != (header, families, tokens):
             raise ValueError('input changed during rendering, retry')
@@ -347,8 +360,10 @@ def render_locked(out, theme, executable, adopt):
         key = digest(json.dumps(inputs).encode())
         old = prior.get(name) if isinstance(prior, dict) else None
         paths = {size: f'{size}/{name}.png' for size in SIZES}
-        current = {path: digest((out / path).read_bytes()) for path in paths.values() if (out / path).is_file()}
-        if renderer is None or len(current) != len(paths) or old != [key, current]:
+        current = {}
+        if renderer and isinstance(old, list) and old[:1] == [key]:
+            current = {path: digest((out / path).read_bytes()) for path in paths.values() if (out / path).is_file()}
+        if len(current) != len(paths) or old != [key, current]:
             for size, path in paths.items():
                 svg = drawings.get(size, drawings[0])[1]
                 try:
@@ -432,7 +447,16 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs):
     discard = True
     try:
         if out.exists():
-            shutil.copytree(out, stage, dirs_exist_ok=True, copy_function=os.link, symlinks=True)
+            # Never link the stage to live files. Hard links would change ctime
+            # and could carry an in-place edit into an already verified stage.
+            replaced = set(updated) | stale | {LIST}
+
+            def skip_replaced(folder, names):
+                relative = Path(folder).relative_to(out)
+                return [name for name in names if str(relative / name) in replaced
+                        and (Path(folder) / name).is_file() and not (Path(folder) / name).is_symlink()]
+
+            shutil.copytree(out, stage, dirs_exist_ok=True, ignore=skip_replaced, symlinks=True)
         else:
             stage.chmod(0o755)
         # Never traverse a link introduced between the inventory and the copy.
