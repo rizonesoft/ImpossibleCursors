@@ -16,6 +16,8 @@ Adapted from Impossible OS 75c468c32 scripts/site/gen_recycle_bin_full.py.
 Needs scipy (Delaunay).
 """
 import math
+import os
+import stat
 import random
 import sys
 from pathlib import Path
@@ -29,8 +31,13 @@ except ImportError:
     sys.exit("Run uv run --no-project --with scipy==1.18.1 tools/generators/recycle_bin_full.py")
 
 # Select a named facet at the original light intensity before emitting its paths.
-FACETS = {bytes.fromhex(role["light"][1:]): "palette:" + key
-          for key, role in palette.read()["roles"].items()}
+try:
+    PAINTS = palette.theme_lookup()
+    FACETS = {bytes.fromhex(color[1:]): name for name, color in PAINTS.items()}
+    if len(FACETS) != len(PAINTS):
+        sys.exit("recycle_bin_full: ambiguous light colours in palette.json")
+except (OSError, ValueError, KeyError, TypeError) as exc:
+    sys.exit(f"recycle_bin_full: palette.json: {exc}")
 
 OUT = Path(__file__).resolve().parents[2] / "icons" / "src" / "recycle_bin_full.svg"
 P = "recycle_bin_full"
@@ -126,6 +133,26 @@ svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48"
 <path d="M8.4 12.4A15.6 4 0 0 0 39.6 12.4" fill="none" stroke="url(#{P}-rim)" stroke-width="1.8"/>
 </svg>
 '''
-if not OUT.exists() or OUT.read_bytes() != svg.encode():
-    palette.save(OUT, svg.encode())
+
+def publish(data):
+    palette.transform(data, PAINTS)
+    try:
+        fd = os.open(OUT, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise ValueError(f"expected regular output {OUT}: {exc}") from exc
+    else:
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise ValueError(f"expected regular output {OUT}")
+            if stream.read(len(data) + 1) == data:
+                return
+    palette.save(OUT, data)
     print(f"wrote {OUT.relative_to(OUT.parents[2])}")
+
+
+try:
+    publish(svg.encode())
+except (OSError, ValueError) as exc:
+    sys.exit(f"recycle_bin_full: {exc}")

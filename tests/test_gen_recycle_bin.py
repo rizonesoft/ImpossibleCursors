@@ -1,4 +1,6 @@
 """Full bin generation against the approved post-join Brand drawing."""
+import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -14,6 +16,14 @@ GEN = Path('tools/generators/recycle_bin_full.py')
 SVG = Path('icons/src/recycle_bin_full.svg')
 SEED = '6e8068658b3fda60971b01e24a6411813047fcdb'
 UV = ['uv', 'run', '--no-project', '--with', 'scipy==1.18.1']
+
+
+@pytest.fixture(autouse=True)
+def isolated_git(monkeypatch):
+    # Hooks can pass absolute repository and index overrides to pytest.
+    for key in list(os.environ):
+        if key.startswith('GIT_'):
+            monkeypatch.delenv(key)
 
 
 def setup_tree(root):
@@ -75,30 +85,40 @@ def test_missing_scipy(tmp_path):
     assert not target.exists()
 
 
-@pytest.mark.parametrize('theme', ['light', 'dark', 'contrast'])
-def test_theme_parity(theme):
-    # Reconstruct the previous literal-to-theme mapping from the pinned drawing.
-    seed = git(REPO, 'show', f'{SEED}:{SVG}').encode()
-    roles = palette.read()['roles']
-    expected = palette.transform(seed, {v['light']: v[theme] for v in roles.values()})
-    actual = render.inventory(theme)[1][SVG.stem][0][1]
-    assert actual == expected
-    converter = shutil.which('rsvg-convert')
-    assert render.convert(converter, actual, 48) == render.convert(converter, expected, 48)
-
-
-@pytest.mark.parametrize('entry', ['resolve', 'render', 'staged'])
-def test_literal_refused(tmp_path, monkeypatch, entry):
+def prepare_family(tmp_path, monkeypatch):
     target = setup_tree(tmp_path)
     shutil.copytree(REPO / 'contract', tmp_path / 'contract')
     (tmp_path / 'icons/apps').mkdir()
     (tmp_path / 'build').mkdir()
     (tmp_path / 'build/contract.lock').touch()
-    for path in (REPO / SVG.parent).glob('recycle_bin_full.*.svg'):
+    for path in (REPO / SVG.parent).glob('recycle_bin_full*.svg'):
         shutil.copy2(path, target.parent)
+    monkeypatch.setattr(render, 'ROOT', tmp_path)
+    monkeypatch.setattr(render, 'CANONICAL', tmp_path / 'icons/color')
+    monkeypatch.setattr(render, 'CACHE', tmp_path / 'build/render-cache')
+    return target
+
+
+@pytest.mark.parametrize('theme', ['light', 'dark', 'contrast'])
+def test_theme_parity(tmp_path, monkeypatch, theme):
+    # Reconstruct the previous literal-to-theme mapping from the pinned drawing.
+    seed = git(REPO, 'show', f'{SEED}:{SVG}').encode()
+    roles = palette.read()['roles']
+    expected = palette.transform(seed, {v['light']: v[theme] for v in roles.values()})
+    prepare_family(tmp_path, monkeypatch)
+    actual = render.inventory(theme)[1][SVG.stem][0][1]
+    assert actual == expected
+    converter = shutil.which('rsvg-convert')
+    out = tmp_path / 'preview'
+    render.render(out, theme, converter)
+    assert (out / '48/recycle_bin_full.png').read_bytes() == render.convert(converter, expected, 48)
+
+
+@pytest.mark.parametrize('entry', ['resolve', 'render', 'staged'])
+def test_literal_refused(tmp_path, monkeypatch, entry):
+    target = prepare_family(tmp_path, monkeypatch)
     target.write_text(git(REPO, 'show', f'{SEED}:{SVG}'))
     if entry == 'render':
-        monkeypatch.setattr(render, 'ROOT', tmp_path)
         with pytest.raises(ValueError, match='recycle_bin_full.svg.*paint'):
             render.inventory('light')
         return
@@ -125,3 +145,32 @@ def test_new_seed_unmapped_facet(tmp_path):
     code, _, err = generate(root)
     assert code and 'no palette role for facet' in err and 'Traceback' not in err
     assert target.read_bytes() == b'prior drawing'
+
+
+@pytest.mark.parametrize('problem', ['symlink', 'missing', 'malformed', 'removed'])
+def test_bad_input_preserves_previous_drawing(tmp_path, problem):
+    root = tmp_path / 'brand'
+    target = setup_tree(root)
+    role = 'glass.interior.dark'
+    if problem == 'symlink':
+        original = tmp_path / 'original.svg'
+        shutil.copy2(REPO / SVG, original)
+        target.symlink_to(original)
+        diagnostic = 'regular output'
+    else:
+        target.write_bytes(b'prior drawing')
+        path = root / 'palette.json'
+        record = palette.read(path)
+        roles = record['roles']
+        if problem == 'removed':
+            del roles[role]
+        elif problem == 'missing':
+            del roles[role]['light']
+        else:
+            roles[role]['light'] = '#GGGGGG'
+        path.write_text(json.dumps(record))
+        diagnostic = role
+    before = target.read_bytes()
+    code, _, err = generate(root)
+    assert code and diagnostic in err and 'Traceback' not in err
+    assert target.read_bytes() == before

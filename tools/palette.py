@@ -363,8 +363,8 @@ def theme_lookup(theme="light", roles=None):
     lookup = {}
     for key, entry in roles.items():
         require(ROLE.fullmatch(key), f"invalid role {key}")
-        color = entry[theme]
-        require(HEX.fullmatch(color), f"invalid {theme} colour for {key}")
+        color = entry.get(theme) if isinstance(entry, dict) else None
+        require(isinstance(color, str) and HEX.fullmatch(color), f"invalid {theme} colour for {key}")
         lookup["palette:" + key] = color
     return lookup
 
