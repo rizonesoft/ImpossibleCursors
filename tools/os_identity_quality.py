@@ -102,6 +102,28 @@ def logo_uri():
     return b'data:image/svg+xml;base64,' + base64.b64encode(svg)
 
 
+def refresh_wordmarks():
+    """Update only the embedded logo field of each authoring page."""
+    if __package__:
+        from .palette import save
+    else:
+        from palette import save
+    uri = logo_uri()
+    pages = {}
+    for mode in GROUNDS:
+        path = ART/'src'/f'wordmark-{mode}-bg.html'
+        page = path.read_bytes()
+        marker = b'<img src="'
+        require(page.count(marker) == 1, f'{path}: expected one logo')
+        prefix, _, image = page.partition(marker)
+        old, end, suffix = image.partition(b'"')
+        require(end and old.startswith(b'data:image/svg+xml;base64,'), f'{path}: missing embedded logo')
+        if old != uri:
+            pages[path] = prefix + marker + uri + end + suffix
+    for path, data in pages.items():
+        save(path, data)
+
+
 def wordmarks(folder=None):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
@@ -365,9 +387,14 @@ def previews(dest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--refresh-wordmarks', action='store_true')
     parser.add_argument('--render', action='store_true')
     parser.add_argument('--previews', type=Path)
     args = parser.parse_args()
+    if args.refresh_wordmarks:
+        require(not args.check and not args.render and not args.previews, 'use --refresh-wordmarks alone')
+        refresh_wordmarks()
+        return
     start = time.monotonic()
     sources = inputs()
     resolved_logo = digest(light_svg((ART/"logo.svg").read_bytes()))

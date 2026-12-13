@@ -134,6 +134,11 @@ def test_command_failed_replace(action, tmp_path, monkeypatch, capsys):
 MIGRATION = "39fc5f3aace3738e623c47dbf0f74093271696ed"
 
 
+CANDIDATES = [MIGRATION]
+if "BRAND_MIGRATION_CANDIDATE" in os.environ:
+    CANDIDATES.append(os.environ["BRAND_MIGRATION_CANDIDATE"])
+
+
 def snapshot(commit):
     code, data, err = run_tree(
         [
@@ -142,7 +147,7 @@ def snapshot(commit):
             "archive",
             "--format=tar",
             commit,
-            *(["palette.json"] if commit == MIGRATION else []),
+            *(["palette.json"] if commit != pal.SEED else []),
             "icons/src",
             "identity/logo.svg",
             "identity/shortcuts",
@@ -155,8 +160,9 @@ def snapshot(commit):
         return {m.name: archive.extractfile(m).read() for m in archive if m.isfile()}
 
 
-def test_reversal():
-    before, after = snapshot(pal.SEED), snapshot(MIGRATION)
+@pytest.mark.parametrize("candidate", CANDIDATES)
+def test_reversal(candidate):
+    before, after = snapshot(pal.SEED), snapshot(candidate)
     roles = json.loads(after.pop("palette.json"))["roles"]
     by_light = {v["light"]: "palette:" + k for k, v in roles.items()}
     assert before.keys() == after.keys()
@@ -240,7 +246,8 @@ def test_staged_roles(tmp_path, role):
     check()
 
 
-def test_render_bytes_and_fingerprints():
+@pytest.mark.parametrize("candidate", CANDIDATES)
+def test_render_bytes_and_fingerprints(candidate):
     import hashlib
 
     code, changes, err = run_tree(
@@ -250,7 +257,7 @@ def test_render_bytes_and_fingerprints():
             "diff",
             "--name-only",
             pal.SEED,
-            MIGRATION,
+            candidate,
             "--",
             "icons/color/*.png",
             "identity/*.png",
@@ -327,3 +334,67 @@ def test_live_source_roundtrip():
             assert pal.migrate(light, roles) == data, path
         for theme in ("dark", "contrast"):
             ET.fromstring(pal.resolve(data, theme, roles))
+
+
+def test_editor_colors(tmp_path):
+    path = tmp_path / "mixed.svg"
+    path.write_bytes(b'<svg fill="  #40daF2 " stroke="url(#id)   #ffffff  "/>')
+    code, out, err = cli("migrate", path)
+    assert code == 0 and not out, err
+    assert (
+        path.read_bytes()
+        == b'<svg fill="  palette:terminal.prompt " stroke="url(#id)   palette:paper.white  "/>'
+    )
+    assert cli("resolve", path, "--theme", "light")[:2] == (
+        0,
+        b'<svg fill="  #40DAF2 " stroke="url(#id)   #FFFFFF  "/>',
+    )
+
+
+def test_closed_stdout(tmp_path, monkeypatch):
+    path = tmp_path / "art.svg"
+    path.write_bytes(NAMED)
+
+    class Broken:
+        def write(self, _):
+            raise BrokenPipeError("reader closed")
+
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(sys, "stdout", SimpleNamespace(buffer=Broken()))
+    monkeypatch.setattr(
+        sys, "argv", ["palette.py", "resolve", str(path), "--theme", "light"]
+    )
+    with pytest.raises(SystemExit, match="reader closed"):
+        pal.main()
+
+
+def test_every_role(tmp_path):
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name in ("palette.py", "os_probe.py"):
+        shutil.copyfile(REPO / "tools" / name, tools / name)
+    record = pal.read()
+    themes = ["light", "dark", "contrast"]
+    roles = record["roles"]
+    for i, entry in enumerate(roles.values()):
+        for j, theme in enumerate(themes):
+            entry[theme] = f"#{3 * i + j:06X}"
+    (tmp_path / "palette.json").write_text(json.dumps(record))
+    path = tmp_path / "roles.svg"
+
+    def drawing(colors):
+        return (
+            "<svg>" + "".join(f'<path fill="{color}"/>' for color in colors) + "</svg>"
+        ).encode()
+
+    path.write_bytes(drawing("palette:" + key for key in roles))
+    for theme in themes:
+        code, out, err = run_tree(
+            [sys.executable, tools / "palette.py", "resolve", path, "--theme", theme],
+            cwd=tmp_path,
+            text=False,
+        )
+        assert code == 0 and out == drawing(entry[theme] for entry in roles.values()), (
+            err
+        )

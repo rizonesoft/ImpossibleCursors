@@ -217,3 +217,16 @@ def test_round_trip(monkeypatch, failure):
     else:
         run()
         assert calls == [b'old', b'new', b'old']
+
+
+def test_wordmark_refresh(tmp_path, monkeypatch):
+    import base64
+    monkeypatch.setattr(qa,'ART',tmp_path)
+    shutil.copytree(REPO/'identity/src',tmp_path/'src')
+    logo = tmp_path/'logo.svg'
+    logo.write_bytes(b'<svg fill="palette:terminal.prompt"/>')
+    monkeypatch.setattr(sys,'argv',['qa','--refresh-wordmarks'])
+    qa.main()
+    for mode in qa.GROUNDS:
+        page=tmp_path/'src'/f'wordmark-{mode}-bg.html'
+        assert base64.b64encode(b'<svg fill="#40DAF2"/>') in page.read_bytes()

@@ -86,7 +86,7 @@ def read(path=ROOT / "palette.json"):
 
 def paint_value(value):
     # Paint servers can carry a solid fallback after the reference.
-    return re.sub(r"^url\(#[^()]+\)(?:\s+|$)", "", value)
+    return re.sub(r"^url\(#[^()]+\)(?:\s+|$)", "", value.strip())
 
 
 def extract():
@@ -300,14 +300,16 @@ def transform(svg, lookup):
             value = paint_value(attrs[i + 1])
             if value in ("none", ""):
                 continue
+            key = value.upper() if value.startswith("#") else value
+            raw = attr[3].rstrip()
             require(
-                attr[3].decode() == attrs[i + 1] and value in lookup,
-                f"unknown paint {value}",
+                raw.endswith(value.encode()) and key in lookup, f"unknown paint {value}"
             )
+            end = attr.start(3) + len(raw)
             pieces.extend(
-                (svg[cursor : attr.end(3) - len(value)], lookup[value].encode())
+                (svg[cursor : end - len(value.encode())], lookup[key].encode())
             )
-            cursor = attr.end(3)
+            cursor = end
 
     def refuse_doctype(*_):
         raise ValueError("SVG doctypes are unsupported")
