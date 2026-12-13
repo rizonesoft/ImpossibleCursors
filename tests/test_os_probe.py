@@ -780,3 +780,31 @@ def test_transport_cause(message, reason):
     import os_probe
     diagnostic = f"fatal: unable to access 'private-fixture-marker': {message}"
     assert os_probe.fetch_reason(diagnostic.encode(), 128) == reason
+
+
+@pytest.mark.parametrize("cause,reason", [
+    ("Host key verification failed.", "host key verification failed"),
+    ("ssh: Could not resolve hostname certificate.example: Temporary failure in name resolution", "host lookup failed"),
+    ("ssh: connect to host certificate.example port 22: Connection timed out", "connection timed out"),
+    ("ssh: connect to host certificate.example port 22: Network is unreachable", "network unreachable"),
+    ("git@certificate.example: Permission denied (publickey).", "access denied"),
+    ("fatal: unable to access 'https://certificate.example/path': Failed to connect to certificate.example port 443: Connection timed out", "connection timed out"),
+    ("fatal: unable to access 'https://certificate.example/path': SSL certificate problem: certificate has expired", "certificate expired"),
+    ("fatal: unable to access 'https://certificate.example/path': Could not resolve proxy: private", "proxy lookup failed"),
+    ("fatal: unable to access 'https://certificate.example/path': Recv failure: Connection reset by peer", "connection reset"),
+    ("fatal: 'private certificate' does not appear to be a git repository", "remote repository unavailable"),
+    ("error: cannot lock ref 'refs/remotes/origin/main': Read-only file system", "read-only file system"),
+    ("fatal: unable to create 'private': No space left on device", "no disk space"),
+])
+@pytest.mark.parametrize("summary_first", [True, False])
+def test_transport_diagnosis_uses_cause_not_context(cause, reason, summary_first):
+    import os_probe
+    summary = "fatal: Could not read from remote repository."
+    records = [summary, cause] if summary_first else [cause, summary]
+    assert os_probe.fetch_reason("\n".join(records).encode(), 128) == reason
+
+
+def test_unrecognized_transport_never_quotes_private_fields():
+    import os_probe
+    message = b"fatal: unable to access 'https://certificate.example/HTTP 503': private-fixture-marker"
+    assert os_probe.fetch_reason(message, 128) == 'unrecognized transport error (Git exit 128)'
