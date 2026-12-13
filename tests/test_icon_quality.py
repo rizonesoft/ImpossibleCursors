@@ -559,7 +559,8 @@ def test_opaque_joins(name, x, y):
 
 def test_registry_cube_faces_meet():
     # Probe each three-face junction inside the cube, away from the gaps between cubes.
-    tree = qa.ElementTree.parse(REPO / "icons/src/registry_editor.svg")
+    from tools.palette import resolve
+    tree = qa.ElementTree.fromstring(resolve((REPO / "icons/src/registry_editor.svg").read_bytes()))
     tops = tree.findall(".//{*}polygon[@fill='url(#registry_editor-rfl0) #5EEAD4']")
     assert len(tops) == 26
     for size in (96, 128, 256):

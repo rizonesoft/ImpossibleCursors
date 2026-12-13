@@ -150,3 +150,15 @@ def test_two_clean_rebuilds(family, monkeypatch):
     monkeypatch.setattr(tool,'build',rebuild)
     tool.replay(assets,original,None)
     assert absent == [list(NAMES),list(NAMES)]
+
+
+def test_palette_change_invalidates_shortcut(family, monkeypatch):
+    original = family.qa.light_svg
+    def recolor(svg):
+        data = original(svg)
+        return data.replace(b'#5CE6F7', b'#000000') if b'badge-boot-tcg' in svg else data
+    monkeypatch.setattr(family.qa, 'light_svg', recolor)
+    path = family.ART/'boot-tcg.ico'
+    before = path.read_bytes()
+    family.build(family.ART)
+    assert path.read_bytes() != before

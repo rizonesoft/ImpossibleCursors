@@ -35,6 +35,7 @@ deletions and renames included, read from the index, not the working tree. Exit 
 import argparse
 import io
 import itertools
+import json
 import os
 import signal
 import math
@@ -531,6 +532,9 @@ SCALE, SPREAD = 8, 64
 def render(svg, size):
     from PIL import Image
 
+    if "palette:" in svg:
+        from palette import resolve
+        svg = resolve(svg.encode()).decode()
     with subprocess.Popen(["rsvg-convert", "-w", str(size), "-h", str(size)], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, start_new_session=True) as proc:
         try:
@@ -590,8 +594,11 @@ def main(argv=None):
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args(argv)
     problems, counts = [], {}
+    roles = None
     for where in FOLDERS:
         files, read, touched = from_index(args.root, where) if args.staged else from_tree(args.root, where)
+        if args.staged and where == "icons/src" and git(args.root, "diff", "--cached", "--name-only", "--", "palette.json"):
+            touched = files
         icons = set()
         for f in sorted(touched if touched is not None else files):
             match = NAME.fullmatch(f)
@@ -604,7 +611,20 @@ def main(argv=None):
         for icon in sorted(icons):
             if icon in present:  # otherwise the whole family was removed in this commit
                 drawings = {f: read(f) for f in (f"{icon}.svg", f"{icon}.16.svg", f"{icon}.24.svg")}
-                problems += check_family(icon, drawings.get)
+                for filename, text in drawings.items():
+                    if text and "palette:" in text:
+                        from palette import resolve, unique
+                        try:
+                            if roles is None:
+                                data = (git(args.root, "show", ":palette.json") if args.staged else
+                                        (args.root / "palette.json").read_bytes())
+                                roles = json.loads(data, object_pairs_hook=unique)["roles"]
+                            drawings[filename] = resolve(text.encode(), "light", roles).decode()
+                        except (KeyError, ValueError, TypeError, subprocess.CalledProcessError) as error:
+                            problems.append(f"palette: {where}/{filename}: {error}")
+                            break
+                else:
+                    problems += check_family(icon, drawings.get)
                 if args.measure and all(drawings.values()):
                     for size in SMALL:
                         try:

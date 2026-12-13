@@ -48,6 +48,8 @@ def test_extraction():
         assert blobs.read(1) == b"\n"
         for node in ET.fromstring(svg).iter():
             for attr, value in node.attrib.items():
+                if value.startswith("url(#") and ") " in value:
+                    value = value.split()[-1]
                 if re.fullmatch("#[0-9A-F]{6}", value) or attr.endswith("opacity"):
                     expected.setdefault(attr, {}).setdefault(value, set()).add(path)
     expected = {

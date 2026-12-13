@@ -1,5 +1,6 @@
 """Verify portable OS identity evidence or replay the source and pinned OS consumer."""
 import argparse
+import base64
 import ctypes
 from contextlib import contextmanager
 from hashlib import sha256
@@ -86,6 +87,21 @@ def picture(browser, folder):
         page.close()
 
 
+def light_svg(data):
+    if b'palette:' not in data:
+        return data
+    if __package__:
+        from .palette import resolve
+    else:
+        from palette import resolve
+    return resolve(data)
+
+
+def logo_uri():
+    svg = light_svg((ART/'logo.svg').read_bytes())
+    return b'data:image/svg+xml;base64,' + base64.b64encode(svg)
+
+
 def wordmarks(folder=None):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
@@ -151,6 +167,11 @@ def consumer(images, sources, folder):
         data = read(target)
         baseline[target] = data
         candidate[target] = (ART/path).read_bytes()
+        if path == 'logo.svg':
+            candidate[target] = light_svg(candidate[target])
+        if path.endswith('.html'):
+            expected = data.replace(b'src="../logo.svg"', b'src="' + logo_uri() + b'"')
+            require(expected != data and candidate[target] == expected, f'{path}: changed wordmark template')
         before = pinned(ROOT, BASE, f'identity/{path}')
         require(data == before, f'OS resources/{rel} differs from baseline')
         if path.endswith('.png'):
@@ -165,7 +186,7 @@ def consumer(images, sources, folder):
             require(image.crop(box).tobytes() == images[name].crop(box).tobytes(), f'{name}: lettering drift')
         print(f'{name}: {count} gaps to zero', file=sys.stderr)
     changed = [key for key in baseline if baseline[key] != candidate[key]]
-    require(len(changed) == 10 and not any(p.endswith('.html') for p in changed), 'identity change set')
+    require(len(changed) == 12 and sum(p.endswith('.html') for p in changed) == 2, 'identity change set')
     outputs = {key: read(key) for key in ('src/kernel/os_logo.c', 'include/kernel/os_logo.h')}
     rehearse(read('tools/convert_icon.py'), outputs, baseline, candidate, original, images)
 
@@ -275,7 +296,7 @@ def gaps(image):
 def render(images, sources, folder):
     for n in SIZES:
         name = f'os_logo_{n}'
-        png = subprocess.check_output(['rsvg-convert', '-w', str(n), ART/'logo.svg'])
+        png = subprocess.check_output(['rsvg-convert', '-w', str(n)], input=light_svg((ART/'logo.svg').read_bytes()))
         require(Image.open(io.BytesIO(png)).convert('RGBA').tobytes() == images[name].tobytes(), f'{name}: SVG disparity')
     for name, image in wordmarks(folder):
         require(image.tobytes() == images[name].tobytes(), f'{name}: HTML disparity')

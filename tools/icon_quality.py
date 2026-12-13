@@ -80,6 +80,11 @@ def measure(root, name, size, digests, directory="apps"):
         return data
 
     data = read("icons", source)
+    # The file check above covers the stored XML. Inspection measurements
+    # describe the resolved input that produced the observed pixels.
+    if b"palette:" in data:
+        from palette import resolve
+        data = resolve(data)
     image = Image.frombytes("RGBA", (size, size), b"".join(render(data.decode(), size)))
     if export:
         png = read("icons/color", export)
@@ -92,7 +97,7 @@ def measure(root, name, size, digests, directory="apps"):
     if not box:
         raise ValueError(f"blank {name} at {size}")
     x, y, right, bottom = box
-    row = dict(name=name, size=size, source=source, export=export, source_sha256=digests[source],
+    row = dict(name=name, size=size, source=source, export=export, source_sha256=sha256(data).hexdigest(),
                export_sha256=digests.get(export), pixels_sha256=sha256(image.tobytes()).hexdigest(),
                x=x, y=y, right=right, bottom=bottom, clearance=min(x, y, size-right, size-bottom),
                weight=round(ImageStat.Stat(alpha).mean[0] / 255, 5))

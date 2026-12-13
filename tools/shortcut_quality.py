@@ -31,7 +31,7 @@ HEADER = struct.pack('<3H', 0, 1, len(SIZES))
 
 
 def render(svg, size):
-    return subprocess.check_output(['rsvg-convert', '-w', str(size), '-h', str(size)], input=svg)
+    return subprocess.check_output(['rsvg-convert', '-w', str(size), '-h', str(size)], input=qa.light_svg(svg))
 
 
 def encode(pngs):
@@ -78,13 +78,15 @@ def read(path):
 
 def build(folder):
     record = REPORT.with_suffix('.json')
-    known = json.loads(read(record))['files'] if record.exists() else {}
+    baseline = json.loads(read(record)) if record.exists() else {}
+    known = baseline.get('files', {})
     for name in NAMES:
         svg = read(folder/f'{name}.svg')
         path = folder/f'{name}.ico'
         previous = read(path) if path.exists() or path.is_symlink() else None
         if (previous and qa.digest(previous) == known.get(path.name)
-                and qa.digest(svg) == known.get(name+'.svg')):
+                and qa.digest(svg) == known.get(name+'.svg')
+                and qa.digest(qa.light_svg(svg)) == baseline.get('resolved', {}).get(name+'.svg')):
             continue
         data = encode([render(svg,n) for n in SIZES])
         if previous != data:
@@ -122,12 +124,12 @@ def badge_only(svg):
 
 
 def validate_sources(assets, logo, original):
-    prefix = logo.removesuffix(b'\n').removesuffix(b'</svg>')
+    prefix = qa.light_svg(logo).removesuffix(b'\n').removesuffix(b'</svg>')
     for name in NAMES:
         path = name+'.svg'
         _, marker, badge = original[path].partition(BADGE)
         qa.require(marker and badge.startswith(name.encode()+b'"') and
-                   assets[path] == prefix + marker + badge, f'{path}: logo or pinned badge changed')
+                   qa.light_svg(assets[path]) == prefix + marker + badge, f'{path}: logo or pinned badge changed')
 
         for n in SIZES:
             qa.require(render(badge_only(assets[path]),n) == render(badge_only(original[path]),n),
@@ -187,6 +189,7 @@ def main():
             validate_sources(assets, logo, original)
             before = replay(assets, original, folder)
         files = {k:qa.digest(v) for k,v in assets.items()}
+        resolved = {k:qa.digest(qa.light_svg(v)) for k,v in assets.items() if k.endswith('.svg')}
         if args.check:
             saved = json.loads(read(REPORT.with_suffix('.json')))
             for key, row in views.items():
@@ -197,6 +200,7 @@ def main():
                 qa.require(all(recorded.get(k) == v for k,v in row.items()), f'{key}: stale observation')
                 qa.require(recorded.get('verdict') == ('limited detail' if key.split('/')[1] in ('16','24')
                            else 'keep') and recorded.get('observation'), f'{key}: verdict')
+            qa.require(resolved == saved.get('resolved'), 'stale resolved shortcut')
             qa.require(files == saved['files'] and qa.digest(logo) == saved['logo'], 'stale inventory')
             report = read(REPORT)
             lock = qa.digest(json.dumps(saved['views'],sort_keys=True).encode())
@@ -206,7 +210,7 @@ def main():
             if args.render:
                 for key,row in views.items():
                     row['original'] = before[key]
-            print(json.dumps(dict(files=files, logo=qa.digest(logo), views=views),indent=2))
+            print(json.dumps(dict(files=files, resolved=resolved, logo=qa.digest(logo), views=views),indent=2))
         if args.render:
             checkout = subprocess.check_output([sys.executable,ROOT/'tools/os_probe.py','locate'],text=True).strip()
             for path in FILES:

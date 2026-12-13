@@ -5317,6 +5317,8 @@
         "icons/src/recycle_bin_full.svg"
       ],
       "#0F766E": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
         "icons/src/registry_editor.svg"
       ],
       "#2886E9": [
@@ -5373,6 +5375,16 @@
       ],
       "#F59E0B": [
         "identity/shortcuts/boot-whpx.svg"
+      ],
+      "#14B8A6": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg"
+      ],
+      "#5EEAD4": [
+        "icons/src/registry_editor.16.svg",
+        "icons/src/registry_editor.24.svg",
+        "icons/src/registry_editor.svg"
       ]
     },
     "fill-opacity": {
