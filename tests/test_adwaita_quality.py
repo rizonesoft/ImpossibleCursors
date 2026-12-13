@@ -60,7 +60,10 @@ def test_unknown_visual_decision():
 
 def test_tip_distances():
     for name in ['copy', 'no-drop']:
-        assert [qa.geometry(f)[0] for f in qa.frames(name, (REPO / 'cursors' / name).read_bytes())] == [2, 3, 4, 5, 6]
+        for frame in qa.frames(name, (REPO / 'cursors' / name).read_bytes()):
+            alpha = frame.image.getchannel('A')
+            tip = next(i for i, value in enumerate(alpha.tobytes()) if value >= 128)
+            assert (frame.x, frame.y) == (tip % frame.size, tip // frame.size)
 
 
 def test_missing_installed_shapes(tmp_path):
@@ -134,7 +137,7 @@ def test_portable_exception_report(tmp_path):
     code, _, err = run_tree(cmd, cwd=tmp_path, env=env)
     assert code == 0, err
     report = quality/'linux.md'
-    report.write_text(report.read_text().replace('| copy | Upstream |', '| copy | Reviewed |'))
+    report.write_text(report.read_text().replace('| copy | Reviewed |', '| copy | Upstream |'))
     code, _, err = run_tree(cmd, cwd=tmp_path, env=env)
     assert code != 0 and 'copy: contradictory visual decision' in err
 

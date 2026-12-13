@@ -1,42 +1,46 @@
 # Mac cursors
 
-The [native and enlarged comparisons](mac-corrections.png) show ten corrections against `11a4576`. Six click targets moved by one pixel on each axis at 96 px. Four shadows now fall down the screen at all five sizes. The aliases bring the total to 30 updated files out of 59. No consumer path, licence or other theme changed.
+The [native and enlarged comparisons](mac-corrections.png) show the earlier ten corrections against `11a4576`. Six click targets moved by one pixel on each axis at 96 px. Four shadows now fall down the screen at all five sizes. The aliases bring the total to 30 updated files out of 59. No consumer path, licence or other theme changed.
+
+## December 2026 visual review
+
+I checked every drawing and loop frame against `ef05f6f` at all five sizes on both grounds. Eleven drawings account for sixteen changed exports including aliases. The two text shapes now extend equally on either side of the notch. Help, Alias and Context Menu have white outer edges on dark backgrounds. Both wheels use overlapping sectors over a blue disc to keep white out of the spoke seams. The outer rim stays fixed as the eight sectors rotate 30 degrees per frame.
 
 ## Views and coverage
 
 The [470 measurements](mac.csv) cover 25 drawings, including 23 stills and two 12-frame loops, at 24, 32, 48, 64 and 96 px. Each row below applies to every frame, size and ground for that name in the CSV. The CSV pass flag covers visibility and structure. The table records the visual decision. The RGB hashes tie the inspection to the decoded exports on #F3F3F3 and #202020.
 
-CSV SHA-256 `c1e275309d9f89ab555e5e04a8feb8b83ab6228ae1b43c73120605fdfbb6fec4`.
+CSV SHA-256 `6a66a37b18e82d0a9901be21bc90a08a3b6821d4ede8e8988a2594a0fba7e67d`.
 
 | Drawing | Verdict | Visual evidence on both grounds |
 | --- | --- | --- |
-| alias | Pass | Bent arrow stays inside the badge. The shadow falls below the tail. |
+| alias | Fixed | The bent arrow clears the right rim. |
 | arrow | Pass | White rim separates the black tip from dark. The lower shadow clears the canvas. |
 | cell | Fixed | Arms meet at the click centre after the 96 px correction. |
 | col-resize | Pass | Central bar stands clear of both arrows with the shadow beneath. |
-| context-menu | Pass | Three menu lines stay separate and the badge leaves the tip open. |
+| context-menu | Fixed | Equal margins surround the menu lines. |
 | copy | Pass | White plus reads inside the green badge without touching its edge. |
 | crosshair | Fixed | Three-pixel bars at 96 px now intersect over the target. |
 | ew-resize | Fixed | Shadow moved from the left edge to below the shaft. |
-| grab | Pass | Fingers remain distinct and the palm anchor stays inside. |
+| grab | Fixed | The palm holds the same (13,15) anchor as the closed hand. |
 | grabbing | Pass | Compact fist differs from the open hand, with a stable palm anchor. |
-| hand | Pass | Index tip remains inside its outline, separated from folded fingers. |
-| help | Pass | Question mark and dot clear the round surround. |
+| hand | Fixed | The (9,1) click point follows the index finger. |
+| help | Fixed | The question mark and its centred dot clear the ring. |
 | move | Pass | Four balanced points remain distinct against the lower shadow. |
 | nesw-resize | Fixed | Lower-left shadow now falls straight down. Both tips stay clear. |
-| no-drop | Pass | Small slash remains distinct from the pointer. |
-| not-allowed | Pass | White edges outline the ring and diagonal without closing the openings. |
+| no-drop | Fixed | The white backing isolates the slash from the arrow shadow. |
+| not-allowed | Fixed | The diagonal meets the ring without seams. |
 | ns-resize | Pass | Tips align with the central shaft and the lower shadow stays clear. |
 | nwse-resize | Fixed | Lower-right shadow now falls straight down. Tips still align. |
-| progress | Pass | Disc clears the click tip and stays within the canvas through the wrap. |
+| progress | Fixed | The wheel turns without white gaps between sectors. |
 | row-resize | Fixed | Bar and both arrows now cast down together without closing the gaps. |
 | text | Fixed | Central notch meets the 96 px hotspot and both ends stay distinct. |
 | vertical-text | Fixed | Rotated notch meets the 96 px hotspot on the horizontal stroke. |
-| wait | Pass | Disc stays centred with a continuous rim and 6 px minimum clearance. |
+| wait | Fixed | The eight coloured sectors meet at a steady centre. |
 | zoom-in | Fixed | Click pixel now bisects both three-pixel bars at 96 px. |
 | zoom-out | Fixed | Click pixel now bisects the minus bar at 96 px. |
 
-The least peak luminance-channel differences were 165 on light (24 px wait) and 180 on dark (24 px ew-resize). Every frame retained at least 24 solid pixels. Small fractional diagonals soften without losing an edge. Rendering each SVG with a padded viewBox of `-4 -4 40 40` at 5/4 size left the outer margin empty on all 235 renders. At 24 px the progress pointer touches the first pixel but its disc is inset. Each loop has 12 distinct frames of 60 ms, advancing 30 degrees per frame through the wrap. Wait holds the 32-grid centre at (16,16). Progress keeps the arrow anchor at (1,1).
+The least peak luminance-channel differences were 175 on light (24 px wait) and 180 on dark (24 px ew-resize). Every frame retained at least 24 solid pixels. Small fractional diagonals soften without losing an edge. Rendering each SVG with a padded viewBox of `-4 -4 40 40` at 5/4 size left the outer margin empty on all 235 renders. At 24 px the progress pointer touches the first pixel but its disc is inset. Each loop has 12 distinct frames of 60 ms, advancing 30 degrees per frame through the wrap. Wait holds the 32-grid centre at (16,16). Progress keeps the arrow anchor at (1,1).
 
 ## Corrections
 

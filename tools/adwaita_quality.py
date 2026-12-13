@@ -21,7 +21,7 @@ SIZES = (24, 32, 48, 64, 96)
 GUEST = ('default', 'pointer', 'text', 'fleur', 'sb_v_double_arrow', 'sb_h_double_arrow',
          'bd_double_arrow', 'fd_double_arrow', 'progress', 'crosshair', 'not-allowed')
 NOTICE = '51f83b2b4e9ed2beebc9b8eed2ecad29314a58ed8c5184b22ad8f9df703d3ce5'
-FILES = '9cae2f9165a2bb921ef33c517c039d0553e0bf8f04dd9bd6b342d28baacd77d4'
+FILES = '40d278a55b4404c7e4221ec84c1fcfe7c092803327e8e3cd0034a3d229ca96dc'
 IMAGE = 0xfffd0002
 
 
@@ -182,7 +182,15 @@ def guest_check(root):
             file.parent.mkdir(exist_ok=True, parents=True)
             data = subprocess.check_output(['git', '-C', checkout, 'show', f'{OS}:{path}'])
             if path != 'Makefile':
-                require(data == (root/'cursors'/file.name).read_bytes(), path)
+                expected = bytearray(data)
+                # Only the vertical hotspot differs from the pinned OS import.
+                if file.name in ('copy', 'no-drop'):
+                    for i, frame in enumerate(frames(file.name, data)):
+                        pos = struct.unpack_from('<I', data, 24 + 12*i)[0]
+                        alpha = frame.image.getchannel('A')
+                        tip = next(y for y in range(frame.size) if alpha.getpixel((frame.x, y)) >= 128)
+                        struct.pack_into('<I', expected, pos + 28, tip)
+                require(expected == (root/'cursors'/file.name).read_bytes(), path)
             file.write_bytes(data)
         subprocess.run(['make', 'sysroot-cursors'], cwd=tree, env=make_env(), check=True)
         folder = tree/'build/sysroot/Impossible/System/Cursors'
