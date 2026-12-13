@@ -73,6 +73,8 @@ def sources(root, key, spec):
 def layout(key, spec, inputs):
     files, paths, roles, finished, neighbours = inputs
     converter = shutil.which('rsvg-convert')
+    if not converter:
+        raise ValueError('Install librsvg2-bin for rsvg-convert')
     lookup = {theme: palette.theme_lookup(theme, roles) for theme in score.GROUNDS}
     draft = paths[key]
     if draft.parent.name == 'drafts':

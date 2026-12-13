@@ -52,6 +52,18 @@ def crop(image, x, y, size):
     return image.crop((x-size//2, y-size//2, x+size//2, y+size//2)).tobytes()
 
 
+def reference(size, width, colour, ground, edge=False):
+    # Render the literal fixture directly, independent of source selection and sheet layout.
+    import check_icons
+    svg = square('#%02X%02X%02X' % colour).replace(b'36', str(width).encode())
+    rows = check_icons.render(svg.decode(), size)
+    art = Image.frombytes('RGBA', (size, size), b''.join(rows))
+    canvas = Image.new('RGBA', (size, size), (ground,)*3)
+    if edge:
+        canvas.paste('white', (size//2, 0, size, size))
+    return Image.alpha_composite(canvas, art).convert('RGB').tobytes()
+
+
 def test_all_views_and_revision(repo):
     from test_validate import BLUE
     file = repo / 'palette.json'
@@ -81,10 +93,13 @@ def test_all_views_and_revision(repo):
                     expected.paste(colour, (start,start,start+side,start+side))
                     assert crop(sheet,x,y,size) == expected.tobytes()
                 else:
+                    assert crop(sheet,x,y,20) == reference(20,24,colour,ground)
                     assert sheet.getpixel((x+3,y)) == (ground,)*3
                     assert sheet.getpixel((x+1,y)) == colour
             for i, size in enumerate((16,20,24,32,48)):
                 x = 849+i*58
+                width = {16:30, 20:24, 24:24}.get(size, 36)
+                assert crop(sheet,x,368+offset,size) == reference(size,width,colour,ground,edge=True)
                 assert sheet.getpixel((x-1, 341+offset)) == (ground,)*3
                 assert sheet.getpixel((x, 341+offset)) == (255,)*3
                 assert sheet.getpixel((x, 368+offset)) == colour
@@ -120,7 +135,9 @@ def test_neighbours_and_closest(repo):
                     tile.paste((255,30*i,0) if i else (33,133,230), (size//8,)*2 + (7*size//8,)*2)
                     assert crop(image,x+92*i,y,size) == tile.tobytes()
             assert crop(image,703,y,16) == crop(image,32,y-216,16)
-            assert image.getpixel((751,y)) == (34 if y == 368 else 35, 133, 230)
+            colour = (34 if y == 368 else 35, 133, 230)
+            assert image.getpixel((751,y)) == colour
+            assert crop(image,751,y,16) == reference(16,36,colour,243 if y == 368 else 32)
 
 
 def test_errors(repo):
@@ -260,3 +277,28 @@ def test_draft_converters(repo, monkeypatch):
 def test_app_category(repo):
     write_family(repo, 'app_new', 'palette:logo.blue.dark', category='folder')
     run(repo, 'app_new', error='category')
+
+
+def test_missing_renderer(repo, monkeypatch):
+    import sheet
+    import contract
+    run(repo)
+    old = path(repo).read_bytes()
+    (repo / 'icons/src/sample.16.svg').write_bytes(square('palette:logo.blue.dark'))
+    folder = repo / 'bin'
+    folder.mkdir()
+    (folder / 'magick').symlink_to(shutil.which('magick') or shutil.which('convert'))
+    run(repo, error='rsvg-convert', env=dict(os.environ, PATH=str(folder)))
+    assert path(repo).read_bytes() == old
+    run(repo)
+    assert path(repo).read_bytes() != old
+
+    import icon_engine
+    import render
+    monkeypatch.setattr(icon_engine, 'ROOT', repo)
+    monkeypatch.setattr(render, 'ROOT', repo)
+    spec, _ = contract.load(repo)
+    inputs = sheet.sources(repo, 'sample', spec)
+    monkeypatch.setenv('PATH', str(folder))
+    with pytest.raises(ValueError, match='rsvg-convert'):
+        sheet.layout('sample', spec, inputs)
