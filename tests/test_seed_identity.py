@@ -128,6 +128,7 @@ def test_family_edits(small):
         ('folder.py', 'manila.highlight', 'paper.white', FOLDERS),
         ('glyph.py', 'folder.glyph.top', 'paper.white', FOLDERS - {'folder_open', 'folder_closed'}),
         ('document.py', 'neutral.748', 'paper.white', PAGES),
+        ('mark.py', ' fill="', ' fill-opacity=".4" fill="', PAGES - {'file_default'}),
         ('paper.json', 'paper.facet.210', 'paper.white', {BIN}),
     ]:
         before = assets(small)
