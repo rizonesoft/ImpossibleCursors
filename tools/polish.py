@@ -149,30 +149,39 @@ def record(key, spec):
     reasons = score.reasons(key, rejection)
     attempt = len(reasons) + 1
     last = rounds[-1] if rounds else None
-    capped = last and last['failed'] and last['round'] == CAP
-    if capped or (last and last['attempt'] == attempt and not last['failed']):
-        # Recovery belongs to the accepted drawing, even if the artist moved it.
-        files = engine.mapping(last['score']['inputs'])
-        app = key.removeprefix('app_') + '.svg'
-        filename = app if key.startswith('app_') and 'icons/apps/' + app in files else key + '.svg'
-    else:
-        inputs = score.snapshot(key, spec)
-        filename = inputs[1][key].name
-    recovery = annotated(guide, key, last['failed'] if capped else None, filename=filename)
-    if last and copy != prior:
-        engine.publish(mirror, copy, prior)
-        copy = prior
-    if capped:
-        engine.publish(GUIDE, guide, recovery)
-        raise ValueError('cap reached after five rounds')
     if last:
         past = last['score']['rejections']
         require(reasons[: len(past)] == past, 'rejection history changed')
-    if last and last['attempt'] != attempt:
-        require(not last['failed'] and last['attempt'] + 1 == attempt, 'invalid attempt transition')
-        last = None
+        new_attempt = last['attempt'] != attempt
+        if new_attempt:
+            require(not last['failed'] and last['attempt'] + 1 == attempt, 'invalid attempt transition')
+
+        # Recover the accepted record before resolving the next drawing.
+        capped = last['failed'] and last['round'] == CAP
+        if copy != prior or capped:
+            files = engine.mapping(last['score']['inputs'])
+            candidates = [f'icons/src/{key}.svg', f'icons/drafts/{key}.svg']
+            if key.startswith('app_'):
+                candidates.append(f'icons/apps/{key[4:]}.svg')
+            matches = [path for path in candidates if digest(files.get(path))]
+            require(len(matches) == 1, 'invalid recorded drawing association')
+            recovery = annotated(
+                guide, key, last['failed'] if capped else None, filename=matches[0].split('/')[-1]
+            )
+            require(read(canonical) == prior and read(GUIDE) == guide, 'polish history or guide changed')
+            if copy != prior:
+                engine.publish(mirror, copy, prior)
+                copy = prior
+            if capped:
+                engine.publish(GUIDE, guide, recovery)
+                raise ValueError('cap reached after five rounds')
+        if new_attempt:
+            last = None
     require(not last or last['round'] < CAP, 'cap reached after five rounds')
     require(not last or last['failed'], 'already passed')
+    inputs = score.snapshot(key, spec)
+    filename = inputs[1][key].name
+    annotated(guide, key, filename=filename)
     number = last['round'] + 1 if last else 1
     artifacts = {suffix: read(prefix + suffix) for suffix in ('score.json', 'sheet.png', 'judgement.json')}
     item = engine.mapping(engine.parse(artifacts['judgement.json'], 'judgement'), SUBMISSION)

@@ -381,12 +381,7 @@ def test_wrong_drawing_refused(draft):
 
 
 def test_app_filename(draft):
-    for suffix in ('', '.16', '.24'):
-        (draft / f'icons/src/sample{suffix}.svg').rename(draft / f'icons/apps/browser{suffix}.svg')
-    path = draft / 'icons/status.json'
-    records = json.loads(path.read_bytes())
-    records['app_browser'] = dict(records.pop('sample'), category='app')
-    path.write_text(json.dumps(records))
+    application(draft)
     (draft / GUIDE).write_text(part_new.HEADER + '| app_browser | `browser.svg` | T1 | 2026-12-14 |\n')
     prepare(draft, key='app_browser')
     assert 'revise' in polish(draft, key='app_browser')
@@ -406,3 +401,177 @@ def test_app_filename(draft):
     assert (draft / GUIDE).read_bytes() == capped
     assert (draft / 'build/icons/app_browser.polish.json').read_bytes() == history.read_bytes() == prior
     polish(draft, 'cap reached', key='app_browser')
+
+
+def application(draft):
+    for suffix in ('', '.16', '.24'):
+        (draft / f'icons/src/sample{suffix}.svg').rename(draft / f'icons/apps/browser{suffix}.svg')
+    path = draft / 'icons/status.json'
+    records = json.loads(path.read_bytes())
+    records['app_browser'] = dict(records.pop('sample'), category='app')
+    path.write_text(json.dumps(records))
+    (draft / GUIDE).write_text(part_new.HEADER + '| app_browser | browser.svg | T1 | 2026-12-14 |\n')
+
+
+def set_tile(draft, key, category):
+    from parts import Part, compose
+
+    path = draft / f'icons/drafts/{key}.json'
+    record = json.loads(path.read_bytes())
+    record['definition']['parts'][0]['params'] = {'category': category}
+    path.write_text(json.dumps(record))
+    path.with_suffix('.svg').write_text(compose(key, Part('tile', category=category)))
+
+
+@pytest.mark.parametrize('key', ['first_tile', 'app_browser'])
+@pytest.mark.parametrize('n', [1, 2])
+def test_interrupted_mirror(draft, key, n, monkeypatch):
+    import icon_engine
+    import polish as recorder
+    import render
+
+    import reconcile
+
+    if key == 'first_tile':
+        floor(draft, key)
+        main = draft / 'icons/drafts/first_tile.svg'
+        (draft / GUIDE).write_text(part_new.HEADER + '| first_tile | first_tile.svg | T2 | 2026-12-14 |\n')
+    else:
+        application(draft)
+        main = draft / 'icons/apps/browser.svg'
+
+    def change(number):
+        if key == 'first_tile':
+            set_tile(draft, key, ('system', 'files', 'tools')[number - 1])
+        else:
+            main.write_bytes(square().replace(b'36', str(36 - number).encode()))
+
+    canonical = draft / f'icons/polish/{key}.json'
+    prefix = draft / 'build/icons'
+    mirror = prefix / f'{key}.polish.json'
+    if n == 2:
+        change(1)
+        prepare(draft, 1, key=key)
+        polish(draft, key=key)
+    change(n)
+    doc = prepare(draft, n, key=key)
+    guide = (draft / GUIDE).read_bytes()
+    prior = mirror.read_bytes() if mirror.exists() else None
+    original = reconcile.os.link if n == 1 else reconcile.rename_atomic
+
+    def interrupt(source, target, *args, **kwargs):
+        if target.name == mirror.name:
+            assert source.read_bytes() == canonical.read_bytes()
+            raise OSError('interrupted copy')
+        return original(source, target, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(icon_engine, 'ROOT', draft)
+        patch.setattr(render, 'ROOT', draft)
+        if n == 1:
+            patch.setattr(reconcile.os, 'link', interrupt)
+        else:
+            patch.setattr(reconcile, 'rename_atomic', interrupt)
+        with pytest.raises(OSError, match='interrupted copy'):
+            recorder.run(key)
+    assert (mirror.read_bytes() if mirror.exists() else None) == prior
+    accepted = canonical.read_bytes()
+    assert len(json.loads(accepted)['rounds']) == n
+    doc['round'] += 1
+    (prefix / f'{key}.judgement.json').write_text(json.dumps(doc))
+    moved = draft / 'moved.svg'
+    main.rename(moved)
+    for _ in range(2):
+        output = polish(draft, 'missing' if key == 'app_browser' else 'incomplete draft', key)
+        assert key in output
+        assert mirror.read_bytes() == canonical.read_bytes() == accepted
+        assert (draft / GUIDE).read_bytes() == guide
+    moved.rename(main)
+    change(n + 1)
+    polish(draft, 'stale', key)
+    prepare(draft, n + 1, key=key)
+    polish(draft, key=key)
+    polish(draft, 'expected round', key)
+    assert len(json.loads(canonical.read_bytes())['rounds']) == n + 1
+    assert canonical.read_bytes() == mirror.read_bytes()
+
+
+def test_changed_association(draft):
+    key = 'app_browser'
+    application(draft)
+    prepare(draft, key=key)
+    polish(draft, key=key)
+    mirror = draft / 'build/icons/app_browser.polish.json'
+    original = mirror.read_bytes()
+    mirror.unlink()
+    status = draft / 'icons/status.json'
+    records = json.loads(status.read_bytes())
+    del records[key]
+    status.write_text(json.dumps(records))
+    for path in (draft / 'icons/apps').glob('browser*.svg'):
+        path.unlink()
+    floor(draft, key)
+    record = draft / 'icons/drafts/app_browser.json'
+    record.write_text(json.dumps(dict(json.loads(record.read_bytes()), category='app')))
+    prepare(draft, 2, key=key)
+    old = (draft / GUIDE).read_bytes()
+    result = polish(draft, 'expected app_browser.svg', key)
+    assert 'lists browser.svg' in result
+    assert (draft / GUIDE).read_bytes() == old
+    assert mirror.read_bytes() == (draft / 'icons/polish/app_browser.json').read_bytes() == original
+
+
+@pytest.mark.parametrize('problem', ['divergent', 'link', 'concurrent', 'guide', 'canonical'])
+def test_recovery_conflicts(draft, problem, monkeypatch):
+    import icon_engine
+    import polish as recorder
+    import render
+
+    import reconcile
+
+    prepare(draft)
+    polish(draft)
+    canonical, mirror = draft / HISTORY, draft / (BUILD + 'polish.json')
+    if problem == 'divergent':
+        history = json.loads(canonical.read_bytes())['rounds']
+        history[0]['revision'] = 'independent save'
+        mirror.write_bytes(recorder.encode('sample', history))
+    elif problem == 'link':
+        mirror.unlink()
+        mirror.symlink_to(canonical)
+    else:
+        revise(draft, 2)
+        prepare(draft, 2)
+        previous = mirror.read_bytes()
+        polish(draft)
+        mirror.write_bytes(previous)
+        if problem == 'guide':
+            (draft / GUIDE).write_text(part_new.HEADER + ROW.replace('sample.svg', 'other.svg') + '\n')
+        if problem == 'canonical':
+            canonical.write_bytes(b'{')
+    if problem == 'concurrent':
+        original = reconcile.rename_atomic
+
+        def save(source, target, flags):
+            if target.samefile(mirror) and target.read_bytes() == previous:
+                target.write_bytes(b'concurrent edit')
+            return original(source, target, flags)
+
+        monkeypatch.setattr(reconcile, 'rename_atomic', save)
+    before = canonical.read_bytes(), (draft / GUIDE).read_bytes(), mirror.read_bytes()
+    monkeypatch.setattr(icon_engine, 'ROOT', draft)
+    monkeypatch.setattr(render, 'ROOT', draft)
+    with pytest.raises(
+        ValueError,
+        match={
+            'divergent': 'conflicting',
+            'link': 'unsafe',
+            'concurrent': 'conflict',
+            'guide': 'other.svg',
+            'canonical': 'polish history',
+        }[problem],
+    ):
+        recorder.run('sample')
+    assert canonical.read_bytes() == before[0] and (draft / GUIDE).read_bytes() == before[1]
+    assert mirror.read_bytes() == (b'concurrent edit' if problem == 'concurrent' else before[2])
+    assert mirror.is_symlink() == (problem == 'link')
