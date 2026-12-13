@@ -79,6 +79,27 @@ class Clock:
             raise NotMet("deadline: the probe ran out of time")
 
 
+def fetch_reason(stderr, code):
+    """Return only fixed descriptions. Transport stderr can contain private URLs."""
+    text = stderr.lower()
+    for markers, cause in (
+        ((b"authentication failed", b"could not read username"), "authentication failed"),
+        ((b"permission denied", b"access denied", b"error: 403"), "access denied"),
+        ((b"does not appear to be a git repository", b"repository not found"), "remote repository unavailable"),
+        ((b"couldn't find remote ref",), "remote branch main missing"),
+        ((b"could not resolve", b"name or service not known"), "host lookup failed"),
+        ((b"certificate",), "certificate verification failed"),
+        ((b"connection refused", b"failed to connect"), "connection refused"),
+        ((b"timed out",), "connection timed out"),
+        ((b"cannot lock ref",), "cannot lock local reference"),
+        ((b"no space left",), "no disk space"),
+        ((b"could not read from remote repository",), "cannot read remote repository"),
+    ):
+        if any(marker in text for marker in markers):
+            return cause
+    return f"unrecognized transport error (Git exit {code})"
+
+
 def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):
     """Run git in its own process group; on a timeout kill the whole group. Returns (returncode, stdout bytes).
     A commit id always means its own object (GIT_NO_REPLACE_OBJECTS: `git replace` never substitutes another), and
@@ -98,11 +119,13 @@ def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):
     except OSError as error:
         raise NotMet(f"git could not start: {error}") from None
     try:
-        out, _ = proc.communicate(timeout=limit)
+        out, err = proc.communicate(timeout=limit)
     except subprocess.TimeoutExpired:
         kill_group(proc.pid)
         proc.communicate()
         raise NotMet(f"deadline: git {' '.join(args[:2])} in {cwd} took longer than {limit:.1f} s") from None
+    if proc.returncode and args[0] == "fetch":
+        raise NotMet(f"git fetch failed: {fetch_reason(err, proc.returncode)}")
     return proc.returncode, out
 
 
@@ -418,9 +441,9 @@ def fetch_origin(checkout, url):
         env = {"GIT_CONFIG_SYSTEM": config.name, "GIT_CONFIG_NOSYSTEM": "0",
                f"GIT_CONFIG_KEY_{index}": f"url.{url}.insteadOf", f"GIT_CONFIG_VALUE_{index}": alias,
                "GIT_CONFIG_COUNT": str(index + 1)}
-        code, _ = run_git(["fetch", "--quiet", "origin", MAIN_REFSPEC], checkout, FETCH_SECONDS,
-                          clock, offline=False, extra_env=env)
-        return code
+        env["LC_ALL"] = "C"
+        run_git(["fetch", "--quiet", "origin", MAIN_REFSPEC], checkout, FETCH_SECONDS,
+                clock, offline=False, extra_env=env)
 
 
 def fetch(root):
@@ -454,14 +477,11 @@ def fetch(root):
     fetched = 0
     for name, (checkout, url) in targets:
         try:
-            code = fetch_origin(checkout, url)
+            fetch_origin(checkout, url)
         except (NotMet, OSError) as error:
             failures.append(f"{name}: {error}")
             continue
-        if code != 0:
-            failures.append(f"{name}: git fetch failed")
-        else:
-            fetched += 1
+        fetched += 1
     summary = f"fetched {fetched} of {len(targets)} checkouts"
     # Unattended preflight reports only the last line.
     for failure in failures:

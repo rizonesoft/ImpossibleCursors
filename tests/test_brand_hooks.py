@@ -127,9 +127,9 @@ def test_fetch_preflight(world):
 def test_failed_fetch(world):
     root = world['brand']
     world['os_bare'].rename(world['tmp'] / 'offline')
-    assert 'Impossible OS: git fetch failed' in run_probe(root, 'fetch')[1].splitlines()[-1]
+    assert 'Impossible OS: git fetch failed: remote repository unavailable' in run_probe(root, 'fetch')[1].splitlines()[-1]
     out = checks(root, 'fetch')
-    assert 'FAIL check fetch' in out and 'Impossible OS: git fetch failed' in out, out
+    assert 'FAIL check fetch' in out and 'Impossible OS: git fetch failed: remote repository unavailable' in out, out
 
 
 def test_failed_batch(tmp_path, monkeypatch):
@@ -209,3 +209,27 @@ def test_docs_hook_order_without_packages(repo):
     commands = log.read_text()
     assert commands.index('todo-graph.py') < commands.index('check_icons.py --staged') < commands.index('check.py --staged')
     assert code == 0, out
+
+
+def test_icon_only_commit_checks_fingerprints(repo):
+    name = 'icons/src/camera.svg'
+    drawing = repo / name
+    drawing.write_bytes(drawing.read_bytes() + b'\n')
+    git(repo, 'add', name)
+    assert git(repo, 'diff', '--cached', '--name-only').strip() == name
+    code, out = hook(repo)
+    assert code and '0 problems' in out and f'fingerprint: missing or stale {name}' in out, out
+
+
+def test_preflight_fetch_reason_omits_remote_details(world, monkeypatch):
+    fake = world['tmp'] / 'git'
+    fake.write_text(f'''#!/bin/sh
+case " $* " in
+    *" fetch "*) echo "fatal: Authentication failed for 'private-fixture-marker'" >&2; exit 128 ;;
+esac
+exec "{shutil.which('git')}" "$@"
+''')
+    fake.chmod(0o755)
+    monkeypatch.setenv('PATH', f"{world['tmp']}:{os.environ['PATH']}")
+    out = checks(world['brand'], 'fetch')
+    assert 'Impossible OS: git fetch failed: authentication failed' in out and 'private-fixture-marker' not in out
