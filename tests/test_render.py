@@ -1137,3 +1137,30 @@ def test_open_unrelated_file_survives_publication(repo, monkeypatch, relative):
         stream.write(b' again')
         stream.flush()
         assert note.read_bytes() == b'saved again'
+
+
+@pytest.mark.parametrize('managed', [False, True])
+def test_existing_hard_links(repo, monkeypatch, managed):
+    import render
+    import time
+    invoke(repo, '--out', 'preview')
+    observe_root(repo, monkeypatch)
+    out = repo / 'preview'
+    note = out / ('16/a.png' if managed else 'notes')
+    if not managed:
+        note.write_bytes(b'saved')
+    backup = out / 'notes-backup'
+    os.link(note, backup)
+    data = note.read_bytes()
+    triple(repo, 'b', 'palette:accent.gold')
+    link = os.link
+
+    def slow_link(*args, **kwargs):
+        time.sleep(0.02)
+        link(*args, **kwargs)
+
+    monkeypatch.setattr(os, 'link', slow_link)
+    render.render(out, 'light', shutil.which('rsvg-convert'))
+    assert note.read_bytes() == backup.read_bytes() == data
+    assert note.samefile(backup) == (not managed)
+    assert '0 PNGs rendered' in invoke(repo, '--out', 'preview')

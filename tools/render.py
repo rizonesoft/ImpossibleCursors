@@ -3,7 +3,7 @@ import argparse
 from contextlib import contextmanager
 import errno
 import fcntl
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import io
 from itertools import chain
 import json
@@ -217,6 +217,11 @@ def descend(folder):
             yield from descend(path)
 
 
+def shared_digest(path):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+        return file_digest(stream, 'sha256').digest()
+
+
 def snapshot(folder):
     """Detect simultaneous edits to the directory before publishing its replacement."""
     files = {}
@@ -233,8 +238,13 @@ def snapshot(folder):
             except OSError as exc:
                 if exc.errno != errno.ENODATA:
                     raise
-        files[path.relative_to(folder)] = (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_mode, mark,
-                                             stat.st_ctime_ns if path.is_file() else None)
+        # Link creation changes ctime for every alias. Compare shared files by
+        # content so a link operation cannot mask an in-place restore.
+        revision = None
+        if path.is_file():
+            revision = shared_digest(path) if stat.st_nlink > 1 else stat.st_ctime_ns
+        files[path.relative_to(folder)] = (stat.st_dev, stat.st_ino, stat.st_size,
+                                           stat.st_mtime_ns, stat.st_mode, mark, revision)
     return files
 
 
@@ -463,9 +473,13 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                 # descriptors survive the exchange and old-directory cleanup.
                 if relative not in before:
                     raise ValueError('output changed during staging')
+                record = before[relative]
+                if isinstance(record[-1], int):
+                    content = shared_digest(source)
+                    if Path(source).lstat().st_ctime_ns != record[-1]:
+                        raise ValueError('output changed during staging')
+                    before[relative] = (*record[:-1], content)
                 os.link(source, target, follow_symlinks=False)
-                # Adding a link changes only ctime in our file snapshot.
-                before[relative] = (*before[relative][:-1], Path(target).lstat().st_ctime_ns)
                 return target
 
             shutil.copytree(out, stage, dirs_exist_ok=True, ignore=skip_replaced,
