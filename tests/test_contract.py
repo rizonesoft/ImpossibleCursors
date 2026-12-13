@@ -583,6 +583,8 @@ def test_schema_one_roundtrip(os_world):
     ("sizes", [24, 16]), ("sizes", list(range(1, 18))), ("sizes", [16, 65536]),
     ("cursors.shapes.0.name", "missing"), ("cursors.files.0.source", "elsewhere"),
     ("profile.elements.g.drawing", 1), ("profile.elements.svg.attributes", "width"),
+    ("profile.elements.svg", None), ("profile.references.href.targets", ["unpublished"]),
+    ("profile.references.clip-path.targets", ["clipPath", "absent"]),
     ("tokens.fallback_theme", "absent"), ("tokens.values.accent.dark", "#ZZZZZZ"),
     ("icons.0.sources", []), ("icons.60.used_for", "  "),
     ("cursors.rules.read_prefix_bytes", None), ("profile.limits", None),

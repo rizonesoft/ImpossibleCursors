@@ -152,11 +152,13 @@ def _profile_and_tokens(data):
     paint = _object(profile.get("paint"), "profile.paint")
     for key in ("fill", "stroke", "stop-color"):
         _names(paint.get(key), f"profile.paint.{key}")
+    elements = _object(profile.get("elements"), "profile.elements")
+    _require("svg" in elements, "profile.elements.svg")
     references = _object(profile.get("references"), "profile.references")
     for key in ("href", "clip-path"):
         field = f"profile.references.{key}"
-        _names(_object(references.get(key), field).get("targets"), field + ".targets")
-    elements = _object(profile.get("elements"), "profile.elements")
+        targets = _names(_object(references.get(key), field).get("targets"), field + ".targets")
+        _require(all(target in elements for target in targets), field + ".targets")
     for name, element in elements.items():
         where = f"profile.elements.{name}"
         _require(_label(name) and isinstance(element, dict), where)
