@@ -230,3 +230,103 @@ def test_floor_glyph(category):
         def brightness(x):
             return sum(row[4*x:4*x+3]) / 3
         assert abs(brightness(size//2) - brightness(size//4)) >= 32
+
+
+def test_snapshot(monkeypatch):
+    import icon_engine
+    seen = []
+    read = icon_engine.reconcile.read
+
+    def changing(root, name):
+        data = read(root, name)
+        if name.endswith('src/computer.svg'):
+            seen.append(data)
+            if len(seen) > 1:
+                return square()
+        return data
+
+    monkeypatch.setattr(icon_engine.reconcile, 'read', changing)
+    icon_engine.validate_one('computer')
+    assert len(seen) == 1
+
+
+def test_draft_timeout(monkeypatch):
+    import subprocess
+    import validate
+    from parts import Part, compose
+    render = validate.check_icons.render
+
+    def timeout(svg, size):
+        if size == 16:
+            raise subprocess.TimeoutExpired('rsvg-convert', 60)
+        return render(svg, size)
+
+    monkeypatch.setattr(validate.check_icons, 'render', timeout)
+    errors = list(validate.draft('sample', compose('sample', Part('tile')).encode(),
+                                 dict(status='draft', parts=[dict(name='tile')]), SPEC, LOOKUP))
+    assert any('sample' in e and '16' in e and 'timed out' in e for e in errors)
+
+
+@pytest.mark.parametrize('name', ['user_folder', 'windows_tools', 'network_share', 'obbrowse', 'file_explorer'])
+def test_special_folder(name):
+    import validate
+    files = {p.name: p.read_bytes() for p in (REPO / 'icons/src').glob(name + '*.svg')}
+    assert not list(validate.family('src', name, files, SPEC, LOOKUP))
+    plain = (REPO / 'icons/src/folder_closed.16.svg').read_bytes()
+    files[name + '.16.svg'] = plain.replace(b'folder_closed', name.encode())
+    assert 'glyph:' in str(list(validate.family('src', name, files, SPEC, LOOKUP)))
+
+
+def test_draft_paper():
+    import validate
+    record = json.loads((REPO / 'icons/defs/recycle_bin_full.json').read_bytes())
+    record['status'] = 'draft'
+    raw = (REPO / 'icons/src/recycle_bin_full.svg').read_bytes()
+    assert not list(validate.draft('recycle_bin_full', raw, record, SPEC, LOOKUP))
+
+
+def test_staged_contract(repo):
+    git(repo, 'init', '-q')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-qm', 'fixture')
+    path = repo / 'tools/contract.py'
+    original = path.read_text()
+    path.write_text(original + '\ndef _load(root): raise ContractError("pin invalid")\n')
+    git(repo, 'add', 'tools/contract.py')
+    path.write_text(original)
+    command(repo, CHECK, '--staged', error='pin invalid')
+
+
+def test_outside_face():
+    import validate
+    name = 'folder_documents'
+    files = {p.name: p.read_bytes() for p in (REPO / 'icons/src').glob(name + '*.svg')}
+    source = files[name + '.16.svg']
+    base = source[:source.index(b'\n<path', source.index(b'palette:accent.amber'))]
+    files[name + '.16.svg'] = base + b'<rect x="18" y="42" width="12" height="6" fill="palette:blue.700"/></svg>'
+    assert 'glyph:' in str(list(validate.family('src', name, files, SPEC, LOOKUP)))
+
+
+def test_folder_draft():
+    import validate
+    from parts import Part, compose
+    name = 'folder_documents'
+    record = dict(status='draft', parts=[dict(name='folder')])
+    raw = compose(name, Part('folder')).encode()
+    assert 'glyph:' in str(list(validate.draft(name, raw, record, SPEC, LOOKUP)))
+    record['overlays'] = [dict(name='glyph')]
+    raw = compose(name, Part('folder'), Part('glyph')).encode()
+    assert not list(validate.draft(name, raw, record, SPEC, LOOKUP))
+
+
+def test_rotated_circle(repo):
+    (repo / 'icons/src/sample.svg').write_bytes(svg(
+        '<rect x="7" y="7" width="34" height="34" rx="17" transform="rotate(45 24 24)" fill="palette:blue.700"/>'))
+    run(repo)
+
+
+@pytest.mark.parametrize('alpha,passes', [(128, True), (125, False)])
+def test_alpha_channel(alpha, passes):
+    import validate
+    rows = [bytes([179, 243, 243, alpha])*16]*16
+    assert (not any('contrast' in e and '#F3F3F3' in e for e in validate.visibility(rows, 16))) == passes

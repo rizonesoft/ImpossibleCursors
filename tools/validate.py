@@ -1,6 +1,7 @@
 """Source, geometry and native visibility rules shared by the pack and individual icons."""
 from pathlib import Path
 import shutil
+import subprocess
 import xml.etree.ElementTree as ET
 
 import check_icons
@@ -97,7 +98,15 @@ def visibility(rows, size):
         yield 'light-edge: add a darker edge against #F3F3F3'
 
 
-def native(root, size, rows, folder_glyph):
+def decoration(name):
+    if name in ('network_share', 'file_explorer'):
+        return name
+    if name in ('windows_tools', 'user_folder', 'obbrowse') or (
+            name.startswith('folder_') and name not in ('folder_closed', 'folder_open')):
+        return 'inset'
+
+
+def native(root, size, rows, folder_glyph, *, draft=False):
     yield from visibility(rows, size)
     # Native drawings permit only translations. Widths stay in 48-grid units.
     marks = []
@@ -107,7 +116,7 @@ def native(root, size, rows, folder_glyph):
         kind = node.tag.removeprefix(check_icons.SVG)
         if kind in check_icons.CONTAINERS:
             return
-        transform = check_icons.multiply(transform, check_icons.parse_transform(node.get('transform'), True))
+        transform = check_icons.multiply(transform, check_icons.parse_transform(node.get('transform'), not draft))
         alpha *= check_icons.opacity(node.get('opacity', 1))
         style = {**style, **{k: node.get(k) for k in check_icons.INHERITED
                              if node.get(k) not in (None, 'inherit')}}
@@ -116,7 +125,7 @@ def native(root, size, rows, folder_glyph):
             opacity = alpha * check_icons.opacity(style.get('stroke-opacity', 1))
             width = float(style.get('stroke-width', 1))
             rim = kind in ('ellipse', 'circle') and opacity < 1
-            if stroke and not rim and opacity > .6 and 0 < width < 1.6:
+            if not draft and stroke and not rim and opacity > .6 and 0 < width < 1.6:
                 problems.append(f'stroke: {width:g} units, minimum 1.6')
             if folder_glyph:
                 points = [check_icons.apply(transform, p)
@@ -124,7 +133,10 @@ def native(root, size, rows, folder_glyph):
                 if points:
                     xs, ys = zip(*points)
                     # The inset face mark sits below the tab, inside the full-width cover.
-                    if min(ys) >= 18 and max(xs) - min(xs) < 30:
+                    top, width = min(ys), max(xs) - min(xs)
+                    if ((folder_glyph == 'inset' and top >= 14 and width < 30)
+                            or (folder_glyph == 'network_share' and top >= 27)
+                            or (folder_glyph == 'file_explorer' and top >= 30 and width >= 30)):
                         marks.append((node, min(xs), max(xs)))
         for child in node:
             visit(child, style, transform, alpha)
@@ -140,14 +152,15 @@ def native(root, size, rows, folder_glyph):
             node.set('opacity', '0')
         base = check_icons.render(ET.tostring(root, encoding='unicode'), size)
         columns = {x for a, b in zip(rows, base) for x in range(size)
-                   if max(abs(i-j) for i, j in zip(a[4*x:4*x+4], b[4*x:4*x+4])) >= MIN_DELTA}
+                   if (folder_glyph == 'network_share' or b[4*x+3] >= 128)
+                   and max(abs(i-j) for i, j in zip(a[4*x:4*x+4], b[4*x:4*x+4])) >= MIN_DELTA}
         if len(columns) < 4:
             yield 'glyph: folder mark must be visible in four pixel columns'
 
 
 def family(folder, name, files, spec, lookup):
     """Check a published family using only the supplied drawing, palette and pin bytes."""
-    glyph = folder == 'src' and name.startswith('folder_') and name not in ('folder_closed', 'folder_open')
+    glyph = folder == 'src' and decoration(name)
     seen = set()
     for size in (None, *check_icons.SMALL):
         stem = name if size is None else f'{name}.{size}'
@@ -182,6 +195,9 @@ def draft(name, raw, record, spec, lookup):
     from parts import Part, compose
     try:
         parts, scope = icon_engine.definition(icon_engine.encode(record), Part, status='draft')
+        if any(part.uses_paper for part in parts):
+            paper = icon_engine.reconcile.read(icon_engine.ROOT, 'parts/paper.json')
+            icon_engine.bind_paper(parts, paper)
         if raw != compose(name, *parts, scope=scope).encode():
             raise ValueError('drawing differs from its parts definition')
         path = Path('icons/src') / (name + '.svg')
@@ -193,7 +209,11 @@ def draft(name, raw, record, spec, lookup):
         problems, _ = check_icons.check_drawing(svg, path.name, name, None, [name + '-16', name + '-24'])
         yield from problems
         for size in check_icons.SMALL:
-            for problem in visibility(check_icons.render(svg, size), size):
-                yield f'{name} at {size}px: {problem}'
+            try:
+                pixels = check_icons.render(svg, size)
+                for problem in native(ET.fromstring(svg), size, pixels, decoration(name), draft=True):
+                    yield f'{name} at {size}px: {problem}'
+            except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+                yield f'{name} at {size}px: render: {error}'
     except (ValueError, TypeError, KeyError, OSError) as error:
         yield f'{name}: draft definition: {error}'

@@ -13,8 +13,7 @@ from validate import drawing
 import contract
 from pack_inputs import INPUTS as PACK_INPUTS
 
-INPUTS = (*PACK_INPUTS, "parts", "tools/parts.py", "tools/icon_engine.py", "tools/validate.py",
-          "tools/check.py", "tools/check_icons.py", "tools/palette.py", "tools/svg_profile.py")
+INPUTS = (*PACK_INPUTS, "parts", "tools/*.py")
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS = (ValueError, OSError, TypeError, KeyError, AttributeError, contract.ContractError,
@@ -57,11 +56,12 @@ def verify(root, snapshot):
     except ERRORS as error:
         errors.append(f'palette: {error}')
         lookup = None
+    mains = {}
     try:
         engine = root / 'tools/icon_engine.py'
         if engine.resolve() != engine or not engine.is_file():
             raise ValueError('missing or linked generation checker')
-        runpy.run_path(str(engine))['verify'](root, spec)
+        mains = runpy.run_path(str(engine))['verify'](root, spec)
     except ERRORS as error:
         errors.append(f'generation: {error}')
     icons = sorted((root / 'icons').glob('*/*.svg'))
@@ -72,7 +72,8 @@ def verify(root, snapshot):
         try:
             if path.resolve() != path:
                 raise ValueError('linked source')
-            data = path.read_bytes()
+            key = relative.as_posix().removeprefix('icons/')
+            data = mains[key] if key in mains else path.read_bytes()
             if relative.parts[0] == 'icons' and path.parent.name in ('apps', 'src'):
                 key = path.parent.name, path.name.split('.')[0]
                 families.setdefault(key, {})[path.name] = data
@@ -101,7 +102,7 @@ def verify(root, snapshot):
 
 def materialize(root, target):
     """Use raw index blobs, independent of working-tree attributes and checkout filters."""
-    listing = subprocess.run(['git', '--no-replace-objects', 'ls-files', '--stage', '-z', '--', *INPUTS, 'tools/*.py'], cwd=root,
+    listing = subprocess.run(['git', '--no-replace-objects', 'ls-files', '--stage', '-z', '--', *INPUTS], cwd=root,
                              stdout=subprocess.PIPE, check=True).stdout
     files = []
     for entry in listing.split(b'\0')[:-1]:

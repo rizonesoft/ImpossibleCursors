@@ -233,3 +233,19 @@ exec "{shutil.which('git')}" "$@"
     monkeypatch.setenv('PATH', f"{world['tmp']}:{os.environ['PATH']}")
     out = checks(world['brand'], 'fetch')
     assert 'Impossible OS: git fetch failed: authentication failed' in out and 'private-fixture-marker' not in out
+
+
+def test_palette_commit_renders_once(repo):
+    source = repo / 'palette.json'
+    source.write_bytes(source.read_bytes() + b'\n')
+    git(repo, 'add', 'palette.json')
+    converter = repo.parent / 'rsvg-convert'
+    calls = repo.parent / 'main-renders'
+    converter.write_text(f'''#!/bin/sh
+if [ "$2" = 256 ]; then echo main >> "{calls}"; fi
+exec "{shutil.which('rsvg-convert')}" "$@"
+''')
+    converter.chmod(0o755)
+    code, out = hook(repo, PATH=f"{repo.parent}:{os.environ['PATH']}")
+    assert code == 0, out
+    assert len(calls.read_text().splitlines()) == len(json.loads((repo / 'icons/status.json').read_bytes()))

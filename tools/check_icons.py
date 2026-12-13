@@ -306,7 +306,14 @@ def shape_points(element, subpaths):
     if tag == "rect" and subpaths:
         x, y = float(element.get("x", 0)), float(element.get("y", 0))
         w, h = float(element.get("width")), float(element.get("height"))
-        return [(x, y), (x+w, y), (x, y+h), (x+w, y+h)]
+        rx = min(float(element.get("rx", element.get("ry", 0))), w/2)
+        ry = min(float(element.get("ry", element.get("rx", 0))), h/2)
+        if not rx or not ry:
+            return [(x, y), (x+w, y), (x, y+h), (x+w, y+h)]
+        # Sample the four arcs at the same angular resolution as ellipses.
+        centers = [(x+w-rx, y+h-ry), (x+rx, y+h-ry), (x+rx, y+ry), (x+w-rx, y+ry)]
+        return [(cx + rx*math.cos(a*math.pi/12), cy + ry*math.sin(a*math.pi/12))
+                for i, (cx, cy) in enumerate(centers) for a in range(i*6, i*6+7)]
     points = []
     for sub in subpaths:
         points += sub.get("points") or []
@@ -602,8 +609,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--measure", action="store_true")
     parser.add_argument("--staged", action="store_true")
+    parser.add_argument("--inventory", action="store_true",
+                        help="check staged names and identity before check.py verifies every drawing")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args(argv)
+    if args.inventory and (not args.staged or args.measure):
+        parser.error("--inventory requires --staged without --measure")
     problems, counts = [], {}
     roles = lookup = tokens = None
     changed_palette = args.staged and bool(git(args.root, "diff", "--cached", "--name-only", "--", "palette.json"))
@@ -649,6 +660,9 @@ def main(argv=None):
                     problems.append(f"name: {where}/{f} is not <name>.svg, <name>.24.svg or <name>.16.svg")
                 continue
             icons.add(match[1])
+        counts[where] = len(icons)
+        if args.inventory:
+            continue
         present = {m[1] for m in map(NAME.fullmatch, files) if m}
         for icon in sorted(icons):
             if icon in present:  # otherwise the whole family was removed in this commit
@@ -664,7 +678,6 @@ def main(argv=None):
                             problems.append(f"measure: {where}/{icon} at {size} px: {error}")
                             continue
                         print(f"{icon:14} {size} px  drawn {share:.2f}  main shrunk {shrunk:.2f}")
-        counts[where] = len(icons)
     for problem in problems:
         print(problem)
     detail = ", ".join(f"{n} in {where}" for where, n in counts.items())

@@ -91,6 +91,12 @@ def colors(svg, roles, tokens):
     return digest(encode([paints, used, tokens['fallback_theme'] if used else None]))
 
 
+def bind_paper(parts, data):
+    for part in parts:
+        if part.uses_paper:
+            part.bind_paper(parse(data, 'parts/paper.json'))
+
+
 def generated(root, name, raw, current, old, roles, tokens, verify, library):
     parts, scope = definition(raw, library['Part'])
     files = {'tools/icon_engine.py', 'tools/parts.py', *(f'parts/{p.name}.py' for p in parts)}
@@ -103,9 +109,7 @@ def generated(root, name, raw, current, old, roles, tokens, verify, library):
             raise ValueError(f'{path}: missing generator')
         code[path] = digest(data)
         if path == 'parts/paper.json':
-            for part in parts:
-                if part.uses_paper:
-                    part.bind_paper(parse(data, path))
+            bind_paper(parts, data)
     inputs = dict(version=VERSION, definition=digest(raw), code=code)
     if current is not None:
         if digest(current) not in (old.get('output'), old.get('pending')):
@@ -118,7 +122,7 @@ def generated(root, name, raw, current, old, roles, tokens, verify, library):
     return svg, record, True
 
 
-def plan(root, spec, verify=False, only=None):
+def plan(root, spec, verify=False, only=None, mains=None):
     """Compute every change before publication, including deletions from the ledger."""
     icons = root / 'icons'
     status = ownership(root, only)
@@ -156,6 +160,8 @@ def plan(root, spec, verify=False, only=None):
         mode = meta['status']
         path = sources.get(name, f'src/{name}.svg')
         current = reconcile.read(icons, path)
+        if mains is not None:
+            mains[path] = current
         if mode in ('hand-authored', 'draft'):
             if current is None:
                 raise ValueError(f'missing drawing: {path}')
@@ -183,12 +189,14 @@ def plan(root, spec, verify=False, only=None):
 
 
 def verify(root, spec, only=None):
-    prior, records, changes, _ = plan(root, spec, verify=True, only=only)
+    mains = {}
+    prior, records, changes, _ = plan(root, spec, verify=True, only=only, mains=mains)
     if only is not None:
         previous = parse(prior, LEDGER) if prior else {}
         prior = encode({only: previous[only]} if only in previous else {})
     if changes or prior != encode(records):
         raise ValueError('stale generation, run python3 tools/icon_engine.py build')
+    return mains
 
 
 def publish(path, previous, data):
@@ -269,12 +277,13 @@ def validate_one(name):
     if not render.NAME.fullmatch(name + '.svg') or '.' in name:
         raise ValueError(f'invalid icon name: {name}')
     with contract.pinned(ROOT) as (spec, pin):
-        verify(ROOT, spec, only=name)
-        folder = 'src'
-        if name.startswith('app_') and (ROOT / 'icons/apps' / (name[4:] + '.svg')).is_file():
-            folder, name = 'apps', name[4:]
-        files = {file: reconcile.read(ROOT, f'icons/{folder}/{file}')
-                 for file in (name + suffix for suffix in ('.svg', '.16.svg', '.24.svg'))}
+        mains = verify(ROOT, spec, only=name)
+        (path, main), = mains.items()
+        folder, name = Path(path).parent.name, Path(path).stem
+        files = {name + '.svg': main}
+        for size in (16, 24):
+            file = f'{name}.{size}.svg'
+            files[file] = reconcile.read(ROOT, f'icons/{folder}/{file}')
         lookup = palette.theme_lookup(roles=palette.read(ROOT / 'palette.json')['roles'])
         problems = list(validate.family(folder, name, files, spec, lookup))
         if problems:
