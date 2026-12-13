@@ -285,3 +285,16 @@ def test_multiple_profile_errors():
     for expected in ['profile: filter in', 'profile: script in', "attribute 'class'", "attribute 'data-absent'",
                      'path data:', 'polygon', 'stroke=#fff', '#absent', '#lost', '#missing']:
         assert sum(expected in line and 'icons/src/x.svg' in line for line in lines) == 1, lines
+
+
+def test_independent_reference_components():
+    import check
+    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    spec['profile']['limits']['elements'] = 6
+    data = (FIX / 'cycles.svg').read_bytes()
+    lines = list(check.drawing(Path('icons/src/x.svg'), data, spec, palette.theme_lookup()))
+    cycles = [line for line in lines if 'reference cycle' in line]
+    assert len(cycles) == 3, lines
+    for target in ('#x', '#y', '#clip'):
+        assert sum(target in line for line in cycles) == 1
+    assert any('exceeds 6 elements' in line for line in lines)

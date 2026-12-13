@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <g id="x"><use href="#x"/></g>
+    <g id="y"><use href="#y"/></g>
+    <clipPath id="clip"><use href="#a"/></clipPath>
+    <g id="a" clip-path="url(#clip)"/>
+    <g id="leaf"><rect width="4" height="4"/></g>
+  </defs>
+  <use href="#leaf"/><use href="#leaf"/>
+</svg>

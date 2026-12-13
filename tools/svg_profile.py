@@ -312,7 +312,7 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
     # inherited). A use instance or clip application charges its target's summary again, and an
     # element that sets fill or stroke charges the paint server once per inheriting shape below it,
     # so painted shapes are counted as SVG draws them while the work stays linear in the document.
-    memo, active = {}, set()
+    memo, active = {}, {}
     cap_elements, cap_commands, cap_depth = limits["elements"], limits["path_commands"], limits["use_depth"]
     cap_shapes = cap_elements + 1
     shapes = {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon"}
@@ -344,6 +344,10 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
         tag = tag_of(el)
         elements_n, commands, depth, nfill, nstroke = 1, geometry[el], 0, 0, 0
         for target, kind in edges(el):
+            # A back edge already has a diagnostic. The remaining acyclic
+            # edges give a lower bound for independent budget violations.
+            if target in active:
+                continue
             e, c, d, f, s = memo[target]
             if kind == "server":
                 continue                    # charged below, once per shape that paints with it
@@ -356,7 +360,7 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
         for attr, count in (("fill", nfill), ("stroke", nstroke)):
             if el.get(attr) is not None:    # this element decides the paint of every inheriting shape below
                 srv = server(el.get(attr))
-                if srv is not None:
+                if srv is not None and srv not in active:
                     elements_n += count * memo[srv][0]
                 if attr == "fill":
                     nfill = 0
@@ -365,43 +369,39 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
         return (min(elements_n, cap_elements + 1), min(commands, cap_commands + 1), min(depth, cap_depth + 1),
                 min(nfill, cap_shapes), min(nstroke, cap_shapes))
 
-    def cost(start):
-        """The summary of start, by an explicit-stack depth-first walk with cycle detection."""
-        stack = [(start, False)]
-        while stack:
-            el, done = stack.pop()
-            if done:
-                memo[el] = summarise(el)
-                active.discard(el)
-                continue
-            if el in memo:
-                continue
-            if el in active:
-                raise ValueError(f"reference cycle through <{tag_of(el)}> {('#' + el.get('id')) if el.get('id') else ''}")
-            active.add(el)
-            stack.append((el, True))
-            for target, _ in edges(el):
-                if target in memo:
-                    continue
-                if target in active:
-                    raise ValueError(f"reference cycle through <{tag_of(target)}> "
-                                        f"{('#' + target.get('id')) if target.get('id') else ''}")
-                stack.append((target, False))
-        return memo[start]
+    # Walk the full graph, including unreferenced definitions. Each vertex
+    # has one open iterator until all of its dependencies have been visited.
+    # An edge to an active ancestor closes a cycle, not the entire traversal.
+    def describe(el):
+        return f"<{tag_of(el)}>" + (" #" + el.get("id") if el.get("id") else "")
 
-    try:
-        for el in ids.values():
-            cost(el)
-        total = cost(root)
-    except ValueError as error:
-        # Cycles have no finite expansion. Preserve all structural findings.
-        errors.append(str(error))
-    else:
-        if total[0] > cap_elements:
-            errors.append(f"expanded drawing exceeds {cap_elements} elements")
-        if total[1] > cap_commands:
-            errors.append(f"expanded drawing exceeds {cap_commands} geometry commands")
-        if total[2] > cap_depth:
-            errors.append(f"use references nest deeper than {cap_depth}")
+    for start in (*ids.values(), root):
+        if start in memo:
+            continue
+        stack = [(start, iter(edges(start)))]
+        active[start] = 0
+        while stack:
+            el, children = stack[-1]
+            edge = next(children, None)
+            if edge is None:
+                memo[el] = summarise(el)
+                del active[el]
+                stack.pop()
+                continue
+            target, _ = edge
+            if target in active:
+                cycle = stack[active[target]:]
+                errors.append("reference cycle through " + " -> ".join(describe(node) for node, _ in cycle))
+            elif target not in memo:
+                active[target] = len(stack)
+                stack.append((target, iter(edges(target))))
+
+    total = memo[root]
+    if total[0] > cap_elements:
+        errors.append(f"expanded drawing exceeds {cap_elements} elements")
+    if total[1] > cap_commands:
+        errors.append(f"expanded drawing exceeds {cap_commands} geometry commands")
+    if total[2] > cap_depth:
+        errors.append(f"use references nest deeper than {cap_depth}")
     if errors:
         raise ProfileErrors(errors)
