@@ -128,7 +128,7 @@ def generated(root, name, raw, current, old, roles, tokens, verify, library):
     return svg, record, True
 
 
-def plan(root, spec, verify=False, only=None, mains=None, roles=None):
+def plan(root, spec, verify=False, only=None, mains=None, roles=None, incomplete=None):
     """Compute every change before publication, including deletions from the ledger."""
     icons = root / 'icons'
     status = ownership(root, only)
@@ -166,11 +166,15 @@ def plan(root, spec, verify=False, only=None, mains=None, roles=None):
     for name, meta in sorted(status.items()):
         mode = meta['status']
         path = sources.get(name, f'src/{name}.svg')
+        if name == incomplete and name not in sources and name.startswith('app_'):
+            app = name[4:]
+            if any(reconcile.read(icons, f'apps/{app}.{size}.svg') is not None for size in (16, 24)):
+                path = f'apps/{app}.svg'
         current = reconcile.read(icons, path)
         if mains is not None:
             mains[path] = current
         if mode in ('hand-authored', 'draft'):
-            if current is None:
+            if current is None and name != incomplete:
                 raise ValueError(f'missing drawing: {path}')
             continue
         if path.startswith('apps/'):
@@ -195,9 +199,10 @@ def plan(root, spec, verify=False, only=None, mains=None, roles=None):
     return prior, records, changes, rebuilt
 
 
-def verify(root, spec, only=None, roles=None):
+def verify(root, spec, only=None, roles=None, *, incomplete=None):
     mains = {}
-    prior, records, changes, _ = plan(root, spec, verify=True, only=only, mains=mains, roles=roles)
+    prior, records, changes, _ = plan(root, spec, verify=True, only=only, mains=mains, roles=roles,
+                                     incomplete=incomplete)
     if only is not None:
         previous = parse(prior, LEDGER) if prior else {}
         prior = encode({only: previous[only]} if only in previous else {})
@@ -207,7 +212,10 @@ def verify(root, spec, only=None, roles=None):
 
 
 def publish(path, previous, data):
-    if data != previous:
+    if data == previous:
+        if reconcile.read(ROOT, path) != data:
+            raise ValueError(f'{path} changed during publication')
+    else:
         # Keep a displaced drawing outside the pack even if killed inside the exchange.
         with render.anchored(ROOT / path) as target, render.anchored(ROOT / 'build/swap') as stage:
             reconcile.publish(target, data, previous, staging=stage.parent)

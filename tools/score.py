@@ -43,7 +43,7 @@ def snapshot(key, spec):
     files = engine.inputs()
     files[engine.LEDGER] = reconcile.read(root, engine.LEDGER)
     roles = engine.parse(files['palette.json'], 'palette.json')['roles']
-    mains = engine.verify(root, spec, roles=roles)
+    mains = engine.verify(root, spec, roles=roles, incomplete=key)
     families = {}
     for relative, main in mains.items():
         path = Path('icons') / relative
@@ -53,7 +53,7 @@ def snapshot(key, spec):
         for size in ((16, 24) if key == name else (16,)):
             native = str(path.with_suffix(f'.{size}.svg'))
             files[native] = reconcile.read(root, native)
-            if files[native] is None:
+            if files[native] is None and name != key:
                 raise ValueError(f'missing: {native}')
     if key not in families:
         raise ValueError(f'unknown icon: {key}')
@@ -68,13 +68,27 @@ def measure(key, spec, files, families, roles):
     drawings = {p.name: files[str(p)] for p in (path, path.with_suffix('.16.svg'), path.with_suffix('.24.svg'))}
     lookups = {theme: palette.theme_lookup(theme, roles) for theme in GROUNDS}
     errors = dict(grid=[], palette=[], profile=[], native=[])
-    for problem in validate.family(folder, path.stem, drawings, spec, lookups['light']):
+    unavailable = {}
+
+    def record(problem):
         kind = problem.split(':')[0]
         if kind == 'render':
             raise ValueError(problem)
         point = ('grid' if kind in ('edge', 'space', 'grid') else 'palette' if kind == 'palette'
-                 else 'profile' if kind in ('profile', 'id', 'empty') else 'native')
-        errors[point].append(problem)
+                 else 'native' if kind in ('cap', 'stroke', 'glyph', 'contrast', 'light-edge') else 'profile')
+        if problem not in errors[point]:
+            errors[point].append(problem)
+
+    def native(root, size, rows, glyph):
+        checked.add(size)
+        return validate.native(root, size, rows, glyph)
+
+    checked = set()
+    for problem in validate.family(folder, path.stem, drawings, spec, lookups['light'], native_check=native):
+        record(problem)
+    if checked != {16, 24}:
+        unavailable['native'] = 'native validation incomplete at ' + str(sorted({16, 24} - checked))
+
     cache = {}
 
     def pixels(source, size, theme):
@@ -88,21 +102,39 @@ def measure(key, spec, files, families, roles):
 
     blocked = {}
     for source, data in drawings.items():
-        problems = list(validate.drawing(path.parent / source, data, spec, lookups['light']))
+        problems = ([f'missing: {source}'] if data is None else
+                    list(validate.drawing(path.parent / source, data, spec, lookups['light'])))
         if problems:
             blocked[source] = '\n'.join(problems)
-            # A bad paint blocks rasterization but need not hide a snapped-edge error.
-            try:
-                text = data.decode()
-                svg_profile.check_prolog(text)
-            except ValueError:
+            # Only paint errors permit the recursive geometry walk after profile rejection.
+            safe = data is not None
+            if safe:
+                try:
+                    text = data.decode()
+                    svg_profile.validate_svg(text, spec, paints=lookups['light'])
+                except svg_profile.ProfileErrors as error:
+                    safe = error.paint_only
+                except ValueError:
+                    safe = False
+            if not safe:
+                unavailable['grid'] = unavailable['palette'] = blocked[source]
                 continue
             stem = Path(source).stem
             size = None if stem == path.stem else int(stem.split('.')[-1])
             geometry, _ = check_icons.check_drawing(
                 text, source, stem.replace('.', '-'), size, [] if size else
                 [stem + '-16', stem + '-24'], geometry_only=True)
-            errors['grid'].extend(item for item in geometry if item.startswith(('edge:', 'grid:', 'space:')))
+            for finding in geometry:
+                record(f'{finding} in {path.parent / source}')
+
+    peers = {}
+    for other, sibling in families.items():
+        if other != key:
+            peer = sibling.with_suffix('.16.svg')
+            problems = list(validate.drawing(peer, files[str(peer)], spec, lookups['light']))
+            if problems:
+                raise ValueError(f'distance: {other}: ' + '\n'.join(problems))
+            peers[other] = peer
     contrasts, distances = {}, {}
     for theme, ground in GROUNDS.items():
         for size, native in VIEWS.items():
@@ -114,18 +146,15 @@ def measure(key, spec, files, families, roles):
                 count = different(image, [(ground,)*3] * size**2)
             contrasts[f'{theme}/{size}'] = minimum(count, (size**2 + 9)//10, reason)
             if size == 16:
-                for other, sibling in families.items():
-                    if other == key:
-                        continue
-                    peer = sibling.with_suffix('.16.svg')
-                    problems = list(validate.drawing(peer, files[str(peer)], spec, lookups[theme]))
-                    if problems:
-                        raise ValueError(f'distance: {other}: ' + '\n'.join(problems))
+                for other, peer in peers.items():
                     delta = None if reason else different(image, pixels(peer, 16, theme))
                     distances[f'{theme}/{other}'] = minimum(delta, MIN_DISTANCE, reason)
     points = {name: dict(value=len(items), threshold=0, operator='==', errors=items,
                          status='fail' if items else 'pass') for name, items in errors.items()}
 
+    for name, reason in unavailable.items():
+        if not errors[name]:
+            points[name].update(status='not measured', value=None, reason=reason)
     points['contrast'] = summarize(contrasts, 0)
     points['distance'] = summarize(distances, MIN_DISTANCE)
     points.update({name: dict(status='pending') for name in JUDGED})

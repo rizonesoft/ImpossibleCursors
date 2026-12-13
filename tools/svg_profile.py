@@ -190,7 +190,8 @@ def raw_attributes(text: str):
 class ProfileErrors(ValueError):
     """All independently identifiable violations in a parsed drawing."""
 
-    def __init__(self, errors):
+    def __init__(self, errors, *, paint_only=False):
+        self.paint_only = paint_only
         self.errors = errors
         super().__init__("\n".join(errors))
 
@@ -265,6 +266,7 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
             references[source, attr] = el
 
     gradients = {"linearGradient", "radialGradient"}
+    paint_errors = 0
     paint = profile["paint"]
     for el in root.iter():
         tag = tag_of(el)
@@ -278,6 +280,7 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
                 value = paints[value]
             kinds = paint[attr]
             if value != value.strip():
+                paint_errors += 1
                 errors.append(f"<{tag}> {attr}={value!r}: no leading or trailing spaces in paint values")
                 continue
             if value == "none" and "none" in kinds:
@@ -287,14 +290,17 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
             m = TOKEN.fullmatch(value)
             if m and "token" in kinds:
                 if literal_colours:
+                    paint_errors += 1
                     errors.append(f"<{tag}> {attr}={value!r}: this renderer takes literal colours only")
                 if m.group(1) not in tokens:
+                    paint_errors += 1
                     errors.append(f"<{tag}> {attr}={value!r}: unknown token {m.group(1)!r}")
                 continue
             m = LOCAL_URL.fullmatch(value)
             if m and "gradient" in kinds:
                 resolve(el, attr, m.group(1), gradients)
                 continue
+            paint_errors += 1
             errors.append(f"<{tag}> {attr}={value!r} is outside the paint grammar")
         clip = el.get("clip-path")
         if clip is not None and clip.strip() != "none":
@@ -401,4 +407,4 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
     if total[2] > cap_depth:
         errors.append(f"use references nest deeper than {cap_depth}")
     if errors:
-        raise ProfileErrors(errors)
+        raise ProfileErrors(errors, paint_only=paint_errors == len(errors))

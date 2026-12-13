@@ -71,11 +71,16 @@ def test_sources(repo):
     for suffix, width in [('.16', 30), ('.24', 24)]:
         (repo / f'icons/src/sample{suffix}.svg').write_bytes(
             square().replace(b'36', str(width).encode()))
-    score(repo, error='contrast')
+    for source in (repo / 'icons/src').glob('sample*.svg'):
+        width = {'sample.16': 18, 'sample.24': 24, 'sample': 30}[source.stem]
+        overlay = f'<rect x="6" y="6" width="{width}" height="18" fill="palette:logo.blue.dark"/></svg>'
+        source.write_bytes(source.read_bytes().replace(b'</svg>', overlay.encode()))
+    score(repo)
     c = points(repo)['contrast']['measurements']
     for size, count in zip((16, 20, 24, 32, 48), (100, 121, 144, 576, 1296)):
         assert c[f'light/{size}']['value'] == count
-        assert c[f'dark/{size}']['value'] == 0
+        # At 20 px the overlay covers x=2.5..12.5 and y=2.5..10. Even quarter coverage clears 32.
+        assert c[f'dark/{size}']['value'] == {16: 36, 20: 11*8, 24: 108, 32: 240, 48: 540}[size]
 
 
 def test_repeat_and_evidence(repo):
@@ -219,3 +224,57 @@ def test_distance_boundary(repo, monkeypatch, count, expected):
         scoring.run('sample')
     d = points(repo)['distance']
     assert (d['value'], d['status']) == (count, expected)
+
+
+@pytest.mark.parametrize('broken', [b'<bad', b'<svg xmlns="http://www.w3.org/2000/svg">' +
+                        b'<g>'*1100 + b'</g>'*1100 + b'</svg>'], ids=['xml', 'depth'])
+def test_profile_blocks_checks(repo, broken):
+    peer(repo)
+    (repo / 'icons/src/sample.16.svg').write_bytes(broken)
+    score(repo, error='profile')
+    p = points(repo)
+    assert p['profile']['status'] == 'fail'
+    for name in ('native', 'grid', 'distance', 'palette'):
+        assert p[name]['status'] == 'not measured' and p[name]['reason']
+    assert p['contrast']['measurements']['light/24']['value'] == 324
+
+
+def test_id_and_paint(repo):
+    peer(repo)
+    (repo / 'icons/src/sample.16.svg').write_bytes(square('#112233').replace(b'<rect', b'<rect id="wrong"'))
+    score(repo, error='palette')
+    assert any('wrong' in error for error in points(repo)['profile']['errors'])
+
+
+@pytest.mark.parametrize('suffix,size', [('.24', 20), ('', 32)])
+def test_missing_subject(repo, suffix, size):
+    peer(repo)
+    (repo / f'icons/src/sample{suffix}.svg').unlink()
+    score(repo, error='profile')
+    p = points(repo)
+    assert p['distance']['status'] == 'pass'
+    assert p['contrast']['measurements'][f'dark/{size}']['status'] == 'not measured'
+    assert p['contrast']['measurements']['light/16']['value'] == 144
+
+
+def test_rerun_and_peer_count(repo, monkeypatch):
+    import icon_engine
+    import render
+    import score as scoring
+    peer(repo)
+    score(repo)
+    monkeypatch.setattr(icon_engine, 'ROOT', repo)
+    monkeypatch.setattr(render, 'ROOT', repo)
+    original = scoring.validate.drawing
+    calls = []
+
+    def observe(path, *args):
+        if path.name == 'other.16.svg':
+            calls.append(path)
+            output(repo).unlink(missing_ok=True)
+        yield from original(path, *args)
+
+    monkeypatch.setattr(scoring.validate, 'drawing', observe)
+    with pytest.raises(ValueError, match='changed'):
+        scoring.run('sample')
+    assert len(calls) == 1
