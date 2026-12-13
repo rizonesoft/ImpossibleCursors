@@ -1235,3 +1235,29 @@ def test_protected_alias_set(repo, monkeypatch, capsys, slots):
         stream.write(b' saved')
     assert (retained / 'alias').read_bytes() == b'original saved'
     assert '0 PNGs rendered' in invoke(repo, '--out', 'preview')
+
+
+@pytest.mark.parametrize('change', [False, True])
+def test_unreadable_unrelated_links(repo, monkeypatch, change):
+    import render
+    invoke(repo, '--out', 'preview')
+    observe_root(repo, monkeypatch)
+    out = repo / 'preview'
+    note = out / 'private'
+    note.write_bytes(b'private')
+    backup = out / 'private-backup'
+    os.link(note, backup)
+    identity = note.stat()
+    original = os.open
+
+    def protect(path, *args, **kwargs):
+        if isinstance(path, Path) and path.name in ('private', 'private-backup'):
+            raise PermissionError('private file')
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, 'open', protect)
+    if change:
+        triple(repo, 'a', 'palette:accent.gold')
+    render.render(out, 'light', shutil.which('rsvg-convert'))
+    assert note.samefile(backup) and os.path.samestat(note.stat(), identity)
+    assert note.read_bytes() == b'private'

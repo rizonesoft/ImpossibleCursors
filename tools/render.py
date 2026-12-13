@@ -219,7 +219,13 @@ def descend(folder):
 
 
 def shared_digest(path):
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except PermissionError:
+        # A private file can be retained by inode without reading its contents.
+        # Managed exports still require their own successful verification.
+        return b''
+    with os.fdopen(fd, 'rb') as stream:
         return file_digest(stream, 'sha256').digest()
 
 
