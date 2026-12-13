@@ -38,6 +38,8 @@ def table(data, name, reference, day):
     seen = set()
     while tail and tail[0].strip():
         line = tail.pop(0)
+        if len(line.rstrip('\r\n')) > 120:
+            raise ValueError(f'{GUIDE}: draft row {len(rows)+1} exceeds 120 characters')
         fields = [value.strip() for value in line.strip().split('|')]
         if len(fields) != 6 or fields[0] or fields[-1] or not all(fields[1:-1]):
             raise ValueError(f'{GUIDE}: malformed drafts row')
@@ -101,13 +103,27 @@ def require_checkout():
                       cwd=ROOT, stderr=subprocess.DEVNULL).returncode:
         raise ValueError(refusal)
     manifest = read('pack/manifest.json')
-    pack = json.loads(manifest, object_pairs_hook=palette.unique) if manifest else {}
+    try:
+        pack = json.loads(manifest, object_pairs_hook=palette.unique) if manifest else {}
+    except ValueError as error:
+        raise ValueError(f'{refusal}, pack/manifest.json: {error}') from error
     if (not isinstance(pack, dict) or type(pack.get('schema')) is not int or pack['schema'] != 1
-            or not isinstance(pack.get('assets'), list) or not pack['assets']
-            or not all(isinstance(a, dict) and a.get('name') and a.get('kind') and a.get('source')
-                       for a in pack['assets'])
-            or not any(a['kind'] == 'icon' for a in pack['assets'])):
-        raise ValueError(refusal)
+            or not isinstance(pack.get('assets'), list) or not pack['assets']):
+        raise ValueError(f'{refusal}, invalid pack/manifest.json')
+    folders = {'icon': 'icons', 'wallpaper': 'wallpapers', 'identity': 'identity', 'cursor': 'cursors'}
+    for index, asset in enumerate(pack['assets']):
+        try:
+            name = reconcile.checked(asset['name'])
+            source = reconcile.checked(asset['source'])
+            folder = folders[asset['kind']]
+            if (not name.strip() or name != name.strip() or not name.isprintable()
+                    or not source.startswith(folder + '/') or not source.isprintable()):
+                raise ValueError('invalid name or source')
+        except (ValueError, TypeError, KeyError) as error:
+            raise ValueError(f'{refusal}, pack/manifest.json: assets[{index}]: {error}') from error
+    if not any(a['kind'] == 'icon' for a in pack['assets']):
+        raise ValueError(f'{refusal}, pack/manifest.json: missing icons')
+
 
 
 def create(name, needed_by):

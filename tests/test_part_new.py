@@ -367,3 +367,24 @@ def test_existing_row(brand, invalid):
         before = files(brand)
         new(brand, error=TABLE)
         assert before == files(brand)
+
+
+@pytest.mark.parametrize('change', [dict(name=True, source=42), dict(name=True), dict(source=42),
+                                    dict(source='../outside.svg'), dict(kind='unknown')])
+def test_asset_record(brand, change):
+    path = brand / 'pack/manifest.json'
+    pack = load(path)
+    pack['assets'][0].update(change)
+    save(path, pack)
+    before = files(brand)
+    new(brand, error='pack/manifest.json: assets[0]')
+    assert files(brand) == before
+
+
+def test_oversize_existing(brand):
+    path = brand / TABLE
+    line = '| scanner | part | ' + 'x'*130 + ' | 2026-12-10 |'
+    path.write_text(path.read_text().replace('\n## App icons', line + '\n\n## App icons'))
+    before = files(brand)
+    new(brand, error='docs/icons.md: draft row 1')
+    assert files(brand) == before
