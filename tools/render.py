@@ -1,5 +1,6 @@
 """Render Brand icon families and their two-base SHA-256 inventory."""
 import argparse
+import fcntl
 from hashlib import sha256
 import io
 import json
@@ -244,7 +245,19 @@ def previous_outputs(out):
 
 
 def render(out, theme, executable):
-    out = destination(out, theme)
+    """Serialize the complete transaction, including post-exchange verification."""
+    directory = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError('another render is running in this checkout') from None
+        render_locked(destination(out, theme), theme, executable)
+    finally:
+        os.close(directory)
+
+
+def render_locked(out, theme, executable):
     cache = checked(CACHE / (digest(os.fsencode(out)) + '.json'))
     header, families = inventory(theme)
     before = snapshot(out)
@@ -296,6 +309,8 @@ def render(out, theme, executable):
                 shutil.copytree(out, stage, dirs_exist_ok=True, copy_function=os.link, symlinks=True)
             else:
                 stage.chmod(0o755)
+            # Never traverse a link introduced between the inventory and the copy.
+            snapshot(stage)
             for path in stale:
                 (stage / path).unlink(missing_ok=True)
             for path, data in updated.items():

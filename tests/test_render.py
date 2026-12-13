@@ -481,3 +481,52 @@ def test_lost_initial_publication(repo, monkeypatch):
         render.render(out, 'light', shutil.which('rsvg-convert'))
     assert snapshot(out) == {'note': b'winner'}
     assert not list(repo.glob('.renders-*'))
+
+
+def test_overlapping_publication(repo, monkeypatch):
+    import render
+    monkeypatch.setattr(render, 'ROOT', repo)
+    monkeypatch.setattr(render, 'CANONICAL', repo / COLOR)
+    monkeypatch.setattr(render, 'CACHE', repo / 'build/render-cache')
+    out = repo / 'preview'
+    build(repo, '--out', 'preview')
+    original = render.rename_atomic
+    observed = []
+
+    def concurrent(stage, dest, flags):
+        original(stage, dest, flags)
+        monkeypatch.setattr(render, 'rename_atomic', original)
+        with pytest.raises(ValueError, match='render.*running'):
+            render.render(out, 'light', shutil.which('rsvg-convert'))
+        observed.append(True)
+
+    monkeypatch.setattr(render, 'rename_atomic', concurrent)
+    render.render(out, 'contrast', shutil.which('rsvg-convert'))
+    assert observed == [True]
+    assert Image.open(out / '16/a.png').getpixel((1, 1))[:3] == (255, 255, 255)
+
+
+def test_link_during_copy(repo, monkeypatch):
+    import render
+    monkeypatch.setattr(render, 'ROOT', repo)
+    monkeypatch.setattr(render, 'CANONICAL', repo / COLOR)
+    monkeypatch.setattr(render, 'CACHE', repo / 'build/render-cache')
+    out = repo / COLOR
+    build(repo)
+    triple(repo, 'a', 'palette:accent.gold')
+    outside = repo.parent / 'outside'
+    outside.mkdir()
+    target = outside / 'a.png'
+    target.write_bytes(b'keep')
+    original = shutil.copytree
+
+    def link(folder, stage, **kwargs):
+        monkeypatch.setattr(shutil, 'copytree', original)
+        (out / '16').rename(repo / 'saved')
+        (out / '16').symlink_to(outside)
+        return original(folder, stage, **kwargs)
+
+    monkeypatch.setattr(shutil, 'copytree', link)
+    with pytest.raises(ValueError, match='output'):
+        render.render(out, 'light', shutil.which('rsvg-convert'))
+    assert snapshot(outside) == {'a.png': b'keep'}
