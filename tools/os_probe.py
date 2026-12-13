@@ -84,6 +84,13 @@ class Clock:
 # Git adds a generic failure after a transport error. Keep that as a last resort.
 SYSTEM_ERRORS = {os.strerror(number).lower() for number in errno.errorcode}
 TRANSPORT_CAUSES = {
+    "bad port": "invalid SSH port",
+    "bad owner or permissions": "invalid SSH file ownership or permissions",
+    "option requires an argument": "invalid SSH command option",
+    "hostname contains invalid characters": "invalid SSH hostname",
+    "no matching cipher found": "no compatible SSH cipher",
+    "no matching mac found": "no compatible SSH MAC",
+    "unable to negotiate": "SSH negotiation failed",
     "transport not allowed": "transport prohibited by Git policy",
     "bad object": "invalid local Git object",
     "bad config line": "invalid Git configuration",
@@ -162,61 +169,74 @@ def operation_context(line):
     return f'cannot {verb} file'
 
 
-def transport_fields(stderr):
-    """Separate Git's quoted operands, transport headers and nested system errors."""
-    for line in stderr.decode('utf-8', 'replace').lower().splitlines():
-        line = line.strip()
-        line = re.sub(r'^(?:fatal|error|remote|ssh):\s*', '', line)
-        if line.startswith("unable to access '"):
-            _, separator, line = line.rpartition("': ")
-            if not separator:
-                continue
-        elif line.startswith("'"):
-            _, separator, line = line.rpartition("' ")
-            if not separator:
-                continue
-        # A system error can contain its own colon. Match the complete suffix before splitting.
-        system_error = next((reason for reason in SYSTEM_ERRORS if line.endswith(": " + reason)), None)
-        if system_error:
-            operation = operation_context(line)
-            if operation:
-                yield operation, system_error
-                continue
-            yield None, system_error
-        if re.fullmatch(r"transport '[^']+' not allowed", line):
-            yield None, "transport not allowed"
-            continue
-        # Work from the innermost cause out. Never interpret free text from the
-        # middle of a field as a cause, including an endpoint after "connect to".
-        line = line.replace("the requested url returned error: ", "the requested url returned error ")
-        for field in reversed(line.split(': ')):
-            yield None, field.strip(' .!@')
+def transport_fields(line):
+    """Separate quoted operands, transport headers and nested system errors."""
+    if line.startswith("unable to access '"):
+        _, separator, line = line.rpartition("': ")
+        if not separator:
+            return
+    elif line.startswith("'"):
+        _, separator, line = line.rpartition("' ")
+        if not separator:
+            return
+    # A system error can contain its own colon. Match the complete suffix before splitting.
+    system_error = next((reason for reason in SYSTEM_ERRORS if line.endswith(": " + reason)), None)
+    if system_error:
+        yield operation_context(line), system_error
+    if re.fullmatch(r"transport '[^']+' not allowed", line):
+        yield None, "transport not allowed"
+        return
+    # Work from the innermost cause out, keeping paths and endpoint names out of the result.
+    line = line.replace("the requested url returned error: ", "the requested url returned error ")
+    for field in reversed(line.split(': ')):
+        yield None, field.strip(' .!@')
+
+
+def transport_diagnosis(line):
+    """Rank a single record by specificity. Never copy unknown text or operand values."""
+    line = re.sub(r'^(?:fatal|error|remote|ssh):\s*', '', line).rstrip('.')
+    # OpenSSH names the source (command line or file) before the line number.
+    config = re.match(r"^.*?\bline [0-9]+:\s*(.*)", line)
+    if config:
+        detail = config[1]
+        if detail.startswith('bad configuration option'):
+            return 4, 'invalid SSH configuration option'
+        return 4, 'invalid SSH configuration'
+    if re.match(r"^(?:bad|invalid|unsupported|unknown|illegal|unrecognized) .*(?:option|argument|configuration|algorithm|specification)", line):
+        return 4, 'invalid SSH command option'
+    for operation, field in transport_fields(line):
+        if operation:
+            return 4, f"{operation}: {field}"
+        status = re.match(r"(?:the requested url returned error|(?:rpc failed; )?http(?:/[0-9.]+)?)\s+([1-5][0-9]{2})\b", field)
+        if status:
+            return 4, f"HTTP {int(status[1])}"
+        curl = re.match(r"(?:rpc failed; )?curl \(?([0-9]{1,3})\b", field)
+        if curl:
+            return 4, f"curl {int(curl[1])}"
+        for prefix, cause in TRANSPORT_CAUSES.items():
+            if field == prefix or field.startswith(prefix + ' '):
+                return 4, cause
+        if field in SYSTEM_ERRORS:
+            return 4, field
+        for prefix, cause in TRANSPORT_SUMMARIES.items():
+            if field == prefix or field.startswith(prefix + ' '):
+                return (1 if prefix == "could not read from remote repository" else 3), cause
+    return 0, None
 
 
 def fetch_reason(stderr, code):
-    """Return a protocol status, a specific cause, or the most informative summary."""
-    summaries = set()
-    for operation, field in transport_fields(stderr):
-        if operation:
-            return f"{operation}: {field}"
-        status = re.match(r"(?:the requested url returned error|(?:rpc failed; )?http(?:/[0-9.]+)?)\s+([1-5][0-9]{2})\b", field)
-        if status:
-            return f"HTTP {int(status[1])}"
-        curl = re.match(r"(?:rpc failed; )?curl \(?([0-9]{1,3})\b", field)
-        if curl:
-            return f"curl {int(curl[1])}"
-        for prefix, cause in TRANSPORT_CAUSES.items():
-            if field == prefix or field.startswith(prefix + ' '):
-                return cause
-        if field in SYSTEM_ERRORS:
-            return field
-        for prefix in TRANSPORT_SUMMARIES:
-            if field == prefix or field.startswith(prefix + ' '):
-                summaries.add(prefix)
-    for prefix, cause in TRANSPORT_SUMMARIES.items():
-        if prefix in summaries:
-            return cause
-    return f"unrecognized transport error (Git exit {code})"
+    """Prefer specific failures, then transport summaries, warnings and Git's generic footer."""
+    best = 0
+    reason = f"unrecognized transport error (Git exit {code})"
+    for raw in stderr.decode('utf-8', 'replace').lower().splitlines():
+        line = raw.strip()
+        warning = re.match(r'^(?:(?:remote|ssh):\s*)?warning:\s*', line)
+        rank, cause = transport_diagnosis(line[warning.end():] if warning else line)
+        if warning:
+            rank = min(rank, 2)
+        if rank > best:
+            best, reason = rank, cause
+    return reason
 
 
 def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):

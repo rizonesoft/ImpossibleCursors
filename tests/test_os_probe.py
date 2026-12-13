@@ -851,3 +851,28 @@ def test_missing_ssh_config(tmp_path):
     code, _, err = run_tree(['git', 'ls-remote', 'ssh://example.invalid/owner/repo'], cwd=tmp_path, env=env)
     assert code and 'user config file' in err
     assert os_probe.fetch_reason(err.encode(), code) == 'cannot open SSH user config: no such file or directory'
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("command-line: line 0: Bad configuration option: privateoption", "invalid SSH configuration option"),
+    ("command-line line 0: no argument after keyword \"privateoption\"", "invalid SSH configuration"),
+    ("/private/config: line 7: Bad configuration option: privateoption", "invalid SSH configuration option"),
+    ("/private/config line 2: Bad yes/no argument.", "invalid SSH configuration"),
+    ("Bad port 'private'", "invalid SSH port"),
+    ("Bad owner or permissions on /private/config", "invalid SSH file ownership or permissions"),
+    ("ssh: illegal option -- private", "invalid SSH command option"),
+    ("ssh: option requires an argument -- private", "invalid SSH command option"),
+    ("Connection closed by UNKNOWN port 65535", "connection closed"),
+    ("kex_exchange_identification: read: Connection reset by peer", "connection reset"),
+    ("Host key verification failed.", "host key verification failed"),
+    ("fatal: unable to access 'private': The requested URL returned error: 503", "HTTP 503"),
+    ("fatal: unable to access 'private': Failed to connect to private", "connection failed"),
+])
+@pytest.mark.parametrize("warning_first", [True, False])
+def test_specific_failure_beats_warning_and_summary(message, expected, warning_first):
+    import os_probe
+    warning = "Warning: Identity file /private/key not accessible: No such file or directory."
+    summary = "fatal: Could not read from remote repository."
+    records = [warning, message, summary] if warning_first else [summary, message, warning]
+    assert os_probe.fetch_reason("\n".join(records).encode(), 128) == expected
+    assert os_probe.fetch_reason(f"{warning}\n{summary}".encode(), 128) == 'SSH identity file: no such file or directory'
