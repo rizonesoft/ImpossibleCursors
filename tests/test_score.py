@@ -234,7 +234,12 @@ def test_profile_blocks_checks(repo, broken):
     score(repo, error='profile')
     p = points(repo)
     assert p['profile']['status'] == 'fail'
-    for name in ('native', 'grid', 'distance', 'palette'):
+    if broken == b'<bad':
+        assert p['palette']['status'] == 'not measured' and p['palette']['reason']
+    else:
+        assert (p['palette']['status'], p['palette']['value']) == ('pass', 0)
+        assert 'nesting deeper' in str(p['profile']['errors'])
+    for name in ('native', 'grid', 'distance'):
         assert p[name]['status'] == 'not measured' and p[name]['reason']
     assert p['contrast']['measurements']['light/24']['value'] == 324
 
@@ -278,3 +283,12 @@ def test_rerun_and_peer_count(repo, monkeypatch):
     with pytest.raises(ValueError, match='changed'):
         scoring.run('sample')
     assert len(calls) == 1
+
+
+def test_profile_attribute_preserves_palette(repo):
+    peer(repo)
+    (repo / 'icons/src/sample.16.svg').write_bytes(square().replace(b'<rect', b'<rect bogus="1"'))
+    score(repo, error='profile')
+    p = points(repo)
+    assert p['profile']['status'] == 'fail'
+    assert (p['palette']['status'], p['palette']['value']) == ('pass', 0)

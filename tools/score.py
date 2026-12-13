@@ -107,7 +107,7 @@ def measure(key, spec, files, families, roles):
         if problems:
             blocked[source] = '\n'.join(problems)
             # Only paint errors permit the recursive geometry walk after profile rejection.
-            safe = data is not None
+            parsed = safe = data is not None
             if safe:
                 try:
                     text = data.decode()
@@ -115,9 +115,13 @@ def measure(key, spec, files, families, roles):
                 except svg_profile.ProfileErrors as error:
                     safe = error.paint_only
                 except ValueError:
-                    safe = False
+                    parsed = safe = False
+            # ProfileErrors follow a successful parse. The iterative paint scan completed
+            # even if geometry cannot run, including on trees beyond the nesting limit.
+            if not parsed:
+                unavailable['palette'] = blocked[source]
             if not safe:
-                unavailable['grid'] = unavailable['palette'] = blocked[source]
+                unavailable['grid'] = blocked[source]
                 continue
             stem = Path(source).stem
             size = None if stem == path.stem else int(stem.split('.')[-1])
