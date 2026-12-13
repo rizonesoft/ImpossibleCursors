@@ -153,11 +153,11 @@ def finish(key, snapshot):
     history = f'icons/polish/{key}.json'
     raw = read(history)
     result, inputs, views = accepted(key, raw, spec)
+    baseline = pack_state(root)
     check_table(root)
     guide = catalogue(before[GUIDE], key, inputs[1][key], result)
     mode = 'generated' if inputs[0].get(f'icons/defs/{key}.json') is not None else 'hand-authored'
     status[key]['status'] = mode
-    baseline = pack_state(root)
     cache = pack.FrameCache(root, pack.publish)
     outputs = pack.outputs(root, cache, snapshot=snapshot, status=status)
     proposed = outputs.pop(root / PACK)
@@ -190,6 +190,7 @@ def finish(key, snapshot):
         for k in TARGETS:
             engine.publish(k, before[k], after[k])
         require(pack_state(root) == baseline, 'pack inputs changed')
+        check_table(root)
         require(all(read(k) == v for k, v in after.items()), 'publication conflict')
         require(
             read(history) == raw

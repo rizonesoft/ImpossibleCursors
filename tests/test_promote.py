@@ -374,3 +374,34 @@ except ValueError as error:
     assert not (root / 'build/missed').exists()
     assert snapshot(root) == before
     assert any(p.read_bytes().endswith(b'editor save') for p in (root / 'wallpapers').glob('*.jpg'))
+
+
+def test_concurrent_floor_handoff(tmp_path):
+    from test_sheet import floor
+
+    root = make_repo(tmp_path, REPO)
+    key = 'folder_closed'
+    unpack(root, key, key)
+    floor(root, 'other_tile')
+    add_row(root, 'other_tile', 'other_tile')
+    pair = {p.name: p.read_bytes() for p in (root / 'icons/drafts').iterdir()}
+    prepare(root, key=key, fail=None)
+    polish(root, key=key)
+    before = snapshot(root)
+    script = root / 'tools/handoff.py'
+    script.write_text("""import promote
+original = promote.check_table
+def move(root):
+    original(root)
+    for path in (root / 'icons/drafts').glob('other_tile.*'):
+        path.rename(root / path.name)
+promote.check_table = move
+try:
+    promote.run('folder_closed')
+except ValueError as error:
+    raise SystemExit(str(error))
+""")
+    command(root, 'tools/handoff.py', error='pack inputs changed')
+    assert snapshot(root) == before
+    assert not list((root / 'icons/drafts').iterdir())
+    assert pair == {name: (root / name).read_bytes() for name in pair}
