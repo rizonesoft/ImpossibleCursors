@@ -187,6 +187,14 @@ def raw_attributes(text: str):
                 yield a.group(2), a.group(5)
 
 
+class ProfileErrors(ValueError):
+    """All independently identifiable violations in a parsed drawing."""
+
+    def __init__(self, errors):
+        self.errors = errors
+        super().__init__("\n".join(errors))
+
+
 def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, paints=None) -> None:
     """Raise ValueError unless the SVG lies inside the system SVG profile."""
     profile, tokens = contract["profile"], contract["tokens"]["values"]
@@ -199,53 +207,57 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
         raise ValueError(f"not well-formed XML: {error}") from None
     elements, forbidden = profile["elements"], set(profile["forbidden"])
     drawing_attrs = set(profile["drawing_attributes"])
-    ids, parent, geometry = {}, {}, {}
+    errors = []
+    ids, geometry = {}, {}
 
     def tag_of(el):
-        if not el.tag.startswith(SVG_NS):
-            raise ValueError(f"element {el.tag!r} is outside the SVG namespace")
-        return el.tag[len(SVG_NS):]
-
-    def walk(el, depth):
-        tag = tag_of(el)
-        if depth > limits["nesting"]:
-            raise ValueError(f"nesting deeper than {limits['nesting']}")
-        if tag in forbidden or tag not in elements:
-            raise ValueError(tag)
-        allowed = set(elements[tag]["attributes"]) | (drawing_attrs if elements[tag]["drawing"] else set())
-        for attr in el.attrib:
-            local = "href" if attr == XLINK_HREF else attr.split("}")[-1]
-            if attr.startswith("{") and attr != XLINK_HREF:
-                raise ValueError(f"<{tag}> attribute {attr!r} is outside the profile")
-            if local not in allowed:
-                raise ValueError(f"<{tag}> attribute {local!r} is outside the profile")
-        geometry[el] = _geometry_cost(tag, el, profile["geometry_cost"])   # every element, drawn or not
-        if el.get("id") is not None:
-            if el.get("id") in ids:
-                raise ValueError(f"duplicate id {el.get('id')!r}")
-            ids[el.get("id")] = el
-        for child in el:
-            parent[child] = el
-            walk(child, depth + 1)
+        return el.tag.removeprefix(SVG_NS)
 
     if tag_of(root) != "svg":
-        raise ValueError(f"the root element is <{tag_of(root)}>, not <svg>")
+        errors.append(f"the root element must be <svg>, found <{tag_of(root)}>")
     if len(TAG.findall(strip_comments(text))) != sum(1 for _ in root.iter()):
-        raise ValueError("a start tag uses names or attributes outside ASCII XML names; the profile reads only those")
+        errors.append("a start tag uses names or attributes outside ASCII XML names")
     for name, raw in raw_attributes(text):
-        # resolve_paint and the consumers read these attributes as written, so they must not
-        # spell anything through character or entity references.
         if name.split(":")[-1] in ("fill", "stroke", "stop-color", "clip-path", "href") and "&" in raw:
-            raise ValueError(f"{name}: character and entity references are not allowed in paint and reference values")
-    walk(root, 1)
+            errors.append(f"{name}: character and entity references are not allowed in paint and reference values")
+
+    # Traverse siblings and children even when their parent is invalid. Do not
+    # depend on Python's call stack to enforce the contract nesting bound.
+    pending = [(root, 1)]
+    while pending:
+        el, depth = pending.pop()
+        pending.extend((child, depth + 1) for child in reversed(el))
+        tag = tag_of(el)
+        if depth == limits["nesting"] + 1:
+            errors.append(f"nesting deeper than {limits['nesting']}")
+        if not el.tag.startswith(SVG_NS):
+            errors.append(f"element {el.tag!r} is outside the SVG namespace")
+        elif tag in forbidden or tag not in elements:
+            errors.append(tag)
+        else:
+            allowed = set(elements[tag]["attributes"]) | (drawing_attrs if elements[tag]["drawing"] else set())
+            for attr in el.attrib:
+                local = "href" if attr == XLINK_HREF else attr
+                if local not in allowed:
+                    errors.append(f"<{tag}> attribute {local!r} is outside the profile")
+        try:
+            geometry[el] = _geometry_cost(tag, el, profile["geometry_cost"])
+        except ValueError as error:
+            errors.append(str(error))
+            geometry[el] = 0  # Preserve a lower bound for the other budget checks.
+        ident = el.get("id")
+        if ident is not None:
+            if ident in ids:
+                errors.append(f"duplicate id {ident!r}")
+            else:
+                ids[ident] = el
 
     def target(ref: str, kinds, what: str):
         el = ids.get(ref)
         if el is None:
-            raise ValueError(f"{what} #{ref} does not resolve")
-        if tag_of(el) not in kinds:
-            raise ValueError(f"{what} #{ref} resolves to <{tag_of(el)}>, not {'/'.join(sorted(kinds))}")
-        return el
+            errors.append(f"{what} #{ref} does not resolve")
+        elif tag_of(el) not in kinds:
+            errors.append(f"{what} #{ref} resolves to <{tag_of(el)}>, expected {'/'.join(sorted(kinds))}")
 
     gradients = {"linearGradient", "radialGradient"}
     paint = profile["paint"]
@@ -261,7 +273,8 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
                 value = paints[value]
             kinds = paint[attr]
             if value != value.strip():
-                raise ValueError(f"<{tag}> {attr}={value!r}: no leading or trailing spaces in paint values")
+                errors.append(f"<{tag}> {attr}={value!r}: no leading or trailing spaces in paint values")
+                continue
             if value == "none" and "none" in kinds:
                 continue
             if HEX.fullmatch(value) and "hex" in kinds:
@@ -269,28 +282,30 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
             m = TOKEN.fullmatch(value)
             if m and "token" in kinds:
                 if literal_colours:
-                    raise ValueError(f"<{tag}> {attr}={value!r}: this renderer takes literal colours only")
+                    errors.append(f"<{tag}> {attr}={value!r}: this renderer takes literal colours only")
                 if m.group(1) not in tokens:
-                    raise ValueError(f"<{tag}> {attr}={value!r}: unknown token {m.group(1)!r}")
+                    errors.append(f"<{tag}> {attr}={value!r}: unknown token {m.group(1)!r}")
                 continue
             m = LOCAL_URL.fullmatch(value)
             if m and "gradient" in kinds:
                 target(m.group(1), gradients, f"<{tag}> {attr}")
                 continue
-            raise ValueError(f"<{tag}> {attr}={value!r} is outside the paint grammar")
+            errors.append(f"<{tag}> {attr}={value!r} is outside the paint grammar")
         clip = el.get("clip-path")
         if clip is not None and clip.strip() != "none":
             m = LOCAL_URL.fullmatch(clip.strip())
             if not m:
-                raise ValueError(f"<{tag}> clip-path={clip!r} must be none or url(#id)")
-            target(m.group(1), set(profile["references"]["clip-path"]["targets"]), f"<{tag}> clip-path")
+                errors.append(f"<{tag}> clip-path={clip!r} must be none or url(#id)")
+            else:
+                target(m.group(1), set(profile["references"]["clip-path"]["targets"]), f"<{tag}> clip-path")
         if el.get("href") is not None and el.get(XLINK_HREF) is not None:
-            raise ValueError(f"<{tag}> carries both href and xlink:href; use one")
+            errors.append(f"<{tag}> carries both href and xlink:href; use one")
         href = el.get("href", el.get(XLINK_HREF))
         if href is not None:
             if not href.startswith("#"):
-                raise ValueError(f"<{tag}> href={href!r}: only a same-document #id is allowed")
-            target(href[1:], set(profile["references"]["href"]["targets"]), f"<{tag}> href")
+                errors.append(f"<{tag}> href={href!r}: only a same-document #id is allowed")
+            else:
+                target(href[1:], set(profile["references"]["href"]["targets"]), f"<{tag}> href")
 
     # Expanded cost. Each element gets ONE summary, independent of the paint it inherits:
     # (elements, commands, use depth, shapes whose fill is inherited, shapes whose stroke is
@@ -304,17 +319,18 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
 
     def server(value):
         m = LOCAL_URL.fullmatch((value or "").strip())
-        return ids[m.group(1)] if m and tag_of(ids[m.group(1)]) in gradients else None
+        return ids[m.group(1)] if m and m.group(1) in ids and tag_of(ids[m.group(1)]) in gradients else None
 
     def edges(el):
         """(element, kind) for everything el draws: kind is child, use, clip or server."""
         tag, out = tag_of(el), []
         href = el.get("href", el.get(XLINK_HREF))
-        if tag == "use" and href:
+        if tag == "use" and href and href[1:] in ids:
             out.append((ids[href[1:]], "use"))
         clip = (el.get("clip-path") or "").strip()
-        if LOCAL_URL.fullmatch(clip):
-            out.append((ids[LOCAL_URL.fullmatch(clip).group(1)], "clip"))
+        match = LOCAL_URL.fullmatch(clip)
+        if match and match[1] in ids:
+            out.append((ids[match[1]], "clip"))
         for attr in ("fill", "stroke"):
             if server(el.get(attr)) is not None:
                 out.append((server(el.get(attr)), "server"))
@@ -373,12 +389,19 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
                 stack.append((target, False))
         return memo[start]
 
-    for el in ids.values():          # a cycle among referenced definitions is refused even when nothing draws it
-        cost(el)
-    total = cost(root)
-    if total[0] > cap_elements:
-        raise ValueError(f"expanded drawing exceeds {cap_elements} elements")
-    if total[1] > cap_commands:
-        raise ValueError(f"expanded drawing exceeds {cap_commands} geometry commands")
-    if total[2] > cap_depth:
-        raise ValueError(f"use references nest deeper than {cap_depth}")
+    try:
+        for el in ids.values():
+            cost(el)
+        total = cost(root)
+    except ValueError as error:
+        # Cycles have no finite expansion. Preserve all structural findings.
+        errors.append(str(error))
+    else:
+        if total[0] > cap_elements:
+            errors.append(f"expanded drawing exceeds {cap_elements} elements")
+        if total[1] > cap_commands:
+            errors.append(f"expanded drawing exceeds {cap_commands} geometry commands")
+        if total[2] > cap_depth:
+            errors.append(f"use references nest deeper than {cap_depth}")
+    if errors:
+        raise ProfileErrors(errors)

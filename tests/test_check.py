@@ -275,3 +275,13 @@ def test_independent_geometry_and_paint(paint):
     errors = list(check.drawing(Path('icons/src/x.svg'), raw, spec, palette.theme_lookup()))
     assert any(e.startswith('palette:') and 'stroke' in e for e in errors)
     assert 'profile: path data: M with 1 numbers in icons/src/x.svg' in errors
+
+
+def test_multiple_profile_errors():
+    import check
+    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    data = (FIX / 'multiple.svg').read_bytes()
+    lines = list(check.drawing(Path('icons/src/x.svg'), data, spec, palette.theme_lookup()))
+    for expected in ['profile: filter in', 'profile: script in', "attribute 'class'", "attribute 'data-absent'",
+                     'path data:', 'polygon', 'stroke=#fff', '#absent', '#lost', '#missing']:
+        assert sum(expected in line and 'icons/src/x.svg' in line for line in lines) == 1, lines

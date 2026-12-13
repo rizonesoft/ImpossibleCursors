@@ -34,6 +34,9 @@ def drawing(path, data, spec, lookup):
     if icon:
         try:
             svg_profile.validate_svg(text, spec, paints=lookup)
+        except svg_profile.ProfileErrors as findings:
+            for error in findings.errors:
+                yield f'profile: {error} in {path}'
         except ValueError as error:
             yield f'profile: {error} in {path}'
     invalid = False

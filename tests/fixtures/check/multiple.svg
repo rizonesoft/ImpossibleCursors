@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <filter/><script/>
+  <path class="bad" data-absent="bad" stroke="#fff" d="M0"/>
+  <polygon points="3"/>
+  <use href="#absent"/>
+  <rect fill="url(#lost)" clip-path="url(#missing)"/>
+</svg>
