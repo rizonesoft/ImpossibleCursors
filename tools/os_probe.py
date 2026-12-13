@@ -81,20 +81,26 @@ class Clock:
 
 def fetch_failure(stderr, code):
     """Recognize only actionable Git signals. Never reproduce transport text."""
-    for line in stderr.splitlines():
-        if line.endswith(b"does not appear to be a git repository") or line.startswith(b"remote: Repository not found"):
-            return "git fetch failed: remote repository unavailable"
-        if line.startswith(b"fatal: couldn't find remote ref "):
-            return "git fetch failed: remote ref unavailable"
-        if line.startswith((b"fatal: Authentication failed", b"fatal: could not read Username")) or line.endswith(
-                (b"Permission denied (publickey).", b"returned error: 401", b"returned error: 403")):
-            return "git fetch failed: authentication failed"
-        if line.startswith(b"fatal: unable to access '"):
-            line = line.rpartition(b"': ")[2]
-        if line.startswith((b"Could not resolve host", b"ssh: Could not resolve hostname", b"Failed to connect",
-                            b"Connection closed by ", b"Connection reset by ")) or line.endswith(
-                (b"Connection timed out", b"Connection refused", b"Network is unreachable")):
-            return "git fetch failed: network error"
+    # Later disconnects can be consequences of a failed local command.
+    line = next((row for row in stderr.splitlines() if row and not row.lower().startswith(b"warning:")), b"")
+    if line.startswith(b"fatal: '") and line.endswith(b"' does not appear to be a git repository"):
+        return "git fetch failed: remote repository unavailable"
+    if line.startswith(b"remote: Repository not found"):
+        return "git fetch failed: remote repository unavailable"
+    if line.startswith(b"fatal: couldn't find remote ref "):
+        return "git fetch failed: remote ref unavailable"
+    if line.startswith(b"git@") and line.endswith(b": Permission denied (publickey)."):
+        return "git fetch failed: authentication failed"
+    if line.startswith((b"fatal: Authentication failed", b"fatal: could not read Username")):
+        return "git fetch failed: authentication failed"
+    if line.startswith(b"fatal: unable to access '"):
+        line = line.rpartition(b"': ")[2]
+    if line in (b"The requested URL returned error: 401", b"The requested URL returned error: 403"):
+        return "git fetch failed: authentication failed"
+    if line.startswith((b"Could not resolve host:", b"Failed to connect", b"ssh: Could not resolve hostname",
+                        b"ssh: connect to host ", b"Connection closed by ", b"Connection reset by ",
+                        b"kex_exchange_identification: Connection closed")):
+        return "git fetch failed: network error"
     return f"git fetch failed (exit {code})"
 
 

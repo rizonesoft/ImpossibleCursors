@@ -766,6 +766,10 @@ def test_fetch_keeps_selected_checkout_when_link_changes(world, tmp_path):
     assert git(first, "rev-parse", "origin/main") == new
 
 @pytest.mark.parametrize("error,expected", [
+    (b"git@example.invalid: Permission denied (publickey).", "git fetch failed: authentication failed"),
+    (b"helper: private error\nConnection closed by UNKNOWN port 65535", "git fetch failed (exit 17)"),
+    (b"fatal: bad fetch.recursesubmodules argument: Connection refused", "git fetch failed (exit 17)"),
+    (b"fatal: bad argument: returned error: 401", "git fetch failed (exit 17)"),
     (b"Warning: key not available\nConnection closed by UNKNOWN port 65535", "git fetch failed: network error"),
     (b"fatal: '/Authentication failed/private' does not appear to be a git repository",
      "git fetch failed: remote repository unavailable"),
