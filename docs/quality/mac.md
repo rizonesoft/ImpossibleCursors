@@ -4,13 +4,13 @@ The [native and enlarged comparisons](mac-corrections.png) show the earlier ten 
 
 ## December 2026 visual review
 
-I checked every drawing and loop frame against `ef05f6f` at all five sizes on both grounds. Eleven drawings account for sixteen changed exports including aliases. The two text shapes now extend equally on either side of the notch. Help, Alias and Context Menu have white outer edges on dark backgrounds. Both wheels use overlapping sectors over a blue disc to keep white out of the spoke seams. The outer rim stays fixed as the eight sectors rotate 30 degrees per frame.
+I checked every drawing and loop frame against `ef05f6f` at all five sizes on both grounds. Eleven drawings account for sixteen changed exports including aliases. The two text shapes now extend equally on either side of the notch. Help, Alias and Context Menu have white outer edges on dark backgrounds. The revised wait and progress wheels use six curved blades under a stationary highlight and rim. The wait disc spans 20 units on the 32 grid. The smaller wheel sits clear of the pointer stem. Both complete a turn in 720 ms. Watch uses the same frames as wait.
 
 ## Views and coverage
 
-The [470 measurements](mac.csv) cover 25 drawings, including 23 stills and two 12-frame loops, at 24, 32, 48, 64 and 96 px. Each row below applies to every frame, size and ground for that name in the CSV. The CSV pass flag covers visibility and structure. The table records the visual decision. The RGB hashes tie the inspection to the decoded exports on #F3F3F3 and #202020.
+The [710 measurements](mac.csv) cover 25 drawings, including 23 stills and two 24-frame loops, at 24, 32, 48, 64 and 96 px. Each row below applies to every frame, size and ground for that name in the CSV. The CSV pass flag covers visibility and structure. The table records the visual decision. The RGB hashes tie the inspection to the decoded exports on #F3F3F3 and #202020.
 
-CSV SHA-256 `6a66a37b18e82d0a9901be21bc90a08a3b6821d4ede8e8988a2594a0fba7e67d`.
+CSV SHA-256 `4194daca2006e8d732c95d01ad6dc53c5bdd6e6ae98db17eb683acf3a9170d9c`.
 
 | Drawing | Verdict | Visual evidence on both grounds |
 | --- | --- | --- |
@@ -36,11 +36,11 @@ CSV SHA-256 `6a66a37b18e82d0a9901be21bc90a08a3b6821d4ede8e8988a2594a0fba7e67d`.
 | row-resize | Fixed | Bar and both arrows now cast down together without closing the gaps. |
 | text | Fixed | Central notch meets the 96 px hotspot and both ends stay distinct. |
 | vertical-text | Fixed | Rotated notch meets the 96 px hotspot on the horizontal stroke. |
-| wait | Fixed | The eight coloured sectors meet at a steady centre. |
+| wait | Fixed | Six curved blades meet at a steady centre. |
 | zoom-in | Fixed | Click pixel now bisects both three-pixel bars at 96 px. |
 | zoom-out | Fixed | Click pixel now bisects the minus bar at 96 px. |
 
-The least peak luminance-channel differences were 175 on light (24 px wait) and 180 on dark (24 px ew-resize). Every frame retained at least 24 solid pixels. Small fractional diagonals soften without losing an edge. Rendering each SVG with a padded viewBox of `-4 -4 40 40` at 5/4 size left the outer margin empty on all 235 renders. At 24 px the progress pointer touches the first pixel but its disc is inset. Each loop has 12 distinct frames of 60 ms, advancing 30 degrees per frame through the wrap. Wait holds the 32-grid centre at (16,16). Progress keeps the arrow anchor at (1,1).
+The least peak luminance-channel differences were 132 on light and 162 on dark (both 24 px wait). Every frame retained at least 24 solid pixels. Small fractional diagonals soften without losing an edge. Rendering each SVG with a padded viewBox of `-4 -4 40 40` at 5/4 size left the outer margin empty on all 355 renders. At 24 px the progress pointer touches the first pixel but its disc is inset. Each loop has 24 distinct frames of 30 ms, advancing 15 degrees per frame through the wrap. Wait holds the 32-grid centre at (16,16). Progress keeps the arrow anchor at (1,1).
 
 ## Corrections
 

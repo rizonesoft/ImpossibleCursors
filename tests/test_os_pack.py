@@ -364,7 +364,8 @@ def test_render_uses_hashed_snapshot(tmp_path, monkeypatch):
 def test_review_without_history_and_linked_sheet(tmp_path, monkeypatch):
     from cursor_quality import inspect
     monkeypatch.setenv('GIT_DIR', os.devnull)
-    assert len(inspect(ROOT, 'windows-11', None).splitlines()) == 471
+    for theme in ('windows-11', 'mac'):
+        assert len(inspect(ROOT, theme, None).splitlines()) == 1 + (23 + 2*24)*5*2
     other = tmp_path / 'outside'
     other.mkdir()
     (tmp_path / 'linked').symlink_to(other)
