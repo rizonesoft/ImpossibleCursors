@@ -81,16 +81,20 @@ class Clock:
 
 def fetch_failure(stderr, code):
     """Recognize only actionable Git signals. Never reproduce transport text."""
-    for label, signals in (
-        ("authentication failed", (b"Authentication failed", b"Permission denied (publickey",
-                                   b"could not read Username", b"returned error: 401", b"returned error: 403")),
-        ("network error", (b"Could not resolve host", b"Could not resolve hostname", b"Failed to connect",
-                           b"Connection timed out", b"Connection refused", b"Network is unreachable")),
-        ("remote repository unavailable", (b"does not appear to be a git repository", b"Repository not found")),
-        ("remote ref unavailable", (b"couldn't find remote ref",)),
-    ):
-        if any(signal in stderr for signal in signals):
-            return f"git fetch failed: {label}"
+    for line in stderr.splitlines():
+        if line.endswith(b"does not appear to be a git repository") or line.startswith(b"remote: Repository not found"):
+            return "git fetch failed: remote repository unavailable"
+        if line.startswith(b"fatal: couldn't find remote ref "):
+            return "git fetch failed: remote ref unavailable"
+        if line.startswith((b"fatal: Authentication failed", b"fatal: could not read Username")) or line.endswith(
+                (b"Permission denied (publickey).", b"returned error: 401", b"returned error: 403")):
+            return "git fetch failed: authentication failed"
+        if line.startswith(b"fatal: unable to access '"):
+            line = line.rpartition(b"': ")[2]
+        if line.startswith((b"Could not resolve host", b"ssh: Could not resolve hostname", b"Failed to connect",
+                            b"Connection closed by ", b"Connection reset by ")) or line.endswith(
+                (b"Connection timed out", b"Connection refused", b"Network is unreachable")):
+            return "git fetch failed: network error"
     return f"git fetch failed (exit {code})"
 
 

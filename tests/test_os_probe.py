@@ -766,6 +766,10 @@ def test_fetch_keeps_selected_checkout_when_link_changes(world, tmp_path):
     assert git(first, "rev-parse", "origin/main") == new
 
 @pytest.mark.parametrize("error,expected", [
+    (b"Warning: key not available\nConnection closed by UNKNOWN port 65535", "git fetch failed: network error"),
+    (b"fatal: '/Authentication failed/private' does not appear to be a git repository",
+     "git fetch failed: remote repository unavailable"),
+    (b"fatal: unknown setting: Authentication failed", "git fetch failed (exit 17)"),
     (b"fatal: Authentication failed for 'private'", "git fetch failed: authentication failed"),
     (b"fatal: unable to access 'private': Could not resolve host: private", "git fetch failed: network error"),
     (b"fatal: 'private' does not appear to be a git repository", "git fetch failed: remote repository unavailable"),
