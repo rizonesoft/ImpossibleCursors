@@ -1,5 +1,6 @@
 """Compare compositions with Brand's approved main drawings, not native overrides."""
 from collections import Counter
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -30,8 +31,31 @@ CASES = {
 }
 
 
+# The pre-definition artwork also works in a shallow checkout while its bytes match.
+SEED = 'bff50b9fe30e20e7cc1640fbe24cd6d6e55b6603'
+DIGESTS = {
+    'computer': '1794de0d1e19d7be2dc208317ddbe7654703602f1d487428bf236568fa45b985',
+    'network': 'ff040961fae70469848f9f917ff0ce4fb1317749ed0158efa3d9877a0731d090',
+    'folder_open': '19ccff9bc5f8d34708fb83178b531a5f8c33bd568ec1a96e65d932a3f3005de7',
+    'folder_closed': '8dee3b28d1b50ed7e2ca9256cfb02428a3366cd43aefe5ef3349dac93192bffe',
+    'folder_documents': 'db7d490aa1aa537090044914afbde5173d81b2181fc19fecaae9ac6382c95809',
+    'drive_system': 'c39bf7802a442ebb52b8d4d772dcfc09b032cefd620e61a1a024cc20fd9490aa',
+    'drive_removable': 'cc3fd9a933c3efbbd3073a422c0c5c9887ccf79e9b8c1d35c0c3b7d522dd57e1',
+    'recycle_bin_empty': '654b2cf9e77e5fb3f7af837cd310f2a0969b265f9983aa5f4e30cd18c3115cad',
+    'recycle_bin_full': '659271c9f2f3e404006fe46f9c5caf54c35de2dc85959b84c7d410ddf10d5ac6',
+    'file_default': 'c4f39e2655259e825cb8047bc7759886ef17a8538e38449b53fc16901dbc5ba1',
+}
+
+
 def source(name):
-    return (REPO / f'icons/src/{name}.svg').read_text()
+    path = f'icons/src/{name}.svg'
+    data = (REPO / path).read_bytes() if (REPO / path).exists() else b''
+    if hashlib.sha256(data).hexdigest() != DIGESTS[name]:
+        code, data, err = run_tree(['git', '--no-replace-objects', 'show', f'{SEED}:{path}'],
+                                   cwd=REPO, text=False)
+        assert code == 0, err
+    assert hashlib.sha256(data).hexdigest() == DIGESTS[name]
+    return data.decode()
 
 
 def pixels(svg, size, theme='light'):
@@ -66,6 +90,7 @@ def test_no_source_dependency(tmp_path):
     (tmp_path / 'tools').mkdir()
     shutil.copy2(REPO / 'tools/parts.py', tmp_path / 'tools')
     script = """from tools.parts import Part, compose
+import hashlib
 import json, sys
 print(json.dumps([compose(name, Part(kind, **opts)) for name, (kind, opts) in json.loads(sys.argv[1]).items()]))
 """
@@ -80,6 +105,10 @@ def test_occurrence_scope():
     svg = compose('network', left, right)
     validate('network', svg)
     assert svg.count(' id="') == 6
+    _, first, second = ET.fromstring(svg)
+    for i, group in enumerate((first, second)):
+        refs = {v for node in group.iter() for v in node.attrib.values() if v.startswith('url(')}
+        assert refs == {f'url(#network-p{i}-{key})' for key in ('screen', 'frame', 'stand')}
     compose('computer', right)
     assert compose('network', left, right) == svg
     image = Image.frombytes('RGBA', (48, 48), pixels(svg, 48))
@@ -95,17 +124,32 @@ def test_occurrence_scope():
 def test_layers(name, kind, layers, opts):
     svg = compose(name, *(Part(kind, layer=layer, **opts) for layer in layers))
     validate(name, svg)
+    assert svg.count(' id="') == (5 if kind == 'bin' else 2)
     assert pixels(svg, 256) == pixels(source(name), 256)
 
 
 def test_full_bin_inserts():
     # Reuse the real paper only as the test input. The glass comes from the part.
     original = source('recycle_bin_full')
-    defs = original.split('</clipPath>', 1)[1].split('</defs>', 1)[0]
-    pile, rest = original.split('<g clip-path="url(#recycle_bin_full-interior)">')[1].split('</g>\n', 1)
-    mouth = rest.split('\n')[0]
-    from tools.parts import filled_bin
-    svg = filled_bin('recycle_bin_full', defs, pile, mouth)
+    root = ET.fromstring(original)
+    for node in root.iter():
+        node.tag = node.tag.removeprefix("{http://www.w3.org/2000/svg}")
+    clips = [el for el in root[0] if el.get('id', '').startswith('recycle_bin_full-b') and
+             el.tag.endswith('clipPath')]
+    pile = next(el for el in root if el.get('clip-path'))
+    glass = next(el for el in root if el.get('fill') == 'url(#recycle_bin_full-glass)')
+    mouth = list(root)[list(root).index(pile) + 1:list(root).index(glass)]
+
+    def paper(prefix):
+        def markup(nodes):
+            return ''.join(ET.tostring(e, encoding='unicode') for e in nodes).replace(
+                'recycle_bin_full-b', prefix + '-b')
+        return markup(clips), markup(pile), markup(mouth)
+
+    from tools.parts import FilledBin
+    bin_part = FilledBin(paper)
+    svg = compose('recycle_bin_full', bin_part)
+    validate('two_bins', compose('two_bins', bin_part, bin_part, Part('badge')))
     validate('recycle_bin_full', svg)
     for size in (48, 256):
         assert pixels(svg, size) == pixels(original, size)
@@ -161,6 +205,15 @@ def test_badge_check_is_visible_in_both_corners():
             # Require both the check and the green disc inside the outer rim.
             core = img.crop((x - size // 8, y - size // 8, x + size // 8, y + size // 8))
             colors = list(core.get_flattened_data())
-            assert any(min(r, g, b) > 210 and a == 255 for r, g, b, a in colors)
+            assert any(max(r, g, b) < 95 and a == 255 for r, g, b, a in colors)
             assert any(g > r + 60 and a == 255 for r, g, b, a in colors)
             assert not img.getpixel((size - x, y))[3]
+
+
+
+def test_badge_contrast():
+    svg = compose('badge', Part('badge'))
+    root = ET.fromstring(palette.resolve(svg.encode(), 'contrast'))
+    mark = root.find('.//{*}path').get('stroke')
+    for stop in root.iterfind('.//{*}stop'):
+        palette.check_pair({'mark': mark, 'disc': stop.get('stop-color')}, 'mark', 'disc')

@@ -42,14 +42,16 @@ class Part:
             if not _valid(value, module['PARAMS'][key]):
                 raise ValueError(f'{name}: invalid {key}={value!r}')
         self.name = name
-        self._draw = module['draw']
         self._params = params
+
+    def _draw(self, prefix):
+        return _LIBRARY[self.name]['draw'](prefix, **self._params)
 
     def fragment(self, name, index):
         """Return the definitions and visible markup for an occurrence."""
         if type(index) is not int or index < 0:
             raise ValueError('expected a nonnegative occurrence index')
-        return self._draw(f'{_stem(name)}-p{index}', **self._params)
+        return self._draw(f'{_stem(name)}-p{index}')
 
 
 def _svg(defs, body):
@@ -64,6 +66,15 @@ def compose(name, *parts):
     return _svg(''.join(defs), '\n'.join(bodies))
 
 
-def filled_bin(name, clips, pile, mouth):
-    """Join trusted generator fragments already scoped to name, outside the definition API."""
-    return _svg(*_LIBRARY['bin']['filled'](_stem(name), clips, pile, mouth))
+class FilledBin(Part):
+    """Insert a trusted paper function returning (clips, pile, mouth) for its prefix."""
+
+    def __init__(self, paper):
+        super().__init__('bin')
+        if not callable(paper):
+            raise ValueError('expected a paper drawing function')
+        self._paper = paper
+
+    def _draw(self, prefix):
+        clips, pile, mouth = self._paper(prefix)
+        return _LIBRARY['bin']['filled'](prefix, clips, pile, mouth)
