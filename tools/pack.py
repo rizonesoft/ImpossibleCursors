@@ -52,6 +52,11 @@ def identity_sizes(path):
         raise ValueError(f'{path}: {error}') from error
 
 
+def icon_key(path):
+    prefix = 'app_' if path.parent.name == 'apps' else ''
+    return prefix + name(path.name.split('.')[0])
+
+
 def inventory(root, sizes):
     fingerprints = hashes(root)
 
@@ -67,9 +72,9 @@ def inventory(root, sizes):
         approved = read(root / f'design/{catalog}.json')['files']
         for source in approved:
             if not (root / source).is_file():
-                raise ValueError(f'missing approved icon: {source}')
+                raise ValueError(f'missing approved icon {icon_key(Path(source))} at {source}')
     seen = set()
-    for folder, prefix in [('src', ''), ('apps', 'app_')]:
+    for folder in ('src', 'apps'):
         sources = set((root / 'icons' / folder).glob('*'))
         for source in sources:
             if not source.is_file() or source.suffix != '.svg':
@@ -77,7 +82,7 @@ def inventory(root, sizes):
         for path in sorted(sources):
             if '.' in path.stem:
                 continue
-            key = prefix + name(path.stem)
+            key = icon_key(path)
             if path.stem in seen:
                 raise ValueError(f'{path}: duplicate PNG name')
             seen.add(path.stem)

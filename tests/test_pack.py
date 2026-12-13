@@ -223,13 +223,16 @@ def test_identity_metadata(small):
     assert b'identity.json' in error and b'Traceback' not in error
 
 
-@pytest.mark.parametrize('catalog,folder', [('apps', 'apps'), ('system-icons', 'src')])
-def test_missing_approved_family(small, catalog, folder):
+@pytest.mark.parametrize('catalog,folder,stem,key', [
+    ('apps', 'apps', 'calculator', 'app_calculator'), ('system-icons', 'src', 'camera', 'camera'),
+])
+def test_missing_approved_family(small, catalog, folder, stem, key):
     # Simulate a rebuild with a whole approved family missing, including status and hashes.
     file = small / f'design/{catalog}.json'
     data = read(file)
-    data['files'].extend(f'icons/{folder}/absent{suffix}.svg' for suffix in ('', '.16', '.24'))
+    data['files'].extend(f'icons/{folder}/{stem}{suffix}.svg' for suffix in ('', '.16', '.24'))
     file.write_text(json.dumps(data))
     before = (small / MANIFEST).read_bytes()
-    assert b'absent' in command(small, 'build', False)
+    error = command(small, 'build', False).decode()
+    assert key in error.split() and f'icons/{folder}/{stem}.svg' in error
     assert (small / MANIFEST).read_bytes() == before
