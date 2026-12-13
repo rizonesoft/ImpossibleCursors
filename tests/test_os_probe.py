@@ -793,8 +793,8 @@ def test_transport_cause(message, reason):
     ("fatal: unable to access 'https://certificate.example/path': Could not resolve proxy: private", "proxy lookup failed"),
     ("fatal: unable to access 'https://certificate.example/path': Recv failure: Connection reset by peer", "connection reset"),
     ("fatal: 'private certificate' does not appear to be a git repository", "remote repository unavailable"),
-    ("error: cannot lock ref 'refs/remotes/origin/main': Read-only file system", "read-only file system"),
-    ("fatal: unable to create 'private': No space left on device", "no disk space"),
+    ("error: cannot lock ref 'refs/remotes/origin/main': Read-only file system", "cannot lock Git reference: read-only file system"),
+    ("fatal: unable to create 'private': No space left on device", "cannot create file: no space left on device"),
 ])
 @pytest.mark.parametrize("summary_first", [True, False])
 def test_transport_diagnosis_uses_cause_not_context(cause, reason, summary_first):
@@ -826,3 +826,28 @@ def test_missing_transport_executable(tmp_path):
     code, _, err = run_tree(['git', 'ls-remote', 'ssh://example.invalid/owner/repo'], cwd=tmp_path, env=env)
     assert code and 'No such file or directory' in err
     assert os_probe.fetch_reason(err.encode(), code) == 'cannot execute transport: no such file or directory'
+
+
+@pytest.mark.parametrize("prefix,context", [
+    ("Can't open user config file", "cannot open SSH user config"),
+    ("Could not open system config file", "cannot open SSH system config"),
+    ("Could not lock config file", "cannot lock Git config"),
+    ("Warning: Identity file", "SSH identity file"),
+    ("Load key", "SSH key"),
+    ("cannot run", "cannot execute transport"),
+    ("cannot spawn", "cannot execute transport"),
+    ("cannot open", "cannot open file"),
+])
+@pytest.mark.parametrize("cause", ["No such file or directory", "Permission denied", "Too many open files"])
+def test_operation_and_system_cause(prefix, context, cause):
+    import os_probe
+    diagnostic = f"{prefix} '/private/path': {cause}\nfatal: Could not read from remote repository."
+    assert os_probe.fetch_reason(diagnostic.encode(), 128) == f"{context}: {cause.lower()}"
+
+
+def test_missing_ssh_config(tmp_path):
+    import os_probe
+    env = dict(os.environ, **GIT_ENV, GIT_SSH_COMMAND=f'ssh -F {tmp_path}/private-config', LC_ALL='C')
+    code, _, err = run_tree(['git', 'ls-remote', 'ssh://example.invalid/owner/repo'], cwd=tmp_path, env=env)
+    assert code and 'user config file' in err
+    assert os_probe.fetch_reason(err.encode(), code) == 'cannot open SSH user config: no such file or directory'

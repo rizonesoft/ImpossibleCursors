@@ -83,7 +83,6 @@ class Clock:
 # Recognize diagnostic fields, never arbitrary substrings of a URL, path or hostname.
 # Git adds a generic failure after a transport error. Keep that as a last resort.
 SYSTEM_ERRORS = {os.strerror(number).lower() for number in errno.errorcode}
-EXEC_ERRORS = {"cannot execute transport: " + reason for reason in SYSTEM_ERRORS}
 TRANSPORT_CAUSES = {
     "transport not allowed": "transport prohibited by Git policy",
     "bad object": "invalid local Git object",
@@ -139,6 +138,30 @@ TRANSPORT_SUMMARIES = {
 }
 
 
+def operation_context(line):
+    """Identify the operation and object type without including its operand."""
+    if line.startswith(('identity file ', 'warning: identity file ')):
+        return 'SSH identity file'
+    if line.startswith(('load key ', 'load pubkey ', 'sign_and_send_pubkey:')):
+        return 'SSH key'
+    match = re.match(r"(?:cannot|can't|could not|unable to|failed to) "
+                     r"(exec|spawn|run|fork|open|read|write|create|lock|rename|remove|access)\b\s*(.*)", line)
+    if not match:
+        return None
+    verb, operand = match.groups()
+    if verb in ('exec', 'spawn', 'run', 'fork'):
+        return 'cannot execute transport'
+    for prefix, role in (
+        ('user config file', 'SSH user config'), ('system config file', 'SSH system config'),
+        ('config file', 'Git config'), ('config lock', 'Git config lock'),
+        ('ref ', 'Git reference'), ('object ', 'Git object'), ('directory ', 'directory'),
+        ('username', 'username'), ('password', 'password'),
+    ):
+        if operand.startswith(prefix):
+            return f'cannot {verb} {role}'
+    return f'cannot {verb} file'
+
+
 def transport_fields(stderr):
     """Separate Git's quoted operands, transport headers and nested system errors."""
     for line in stderr.decode('utf-8', 'replace').lower().splitlines():
@@ -154,25 +177,28 @@ def transport_fields(stderr):
                 continue
         # A system error can contain its own colon. Match the complete suffix before splitting.
         system_error = next((reason for reason in SYSTEM_ERRORS if line.endswith(": " + reason)), None)
-        if system_error and line.startswith("cannot exec "):
-            yield "cannot execute transport: " + system_error
-            continue
         if system_error:
-            yield system_error
+            operation = operation_context(line)
+            if operation:
+                yield operation, system_error
+                continue
+            yield None, system_error
         if re.fullmatch(r"transport '[^']+' not allowed", line):
-            yield "transport not allowed"
+            yield None, "transport not allowed"
             continue
         # Work from the innermost cause out. Never interpret free text from the
         # middle of a field as a cause, including an endpoint after "connect to".
         line = line.replace("the requested url returned error: ", "the requested url returned error ")
         for field in reversed(line.split(': ')):
-            yield field.strip(' .!@')
+            yield None, field.strip(' .!@')
 
 
 def fetch_reason(stderr, code):
     """Return a protocol status, a specific cause, or the most informative summary."""
     summaries = set()
-    for field in transport_fields(stderr):
+    for operation, field in transport_fields(stderr):
+        if operation:
+            return f"{operation}: {field}"
         status = re.match(r"(?:the requested url returned error|(?:rpc failed; )?http(?:/[0-9.]+)?)\s+([1-5][0-9]{2})\b", field)
         if status:
             return f"HTTP {int(status[1])}"
@@ -182,7 +208,7 @@ def fetch_reason(stderr, code):
         for prefix, cause in TRANSPORT_CAUSES.items():
             if field == prefix or field.startswith(prefix + ' '):
                 return cause
-        if field in SYSTEM_ERRORS or field in EXEC_ERRORS:
+        if field in SYSTEM_ERRORS:
             return field
         for prefix in TRANSPORT_SUMMARIES:
             if field == prefix or field.startswith(prefix + ' '):
