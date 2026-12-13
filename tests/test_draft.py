@@ -180,7 +180,8 @@ def test_concurrent(program, archives):
 
 
 @pytest.mark.parametrize('stop', ['printer.svg', 'brand.json'])
-def test_resume(program, archives, stop):
+@pytest.mark.parametrize('edited', [False, True])
+def test_resume(program, archives, stop, edited):
     pack = archives[0][0]
     script = program / 'interrupt.py'
     script.write_text(f"""import sys, runpy, os
@@ -201,6 +202,13 @@ runpy.run_path({str(pack / 'tools/icon_engine.py')!r}, run_name='__main__')
     assert code == 73, (out, err)
     partial = program / 'brand-drafts/printer.svg'
     assert partial.is_file() and not json.loads((program / 'brand.json').read_bytes())['requests']
+    if edited:
+        partial.write_bytes(partial.read_bytes() + b'<!-- consumer edit -->')
+        before = snapshot(program)
+        run(program, pack, *PRINTER, *REQUEST, error='conflict')
+        assert snapshot(program) == before
+        assert json.loads((program / 'brand.json').read_bytes())['requests'] == []
+        return
     old = partial.stat().st_mtime_ns
     run(program, pack, *PRINTER, *REQUEST)
     assert partial.stat().st_mtime_ns == old and request(program, 'printer')
@@ -322,3 +330,16 @@ def test_render_counts(program, archives):
     run(program, archives[0][0], *PRINTER, *REQUEST, env=dict(os.environ, PATH=f"{program}:{os.environ['PATH']}"))
     sizes = [int(v) for v in (program / 'sizes').read_text().split()]
     assert sorted(sizes) == list(render.SIZES)
+
+
+@pytest.mark.parametrize('change', [dict(kind='typo'), dict(name='../other'), dict(name='bad.name')])
+def test_corrupt_identity(program, archives, change):
+    file = program / 'brand.json'
+    data = json.loads(file.read_bytes())
+    entry = dict(name='other', kind='icon', what='thing', needed_by='T1',
+                 metaphor='tile:system', draft_sha256='1'*64)
+    data['requests'].append(entry | change)
+    file.write_text(json.dumps(data))
+    before = snapshot(program)
+    run(program, archives[0][0], *PRINTER, *REQUEST, error='requests')
+    assert snapshot(program) == before

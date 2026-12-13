@@ -127,6 +127,9 @@ def check_requests(entries, filename):
     for item in entries:
         if (not isinstance(item, dict)
                 or not all(isinstance(item.get(k), str) and item[k].strip() for k in fields)
+                or item['kind'] not in ('icon', 'cursor', 'identity', 'wallpaper')
+                or (item['kind'] == 'icon' and ('.' in item['name'] or
+                    not render.NAME.fullmatch(item['name'] + '.svg')))
                 or not re.fullmatch('[0-9a-f]{64}', item['draft_sha256'])
                 or item['name'] in seen):
             raise ValueError(f'{filename}: invalid or duplicate requests')
