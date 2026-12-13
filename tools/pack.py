@@ -252,6 +252,14 @@ def publish(path, data):
 
 
 def pack(root, build=False, *, subset=False, snapshot=None, before_categories=False):
+    if build:
+        from render import render_lock
+        with render_lock(root):
+            return _pack(root, build, subset, snapshot, before_categories)
+    return _pack(root, build, subset, snapshot, before_categories)
+
+
+def _pack(root, build, subset, snapshot, before_categories):
     errors = []
     try:
         files = outputs(root, FrameCache(root, publish) if build else None, subset=subset,

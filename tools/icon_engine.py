@@ -155,7 +155,7 @@ def plan(root, spec, verify=False, only=None, mains=None, roles=None, incomplete
                 if path.suffix != '.json' or not render.NAME.fullmatch(path.stem + '.svg') or '.' in path.stem:
                     raise ValueError(f'invalid definition: {path}')
                 if status.get(path.stem, {}).get('status') not in ('generated', 'draft'):
-                    raise ValueError(f'{path}: remove definition or mark generated in icons/status.json')
+                    raise ValueError(f'{path}: remove definition or mark generated or draft in icons/status.json')
                 definitions[path.stem] = path.read_bytes()
             elif not render.NAME.fullmatch(path.name):
                 raise ValueError(f'invalid drawing: {path}')

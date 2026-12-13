@@ -358,9 +358,9 @@ def previous_outputs(out, adopt=False):
 
 
 @contextmanager
-def render_lock():
+def render_lock(root=None):
     """Serialize the complete transaction, including post-exchange verification."""
-    directory = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY)
+    directory = os.open(root or ROOT, os.O_RDONLY | os.O_DIRECTORY)
     try:
         try:
             fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)

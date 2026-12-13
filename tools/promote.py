@@ -1,6 +1,7 @@
 """Finish a packed draft using the most recent accepted review."""
 
 import icon_engine as engine
+import pack_inputs
 import part_new
 import polish
 import render
@@ -58,10 +59,15 @@ def catalogue(guide, key, source, result):
     lines = (before + part_new.HEADER + ''.join(rows) + tail).splitlines(keepends=True)
     app = source.parent.name == 'apps'
     header = '| Program | Repository | The icon shows |' if app else '| Icon | File | Used for |'
-    tables = [i for i, line in enumerate(lines) if line.rstrip() == header]
+    heading = '## App icons' if app else '## The set'
+    sections = [i for i, line in enumerate(lines) if line.rstrip() == heading]
+    require(len(sections) == 1, f'{GUIDE}: expected one {heading} section')
+    start = sections[0] + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith(('## ', '# '))), len(lines))
+    tables = [i for i in range(start, end) if lines[i].rstrip() == header]
     require(len(tables) == 1, f'{GUIDE}: expected one catalogue table for {key}')
     matches = []
-    for i in range(tables[0] + 2, len(lines)):
+    for i in range(tables[0] + 2, end):
         if not lines[i].startswith('|'):
             break
         fields = lines[i].rstrip().split('|')
@@ -120,6 +126,20 @@ def recover(key, marker):
     engine.publish(PENDING, marker, None)
 
 
+def pack_state(root):
+    # Include new, deleted and replaced inputs outside the icon score inventory.
+    state = {}
+    for name in pack_inputs.INPUTS:
+        base = root / name
+        require(not base.is_symlink(), f'linked pack input: {name}')
+        for path in base.rglob('*') if base.is_dir() else (base,):
+            relative = path.relative_to(root).as_posix()
+            require(not path.is_symlink(), f'linked pack input: {relative}')
+            if not path.is_dir() and relative not in TARGETS:
+                state[relative] = render.digest(reconcile.read(root, relative))
+    return state
+
+
 def finish(key, snapshot):
     root = engine.ROOT
     spec, _ = snapshot
@@ -137,7 +157,9 @@ def finish(key, snapshot):
     guide = catalogue(before[GUIDE], key, inputs[1][key], result)
     mode = 'generated' if inputs[0].get(f'icons/defs/{key}.json') is not None else 'hand-authored'
     status[key]['status'] = mode
-    outputs = pack.outputs(root, snapshot=snapshot, status=status)
+    baseline = pack_state(root)
+    cache = pack.FrameCache(root, pack.publish)
+    outputs = pack.outputs(root, cache, snapshot=snapshot, status=status)
     proposed = outputs.pop(root / PACK)
     for path, data in outputs.items():
         relative = path.relative_to(root).as_posix()
@@ -167,6 +189,7 @@ def finish(key, snapshot):
     try:
         for k in TARGETS:
             engine.publish(k, before[k], after[k])
+        require(pack_state(root) == baseline, 'pack inputs changed')
         require(all(read(k) == v for k, v in after.items()), 'publication conflict')
         require(
             read(history) == raw

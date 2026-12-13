@@ -115,9 +115,11 @@ def unpack(root, key, file):
     command(root, 'tools/pack.py', 'build')
 
 
-def test_promotion(tmp_path):
+def test_promotion(tmp_path, monkeypatch):
     from hashlib import sha256
 
+    from draft import check_requests
+    from test_draft import request
     from test_sheet import floor
 
     root = make_repo(tmp_path, REPO)
@@ -141,9 +143,30 @@ def test_promotion(tmp_path):
     promote(root, key, 'native drawings')
     for path, data in drawings.items():
         path.write_bytes(data)
+    requesters = []
+    for consumer, ref in [('editor', 'T1'), ('shell', 'T2')]:
+        project = tmp_path / consumer
+        project.mkdir()
+        issue = {
+            'name': key,
+            'kind': 'icon',
+            'what': 'Hex editor',
+            'metaphor': 'tile',
+            'draft_sha256': sha256(metadata.with_suffix('.svg').read_bytes()).hexdigest(),
+            'draft_path': f'brand-drafts/{key}.svg',
+            'needed_by': ref,
+        }
+        (project / 'brand.json').write_text(json.dumps({'requests': [issue]}))
+        saved = request(project, key)
+        (project / 'brand-drafts').mkdir()
+        (project / saved['draft_path']).write_bytes(metadata.with_suffix('.svg').read_bytes())
+        with monkeypatch.context() as patch:
+            patch.chdir(project)
+            check_requests([saved], 'brand.json')
+        requesters.append(f'{project.name} {saved["needed_by"]}')
     metadata.unlink()
     metadata.with_suffix('.svg').unlink()
-    records[key] = {'status': 'draft', 'category': record['category'], 'requested_by': ['T1']}
+    records[key] = {'status': 'draft', 'category': record['category'], 'requested_by': requesters}
     status.write_text(json.dumps(records))
     guide = root / GUIDE
     guide.write_text(guide.read_text().replace('app_nibble.svg', 'nibble.svg'))
@@ -203,10 +226,11 @@ promote.run('app_nibble')
     manifest = json.loads((root / PACK).read_bytes())
     for name, category, mode in [(key, 'app', 'hand-authored'), (generated, 'folder', 'generated')]:
         (entry,) = [a for a in manifest['assets'] if a['kind'] == 'icon' and a['name'] == name]
-        assert entry['status'] == mode and entry['requested_by'] == ['T1']
+        expected = ['editor T1', 'shell T2'] if name == key else ['T1']
+        assert entry['status'] == mode and entry['requested_by'] == expected
         assert json.loads(status.read_bytes())[name] == {
             'category': category,
-            'requested_by': ['T1'],
+            'requested_by': expected,
             'status': mode,
         }
         assert (name, False) not in part_new.draft_rows(guide.read_bytes())[2]
@@ -275,3 +299,78 @@ def test_damaged_journal(draft):
     pending.write_bytes(icon_engine.encode(marker))
     promote(draft, error='damaged promotion')
     assert snapshot(draft) == original and pending.read_bytes() == icon_engine.encode(marker)
+
+
+def test_writer_lock(tmp_path):
+    import fcntl
+    import os
+
+    root = make_repo(tmp_path, REPO)
+    fd = os.open(root, os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        command(root, 'tools/pack.py', 'build', error='another render')
+    finally:
+        os.close(fd)
+    assert (root / PACK).read_bytes() == (REPO / PACK).read_bytes()
+
+
+def test_catalogue_section():
+    from pathlib import Path
+
+    import promote
+
+    for heading, key, relative in [
+        ('The set', 'folder_closed', 'src/folder_closed.svg'),
+        ('App icons', 'app_nibble', 'apps/nibble.svg'),
+    ]:
+        source = Path(relative)
+        guide = (REPO / GUIDE).read_text().replace('## ' + heading, '## Archive')
+        guide = guide.replace(
+            part_new.HEADER, part_new.HEADER + f'| {key} | {source.name} | T1 | 2026-12-14 |\n'
+        )
+        with pytest.raises(ValueError, match=heading):
+            promote.catalogue(guide.encode(), key, source, {'round': 1, 'attempt': 1})
+
+
+def test_definition_guidance(tmp_path):
+    root = make_repo(tmp_path, REPO)
+    status = root / STATUS
+    records = json.loads(status.read_bytes())
+    records['folder_closed']['status'] = 'hand-authored'
+    status.write_text(json.dumps(records))
+    command(root, ENGINE, 'validate', 'folder_closed', error='generated or draft')
+
+
+def test_pack_race(tmp_path):
+    root = make_repo(tmp_path, REPO)
+    key = 'folder_closed'
+    unpack(root, key, key)
+    prepare(root, key=key, fail=None)
+    polish(root, key=key)
+    before = snapshot(root)
+    race = root / 'tools/race.py'
+    race.write_text("""import icon_engine, promote, xcursor
+from pathlib import Path
+original = icon_engine.publish
+call = xcursor.subprocess.check_output
+def count(args, *a, **kw):
+    if args[:2] == ['rsvg-convert', '-w']:
+        Path('build/missed').touch()
+    return call(args, *a, **kw)
+def change(path, before, after):
+    original(path, before, after)
+    if path == promote.STATUS:
+        jpg = next(Path('wallpapers').glob('*.jpg'))
+        jpg.write_bytes(jpg.read_bytes() + b'editor save')
+xcursor.subprocess.check_output = count
+icon_engine.publish = change
+try:
+    promote.run('folder_closed')
+except ValueError as error:
+    raise SystemExit(str(error))
+""")
+    command(root, 'tools/race.py', error='pack inputs changed')
+    assert not (root / 'build/missed').exists()
+    assert snapshot(root) == before
+    assert any(p.read_bytes().endswith(b'editor save') for p in (root / 'wallpapers').glob('*.jpg'))
