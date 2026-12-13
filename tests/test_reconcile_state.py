@@ -239,3 +239,59 @@ def test_unusual_paths(pair):
     push(pair, {invalid: 'ignore', ART+invalid: 'new', ART+'a': 'updated', ART+'two\nlines': 'new'})
     out = check(pair, tip(pair))
     assert set(out.splitlines()) == {ART+'a', ascii(ART+invalid), ascii(ART+'two\nlines')}
+
+
+@pytest.mark.parametrize('sig', ['SIGTERM', 'SIGHUP'])
+def test_supervisor_cancellation(pair, sig):
+    root = pair['brand']
+    run(pair)
+    old = (root / STATE).read_bytes()
+    push(pair, {ART+'b': 'updated'})
+    script = """
+import os, signal, sys
+sys.path.insert(0, 'tools')
+import reconcile
+original = reconcile.rename_atomic
+
+def cancel(source, dest, flags):
+    original(source, dest, flags)
+    if dest.name == 'state.json':
+        os.kill(os.getpid(), getattr(signal, sys.argv[1]))
+
+reconcile.rename_atomic = cancel
+sys.exit(reconcile.main(['run']))
+"""
+    code, _, err = run_tree([sys.executable, '-B', '-c', script, sig], cwd=root,
+                            env=os.environ | GIT_ENV, timeout=45)
+    assert (root / STATE).read_bytes() == old
+    assert code != 0 and 'Traceback' not in err
+    assert not list((root / STATE).parent.glob('.state-*'))
+    run(pair)
+    assert json.loads((root / STATE).read_bytes())['base'] == tip(pair)
+
+
+def test_verify_before_publication(pair, monkeypatch):
+    import reconcile
+    root = pair['brand']
+    run(pair)
+    old = (root / STATE).read_bytes()
+    push(pair, {ART+'b': 'updated'})
+    original = reconcile.rename_atomic
+
+    def guard(source, dest, flags):
+        if dest.name == 'state.json':
+            assert source in reads
+        original(source, dest, flags)
+
+    from pathlib import Path
+    reads = set()
+    read = Path.read_bytes
+
+    def observe(path):
+        reads.add(path)
+        return read(path)
+
+    monkeypatch.setattr(Path, 'read_bytes', observe)
+    monkeypatch.setattr(reconcile, 'rename_atomic', guard)
+    assert reconcile.main(['run'], root=root) == 0
+    assert (root / STATE).read_bytes() != old

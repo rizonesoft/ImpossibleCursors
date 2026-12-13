@@ -1,5 +1,6 @@
 """Reconcile committed OS art with Brand without staging files."""
 import argparse
+from contextlib import contextmanager
 import ctypes
 from datetime import datetime, date, timezone
 from difflib import unified_diff
@@ -8,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import sys
 from tempfile import mkdtemp, NamedTemporaryFile
 
@@ -192,6 +194,29 @@ def fingerprint(root, changed, old_manifest, incoming_manifest):
         raise ValueError(f'regenerate icon families and {MANIFEST}: ' + ', '.join(stale))
 
 
+@contextmanager
+def publication_signals():
+    """Let a supervisor cancellation unwind the state transaction once."""
+    handlers = {}
+    cancelling = False
+
+    def cancel(number, frame):
+        nonlocal cancelling
+        if not cancelling:
+            cancelling = True
+            raise InterruptedError(f'{STATE} publication cancelled by {signal.Signals(number).name}')
+
+    try:
+        for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGQUIT):
+            handlers[sig] = signal.getsignal(sig)
+            signal.signal(sig, cancel)
+        yield
+    finally:
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
+
+
+@publication_signals()
 def publish_state(path, data, previous):
     """Keep the displaced state until read-back. Its unlink is the last operation."""
     stream = NamedTemporaryFile(dir=path.parent, prefix='.state-', delete=False)
@@ -201,6 +226,9 @@ def publish_state(path, data, previous):
         with stream:
             stream.write(data)
         tmp.chmod(0o644 if previous is None else path.stat().st_mode & 0o777)
+        # Even abrupt process death can expose only a complete, verified record.
+        if tmp.read_bytes() != data:
+            raise ValueError(f'write failed before publication: {STATE}')
         rename_atomic(tmp, path, RENAME_NOREPLACE if previous is None else RENAME_EXCHANGE)
         if previous is not None and (tmp.is_symlink() or tmp.read_bytes() != previous):
             raise ValueError(f'conflict: {STATE} changed during publication')
