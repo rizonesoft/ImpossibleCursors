@@ -375,11 +375,13 @@ def render(out, theme, executable, adopt=False):
         render_locked(destination(out, theme), theme, executable, adopt)
 
 
-def render_locked(out, theme, executable, adopt):
+def render_locked(out, theme, executable, adopt, *, verify_generation=None):
     cache = checked(CACHE / (digest(os.fsencode(out)) + '.json'))
     before = snapshot(out)
     owned, upgrade = previous_outputs(out, adopt)
     header, families, tokens = inventory(theme)
+    if verify_generation:
+        verify_generation(families)
     try:
         prior = json.loads(output_bytes(cache))
     except (FileNotFoundError, ValueError):
@@ -399,6 +401,8 @@ def render_locked(out, theme, executable, adopt):
             raise ValueError('renderer changed during rendering, retry')
         if inventory(theme) != (header, families, tokens):
             raise ValueError('input changed during rendering, retry')
+        if verify_generation:
+            verify_generation(families)
 
     hashes = {}
     records = {}

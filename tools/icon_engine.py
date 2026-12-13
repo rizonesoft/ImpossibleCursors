@@ -36,8 +36,25 @@ def mapping(value, allowed=None):
     return value
 
 
-def parse(data):
-    return mapping(json.loads(data, object_pairs_hook=palette.unique))
+def parse(data, path='definition'):
+    try:
+        return mapping(json.loads(data, object_pairs_hook=palette.unique))
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f'{path}: {exc}') from exc
+
+
+def ownership(root):
+    status = parse(reconcile.read(root, 'icons/status.json'), 'icons/status.json')
+    for name, record in status.items():
+        label = f'icons/status.json: {name}'
+        if not render.NAME.fullmatch(name + '.svg') or '.' in name:
+            raise ValueError(f'{label}: invalid status name')
+        if not isinstance(record, dict) or record.get('status') not in ('generated', 'hand-authored', 'draft'):
+            raise ValueError(f'{label}: invalid status')
+        requests = record.get('requested_by')
+        if not isinstance(requests, list) or not all(isinstance(r, str) and r.strip() for r in requests):
+            raise ValueError(f'{label}: invalid requested_by')
+    return status
 
 
 def definition(raw, part_type):
@@ -89,10 +106,10 @@ def generated(root, name, raw, current, old, roles, tokens, verify, library):
 def plan(root, spec, verify=False):
     """Compute every change before publication, including deletions from the ledger."""
     icons = root / 'icons'
-    status = parse(reconcile.read(root, 'icons/status.json'))
+    status = ownership(root)
     prior = reconcile.read(root, LEDGER)
-    old = {} if prior is None else parse(prior)
-    roles = parse(reconcile.read(root, 'palette.json'))['roles']
+    old = {} if prior is None else parse(prior, LEDGER)
+    roles = parse(reconcile.read(root, 'palette.json'), 'palette.json')['roles']
     definitions, sources = {}, {}
     for folder in ('defs', 'src', 'apps'):
         directory = icons / folder
@@ -106,33 +123,28 @@ def plan(root, spec, verify=False):
             if folder == 'defs':
                 if path.suffix != '.json' or not render.NAME.fullmatch(path.stem + '.svg') or '.' in path.stem:
                     raise ValueError(f'invalid definition: {path}')
-                if mapping(status.get(path.stem, {})).get('status') != 'generated':
-                    raise ValueError(f'{path}: remove definition or mark generated')
+                if status.get(path.stem, {}).get('status') != 'generated':
+                    raise ValueError(f'{path}: remove definition or mark generated in icons/status.json')
                 definitions[path.stem] = path.read_bytes()
             elif not render.NAME.fullmatch(path.name):
                 raise ValueError(f'invalid drawing: {path}')
             elif '.' not in path.stem:
                 key = ('app_' if folder == 'apps' else '') + path.stem
                 if key not in status or key in sources:
-                    raise ValueError(f'{path}: missing or duplicate status key {key}')
+                    raise ValueError(f'{path}: missing or duplicate icons/status.json key {key}')
                 sources[key] = path.relative_to(icons).as_posix()
     records, changes, rebuilt = {}, {}, []
     library = None
     for name, meta in sorted(status.items()):
-        if not render.NAME.fullmatch(name + '.svg') or '.' in name:
-            raise ValueError(f'invalid status name: {name}')
-        mode = mapping(meta).get('status')
-        requests = meta.get('requested_by')
-        if not isinstance(requests, list) or not all(isinstance(r, str) and r.strip() for r in requests):
-            raise ValueError(f'{name}: invalid requested_by')
+        mode = meta['status']
         path = sources.get(name, f'src/{name}.svg')
         current = reconcile.read(icons, path)
         if mode in ('hand-authored', 'draft'):
             if current is None:
                 raise ValueError(f'missing drawing: {path}')
             continue
-        if mode != 'generated' or path.startswith('apps/'):
-            raise ValueError(f'{name}: invalid status {mode}')
+        if path.startswith('apps/'):
+            raise ValueError(f'icons/status.json: {name}: invalid status {mode}')
         if name == BIN:
             if name in definitions:
                 raise ValueError(f'{path}: use the dedicated generator')
@@ -204,7 +216,7 @@ def build():
         # Authorize both exact sides of a swap until all mains have landed.
         # A process killed between files can resume without trusting other edits.
         if changes:
-            pending = {} if prior is None else parse(prior)
+            pending = {} if prior is None else parse(prior, LEDGER)
             for path, (current, svg) in changes.items():
                 pending[Path(path).stem] = dict(output=digest(current) if current else None,
                                                 pending=digest(svg))
@@ -214,10 +226,22 @@ def build():
                 check_inputs()
                 publish('icons/' + path, current, svg)
         check_inputs()
-        publish(LEDGER, prior, encode(records))
+        final = encode(records)
+        publish(LEDGER, prior, final)
+
+        def verify_generation(families):
+            # Check the exact source bytes the renderer captured, even if a later
+            # save restores the original on disk before publication.
+            for name, record in records.items():
+                if name not in families or families[name][0][0] != record['output']:
+                    raise ValueError(f'icons/src/{name}.svg: {EDIT}')
+            if reconcile.read(ROOT, LEDGER) != final:
+                raise ValueError(f'{LEDGER} changed during build')
+            check_inputs()
+
         print('generated: ' + ', '.join(rebuilt))
-        render.render_locked(render.destination(render.CANONICAL, 'light'), 'light', executable, False)
-        check_inputs()
+        render.render_locked(render.destination(render.CANONICAL, 'light'), 'light', executable, False,
+                             verify_generation=verify_generation)
 
 
 if __name__ == '__main__':

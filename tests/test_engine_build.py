@@ -466,3 +466,39 @@ def test_requesters(repo):
     before = snapshot(repo)
     invoke(repo, error='requested_by')
     assert before == snapshot(repo)
+
+
+def test_late_save_before_render(repo):
+    invoke(repo)
+    before = snapshot(repo)
+    part = repo / 'parts/monitor.py'
+    part.write_text(part.read_text().replace('logo.blue.mid', 'paper.white'))
+    script = repo / 'tools/late_save.py'
+    script.write_text("""import render, icon_engine
+inventory = render.inventory
+def intervene(*args, **kwargs):
+    root = icon_engine.ROOT / 'icons/src'
+    if not kwargs and len(args) == 1:
+        (root / 'computer.svg').write_bytes((root / 'manual.svg').read_bytes())
+    return inventory(*args, **kwargs)
+render.inventory = intervene
+try:
+    icon_engine.build()
+except ValueError as exc:
+    raise SystemExit(str(exc))
+""")
+    invoke(repo, str(script), error=EDIT)
+    after = snapshot(repo)
+    assert (repo / 'icons/src/computer.svg').read_bytes() == drawing('blue.050')
+    for path, value in before.items():
+        if path.parts[1] == 'color':
+            assert after[path] == value
+
+
+@pytest.mark.parametrize('file,content', [('status.json', '{'), ('status.json', '{"computer":{}}'),
+                                          ('fingerprints.json', '{')])
+def test_metadata_path(repo, file, content):
+    (repo / 'icons' / file).write_text(content)
+    before = snapshot(repo)
+    invoke(repo, error='icons/' + file)
+    assert snapshot(repo) == before
