@@ -226,6 +226,13 @@ def validate(path, size, mode):
         if image.size != size or image.mode != mode or not image.getbbox():
             raise ValueError(f'{path.name}: invalid render')
         if mode == 'RGB':
+            left,top,right,bottom = ((213,447,1067,475) if size == (1280,640) else (220,347,1785,397))
+            for part in range(8):
+                x = left + (right-left)*part//8
+                end = left + (right-left)*(part+1)//8
+                low,high = image.crop((x,top,end,bottom)).convert('L').getextrema()
+                if high-low < 120:
+                    raise ValueError(f'{path.name}: missing tagline at column {x}')
             # The title, palette and icon strip each need substantial ink.
             boxes = ([(365,350,920,430),(520,90,760,321),(470,505,810,550)] if size == (1280,640)
                      else [(220,180,1200,320),(1840,110,2340,610),(220,449,888,537)])

@@ -46,24 +46,47 @@ def picture(text):
     return opening+end
 
 
+WIDTHS = {'light':800, 'dark':800, 'fallback':640}
+
+
 def selections(markup):
+    captures = {}
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=art.chrome())
         try:
             for mode in ('light','dark','fallback'):
-                page = browser.new_page(color_scheme='dark' if mode == 'dark' else 'light')
+                page = browser.new_page(viewport={'width':WIDTHS[mode],'height':320},color_scheme='dark' if mode == 'dark' else 'light')
                 page.route('https://preview.invalid/**',lambda route: route.fulfill(
                     path=art.HERE/Path(route.request.url).name, content_type='image/png'))
                 html = markup if mode != 'fallback' else markup[markup.index('<img'):].split('</picture>')[0]
-                page.set_content('<base href="https://preview.invalid/">'+html)
+                page.set_content('<style>body{margin:0}</style><base href="https://preview.invalid/">'+html)
                 src,w,h = page.locator('img').evaluate('async e=>{await e.decode();return [e.currentSrc,e.naturalWidth,e.naturalHeight]}')
                 expected = 'dark' if mode == 'dark' else 'light'
                 qa.require(src == f'https://preview.invalid/identity/impossible-brand/banner-{expected}.png'
                            and (w,h) == (2560,720),f'README {mode} selection')
+                captures[mode] = page.locator('img').screenshot()
                 page.close()
         finally:
             browser.close()
+    return captures
+
+
+def decisions(views, reviewed):
+    for key,row in views.items():
+        note = reviewed.get(key,{})
+        required = 'pending OS reconciliation' if key.startswith('desktop/') else 'keep'
+        qa.require(note.get('rgb') == row['rgb'] and note.get('decision') == required, f'{key}: unreviewed')
+        row['decision'] = note['decision']
+
+
+def read_capture(mode, data, recorded):
+    qa.require(qa.digest(data) == recorded[mode]['sha256'], f'{mode}: changed browser capture')
+    with Image.open(io.BytesIO(data),formats=['PNG']) as im:
+        qa.require(im.size == (WIDTHS[mode],WIDTHS[mode]*9//32), f'{mode}: browser dimensions')
+        im.load()
+        return im.convert('RGB')
+
 
 
 def ico(path):
@@ -86,10 +109,10 @@ def inspect(folder):
     views = {}
     if folder:
         folder.mkdir(parents=True)
-    def add(key, im, ground, decision='keep'):
+    def add(key, im, ground):
         flat = im.convert('RGB') if ground is None else qa.composite(im,qa.GROUNDS[ground])
         views[key] = dict(size=list(im.size),rgb=qa.digest(flat.tobytes()),bounds=list(im.getbbox()),
-                          luma=list(flat.convert('L').getextrema()),decision=decision)
+                          luma=list(flat.convert('L').getextrema()))
         if folder:
             flat.save(folder/(key.replace('/','_')+'.png'))
     for path,proof in zip(DRAWINGS,[REPORT.with_name('brand-mark-48.png'),art.HERE/'png/icon-48.png']):
@@ -113,8 +136,8 @@ def inspect(folder):
             add(name+'/half',im.resize((im.width//2,im.height//2), Image.Resampling.LANCZOS),None)
     with Image.open(DESKTOP) as desktop:
         qa.require(desktop.size == (1600,960),'desktop-preview.png')
-        add('desktop/1600',desktop,None,'pending OS reconciliation')
-        add('desktop/860',desktop.resize((860,516),Image.Resampling.LANCZOS),None,'pending OS reconciliation')
+        add('desktop/1600',desktop,None)
+        add('desktop/860',desktop.resize((860,516),Image.Resampling.LANCZOS),None)
     return views
 
 
@@ -141,7 +164,7 @@ def replay(markup,folder):
             qa.require(frame.tobytes() == resize(256,256,source,size),f'icon.ico/{size}: wrong drawing')
         for name,info in metrics.items():
             print(name,info['browser'],info['.w'],info['.w span'],info['p'],file=sys.stderr)
-    selections(markup)
+    captures = selections(markup)
     checkout = subprocess.check_output([sys.executable,ROOT/'tools/os_probe.py','locate'],text=True).strip()
     path = 'resources/brand/desktop-preview.png'
     remote = qa.pinned(checkout,qa.OS,path)
@@ -157,6 +180,9 @@ def replay(markup,folder):
         os_image.resize((860,516),Image.Resampling.LANCZOS).save(folder/'os-860.png')
         for name in art.PROMOS:
             (folder/('before-'+name)).write_bytes(qa.pinned(ROOT,BASE,'identity/impossible-brand/'+name))
+
+
+    return captures
 
 
 def verify(saved, record):
@@ -180,12 +206,25 @@ def main():
     files = sources()
     with qa.previews(args.previews) as folder:
         views = inspect(folder)
+        live = replay(markup,folder) if args.render else {}
+        evidence = json.loads(REPORT.with_name('brand-inspection.json').read_bytes())
+        for mode in WIDTHS:
+            path = REPORT.with_name(f'brand-readme-{mode}.png')
+            data = path.read_bytes()
+            if live:
+                qa.require(data == live[mode], f'{mode}: stale browser capture')
+            shot = read_capture(mode,data,evidence['captures'])
+            source = 'banner-dark.png' if mode == 'dark' else 'banner-light.png'
+            qa.require(evidence['captures'][mode]['source'] == qa.digest((art.HERE/source).read_bytes()),
+                       f'{mode}: stale browser source')
+            views['readme/'+mode] = dict(size=list(shot.size),rgb=qa.digest(shot.tobytes()),source=source)
+            if folder:
+                (folder/path.name).write_bytes(data)
+        decisions(views,evidence['views'])
         record = dict(files=files,views=views,report=qa.digest(REPORT.read_bytes()))
         if args.check:
             verify(json.loads(REPORT.with_suffix('.json').read_bytes()),record)
-        if args.render:
-            replay(markup,folder)
-        if not args.check:
+        else:
             print(json.dumps(record,indent=2))
     print(f'{len(views)} views in {time.monotonic()-start:.3f}s',file=sys.stderr)
 

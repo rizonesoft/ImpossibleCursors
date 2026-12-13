@@ -150,3 +150,34 @@ def test_once(family,monkeypatch):
     monkeypatch.setattr(art.Path,'read_bytes',record)
     art.pending()
     assert len(calls) == len(set(calls))
+
+
+@pytest.mark.parametrize('name',art.PROMOS)
+def test_tagline(family,monkeypatch,name):
+    before = snapshot(family)
+    monkeypatch.setattr(art,'pending',lambda:[name])
+    def omit(browser,html,out,width,height,scale):
+        with Image.open(family/name) as im:
+            box = (213,447,1067,475) if scale==1 else (220,347,1785,397)
+            im.paste(im.getpixel(box[:2]),box)
+            im.save(out)
+    monkeypatch.setattr(art,'shoot',omit)
+    with pytest.raises(ValueError,match='tagline'):
+        art.main()
+    assert snapshot(family)==before
+
+
+def test_unseen():
+    from tools import brand_quality as qa
+    row = {'rgb':'new'}
+    with pytest.raises(ValueError,match='unreviewed'):
+        qa.decisions({'ico/40/light':row},{'ico/40/light':{'rgb':'old','decision':'keep'}})
+    assert 'decision' not in row
+
+
+def test_capture_swap(tmp_path):
+    from tools import brand_quality as qa
+    record = json.loads(qa.REPORT.with_name('brand-inspection.json').read_bytes())
+    dark = qa.REPORT.with_name('brand-readme-dark.png').read_bytes()
+    with pytest.raises(ValueError,match='light'):
+        qa.read_capture('light',dark,record['captures'])
