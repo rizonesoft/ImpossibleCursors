@@ -451,3 +451,33 @@ def test_publication_input_race(repo, monkeypatch, existing):
         assert str(saved.parent) in str(error.value)
     else:
         assert not out.exists()
+
+
+def test_repair_owned_preview(repo):
+    options = ('--out', 'preview')
+    build(repo, *options)
+    out = repo / 'preview'
+    before = snapshot(out)
+    (out / '16/a.png').write_bytes(b'truncated')
+    assert build(repo, *options)[0] == Counter(SIZES)
+    assert snapshot(out) == before
+
+
+def test_lost_initial_publication(repo, monkeypatch):
+    import render
+    out = repo / 'preview'
+    monkeypatch.setattr(render, 'ROOT', repo)
+    monkeypatch.setattr(render, 'CANONICAL', repo / COLOR)
+    monkeypatch.setattr(render, 'CACHE', repo / 'build/render-cache')
+    original = render.rename_atomic
+
+    def race(stage, target, flags):
+        target.mkdir()
+        (target / 'note').write_text('winner')
+        original(stage, target, flags)
+
+    monkeypatch.setattr(render, 'rename_atomic', race)
+    with pytest.raises(FileExistsError):
+        render.render(out, 'light', shutil.which('rsvg-convert'))
+    assert snapshot(out) == {'note': b'winner'}
+    assert not list(repo.glob('.renders-*'))

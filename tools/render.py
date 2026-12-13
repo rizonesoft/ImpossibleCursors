@@ -235,9 +235,6 @@ def previous_outputs(out):
                 names.add(source[1])
                 continue
             if folder in {str(size) for size in SIZES} and file.endswith('.png'):
-                png = out / folder / file
-                if out != CANONICAL and png.exists() and digest(png.read_bytes()) != line[:64]:
-                    raise ValueError(f'edited preview output: {png}. Choose a fresh output directory')
                 owned.add(f'{folder}/{file}')
                 continue
         raise ValueError(f'unrecognized output inventory: {path}')
@@ -312,8 +309,14 @@ def render(out, theme, executable):
             existed = out.exists()
             if snapshot(out) != before:
                 raise ValueError('output changed during rendering')
+            # Failure before the atomic rename leaves our original stage in place.
+            identity = stage.stat()
             discard = False
-            rename_atomic(stage, out, RENAME_EXCHANGE if existed else RENAME_NOREPLACE)
+            try:
+                rename_atomic(stage, out, RENAME_EXCHANGE if existed else RENAME_NOREPLACE)
+            except OSError:
+                discard = stage.exists() and os.path.samestat(identity, stage.lstat()) and snapshot(stage) == prepared
+                raise
             try:
                 verify_inputs()
                 if (existed and snapshot(stage) != before) or snapshot(out) != prepared:
