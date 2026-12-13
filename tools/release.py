@@ -19,11 +19,11 @@ def git(*args):
 
 
 def verify_archive(commit, main):
-    # Only ancestors of the last subset release may use the original schema 1 inventory.
-    last_subset = '73ac5696c7855eee16b0c9d64c87d3a6bd46b032'
+    # Only ancestors of the last subset commit may use the original schema 1 inventory.
+    last_subset = 'af7c950bb7df5cd99cf09cdf842ed39026b303e9'
     subset = commit == last_subset or last_subset in git(
         'rev-list', '--ancestry-path', f'{commit}..{main}').decode().splitlines()
-    extra = [] if subset else ['icons', 'identity', 'contract']
+    extra = [] if subset else ['icons', 'identity', 'contract', 'pack/identity.json']
     with tempfile.TemporaryDirectory() as directory:
         archive = Path(directory) / 'release.tar'
         git('archive', '--format=tar', f'--output={archive}', commit, 'defaults.json', 'design/wallpapers.json', 'wallpapers',

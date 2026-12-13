@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from icon_quality import hashes
 from PIL import Image
 from xcursor import FrameCache, encode, validate_os
 
@@ -33,7 +34,32 @@ def drawing(root, path):
     return {'source': path.relative_to(root).as_posix(), 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
 
 
+def identity_sizes(path):
+    if path.suffix not in ('.png', '.ico'):
+        return []
+    try:
+        with Image.open(path) as image:
+            if image.format != path.suffix[1:].upper():
+                raise ValueError('unexpected format')
+            if image.format == 'ICO':
+                sizes = image.ico.sizes()
+                for size in sizes:
+                    image.ico.getimage(size).load()
+                return sorted(w for w, h in sizes)
+            image.load()
+            return list(image.size)
+    except (OSError, ValueError) as error:
+        raise ValueError(f'{path}: {error}') from error
+
+
 def inventory(root, sizes):
+    fingerprints = hashes(root)
+
+    def verify(file, digest):
+        base = root / ('icons/color' if file.suffix == '.png' else 'icons')
+        if fingerprints.pop(file.relative_to(base).as_posix(), None) != digest:
+            raise ValueError(f'{file}: missing or stale fingerprint')
+
     metadata = read(root / 'icons/status.json')
     if not isinstance(metadata, dict):
         raise TypeError('icons/status.json must map icon names to status records')
@@ -56,39 +82,55 @@ def inventory(root, sizes):
             requests = meta.get('requested_by')
             if not isinstance(requests, list) or not all(isinstance(r, str) and r.strip() for r in requests):
                 raise ValueError(f'{key}: invalid requested_by')
+            main = drawing(root, path)
+            verify(path, main['sha256'])
             sources.remove(path)
             variants = {}
             for size in ('16', '24'):
                 variant = path.with_suffix(f'.{size}.svg')
                 variants[size] = drawing(root, variant)
+                verify(variant, variants[size]['sha256'])
                 sources.remove(variant)
             for size in sizes:
                 png = root / 'icons/color' / str(size) / (path.stem + '.png')
+                verify(png, hashlib.sha256(png.read_bytes()).hexdigest())
                 with Image.open(png) as image:
                     if image.format != 'PNG' or image.size != (size, size):
                         raise ValueError(f'{png}: expected {size}px PNG')
                     image.load()
             yield dict(kind='icon', name=key, status=meta['status'], requested_by=requests,
-                       sizes=sizes, variants=variants, **drawing(root, path))
+                       sizes=sizes, variants=variants, **main)
         if sources:
             raise ValueError(f'orphan icon drawing: {min(sources)}')
     if metadata or not seen:
         raise ValueError(f'icons/status.json: unmatched icons {sorted(metadata)}')
 
+    if fingerprints:
+        raise ValueError(f'orphan fingerprint: {min(fingerprints)}')
+
     identity = root / 'identity'
-    for path in identity.rglob('*'):
-        if not path.is_file():
-            continue
-        dimensions = []
-        if path.suffix in ('.png', '.ico'):
-            with Image.open(path) as image:
-                dimensions = sorted(w for w, h in image.ico.sizes()) if path.suffix == '.ico' else list(image.size)
-        status = 'generated' if dimensions and path != identity / 'desktop-preview.png' else 'hand-authored'
-        yield dict(kind='identity', name=path.relative_to(identity).as_posix(), status=status,
-                   requested_by=[], sizes=dimensions, **drawing(root, path))
+    statuses = read(root / 'pack/identity.json')
+    if not isinstance(statuses, dict):
+        raise TypeError('pack/identity.json must map identity paths to statuses')
+    paths = {p.relative_to(identity).as_posix(): p for p in identity.rglob('*') if p.is_file()}
+    if not paths or paths.keys() != statuses.keys():
+        raise ValueError(f'identity inventory mismatch: {sorted(paths.keys() ^ statuses.keys())}')
+    for key, path in paths.items():
+        if statuses[key] not in STATUSES:
+            raise ValueError(f'{key}: invalid identity status')
+        yield dict(kind='identity', name=key, status=statuses[key],
+                   requested_by=[], sizes=identity_sizes(path), **drawing(root, path))
 
 
 def outputs(root, cache=None, *, subset=False):
+    # Match git archive release verification before following any input path.
+    for folder in ('icons', 'identity', 'contract', 'pack', 'cursors', 'wallpapers', 'design'):
+        for path in (root / folder, *(root / folder).rglob('*')):
+            if path.is_symlink():
+                raise ValueError(f'{path}: linked pack path')
+    for file in ('defaults.json', 'LICENSE'):
+        if (root / file).is_symlink():
+            raise ValueError(f'{file}: linked pack path')
     assets = []
     if not subset:
         try:

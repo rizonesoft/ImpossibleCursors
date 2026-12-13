@@ -1,15 +1,15 @@
 """Replay approved wallpaper masters with the pinned desktop scaler."""
 import argparse
-from contextlib import contextmanager
 import ctypes
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
+from pathlib import Path
 
 from PIL import Image
 
@@ -97,9 +97,9 @@ def inventory(baseline):
     actual = {str(path.relative_to(ROOT)) for path in (ROOT / 'wallpapers').glob('*')}
     if actual != set(files):
         raise ValueError(f'wallpapers: missing {sorted(set(files) - actual)}, unexpected {sorted(actual - set(files))}')
+    selected = json.loads((ROOT / 'defaults.json').read_bytes())['wallpaper']
     if (catalog['pairs'] != list(PAIRS) or catalog['files'] != files or pack['wallpapers'] != expected
-            or {catalog['default'], pack['defaults']['wallpaper'],
-                json.loads((ROOT / 'defaults.json').read_bytes())['wallpaper']} != {'silk'}):
+            or catalog['default'] not in PAIRS or selected not in PAIRS or pack['defaults']['wallpaper'] != selected):
         raise ValueError('wallpaper inventory or default')
     assets = [a for a in pack['assets'] if a['kind'] == 'wallpaper']
     if sorted(a['source'] for a in assets) != sorted(files):

@@ -119,7 +119,10 @@ def small(tmp_path):
     shutil.copytree(ROOT / 'tools', root / 'tools', ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copytree(ROOT / 'contract', root / 'contract')
     (root / 'identity').mkdir()
-    shutil.copy(ROOT / 'identity/logo.svg', root / 'identity')
+    for file in ('logo.svg', 'desktop-preview.png'):
+        shutil.copy(ROOT / 'identity' / file, root / 'identity')
+    (root / 'pack').mkdir()
+    (root / 'pack/identity.json').write_text('{"logo.svg":"hand-authored","desktop-preview.png":"hand-authored"}')
     for f in ROOT.glob('icons/apps/notepad*.svg'):
         (root / 'icons/apps').mkdir(exist_ok=True, parents=True)
         shutil.copy(f, root / 'icons/apps')
@@ -128,6 +131,8 @@ def small(tmp_path):
         folder = root / f'icons/color/{size}'
         folder.mkdir(parents=True)
         shutil.copy(ROOT / f'icons/color/{size}/notepad.png', folder)
+    hashes = (ROOT / 'icons/color/SOURCES.sha256').read_text().splitlines(keepends=True)
+    (root / 'icons/color/SOURCES.sha256').write_text(''.join(line for line in hashes if '/notepad.' in line))
     for f in ('defaults.json', 'LICENSE', 'cursors/COPYING', 'cursors/arrow'):
         (root / f).parent.mkdir(exist_ok=True)
         shutil.copy(ROOT / f, root / f)

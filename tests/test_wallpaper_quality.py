@@ -3,6 +3,7 @@ import sys
 
 import pytest
 from gitfixtures import REPO, run_tree
+
 from tools import wallpaper_quality as qa
 
 
@@ -120,3 +121,28 @@ def test_missing_master_path(tmp_path):
     (tmp_path / missing).rename(tmp_path / 'wallpapers/renamed.jpg')
     code, _, err = run_tree([sys.executable, 'tools/wallpaper_quality.py', '--check'], cwd=tmp_path)
     assert code != 0 and missing in err and 'wallpapers/renamed.jpg' in err
+
+
+def test_pack_default(tmp_path, monkeypatch):
+    import json
+    import shutil
+    for file in ['README.md', 'design/wallpapers.json', 'pack/manifest.json', 'defaults.json']:
+        (tmp_path / file).parent.mkdir(exist_ok=True)
+        shutil.copyfile(REPO / file, tmp_path / file)
+    shutil.copytree(REPO / 'wallpapers', tmp_path / 'wallpapers')
+    monkeypatch.setattr(qa, 'ROOT', tmp_path)
+    baseline = json.loads((REPO / 'docs/quality/wallpapers.json').read_bytes())
+    manifest = tmp_path / 'pack/manifest.json'
+    defaults = tmp_path / 'defaults.json'
+    data = json.loads(manifest.read_bytes())
+    for choice in ('vesper', 'unknown'):
+        data['defaults']['wallpaper'] = choice
+        manifest.write_text(json.dumps(data))
+        with pytest.raises(ValueError, match='default'):
+            qa.inventory(baseline)
+        defaults.write_text(json.dumps(data['defaults']))
+        if choice == 'vesper':
+            assert len(qa.inventory(baseline)) == 10
+        else:
+            with pytest.raises(ValueError, match='default'):
+                qa.inventory(baseline)

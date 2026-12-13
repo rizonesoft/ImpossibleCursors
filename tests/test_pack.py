@@ -18,7 +18,7 @@ MANIFEST = 'pack/manifest.json'
 
 def archive(root, dest):
     tree = git(root, 'write-tree').strip()
-    data = run(root, 'git', 'archive', tree, MANIFEST, 'icons', 'identity', 'contract', 'defaults.json')
+    data = run(root, 'git', 'archive', tree, MANIFEST, 'pack/identity.json', 'icons', 'identity', 'contract', 'defaults.json')
     with tarfile.open(fileobj=io.BytesIO(data)) as tar:
         tar.extractall(dest, filter='data')
     return read(dest / MANIFEST)
@@ -39,6 +39,10 @@ def test_inventory(tmp_path):
     status = read(tmp_path / 'icons/status.json')
     remaining = {p for d in ('apps', 'src') for p in (tmp_path / 'icons' / d).glob('*.svg')}
     identity = {p for p in (tmp_path / 'identity').rglob('*') if p.is_file()}
+    expected = read(tmp_path / 'pack/identity.json')
+    assert len(identity) >= 33
+    assert {p.relative_to(tmp_path / 'identity').as_posix() for p in identity} == set(expected)
+    contract_sizes = read(tmp_path / 'contract/os.json')['sizes']
     for a in assets:
         path = tmp_path / a['source']
         assert isinstance(a['requested_by'], list)
@@ -53,6 +57,7 @@ def test_inventory(tmp_path):
             sizes = []
             if path.suffix in ('.png', '.ico'):
                 with Image.open(path) as image:
+                    image.load()
                     sizes = sorted(w for w, h in image.ico.sizes()) if path.suffix == '.ico' else list(image.size)
             assert a['sizes'] == sizes
         if a['kind'] != 'icon':
@@ -69,7 +74,7 @@ def test_inventory(tmp_path):
             remaining.remove(variant)
             assert tmp_path / drawing['source'] == variant
             assert digest(variant) == drawing['sha256']
-        assert a['sizes'] == read(tmp_path / 'contract/os.json')['sizes']
+        assert a['sizes'] == contract_sizes
         for size in a['sizes']:
             with Image.open(tmp_path / f'icons/color/{size}/{path.stem}.png') as png:
                 assert png.format == 'PNG' and png.size == (size, size)
@@ -177,3 +182,37 @@ def test_invalid_commit(small):
     data['commit'] = 'main'
     file.write_text(json.dumps(data))
     assert b'commit' in command(small, 'build', False)
+
+
+@pytest.mark.parametrize('problem', ['truncated', 'missing', 'link', 'wrong_pixels', 'stale_source'])
+def test_refuse_bad_rebuild(small, problem):
+    before = (small / MANIFEST).read_bytes()
+    if problem == 'truncated':
+        path = small / 'identity/desktop-preview.png'
+        path.write_bytes((ROOT / 'identity/desktop-preview.png').read_bytes()[:64])
+    elif problem == 'missing':
+        path = small / 'identity/logo.svg'
+        path.unlink()
+    elif problem == 'link':
+        path = small / 'icons/apps/notepad.16.svg'
+        path.unlink()
+        path.symlink_to('notepad.svg')
+    elif problem == 'wrong_pixels':
+        path = small / 'icons/color/16/notepad.png'
+        path.write_bytes((ROOT / 'icons/color/16/calculator.png').read_bytes())
+    else:
+        path = small / 'icons/apps/notepad.24.svg'
+        path.write_bytes(path.read_bytes() + b' ')
+    assert path.name.encode() in command(small, 'build', False)
+    assert before == (small / MANIFEST).read_bytes()
+
+
+def test_last_subset_commit():
+    import release
+    release.verify_archive('af7c950bb7df5cd99cf09cdf842ed39026b303e9', git(ROOT, 'rev-parse', 'HEAD').strip())
+
+
+def test_identity_metadata(small):
+    (small / 'pack/identity.json').write_text('[]')
+    error = command(small, 'build', False)
+    assert b'identity.json' in error and b'Traceback' not in error
