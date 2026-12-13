@@ -220,9 +220,17 @@ time.sleep(3)
     with pytest.raises(subprocess.TimeoutExpired):
         render.convert(fake, b'', 16, timeout=0.75)
     assert time.monotonic() - start < 2.5
-    stat = Path('/proc') / child.read_text() / 'stat'
-    if stat.exists():
-        assert stat.read_text().split()[2] == 'Z'
+    import select
+    try:
+        fd = os.pidfd_open(int(child.read_text()))
+    except ProcessLookupError:
+        return  # Already reaped.
+    try:
+        exited = select.poll()
+        exited.register(fd, select.POLLIN)
+        assert exited.poll(500), 'converter descendant still running'
+    finally:
+        os.close(fd)
 
 
 def test_contract_size_drift(repo):
