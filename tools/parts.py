@@ -3,6 +3,7 @@
 Use compose('inbox', Part('folder'), Part('badge')). Each occurrence owns
 its gradient and clip IDs. Definitions select registered parts by name only.
 """
+import json
 import math
 from pathlib import Path
 import re
@@ -10,11 +11,21 @@ import runpy
 import xml.etree.ElementTree as ET
 
 _ROOT = Path(__file__).resolve().parents[1] / 'parts'
-_FILES = {name: _ROOT / f'{name}.py'
-          for name in ('monitor', 'folder', 'document', 'drive', 'bin', 'badge', 'glyph', 'mark', 'window', 'tile')}
+_REGISTRY = _ROOT / 'registry.json'
+if _ROOT.is_symlink() or _REGISTRY.is_symlink() or not _REGISTRY.is_file():
+    raise ValueError('unsafe parts/registry.json')
+try:
+    _names = json.loads(_REGISTRY.read_bytes())
+except ValueError as error:
+    raise ValueError(f'parts/registry.json: {error}') from error
+if (not isinstance(_names, list) or not _names or
+        not all(isinstance(n, str) and re.fullmatch(r'[a-z0-9]+(?:_[a-z0-9]+)*', n) for n in _names)
+        or len(set(_names)) != len(_names)):
+    raise ValueError('invalid parts/registry.json')
+_FILES = {name: _ROOT / f'{name}.py' for name in _names}
 for _path in _FILES.values():
     if _ROOT.is_symlink() or _path.is_symlink() or not _path.is_file():
-        raise ValueError(f'unsafe part: {_path}')
+        raise ValueError(f'parts/registry.json: unsafe part: {_path}')
 _LIBRARY = {name: runpy.run_path(str(path)) for name, path in _FILES.items()}
 _HEADER = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">'
 

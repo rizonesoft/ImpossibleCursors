@@ -15,7 +15,7 @@ import palette
 import reconcile
 import validate
 
-if __name__ == '__main__' and sys.argv[1:2] in (['validate'], ['draft']):
+if __name__ == '__main__' and sys.argv[1:2] in (['validate'], ['draft'], ['part']):
     try:
         validate.dependencies()
     except ValueError as error:
@@ -212,7 +212,7 @@ def publish(path, previous, data):
 
 def inputs():
     paths = ['icons/status.json', 'palette.json', 'contract/os.json', 'contract/source.json',
-             'tools/icon_engine.py', 'tools/parts.py', 'parts/paper.json']
+             'tools/icon_engine.py', 'tools/parts.py', 'parts/paper.json', 'parts/registry.json']
     for folder, pattern in [('parts', '*.py'), ('icons/defs', '*')]:
         directory = render.checked(ROOT / folder)
         paths.extend(path.relative_to(ROOT).as_posix() for path in sorted(directory.glob(pattern)))
@@ -302,9 +302,16 @@ if __name__ == '__main__':
     commands.add_parser('validate').add_argument('name')
     import draft
     draft.arguments(commands.add_parser('draft'))
+    part = commands.add_parser('part').add_subparsers(dest='action', required=True)
+    new = part.add_parser('new')
+    new.add_argument('name')
+    new.add_argument('--needed-by')
     args = parser.parse_args()
     try:
-        if args.command == 'draft':
+        if args.command == 'part':
+            import part_new
+            part_new.create(args.name, args.needed_by)
+        elif args.command == 'draft':
             draft.run(args)
         elif args.command == 'validate':
             validate_one(args.name)
