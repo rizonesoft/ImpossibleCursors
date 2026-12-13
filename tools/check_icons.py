@@ -381,7 +381,7 @@ def opacity(value):
         return 1.0
 
 
-def check_drawing(text, name, owner, size, others, *, raster=None, captures=None):
+def check_drawing(text, name, owner, size, others, *, raster=None, captures=None, geometry_only=False):
     """Problems with one drawing. `owner` is its id prefix, `size` its pixel size (None for the main drawing),
     `others` the prefixes this drawing must not use (the small drawings' own)."""
     try:
@@ -484,6 +484,8 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                             f"it must stay inside the live area {area[0]} to {area[1]}")
     # A path can have segments but zero area. Evaluate actual composited paint, including
     # clipping, transparent gradients and cancellation of overlapping contours.
+    if geometry_only:
+        return problems, ids
     if painted and not problems:
         try:
             pixels = (render(text, size or 256) if captures is None else

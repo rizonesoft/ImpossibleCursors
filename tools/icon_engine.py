@@ -15,7 +15,7 @@ import palette
 import reconcile
 import validate
 
-if __name__ == '__main__' and sys.argv[1:2] in (['validate'], ['draft'], ['part']):
+if __name__ == '__main__' and sys.argv[1:2] in (['score'], ['validate'], ['draft'], ['part']):
     try:
         if sys.argv[1:3] == ['part', 'new']:
             import part_new
@@ -302,6 +302,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('build')
+    commands.add_parser('score').add_argument('name')
     commands.add_parser('validate').add_argument('name')
     import draft
     draft.arguments(commands.add_parser('draft'))
@@ -316,6 +317,9 @@ if __name__ == '__main__':
             part_new.create(args.name, args.needed_by)
         elif args.command == 'draft':
             draft.run(args)
+        elif args.command == 'score':
+            import score
+            score.run(args.name)
         elif args.command == 'validate':
             validate_one(args.name)
             print(f'validated {args.name}')
