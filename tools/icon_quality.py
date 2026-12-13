@@ -14,6 +14,7 @@ from xml.etree import ElementTree
 from PIL import Image, ImageChops, ImageDraw, ImageStat
 
 from check_icons import render
+import palette
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = (16, 20, 24, 32, 48, 64, 72, 96, 128, 256)
@@ -68,7 +69,7 @@ def check_edges(svg, size, name):
         raise ValueError(f"spill outside {name} at {size} px")
 
 
-def measure(root, name, size, digests, directory="apps"):
+def measure(root, name, size, digests, directory="apps", roles=None):
     suffix = ".16" if size == 16 else ".24" if size <= 24 else ""
     source = f"{directory}/{name}{suffix}.svg"
     export = None if size == 20 else f"{size}/{name}.png"
@@ -83,8 +84,7 @@ def measure(root, name, size, digests, directory="apps"):
     # The file check above covers the stored XML. Inspection measurements
     # describe the resolved input that produced the observed pixels.
     if b"palette:" in data:
-        from palette import resolve
-        data = resolve(data)
+        data = palette.resolve(data, roles=roles)
     image = Image.frombytes("RGBA", (size, size), b"".join(render(data.decode(), size)))
     if export:
         png = read("icons/color", export)
@@ -372,6 +372,7 @@ def main():
     system = args.family != "apps"
     directory = "src" if system else "apps"
     names, digests = inventory(ROOT, args.family), hashes(ROOT)
+    roles = palette.read()["roles"] if system else None
     comparison = tuple(sorted({16, *sizes, 48})) if args.family in ("system-16", "system-24") else ()
     states = {size: {} for size in sizes}
     output = io.StringIO()
@@ -381,12 +382,12 @@ def main():
         references = {}
         for reference in comparison:
             if reference not in sizes:
-                ref, picture = measure(ROOT, name, reference, digests, directory)
+                ref, picture = measure(ROOT, name, reference, digests, directory, roles)
                 if args.sheets:
                     images[name, reference] = picture
                 references[f"reference_{reference}_sha256"] = ref["pixels_sha256"]
         for size in sizes:
-            row, image = measure(ROOT, name, size, digests, directory)
+            row, image = measure(ROOT, name, size, digests, directory, roles)
             row.update(references)
             if args.family == "system-main":
                 check_identity(name, image)

@@ -370,9 +370,11 @@ def main():
     args = parser.parse_args()
     start = time.monotonic()
     sources = inputs()
+    resolved_logo = digest(light_svg((ART/"logo.svg").read_bytes()))
     shots = captures()
     if args.check:
         baseline = json.loads(REPORT.with_suffix('.json').read_bytes())
+        require(baseline.get("resolved_logo") == resolved_logo, 'logo.svg: stale resolved drawing')
         for name, shot in shots.items():
             require(baseline['captures'].get(name) == shot, f'{name}: stale browser capture')
         for path, value in sources.items():
@@ -385,9 +387,9 @@ def main():
         if args.check:
             for key, row in views.items():
                 require(baseline['views'].get(key) == row, f'{key}: missing or stale measurement or decision')
-            require(baseline == dict(sources=sources, captures=shots, views=views, report=digest(REPORT.read_bytes())), 'stale report')
+            require(baseline == dict(sources=sources, resolved_logo=resolved_logo, captures=shots, views=views, report=digest(REPORT.read_bytes())), 'stale report')
         else:
-            print(json.dumps(dict(sources=sources, captures=shots, views=views, report=digest(REPORT.read_bytes())), indent=2))
+            print(json.dumps(dict(sources=sources, resolved_logo=resolved_logo, captures=shots, views=views, report=digest(REPORT.read_bytes())), indent=2))
     print(f'{len(sources)} inputs, {len(views)} views in {time.monotonic()-start:.3f}s', file=sys.stderr)
 
 

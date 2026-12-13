@@ -45,6 +45,11 @@ import sys
 from pathlib import Path
 from xml.etree import ElementTree
 
+if __package__:
+    from . import palette
+else:
+    import palette
+
 SMALL = (16, 24)
 SVG = "{http://www.w3.org/2000/svg}"
 XLINK = "{http://www.w3.org/1999/xlink}"
@@ -533,8 +538,7 @@ def render(svg, size):
     from PIL import Image
 
     if "palette:" in svg:
-        from palette import resolve
-        svg = resolve(svg.encode()).decode()
+        svg = palette.resolve(svg.encode()).decode()
     with subprocess.Popen(["rsvg-convert", "-w", str(size), "-h", str(size)], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, start_new_session=True) as proc:
         try:
@@ -595,9 +599,32 @@ def main(argv=None):
     args = parser.parse_args(argv)
     problems, counts = [], {}
     roles = None
+    changed_palette = args.staged and bool(git(args.root, "diff", "--cached", "--name-only", "--", "palette.json"))
+
+    def light(filename, text):
+        nonlocal roles
+        if not text or "palette:" not in text:
+            return text
+        try:
+            if roles is None:
+                data = (git(args.root, "show", ":palette.json") if args.staged else
+                        (args.root / "palette.json").read_bytes())
+                roles = json.loads(data, object_pairs_hook=palette.unique)["roles"]
+            return palette.resolve(text.encode(), "light", roles).decode()
+        except (KeyError, ValueError, TypeError, subprocess.CalledProcessError) as error:
+            problems.append(f"palette: {filename}: {error}")
+            return None
+
+    for where in ("identity", "identity/shortcuts"):
+        files, read, touched = from_index(args.root, where) if args.staged else from_tree(args.root, where)
+        for f in files:
+            if (f == "logo.svg" if where == "identity" else f.endswith(".svg")):
+                if touched is None or changed_palette or f in touched:
+                    light(f"{where}/{f}", read(f))
+
     for where in FOLDERS:
         files, read, touched = from_index(args.root, where) if args.staged else from_tree(args.root, where)
-        if args.staged and where == "icons/src" and git(args.root, "diff", "--cached", "--name-only", "--", "palette.json"):
+        if changed_palette and where == "icons/src":
             touched = files
         icons = set()
         for f in sorted(touched if touched is not None else files):
@@ -610,21 +637,9 @@ def main(argv=None):
         present = {m[1] for m in map(NAME.fullmatch, files) if m}
         for icon in sorted(icons):
             if icon in present:  # otherwise the whole family was removed in this commit
-                drawings = {f: read(f) for f in (f"{icon}.svg", f"{icon}.16.svg", f"{icon}.24.svg")}
-                for filename, text in drawings.items():
-                    if text and "palette:" in text:
-                        from palette import resolve, unique
-                        try:
-                            if roles is None:
-                                data = (git(args.root, "show", ":palette.json") if args.staged else
-                                        (args.root / "palette.json").read_bytes())
-                                roles = json.loads(data, object_pairs_hook=unique)["roles"]
-                            drawings[filename] = resolve(text.encode(), "light", roles).decode()
-                        except (KeyError, ValueError, TypeError, subprocess.CalledProcessError) as error:
-                            problems.append(f"palette: {where}/{filename}: {error}")
-                            break
-                else:
-                    problems += check_family(icon, drawings.get)
+                drawings = {f: light(f"{where}/{f}", read(f))
+                            for f in (f"{icon}.svg", f"{icon}.16.svg", f"{icon}.24.svg")}
+                problems += check_family(icon, drawings.get)
                 if args.measure and all(drawings.values()):
                     for size in SMALL:
                         try:

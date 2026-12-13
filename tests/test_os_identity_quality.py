@@ -35,7 +35,7 @@ def test_missing_font(weight):
 
 
 def test_portable(tmp_path):
-    for item in (*(f'identity/{path}' for path in qa.inputs()), 'tools/os_identity_quality.py',
+    for item in (*(f'identity/{path}' for path in qa.inputs()), 'tools/os_identity_quality.py','tools/palette.py','tools/os_probe.py','palette.json',
                  'docs/quality/os-readme-dark.png','docs/quality/os-readme-light.png','docs/quality/os-identity.json','docs/quality/os-identity.md'):
         src, dst = REPO/item, tmp_path/item
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -47,6 +47,14 @@ def test_portable(tmp_path):
                         env=dict(os.environ, PATH='', GIT_DIR=os.devnull))
     code, _, err = check()
     assert code == 0, err
+    palette = tmp_path/'palette.json'
+    old = palette.read_bytes()
+    roles = json.loads(old)
+    roles['roles']['logo.top.start']['light'] = '#010203'
+    palette.write_text(json.dumps(roles))
+    code, _, err = check()
+    assert code and 'logo' in err
+    palette.write_bytes(old)
     assert path.read_bytes() == original
     for change in ('missing', 'measurement', 'decision'):
         evidence = json.loads(original)
