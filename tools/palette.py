@@ -125,6 +125,7 @@ def check_inventory(record, usage, guide):
     require(record["usage"] == usage, "stale paint or opacity file associations")
     colors = {color for a, values in usage.items() if a in PAINT for color in values}
     roles = record["roles"]
+    require(isinstance(roles, dict), "roles must be an object")
     seen = set()
     for role, entry in roles.items():
         require(
@@ -162,16 +163,32 @@ def check_contrast(roles, mapping, theme):
         theme,
         f"origin/main:{OS_TOKENS}: no high-contrast theme in color.themes (OS D08 T03 §9)",
     )
-    require(set(mapping) == set(roles), "contrast token map must cover every art role")
+    normalized = {}
+    for key, raw in theme.items():
+        require(
+            isinstance(raw, str)
+            and re.fullmatch(r"#?(?:[a-fA-F0-9]{2})?[a-fA-F0-9]{6}", raw),
+            f"invalid high-contrast token {key}",
+        )
+        argb = raw.removeprefix("#").upper()
+        normalized[key] = "#" + (
+            argb[2:] if len(argb) == 8 and argb.startswith("FF") else argb
+        )
+    require(
+        isinstance(mapping, dict) and set(mapping) == set(roles),
+        "contrast token map must cover every art role",
+    )
     for role, entry in roles.items():
         token = mapping[role]
         value = entry.get("contrast")
         require(
             isinstance(value, str)
             and HEX.fullmatch(value)
-            and theme.get(token) == value,
+            and normalized.get(token) == value,
             f"{role}: expected the contrast value of {token}",
         )
+
+    return normalized
 
 
 def luminance(color):
@@ -188,19 +205,37 @@ def check_ratios(theme):
         ("accent", "window_bg"),
         ("text_on_accent", "accent"),
     ]:
-        low, high = sorted(luminance(theme[key]) for key in (foreground, background))
-        require(
-            (high + 0.05) / (low + 0.05) >= 7,
-            f"{foreground}/{background}: ratio below 7:1",
-        )
+        check_pair(theme, foreground, background)
+
+
+def check_pair(colors, foreground, background):
+    low, high = sorted(luminance(colors[key]) for key in (foreground, background))
+    require(
+        (high + 0.05) / (low + 0.05) >= 7, f"{foreground}/{background}: ratio below 7:1"
+    )
+
+
+def check_art_pairs(roles):
+    colors = {k: v["contrast"] for k, v in roles.items()}
+    for mark, surface in [
+        ("terminal.prompt", "terminal.slate"),
+        ("paper.white", "pdf.red"),
+        ("folder.glyph.top", "manila.front"),
+        ("folder.glyph.bottom", "manila.front"),
+    ]:
+        for stop in ("light", "dark") if surface == "pdf.red" else ("top", "bottom"):
+            check_pair(colors, mark, f"{surface}.{stop}")
 
 
 def lint():
     record = read()
     check_inventory(record, extract(), DOC.read_text())
-    checkout = subprocess.check_output(
-        [sys.executable, ROOT / "tools/os_probe.py", "locate"], text=True
-    ).strip()
+    try:
+        checkout = subprocess.check_output(
+            [sys.executable, ROOT / "tools/os_probe.py", "locate"], text=True
+        ).strip()
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(exc.output.strip() or "cannot locate OS checkout") from exc
     code, data = os_probe.run_git(["show", f"origin/main:{OS_TOKENS}"], checkout, 5)
     require(code == 0, f"cannot read origin/main:{OS_TOKENS}")
     themes = json.loads(data, object_pairs_hook=unique)["color"]["themes"]
@@ -210,8 +245,9 @@ def lint():
     )
     theme = themes.get("high-contrast", BRAND_CONTRAST)
     require(isinstance(theme, dict) and theme, "invalid high-contrast theme")
-    check_contrast(record["roles"], record["contrast_tokens"], theme)
-    check_ratios(theme)
+    colors = check_contrast(record["roles"], record["contrast_tokens"], theme)
+    check_ratios(colors)
+    check_art_pairs(record["roles"])
 
 
 if __name__ == "__main__":

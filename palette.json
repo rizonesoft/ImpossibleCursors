@@ -1434,12 +1434,12 @@
     "pdf.red.dark": {
       "light": "#D2352B",
       "dark": "#D2352B",
-      "contrast": "#00FFFF"
+      "contrast": "#000000"
     },
     "pdf.red.light": {
       "light": "#FF7A6E",
       "dark": "#FF7A6E",
-      "contrast": "#00FFFF"
+      "contrast": "#000000"
     },
     "recovery.edge": {
       "light": "#6E86A3",
@@ -6040,8 +6040,8 @@
     "paper.font": "accent",
     "paper.text": "window_bg",
     "paper.white": "text_primary",
-    "pdf.red.dark": "accent",
-    "pdf.red.light": "accent",
+    "pdf.red.dark": "window_bg",
+    "pdf.red.light": "window_bg",
     "recovery.edge": "accent",
     "recovery.paper": "text_primary",
     "registry.edge": "window_bg",

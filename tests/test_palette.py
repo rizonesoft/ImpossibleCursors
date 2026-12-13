@@ -1,5 +1,6 @@
 """Art palette tests against an independent source inventory and a complete test theme."""
 
+import io
 import itertools
 import json
 import re
@@ -32,11 +33,19 @@ def test_extraction():
     files = sorted(p for p in listing.splitlines() if p.endswith(".svg"))
     assert len(files) == 268
     expected = {}
+    code, output, error = run_tree(
+        ["git", "--no-replace-objects", "cat-file", "--batch"],
+        cwd=REPO,
+        text=False,
+        input_data="".join(f"{pal.SEED}:{path}\n" for path in files).encode(),
+    )
+    assert code == 0, error
+    blobs = io.BytesIO(output)
     for path in files:
-        code, svg, error = run_tree(
-            ["git", "--no-replace-objects", "show", f"{pal.SEED}:{path}"], cwd=REPO
-        )
-        assert code == 0, error
+        _, kind, size = blobs.readline().split()
+        assert kind == b"blob"
+        svg = blobs.read(int(size))
+        assert blobs.read(1) == b"\n"
         for node in ET.fromstring(svg).iter():
             for attr, value in node.attrib.items():
                 if re.fullmatch("#[0-9A-F]{6}", value) or attr.endswith("opacity"):
@@ -181,3 +190,48 @@ def test_numbered_shades_run_from_light_to_dark():
         assert shades and all(
             a >= b for (_, a), (_, b) in itertools.pairwise(shades)
         ), family
+
+
+def test_invalid_theme_and_roles():
+    record = pal.read()
+    with pytest.raises(ValueError, match="roles"):
+        pal.check_inventory({**record, "roles": []}, pal.extract(), pal.DOC.read_text())
+    for value in (None, "broken"):
+        with pytest.raises(ValueError, match="focus_outer"):
+            pal.check_contrast(
+                record["roles"],
+                record["contrast_tokens"],
+                {**pal.BRAND_CONTRAST, "focus_outer": value},
+            )
+
+
+def test_os_case():
+    record = pal.read()
+    pal.check_contrast(
+        record["roles"],
+        record["contrast_tokens"],
+        {**pal.BRAND_CONTRAST, "accent": "#00ffff"},
+    )
+
+
+def test_role_pairs():
+    record = pal.read()
+    roles = record["roles"]
+    for stop in ("pdf.red.light", "pdf.red.dark"):
+        assert roles[stop]["contrast"] == "#000000"
+    roles["terminal.prompt"]["contrast"] = "#000000"
+    record["contrast_tokens"]["terminal.prompt"] = "window_bg"
+    with pytest.raises(ValueError, match="terminal.prompt"):
+        pal.check_contrast(roles, record["contrast_tokens"], pal.BRAND_CONTRAST)
+        pal.check_art_pairs(roles)
+
+
+def test_locator_failure(monkeypatch):
+    def missing(*args, **kwargs):
+        raise pal.subprocess.CalledProcessError(
+            1, "locate", output="OS sibling unavailable"
+        )
+
+    monkeypatch.setattr(pal.subprocess, "check_output", missing)
+    with pytest.raises(ValueError, match="OS sibling unavailable"):
+        pal.lint()

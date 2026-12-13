@@ -22,12 +22,12 @@ def git(cwd, *args):
     return out
 
 
-def run_tree(argv, cwd=None, env=None, timeout=30, text=True):
+def run_tree(argv, cwd=None, env=None, timeout=30, text=True, input_data=None):
     """Run a command in its own process group and kill the whole group if it outlives the timeout."""
-    proc = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text,
+    proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE if input_data is not None else None, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=text,
                             start_new_session=True)
     try:
-        out, err = proc.communicate(timeout=timeout)
+        out, err = proc.communicate(input=input_data, timeout=timeout)
     except BaseException:
         try:
             os.killpg(proc.pid, signal.SIGKILL)
