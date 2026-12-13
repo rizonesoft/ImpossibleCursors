@@ -124,8 +124,15 @@ def test_duplicate_keys(tmp_path):
         pal.read(path)
 
 
-def test_full_lint_against_fixture(monkeypatch):
+def interim_fixture():
     record = pal.read()
+    for name, role in record["roles"].items():
+        role["contrast"] = pal.BRAND_CONTRAST[record["contrast_tokens"][name]]
+    return record
+
+
+def test_full_lint_against_fixture(monkeypatch):
+    record = interim_fixture()
     roles = record["roles"]
     themes = {"light": {}, "dark": {}}
     original = pal.os_probe.run_git
@@ -146,7 +153,12 @@ def test_full_lint_against_fixture(monkeypatch):
     themes["high-contrast"] = {}
     with pytest.raises(ValueError, match="high-contrast"):
         pal.lint()
-    theme = dict(pal.BRAND_CONTRAST, accent="#F0FFFF")
+    theme = dict(
+        pal.BRAND_CONTRAST,
+        accent="#F0FFFF",
+        window_bg="#101010",
+        text_on_accent="#101010",
+    )
     themes["high-contrast"] = theme
     with pytest.raises(ValueError, match="expected the contrast"):
         pal.lint()
@@ -206,7 +218,7 @@ def test_invalid_theme_and_roles():
 
 
 def test_os_case():
-    record = pal.read()
+    record = interim_fixture()
     pal.check_contrast(
         record["roles"],
         record["contrast_tokens"],
@@ -217,12 +229,18 @@ def test_os_case():
 def test_role_pairs():
     record = pal.read()
     roles = record["roles"]
+    pal.check_art_pairs(roles)
     for stop in ("pdf.red.light", "pdf.red.dark"):
-        assert roles[stop]["contrast"] == "#000000"
-    roles["terminal.prompt"]["contrast"] = "#000000"
-    record["contrast_tokens"]["terminal.prompt"] = "window_bg"
+        original = roles[stop]["contrast"]
+        roles[stop]["contrast"] = roles["paper.white"]["contrast"]
+        with pytest.raises(ValueError, match=stop):
+            pal.check_art_pairs(roles)
+        roles[stop]["contrast"] = original
+    roles["terminal.prompt"]["contrast"] = roles["terminal.slate.top"]["contrast"]
+    record["contrast_tokens"]["terminal.prompt"] = record["contrast_tokens"][
+        "terminal.slate.top"
+    ]
     with pytest.raises(ValueError, match="terminal.prompt"):
-        pal.check_contrast(roles, record["contrast_tokens"], pal.BRAND_CONTRAST)
         pal.check_art_pairs(roles)
 
 
