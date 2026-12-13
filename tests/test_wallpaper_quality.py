@@ -160,6 +160,7 @@ def check_default(catalogue, defaults, manifest, data):
     import io
     from PIL import Image
 
+    assert catalogue.get('approved') == '2026-12-10', 'approval'
     name = catalogue['default']
     assert name == 'silk' and catalogue['pairs'].count(name) == 1
     assert defaults['wallpaper'] == manifest['defaults']['wallpaper'] == name, 'default mismatch'
@@ -169,11 +170,13 @@ def check_default(catalogue, defaults, manifest, data):
     asset, = [item for item in manifest['assets']
               if item['kind'] == 'wallpaper' and item['name'] == name + '-dark']
     assert asset['source'] == path and asset['sha256'] == hashlib.sha256(data).hexdigest()
+    # SHA-256 of bcc9eb8cf8563948e59bd02e026c4a36ffcad3d5:wallpapers/silk-dark.jpg.
+    selected = 'af8261bf3658fd7cec01a1eb12abe57061b743cd83ad265cb5481cbd75b54c77'
+    assert asset['sha256'] == selected, 'selected master'
     with Image.open(io.BytesIO(data)) as image:
-        image.load()
         assert image.format == 'JPEG' and image.size == (2560, 1440)
         assert asset['sizes'] == list(image.size)
-    assert data == committed_file('bcc9eb8cf8563948e59bd02e026c4a36ffcad3d5', path), 'selected master'
+        image.load()
 
 
 def test_committed_default():
@@ -189,9 +192,13 @@ def test_committed_default():
     dark = committed_file(commit, pair['dark'])
     check_default(catalogue, defaults, manifest, dark)
 
-    with pytest.raises(AssertionError, match='default mismatch'):
-        other = dict(defaults, wallpaper='vesper')
-        check_default(catalogue, other, dict(manifest, defaults=other), dark)
+    other = dict(defaults, wallpaper='vesper')
+    changed = dict(manifest, defaults=other)
+    for values, pack in ((other, manifest), (defaults, changed), (other, changed)):
+        with pytest.raises(AssertionError, match='default mismatch'):
+            check_default(catalogue, values, pack, dark)
+    with pytest.raises(AssertionError, match='approval'):
+        check_default({k: v for k, v in catalogue.items() if k != 'approved'}, defaults, manifest, dark)
     with pytest.raises(AssertionError, match='dark path'):
         wrong = [dict(item, dark=item['light']) if item is pair else item for item in manifest['wallpapers']]
         check_default(catalogue, defaults, dict(manifest, wallpapers=wrong), dark)
