@@ -1193,3 +1193,38 @@ def test_protected_note_preserves_original(repo, monkeypatch, capsys):
     assert (retained / 'notes').read_bytes() == b'saved again'
     assert '0 PNGs rendered' in invoke(repo, '--out', 'preview')
     assert (retained / 'notes').read_bytes() == b'saved again'
+
+
+def test_protected_alias_set(repo, monkeypatch, capsys):
+    import errno
+    import render
+    invoke(repo, '--out', 'preview')
+    observe_root(repo, monkeypatch)
+    out = repo / 'preview'
+    note = out / 'notes'
+    note.write_bytes(b'original')
+    backup = out / 'backup/notes'
+    backup.parent.mkdir()
+    os.link(note, backup)
+    alias = out / 'alias'
+    os.link(note, alias)
+    triple(repo, 'a', 'palette:accent.gold')
+    original = os.link
+    protected_id = note.stat()
+
+    def protected(source, target, **kwargs):
+        if os.path.samestat(protected_id, Path(source).stat()):
+            raise PermissionError(errno.EPERM, 'protected hardlink')
+        return original(source, target, **kwargs)
+
+    monkeypatch.setattr(os, 'link', protected)
+    with note.open('ab') as stream:
+        render.render(out, 'light', shutil.which('rsvg-convert'))
+        retained, = repo.glob('.renders-*')
+        assert str(retained) in capsys.readouterr().err
+        assert note.samefile(backup) and note.samefile(alias)
+        backup.write_bytes(b'new')
+        assert note.read_bytes() == alias.read_bytes() == b'new'
+        stream.write(b' saved')
+    assert (retained / 'alias').read_bytes() == b'original saved'
+    assert '0 PNGs rendered' in invoke(repo, '--out', 'preview')

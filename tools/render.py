@@ -465,6 +465,9 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                 return [name for name in names if str(relative / name) in replaced
                         and (Path(folder) / name).is_file() and not (Path(folder) / name).is_symlink()]
 
+            # Choose how to retain an unrelated inode once for all its names.
+            retained = {}
+
             def retain(source, target):
                 nonlocal preserve_original
                 relative = Path(source).relative_to(out)
@@ -476,6 +479,13 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                 if relative not in before:
                     raise ValueError('output changed during staging')
                 record = before[relative]
+                identity = record[:2]
+                if identity in retained:
+                    first, expected = retained[identity]
+                    if not os.path.samestat(Path(first).lstat(), expected):
+                        raise ValueError('output changed during staging')
+                    os.link(first, target, follow_symlinks=False)
+                    return target
                 if isinstance(record[-1], int):
                     content = shared_digest(source)
                     if Path(source).lstat().st_ctime_ns != record[-1]:
@@ -488,9 +498,11 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                     # A readable file can be protected from linking. Publish a
                     # copy but keep the original tree for any outstanding writers.
                     preserve_original = True
-                    return shutil.copy2(source, target, follow_symlinks=False)
-                if isinstance(record[-1], int):
-                    before[relative] = (*record[:-1], content)
+                    shutil.copy2(source, target, follow_symlinks=False)
+                else:
+                    if isinstance(record[-1], int):
+                        before[relative] = (*record[:-1], content)
+                retained[identity] = (target, Path(target).lstat())
                 return target
 
             shutil.copytree(out, stage, dirs_exist_ok=True, ignore=skip_replaced,
