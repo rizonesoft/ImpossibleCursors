@@ -403,3 +403,51 @@ def test_mid_render_edit(repo, monkeypatch):
     with pytest.raises(ValueError, match='input changed'):
         render.render(out, 'light', shutil.which('rsvg-convert'))
     assert snapshot(out) == before
+
+
+def test_copied_manifest_is_not_ownership(repo):
+    build(repo)
+    out = repo / 'preview'
+    (out / '16').mkdir(parents=True)
+    shutil.copy2(repo / COLOR / LIST, out)
+    (out / '16/a.png').write_bytes(b'hand export')
+    before = snapshot(out)
+    assert 'unowned' in invoke(repo, '--out', 'preview', ok=False)
+    assert snapshot(out) == before
+
+
+@pytest.mark.parametrize('existing', [True, False])
+def test_publication_input_race(repo, monkeypatch, existing):
+    import render
+    out = repo / 'preview'
+    monkeypatch.setattr(render, 'ROOT', repo)
+    monkeypatch.setattr(render, 'CANONICAL', repo / COLOR)
+    monkeypatch.setattr(render, 'CACHE', repo / 'build/render-cache')
+    if existing:
+        build(repo, '--out', 'preview')
+        triple(repo, 'b', 'palette:accent.green.dark')
+    before = snapshot(out)
+    original = render.rename_atomic
+    edited = False
+
+    def exchange(stage, target, flags):
+        nonlocal edited
+        if edited:
+            original(stage, target, flags)
+            return
+        edited = True
+        (repo / 'icons/src/a.svg').write_text(drawing('palette:accent.gold'))
+        original(stage, target, flags)
+        if existing:
+            (target / 'note').write_text('concurrent save')
+
+    monkeypatch.setattr(render, 'rename_atomic', exchange)
+    with pytest.raises(ValueError, match='input changed') as error:
+        render.render(out, 'light', shutil.which('rsvg-convert'))
+    assert snapshot(out) == before
+    if existing:
+        saved, = repo.rglob('note')
+        assert saved.read_text() == 'concurrent save'
+        assert str(saved.parent) in str(error.value)
+    else:
+        assert not out.exists()

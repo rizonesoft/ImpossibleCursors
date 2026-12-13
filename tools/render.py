@@ -203,13 +203,31 @@ def snapshot(folder):
     return files
 
 
+PREVIEW_MARK = 'user.impossible-brand.preview'
+
+
+def preview_digest(directory, out, listing):
+    # A copied directory, list or cache cannot grant ownership of another destination.
+    stat = directory.stat()
+    identity = json.dumps([str(out), stat.st_dev, stat.st_ino]).encode()
+    return sha256(identity + listing).digest()
+
+
 def previous_outputs(out):
     path = out / LIST
     if not path.exists():
         return set()
+    listing = path.read_bytes()
+    if out != CANONICAL:
+        try:
+            mark = os.getxattr(out, PREVIEW_MARK)
+        except OSError:
+            mark = None
+        if mark != preview_digest(out, out, listing):
+            raise ValueError(f'unowned preview inventory: {path}. Choose a fresh output directory')
     owned = set()
     names = set()
-    for line in path.read_text().splitlines():
+    for line in listing.decode().splitlines():
         row = re.fullmatch(r'[a-f0-9]{64}  (apps|src|[0-9]+)/([^/]+)', line)
         if row:
             folder, file = row.groups()
@@ -217,6 +235,9 @@ def previous_outputs(out):
                 names.add(source[1])
                 continue
             if folder in {str(size) for size in SIZES} and file.endswith('.png'):
+                png = out / folder / file
+                if out != CANONICAL and png.exists() and digest(png.read_bytes()) != line[:64]:
+                    raise ValueError(f'edited preview output: {png}. Choose a fresh output directory')
                 owned.add(f'{folder}/{file}')
                 continue
         raise ValueError(f'unrecognized output inventory: {path}')
@@ -272,7 +293,7 @@ def render(out, theme, executable):
     if updated or stale or not (out / LIST).exists() or (out / LIST).read_bytes() != listing:
         out.parent.mkdir(parents=True, exist_ok=True)
         stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
-        exchanged = False
+        discard = True
         try:
             if out.exists():
                 shutil.copytree(out, stage, dirs_exist_ok=True, copy_function=os.link, symlinks=True)
@@ -284,25 +305,31 @@ def render(out, theme, executable):
                 (stage / path).parent.mkdir(exist_ok=True)
                 palette.save(stage / path, data)
             palette.save(stage / LIST, listing)
+            if out != CANONICAL:
+                os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, out, listing))
+            prepared = snapshot(stage)
             verify_inputs()
+            existed = out.exists()
             if snapshot(out) != before:
                 raise ValueError('output changed during rendering')
-            if out.exists():
-                rename_atomic(stage, out, RENAME_EXCHANGE)
-                exchanged = True
-                try:
-                    verify_inputs()
-                    if snapshot(stage) != before:
-                        raise ValueError('output changed during publication')
-                except BaseException:
+            discard = False
+            rename_atomic(stage, out, RENAME_EXCHANGE if existed else RENAME_NOREPLACE)
+            try:
+                verify_inputs()
+                if (existed and snapshot(stage) != before) or snapshot(out) != prepared:
+                    raise ValueError('output changed during publication')
+            except BaseException as error:
+                if existed:
                     rename_atomic(stage, out, RENAME_EXCHANGE)
-                    exchanged = False
-                    raise
-                exchanged = False
-            else:
-                rename_atomic(stage, out, RENAME_NOREPLACE)
+                else:
+                    rename_atomic(out, stage, RENAME_NOREPLACE)
+                if snapshot(stage) != prepared:
+                    raise ValueError(f'{error}. Concurrent output preserved at {stage}') from error
+                discard = True
+                raise
+            discard = True
         finally:
-            if not exchanged and stage.exists():
+            if discard and stage.exists():
                 try:
                     shutil.rmtree(stage)
                 except OSError as exc:
