@@ -369,9 +369,6 @@ def theme_lookup(theme="light", roles=None):
     return lookup
 
 
-GENERATED = ROOT / "icons/src/recycle_bin_full.svg"
-
-
 def resolve(svg, theme="light", roles=None, *, source=None):
     try:
         return transform(svg, theme_lookup(theme, roles), token_theme=theme)
@@ -383,10 +380,18 @@ def resolve(svg, theme="light", roles=None, *, source=None):
 
 def drawing_output(path, data):
     target = path.resolve()
-    require(target != GENERATED, "edit the generator instead")
     if target.parent == ROOT / 'icons/src' and target.suffix == '.svg' and '.' not in target.stem:
-        metadata = read(ROOT / 'icons/status.json')
-        require(metadata.get(target.stem, {}).get('status') != 'generated', 'edit the generator instead')
+        definition = ROOT / 'icons/defs' / (target.stem + '.json')
+        require(not definition.exists() and not definition.is_symlink(), 'edit the generator instead')
+        if target.exists():
+            metadata = read(ROOT / 'icons/status.json')
+            record = metadata.get(target.stem) if isinstance(metadata, dict) else None
+            require(isinstance(record, dict) and record.get('status') in ('hand-authored', 'draft'),
+                    'edit the generator instead')
+            ledger = ROOT / 'icons/fingerprints.json'
+            if ledger.exists():
+                records = read(ledger)
+                require(isinstance(records, dict) and target.stem not in records, 'edit the generator instead')
     if path.is_file() and not path.is_symlink():
         with path.open("rb") as stream:
             stream.readline()

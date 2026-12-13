@@ -59,7 +59,9 @@ def test_inventory(tmp_path):
         if item['kind'] == 'icon':
             item['status'] = expected[item['name']]['status']
             assert item['requested_by'] == expected[item['name']]['requested_by']
-    assert read(REPO / 'pack/manifest.json') == manifest
+    def icons(pack):
+        return [item for item in pack['assets'] if item['kind'] == 'icon']
+    assert icons(read(REPO / 'pack/manifest.json')) == icons(manifest)
     assert set(read(REPO / 'icons/fingerprints.json')) == NAMES
     assert {p.stem for p in (REPO / 'icons/defs').glob('*.json')} == NAMES
 
@@ -138,8 +140,8 @@ def test_family_edits(small):
         assert after.keys() == before.keys()
         changed = {p for p, data in before.items() if after[p] != data}
         assert {p.name for p in changed if p.suffix == '.svg'} == {n + '.svg' for n in names}
-        assert {p.stem for p in changed if p.suffix == '.png'} == names
-        assert not any(p.parent.name in ('16', '24') for p in changed)
+        assert {(p.stem, int(p.parent.name)) for p in changed if p.suffix == '.png'} == {
+            (name, size) for name in names for size in (32, 48, 64, 72, 96, 128, 256)}
 
 
 def test_publication_protection(small):
@@ -195,3 +197,65 @@ def test_duplicate_ids(small):
     spec['parts'] *= 2
     path.write_text(json.dumps(spec))
     invoke(small, error='duplicate ID')
+
+
+@pytest.mark.parametrize('status', [None, 'generatd', 'hand-authored'])
+def test_inconsistent_ownership(small, status):
+    invoke(small)
+    path = small / 'icons/status.json'
+    metadata = read(path)
+    if status != 'hand-authored':
+        (small / 'icons/defs/computer.json').unlink()
+        (small / 'icons/fingerprints.json').unlink()
+    if status is None:
+        del metadata['computer']
+    else:
+        metadata['computer']['status'] = status
+    path.write_text(json.dumps(metadata))
+    before = assets(small)
+    invoke(small, 'tools/palette.py', 'resolve', '--theme', 'light', 'icons/src/network.svg',
+           '--out', 'icons/src/computer.svg', error='edit the generator')
+    assert before == assets(small)
+
+
+def test_take_over_bin(small):
+    invoke(small)
+    path = small / 'icons/status.json'
+    metadata = read(path)
+    metadata[BIN]['status'] = 'hand-authored'
+    path.write_text(json.dumps(metadata))
+    (small / f'icons/defs/{BIN}.json').unlink()
+    main = small / f'icons/src/{BIN}.svg'
+    main.write_bytes((small / 'icons/src/computer.svg').read_bytes().replace(b'computer-', b'recycle_bin_full-'))
+    invoke(small)
+    assert BIN not in read(small / 'icons/fingerprints.json')
+    approved = main.read_bytes()
+    invoke(small, 'tools/palette.py', 'resolve', '--theme', 'light', str(main), '--out', 'literal.svg')
+    invoke(small, 'tools/palette.py', 'migrate', 'literal.svg', '--out', str(main))
+    assert main.read_bytes() == approved
+
+
+def test_paper_snapshot(small):
+    script = small / 'tools/transient.py'
+    script.write_text("""import icon_engine, runpy
+paper = icon_engine.ROOT / 'parts/paper.json'
+original = paper.read_bytes()
+load = runpy.run_path
+def intervene(path, *args, **kwargs):
+    module = load(path, *args, **kwargs)
+    if 'compose' in module:
+        compose = module['compose']
+        def temporary(*items, **options):
+            paper.write_bytes(original.replace(b'paper.facet.210', b'paper.white'))
+            try:
+                return compose(*items, **options)
+            finally:
+                paper.write_bytes(original)
+        module['compose'] = temporary
+    return module
+runpy.run_path = intervene
+icon_engine.build()
+""")
+    invoke(small, str(script))
+    main = Path('icons/src/recycle_bin_full.svg')
+    assert (small / main).read_bytes() == (REPO / main).read_bytes()

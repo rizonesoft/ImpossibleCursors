@@ -90,6 +90,10 @@ def generated(root, name, raw, current, old, roles, tokens, verify, library):
         if data is None:
             raise ValueError(f'{path}: missing generator')
         code[path] = digest(data)
+        if path == 'parts/paper.json':
+            for part in parts:
+                if part.uses_paper:
+                    part.bind_paper(parse(data, path))
     inputs = dict(version=VERSION, definition=digest(raw), code=code)
     if current is not None:
         if digest(current) not in (old.get('output'), old.get('pending')):

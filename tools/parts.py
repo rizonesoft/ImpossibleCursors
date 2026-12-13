@@ -53,6 +53,12 @@ class Part:
     def uses_paper(self):
         return self.name == 'bin' and self._params.get('paper', False)
 
+    def bind_paper(self, data):
+        if not self.uses_paper or set(data) != {'clips', 'pile', 'mouth'} or not all(
+                isinstance(fragment, str) for fragment in data.values()):
+            raise ValueError('invalid parts/paper.json')
+        self._params['contents'] = data
+
     def _draw(self, prefix):
         return _LIBRARY[self.name]['draw'](prefix, **self._params)
 

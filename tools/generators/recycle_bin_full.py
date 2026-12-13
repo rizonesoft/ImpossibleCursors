@@ -132,8 +132,9 @@ def publish(data):
     if main.exists():
         if not main.is_file():
             raise ValueError(f'expected regular output {main}')
-        expected = palette.read(ledger)['recycle_bin_full']['output'] if ledger.is_file() else None
-        if hashlib.sha256(main.read_bytes()).hexdigest() != expected:
+        record = palette.read(ledger)['recycle_bin_full'] if ledger.is_file() else {}
+        if not isinstance(record, dict) or hashlib.sha256(main.read_bytes()).hexdigest() not in (
+                record.get('output'), record.get('pending')):
             raise ValueError('move this change into the definition, or mark the icon hand-authored')
     try:
         fd = os.open(OUT, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)

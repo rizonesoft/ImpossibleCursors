@@ -99,7 +99,7 @@ def test_missing_scipy(tmp_path):
     target = setup_tree(root)
     code, _, err = run_tree([sys.executable, '-S', root / GEN], cwd=tmp_path)
     assert code and ' '.join([*UV, str(GEN)]) in err
-    assert not target.exists()
+    assert not target.exists() and not (root / PAPER).exists()
 
 
 def prepare_family(tmp_path, monkeypatch):
@@ -157,11 +157,13 @@ def test_new_seed_unmapped_facet(tmp_path):
     root = tmp_path / 'brand'
     target = setup_tree(root)
     target.write_bytes(b'prior drawing')
+    (root / PAPER).write_bytes(b'previous paper')
     script = root / GEN
     script.write_text(script.read_text().replace('6.4, 11)', '6.4, 55)', 1))
     code, _, err = generate(root)
     assert code and 'no palette role for facet' in err and 'Traceback' not in err
     assert target.read_bytes() == b'prior drawing'
+    assert (root / PAPER).read_bytes() == b'previous paper'
 
 
 @pytest.mark.parametrize('problem', ['symlink', 'missing', 'malformed', 'removed'])
@@ -202,3 +204,14 @@ def test_command_respects_edited_main(tmp_path):
     code, _, error = generate(tmp_path)
     assert code and 'move this change into the definition' in error
     assert target.read_bytes() == original
+
+
+def test_pending_main(tmp_path):
+    target = setup_tree(tmp_path)
+    shutil.copy2(REPO / SVG, target)
+    record = palette.read(REPO / 'icons/fingerprints.json')[SVG.stem]
+    (tmp_path / 'icons/fingerprints.json').write_text(json.dumps({
+        SVG.stem: {'output': None, 'pending': record['output']}}))
+    code, _, err = generate(tmp_path)
+    assert code == 0, err
+    assert (tmp_path / PAPER).read_bytes() == (REPO / PAPER).read_bytes()
