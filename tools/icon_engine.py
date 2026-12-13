@@ -16,7 +16,7 @@ import pack_inputs
 import reconcile
 import validate
 
-if __name__ == '__main__' and sys.argv[1:2] in (['polish'], ['sheet'], ['score'], ['validate'], ['draft'], ['part']):
+if __name__ == '__main__' and sys.argv[1:2] in (['promote'], ['polish'], ['sheet'], ['score'], ['validate'], ['draft'], ['part']):
     try:
         if sys.argv[1:3] == ['part', 'new']:
             import part_new
@@ -154,7 +154,7 @@ def plan(root, spec, verify=False, only=None, mains=None, roles=None, incomplete
             if folder == 'defs':
                 if path.suffix != '.json' or not render.NAME.fullmatch(path.stem + '.svg') or '.' in path.stem:
                     raise ValueError(f'invalid definition: {path}')
-                if status.get(path.stem, {}).get('status') != 'generated':
+                if status.get(path.stem, {}).get('status') not in ('generated', 'draft'):
                     raise ValueError(f'{path}: remove definition or mark generated in icons/status.json')
                 definitions[path.stem] = path.read_bytes()
             elif not render.NAME.fullmatch(path.name):
@@ -175,7 +175,9 @@ def plan(root, spec, verify=False, only=None, mains=None, roles=None, incomplete
         current = reconcile.read(icons, path)
         if mains is not None:
             mains[path] = current
-        if mode in ('hand-authored', 'draft'):
+        if mode in ('hand-authored', 'draft') and name not in definitions:
+            if mode == 'draft' and name in old:
+                raise ValueError(f'{name}: missing draft definition, mark hand-authored to detach explicitly')
             if current is None and name != incomplete:
                 raise ValueError(f'missing drawing: {path}')
             continue
@@ -312,6 +314,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('build')
+    commands.add_parser('promote').add_argument('name')
     commands.add_parser('polish').add_argument('name')
     commands.add_parser('sheet').add_argument('name')
     commands.add_parser('score').add_argument('name')
@@ -329,6 +332,9 @@ if __name__ == '__main__':
             part_new.create(args.name, args.needed_by)
         elif args.command == 'draft':
             draft.run(args)
+        elif args.command == 'promote':
+            import promote
+            promote.run(args.name)
         elif args.command == 'polish':
             import polish
             polish.run(args.name)

@@ -31,6 +31,8 @@ def make_repo(tmp_path, source):
                             ignore=shutil.ignore_patterns('__pycache__', 'tests'))
         else:
             shutil.copy2(source / name, root / name)
+    (root / 'docs').mkdir()
+    shutil.copy2(source / 'docs/icons.md', root / 'docs')
     commit_files(root, {'README.md': 'fixture'})
     git(root, 'config', 'core.hooksPath', '.githooks')
     return root
@@ -185,6 +187,8 @@ def test_fixture_does_not_copy_external_files(tmp_path):
     for name in ('.githooks', 'scripts', 'tools', 'parts', 'design', 'contract', 'pack', 'icons',
                  'identity', 'cursors', 'wallpapers', 'defaults.json', 'palette.json', 'LICENSE', '.gitignore'):
         (source / name).mkdir(parents=True)
+    (source / 'docs').mkdir()
+    (source / 'docs/icons.md').write_text('fixture')
     (source / 'design/new').symlink_to(external)
     root = make_repo(tmp_path, source)
     assert 'marker' not in git(root, 'ls-files')

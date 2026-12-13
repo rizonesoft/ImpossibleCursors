@@ -72,8 +72,11 @@ def history(key, raw):
         attempt = len(reasons) + 1
         if previous:
             prior = previous['score']['rejections']
+            attempt = previous['attempt'] + int(new_attempt)
             require(
-                reasons[: len(prior)] == prior and attempt == previous['attempt'] + int(new_attempt),
+                reasons[: len(prior)] == prior
+                and len(reasons) - len(prior) <= int(new_attempt)
+                and (not new_attempt or any(row[k] != previous[k] for k in ('score_sha256', 'sheet_sha256'))),
                 'invalid attempt history',
             )
         n = 1 if new_attempt else previous['round'] + 1
@@ -157,9 +160,9 @@ def record(key, spec):
     if last:
         past = last['score']['rejections']
         require(reasons[: len(past)] == past, 'rejection history changed')
-        new_attempt = last['attempt'] != attempt
-        if new_attempt:
-            require(not last['failed'] and last['attempt'] + 1 == attempt, 'invalid attempt transition')
+        new_attempt = not last['failed']
+        require(len(reasons) - len(past) <= int(new_attempt), 'invalid attempt transition')
+        attempt = last['attempt'] + int(new_attempt)
 
         # Recover the accepted record before resolving the next drawing.
         capped = last['failed'] and last['round'] == CAP
@@ -204,8 +207,11 @@ def record(key, spec):
                 raise ValueError('cap reached after five rounds')
         if new_attempt:
             last = None
-    require(not last or last['round'] < CAP, 'cap reached after five rounds')
-    require(not last or last['failed'], 'already passed')
+    artifacts = {suffix: read(prefix + suffix) for suffix in ('score.json', 'sheet.png', 'judgement.json')}
+    item = engine.mapping(engine.parse(artifacts['judgement.json'], 'judgement'), SUBMISSION)
+    if rounds and last is None and past == reasons:
+        refusal = 'cap reached after five rounds' if rounds[-1]['round'] == CAP else 'already passed'
+        require(any(item.get(k) != rounds[-1][k] for k in ('score_sha256', 'sheet_sha256')), refusal)
     inputs = score.snapshot(key, spec)
     path = inputs[1][key]
     if inputs[0][str(path)] is None:
@@ -213,8 +219,6 @@ def record(key, spec):
     filename = path.name
     annotated(guide, key, filename=filename)
     number = last['round'] + 1 if last else 1
-    artifacts = {suffix: read(prefix + suffix) for suffix in ('score.json', 'sheet.png', 'judgement.json')}
-    item = engine.mapping(engine.parse(artifacts['judgement.json'], 'judgement'), SUBMISSION)
     check_submission(item, number)
     for suffix in ('score.json', 'sheet.png'):
         field = suffix.split('.')[0] + '_sha256'

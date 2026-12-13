@@ -13,7 +13,7 @@ from validate import drawing
 import contract
 from pack_inputs import INPUTS as PACK_INPUTS
 
-INPUTS = (*PACK_INPUTS, "parts", "tools/*.py")
+INPUTS = (*PACK_INPUTS, "docs/icons.md", "parts", "tools/*.py")
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS = (ValueError, OSError, TypeError, KeyError, AttributeError, contract.ContractError,
@@ -65,6 +65,11 @@ def verify(root, snapshot):
         mains = runpy.run_path(str(engine))['verify'](root, spec, roles=roles)
     except ERRORS as error:
         errors.append(f'generation: {error}')
+    try:
+        import promote
+        promote.check_table(root)
+    except ERRORS as error:
+        errors.append(f'drafts: {error}')
     icons = sorted((root / 'icons').glob('*/*.svg'))
     families = {}
     sources = [*icons, root / 'identity/logo.svg', *sorted((root / 'identity/shortcuts').glob('*.svg'))]

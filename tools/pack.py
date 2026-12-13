@@ -58,7 +58,7 @@ def icon_key(path):
     return prefix + name(path.name.split('.')[0])
 
 
-def inventory(root, sizes, errors=None, *, before_categories=False):
+def inventory(root, sizes, errors=None, *, before_categories=False, status=None):
     fingerprints = hashes(root)
 
     def report(message):
@@ -71,7 +71,7 @@ def inventory(root, sizes, errors=None, *, before_categories=False):
         if fingerprints.pop(file.relative_to(base).as_posix(), None) != digest:
             report(f'fingerprint: missing or stale {file.relative_to(root)}')
 
-    metadata = read(root / 'icons/status.json')
+    metadata = read(root / 'icons/status.json') if status is None else status.copy()
     if not isinstance(metadata, dict):
         raise TypeError('icons/status.json must map icon names to status records')
     for catalog in ('apps', 'system-icons'):
@@ -140,7 +140,7 @@ def inventory(root, sizes, errors=None, *, before_categories=False):
                    requested_by=[], sizes=identity_sizes(path), **drawing(root, path))
 
 
-def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, before_categories=False):
+def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, before_categories=False, status=None):
     # Match git archive release verification before following any input path.
     for folder in pack_inputs.DIRECTORIES:
         for path in (root / folder, *(root / folder).rglob('*')):
@@ -155,7 +155,7 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
             spec, pin = snapshot if snapshot is not None else contract.load(root)
         except contract.ContractError as error:
             raise ValueError(str(error)) from error
-        assets.extend(inventory(root, spec['sizes'], errors, before_categories=before_categories))
+        assets.extend(inventory(root, spec['sizes'], errors, before_categories=before_categories, status=status))
     defaults = read(root / 'defaults.json')
     cursors = root / 'cursors'
     names = read(cursors / 'names.json')
