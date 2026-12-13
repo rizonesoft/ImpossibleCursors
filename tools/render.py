@@ -216,7 +216,7 @@ def preview_digest(directory, out, listing):
     return sha256(identity + listing).digest()
 
 
-def previous_outputs(out):
+def previous_outputs(out, prior=None):
     """The inventory describes managed paths. Cache entries only decide what to render."""
     path = out / LIST
     if not path.exists():
@@ -252,8 +252,9 @@ def previous_outputs(out):
     if not names or pngs.keys() != {f'{size}/{name}.png' for name in names for size in SIZES}:
         raise ValueError(f'incomplete output inventory: {path}')
     if upgrade:
-        # Old renderers published only the inventory. Never overwrite a single
-        # surviving export unless its bytes agree with that inventory.
+        # An inventory alone grants no ownership. Require positive evidence
+        # from this destination, and disallow any conflicting physical bytes.
+        confirmed = set()
         for name, value in pngs.items():
             try:
                 data = (out / name).read_bytes()
@@ -261,6 +262,16 @@ def previous_outputs(out):
                 continue
             if digest(data) != value:
                 raise ValueError(f'unowned preview output: {out / name}. Choose a fresh directory')
+            confirmed.add(name)
+        if not confirmed:
+            # A fully deleted family set can still have a destination-specific receipt.
+            if not isinstance(prior, dict) or prior.keys() != names:
+                raise ValueError(f'unowned preview inventory: {path}')
+            for name in names:
+                entry = prior[name]
+                paths = [f'{size}/{name}.png' for size in SIZES]
+                if not isinstance(entry, list) or len(entry) != 2 or entry[1] != {p: pngs[p] for p in paths}:
+                    raise ValueError(f'unowned preview inventory: {path}')
     return set(pngs), upgrade
 
 
@@ -285,7 +296,7 @@ def render_locked(out, theme, executable):
         prior = json.loads(cache.read_bytes())
     except (FileNotFoundError, ValueError):
         prior = {}
-    owned, upgrade = previous_outputs(out)
+    owned, upgrade = previous_outputs(out, prior)
     for name in families:
         for size in SIZES:
             filename = f'{size}/{name}.png'

@@ -616,3 +616,27 @@ def test_cold_legacy_preview(repo):
     assert build(repo, *options)[0] == Counter(SIZES*3)
     assert snapshot(out) == before
     assert not build(repo, *options)[0]
+
+
+def test_comparison_manifest_without_exports(repo):
+    build(repo)
+    out = repo / 'comparison'
+    out.mkdir()
+    shutil.copy2(repo / COLOR / LIST, out)
+    before = snapshot(out)
+    error = invoke(repo, '--out', 'comparison', '--theme', 'contrast', ok=False)
+    assert 'unowned' in error and LIST in error
+    assert snapshot(out) == before
+
+
+def test_legacy_all_exports_missing_with_receipt(repo):
+    import render
+    options = ('--out', 'preview')
+    build(repo, *options)
+    out = repo / 'preview'
+    before = snapshot(out)
+    os.removexattr(out, render.PREVIEW_MARK)
+    for path in out.rglob('*.png'):
+        path.unlink()
+    assert build(repo, *options)[0] == Counter(SIZES*3)
+    assert snapshot(out) == before
