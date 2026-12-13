@@ -5,6 +5,7 @@ import errno
 import fcntl
 from hashlib import sha256
 import io
+from itertools import chain
 import json
 import os
 from pathlib import Path
@@ -51,6 +52,9 @@ def checked(path):
 
 def destination(path, theme):
     path = checked(ROOT / path)
+    reserved = (*contract.folders(ROOT), contract.old_folder(ROOT), ROOT / 'build/contract.lock')
+    if any(path.is_relative_to(folder) for folder in reserved):
+        raise ValueError(f'unsafe contract output directory: {path}')
     if path == CANONICAL:
         if theme != 'light':
             raise ValueError('use a separate --out directory for non-light output')
@@ -106,9 +110,10 @@ def supervised(command, source, timeout):
 def renderer_key(executable):
     """Include dynamically linked rasterizer and encoder libraries in the cache key."""
     binary = Path(executable)
-    key = sha256(binary.read_bytes())
+    contents = binary.read_bytes()
+    key = sha256(contents)
     ldd = shutil.which('ldd', path=os.defpath)
-    if ldd and binary.read_bytes().startswith(b'\x7fELF'):
+    if ldd and contents.startswith(b'\x7fELF'):
         for line in supervised([ldd, str(binary)], b'', 15).splitlines():
             path = line.partition(b'=>')[-1].strip().split(b' (0x')[0]
             if path.startswith(b'/'):
@@ -183,7 +188,7 @@ def inventory(theme):
                 raise ValueError(f'{key}: {exc}') from exc
             drawings[size] = (digest(raw), svg)
         families[name] = drawings
-    return header, families
+    return header, families, None if seed else spec['tokens']
 
 
 def descend(folder):
@@ -198,11 +203,18 @@ def snapshot(folder):
     files = {}
     if not folder.exists():
         return files
-    for path in descend(folder):
+    for path in chain((folder,), descend(folder)):
         if path.is_symlink() or not (path.is_dir() or path.is_file()):
             raise ValueError(f'unsafe output entry: {path}')
         stat = path.stat()
-        files[path.relative_to(folder)] = (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_mode)
+        mark = None
+        if path.is_dir():
+            try:
+                mark = os.getxattr(path, PREVIEW_MARK)
+            except OSError as exc:
+                if exc.errno != errno.ENODATA:
+                    raise
+        files[path.relative_to(folder)] = (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_mode, mark)
     return files
 
 
@@ -288,13 +300,13 @@ def render(out, theme, executable, adopt=False):
 
 def render_locked(out, theme, executable, adopt):
     cache = checked(CACHE / (digest(os.fsencode(out)) + '.json'))
-    header, families = inventory(theme)
     before = snapshot(out)
+    owned, upgrade = previous_outputs(out, adopt)
+    header, families, tokens = inventory(theme)
     try:
         prior = json.loads(cache.read_bytes())
     except (FileNotFoundError, ValueError):
         prior = {}
-    owned, upgrade = previous_outputs(out, adopt)
     for name in families:
         for size in SIZES:
             filename = f'{size}/{name}.png'
@@ -302,7 +314,7 @@ def render_locked(out, theme, executable, adopt):
                 raise ValueError(f'unowned output collision: {filename}')
 
     def verify_inputs():
-        if inventory(theme) != (header, families):
+        if inventory(theme) != (header, families, tokens):
             raise ValueError('input changed during rendering, retry')
 
     renderer = renderer_key(executable)

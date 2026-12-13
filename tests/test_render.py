@@ -124,6 +124,10 @@ def test_incremental(repo):
         (repo / 'palette.json').write_text(json.dumps(data))
         assert build(repo)[0] == Counter(SIZES*count)
     assert Image.open(out / '16/a.png').getpixel((1, 1))[:3] == (18, 52, 86)
+    for size in SIZES:
+        for name in ('a', 'b'):
+            assert Image.open(out / f'{size}/{name}.png').getpixel((1, 1))[:3] == (18, 52, 86)
+        assert (out / f'{size}/c.png').read_bytes() == before[f'{size}/c.png']
     (repo / 'icons/src/a.16.svg').write_text(drawing('palette:accent.green.dark'))
     assert build(repo)[0] == Counter(SIZES)
     assert (out / '16/a.png').read_bytes() != (out / '16/b.png').read_bytes()
@@ -372,7 +376,17 @@ def test_renderer_identity_includes_linked_libraries(tmp_path, monkeypatch):
     monkeypatch.setattr(render, 'supervised',
                         lambda *args: f'library.so => {library} (0x1)\n'.encode())
     library.write_bytes(b'first')
+    read = Path.read_bytes
+    reads = []
+
+    def track(path):
+        if path == converter:
+            reads.append(path)
+        return read(path)
+
+    monkeypatch.setattr(Path, 'read_bytes', track)
     initial = render.renderer_key(converter)
+    assert reads == [converter]
     library.write_bytes(b'second')
     assert render.renderer_key(converter) != initial
 
@@ -388,7 +402,7 @@ def test_unowned_collision(repo, name):
     assert name in error and snapshot(out) == before
 
 
-@pytest.mark.parametrize('edit', ['drawing', 'token'])
+@pytest.mark.parametrize('edit', ['drawing', 'light', 'dark'])
 def test_mid_render_edit(repo, monkeypatch, edit):
     import render
     out = repo / COLOR
@@ -408,7 +422,7 @@ def test_mid_render_edit(repo, monkeypatch, edit):
         else:
             contract = repo / 'contract/os.json'
             data = json.loads(contract.read_bytes())
-            data['tokens']['values']['accent']['light'] = '#654321'
+            data['tokens']['values']['accent'][edit] = '#654321'
             contract.write_text(json.dumps(data))
             repin(repo)
         return png
@@ -751,3 +765,46 @@ def test_adoption_requires_complete_sources(repo):
     before = snapshot(out)
     assert 'inventory' in invoke(repo, '--out', 'preview', '--adopt-preview', ok=False)
     assert snapshot(out) == before
+
+
+def test_preview_mark_removed_during_render(repo, monkeypatch):
+    import render
+    out = repo / 'preview'
+    build(repo, '--out', 'preview')
+    before = snapshot(out)
+    monkeypatch.setattr(render, 'ROOT', repo)
+    monkeypatch.setattr(render, 'CANONICAL', repo / COLOR)
+    monkeypatch.setattr(render, 'CACHE', repo / 'build/render-cache')
+    triple(repo, 'b', 'palette:accent.gold')
+    original = render.convert
+
+    def convert(*args):
+        if render.PREVIEW_MARK in os.listxattr(out):
+            os.removexattr(out, render.PREVIEW_MARK)
+        return original(*args)
+
+    monkeypatch.setattr(render, 'convert', convert)
+    with pytest.raises(ValueError, match='output changed'):
+        render.render(out, 'light', shutil.which('rsvg-convert'))
+    assert snapshot(out) == before
+    assert render.PREVIEW_MARK not in os.listxattr(out)
+
+
+@pytest.mark.parametrize('folder', ['contract.tmp', 'contract.prev/sub', 'contract.old', 'contract/sub'])
+def test_reserved_contract_destinations(repo, folder):
+    out = repo / folder
+    out.mkdir(parents=True)
+    (out / LIST).write_bytes(b'comparison')
+    before = snapshot(repo)
+    assert 'unsafe' in invoke(repo, '--out', folder, ok=False)
+    assert snapshot(repo) == before
+
+
+def test_unmarked_refusal_before_contract_load(repo):
+    build(repo, '--out', 'preview')
+    import render
+    os.removexattr(repo / 'preview', render.PREVIEW_MARK)
+    shutil.rmtree(repo / 'build')
+    before = snapshot(repo)
+    refuse_unmarked(repo, '--out', 'preview')
+    assert snapshot(repo) == before
