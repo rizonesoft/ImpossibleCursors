@@ -108,7 +108,8 @@ def resolve(root, revision):
     # A remote URL change does not clear tracking refs. Remember only revisions
     # proved against the canonical server, outside the untrusted build tree.
     directory = git(root, 'rev-parse', '--absolute-git-dir', optional=True)
-    proof = Path(os.fsdecode(directory.rstrip(b'\n'))) / ('brand-verified-' + revision) if directory else None
+    metadata = Path(os.fsdecode(directory.rstrip(b'\n'))) if directory else None
+    proof = metadata / ('brand-verified-' + revision) if metadata else None
 
     def verified():
         return proof and not proof.is_symlink() and proof.is_file() and proof.read_bytes() == revision.encode()
@@ -139,38 +140,35 @@ def resolve(root, revision):
             re.IGNORECASE,
         )
 
-    for name in ('Brand', 'ImpossibleBrand'):
-        repo = root.parent / name
-        if (repo / '.git').exists() and canonical(repo) and available(repo):
-            if verified():
-                return install(repo)
-            remote = git(root, 'ls-remote', '--refs', REMOTE, 'refs/heads/main', optional=True)
-            if remote:
-                tip = commit(remote.decode().split('\t')[0])
-                if available(repo, tip):
-                    return remember(repo)
-    cache = root / 'build/brand-history.git'
-    if cache.resolve() != cache:
-        raise ValueError('unsafe Brand history cache')
-    if cache.exists():
-        if not canonical(cache):
-            raise ValueError('unexpected Brand history cache')
-        if verified() and available(cache):
-            return install(cache)
-    with tempfile.TemporaryDirectory(dir=root) as scratch:
-        repo = cache
-        if not cache.exists():
-            repo = Path(scratch) / 'history'
+    # Resolve online evidence only from the consumer. Restored build files
+    # never supply a repository configuration, tracking ref or transport.
+    siblings = [root.parent / name for name in ('Brand', 'ImpossibleBrand')]
+    sources = [repo for repo in siblings if (repo / '.git').exists() and canonical(repo) and available(repo)]
+    cache = metadata / 'brand-history.git' if metadata else None
+    if cache and cache.exists() and not cache.is_symlink() and canonical(cache) and available(cache):
+        sources.append(cache)
+    if verified() and sources:
+        return install(sources[0])
+    remote = git(root, 'ls-remote', '--refs', REMOTE, 'refs/heads/main', optional=True)
+    if not remote:
+        raise ValueError('Brand git fetch failed: cannot verify canonical main')
+    tip = commit(remote.decode().split('\t')[0])
+    for repo in sources:
+        if available(repo, tip):
+            return remember(repo)
+    with tempfile.TemporaryDirectory(dir=metadata) as scratch:
+        repo = cache or Path(scratch) / 'history'
+        if repo.resolve() != repo:
+            raise ValueError('unsafe Brand history cache')
+        if not repo.exists():
             git(scratch, 'init', '-q', '--bare', str(repo))
             git(repo, 'remote', 'add', 'origin', REMOTE)
+        if not canonical(repo):
+            raise ValueError('unexpected Brand history cache')
         depth = 1
         while True:
             git(repo, 'fetch', '--quiet', '--no-tags', f'--depth={depth}', REMOTE, 'refs/heads/main:' + main)
-            if available(repo):
-                if not cache.exists():
-                    cache.parent.mkdir(exist_ok=True)
-                    os.rename(repo, cache)
-                    repo = cache
+            if available(repo, tip):
                 return remember(repo)
             if not (repo / 'shallow').exists() or depth >= 1048576:
                 raise ValueError('expected Brand commit on main')

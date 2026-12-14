@@ -1184,3 +1184,34 @@ def test_retention_directory_swap(tmp_path, monkeypatch, linked, pin):
         assert not git(root, 'status', '--short')
         if linked:
             git(base, 'worktree', 'remove', root)
+
+
+@pytest.mark.parametrize('drift', [False, True])
+def test_restored_history_cannot_verify_new_revision(tmp_path, history, monkeypatch, drift):
+    import brand_run
+
+    source, first, target, _ = history
+    app = consumer(tmp_path / 'program', target)
+    restored = app / 'build/brand-history.git'
+    restored.parent.mkdir()
+    git(app, 'init', '-q', '--bare', restored)
+    git(restored, 'remote', 'add', 'origin', brand_run.REMOTE)
+    # Simulate a restored cache using a newer mirror than the consumer trusts.
+    original = brand_run.git
+
+    def mirror(repo, *args, **kwargs):
+        if args[0] == 'ls-remote':
+            assert repo == app
+            return f'{first}\trefs/heads/main\n'.encode()
+        if args[0] == 'fetch':
+            mirror_tip = target if drift or repo == restored else first
+            original(repo, 'fetch', '-q', '--depth=1', str(source), mirror_tip)
+            return original(repo, 'update-ref', 'refs/remotes/origin/main', mirror_tip)
+        return original(repo, *args, **kwargs)
+
+    monkeypatch.setattr(brand_run, 'git', mirror)
+    with pytest.raises(ValueError, match='main'):
+        brand_run.resolve(app, target)
+    assert not (app / '.git' / ('brand-verified-' + target)).exists()
+    assert not (app / 'build/brand' / target).exists()
+    assert not (restored / 'refs/remotes/origin/main').exists()
