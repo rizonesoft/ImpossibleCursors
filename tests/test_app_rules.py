@@ -640,3 +640,17 @@ def test_crossing_subject_subpaths(paint, arms, width):
         engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
         for errors in (artist, engine):
             assert any('demo.svg' in error and 'app tile' in error for error in errors), errors
+
+
+@pytest.mark.parametrize('paint', ['.25', '1'])
+@pytest.mark.parametrize('cap', ['round', 'square'])
+@pytest.mark.parametrize('end', [32, 33, 34])
+def test_crossing_stroke_cap(paint, cap, end):
+    plate = f'<rect x="15" y="15" width="18" height="18" rx="6" fill="#1450C8" opacity="{paint}"/>'
+    mark = (f'<path d="M24 18V30 M18 24H{end}" fill="none" stroke="#FFFFFF" stroke-width="4" '
+            f'stroke-linecap="{cap}"/>')
+    files = {'demo.svg': svg(plate + mark), 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist, engine):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors), errors

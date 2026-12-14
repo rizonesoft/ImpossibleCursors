@@ -590,24 +590,22 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
         face = diagnostic(first, False) if first else image
         if first and (problem := app_silhouette(face, face.getchannel('A'), visible, clipped_outlines)):
             return problem
-        # If a second object is inside the panel but other paint crosses
-        # its edges, evaluate the panel mask against the visible colours.
-        for l, t, r, b in boxes:
-            if all(l <= x <= r and t <= y <= b for _, _, shape in foreground for x, y in shape):
-                continue
-            if not panel_marks((l, t, r, b), foreground, image):
-                continue
-            surface = diagnostic(first, True)
-            panel = surface.getchannel('A')
-            # Compare visible pixels within the actual face. The subject
-            # can cross every edge or be split over any number of paths.
-            delta = ImageChops.difference(surface, face)
-            delta.paste((0, 0, 0, 0), mask=panel.point(lambda value: 0 if value else 255))
-            if not any(band.getbbox() for band in delta.split()):
-                continue
-            if problem := app_silhouette(face, panel, visible, clipped_outlines):
-                return problem
-            break
+        # Inspect the painted bounds, including caps, joins and clips.
+        # The same panel and composite are shared by all its contours.
+        surface = diagnostic(first, True)
+        panel = surface.getchannel('A')
+        if not ImageChops.subtract(face.getchannel('A'), panel.point(lambda a: 255 if a else 0)).getbbox():
+            continue
+        if not any(panel_marks(box, foreground, image) for box in boxes):
+            continue
+        # Compare visible pixels within the actual face. The subject
+        # can cross every edge or be split over any number of paths.
+        delta = ImageChops.difference(surface, face)
+        delta.paste((0, 0, 0, 0), mask=panel.point(lambda value: 0 if value else 255))
+        if not any(band.getbbox() for band in delta.split()):
+            continue
+        if problem := app_silhouette(face, panel, visible, clipped_outlines):
+            return problem
     return None
 
 
