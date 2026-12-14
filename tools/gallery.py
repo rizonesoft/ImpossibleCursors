@@ -86,10 +86,34 @@ def pictures(path, spec):
     return {n: image(render.convert(shutil.which('rsvg-convert'), svg, n), n) for n in SIZES}
 
 
-def judgement(key, report, spec):
+def approved_review(key, report, spec, cache):
+    """Use visual evidence for approved art without creating a draft attempt."""
+    if not key.startswith('app_') or report['rejections']:
+        return {}, ''
+    path = f'icons/approved/{key}.json'
+    raw = reconcile.read(ROOT, path)
+    if raw is None or engine.ownership(ROOT).get(key, {}).get('status') != 'hand-authored':
+        return {}, ''
+    item = engine.mapping(engine.parse(raw, path), ('name', 'sources', 'sheet_pixels', 'judged'))
+    if item['name'] != key or not polish.digest(item['sheet_pixels']):
+        raise ValueError(f'{path}: invalid evidence')
+    judged = engine.mapping(item['judged'], score.JUDGED)
+    for name in score.JUDGED:
+        point = engine.mapping(judged[name], ('status', 'reason'))
+        if point['status'] not in ('pass', 'fail') or not polish.text(point['reason']):
+            raise ValueError(f'{path}: invalid {name} judgement')
+    sources = [f'icons/apps/{key[4:]}{suffix}.svg' for suffix in ('', '.16', '.24')]
+    pixels, _ = sheet.layout(key, spec, sheet.sources(ROOT, key, spec), cache=cache)
+    if (item['sources'] != {p: report['inputs'][p] for p in sources}
+            or item['sheet_pixels'] != render.digest(pixels)):
+        return {}, 'Approved artwork or comparison sheet has changed. Review again.'
+    return judged, 'Approved artwork reviewed at actual sizes on light and dark backgrounds.'
+
+
+def judgement(key, report, spec, *, cache=None):
     rounds = polish.history(key, reconcile.read(ROOT, f'icons/polish/{key}.json'))
     if not rounds:
-        return {}, ''
+        return approved_review(key, report, spec, cache)
     last = rounds[-1]
     pixels = bytearray()
     png, _ = sheet.compute(key, spec, sheet.sources(ROOT, key, spec), subject_pixels=pixels)
@@ -251,6 +275,7 @@ def outputs(spec, write_scores=False, validated=None):
     scores = {}
     records, paths = inventory()
     cards = []
+    sheet_cache = {}
     for key, data in score.batch(spec, sorted(records), validated):
         record = records[key]
         filename = f'build/icons/{key}.score.json'
@@ -266,7 +291,7 @@ def outputs(spec, write_scores=False, validated=None):
             state,
             pictures(paths[key], spec),
             report,
-            *judgement(key, report, spec),
+            *judgement(key, report, spec, cache=sheet_cache),
             paths[key].parent.name == 'drafts',
         )
         cards.append((group, record['category'], key, html))

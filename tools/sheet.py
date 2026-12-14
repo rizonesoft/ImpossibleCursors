@@ -1,20 +1,20 @@
 """Blind, actual-size comparisons from the same SVG sources as mechanical scoring."""
 import io
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
-
-import contract
 import icon_engine as engine
 import icon_quality
 import pack_inputs
 import palette
-import reconcile
 import render
 import score
 import validate
+from PIL import Image, ImageDraw, ImageFont
+
+import contract
+import reconcile
 
 WIDTH, HEIGHT = 1120, 432
 COLUMNS = (64, 64, 64, 72, 80, 96, 104, 128, 160, 288)
@@ -70,7 +70,7 @@ def sources(root, key, spec):
     return files, paths, roles, finished, neighbours
 
 
-def layout(key, spec, inputs, *, subject_pixels=None):
+def layout(key, spec, inputs, *, subject_pixels=None, cache=None):
     files, paths, roles, finished, neighbours = inputs
     converter = shutil.which('rsvg-convert')
     if not converter:
@@ -83,7 +83,7 @@ def layout(key, spec, inputs, *, subject_pixels=None):
                                        measurements=[]))
         if problems:
             raise ValueError('\n'.join(problems))
-    cache = {}
+    cache = {} if cache is None else cache
 
     def drawing(name, size):
         source = paths[name]
@@ -115,7 +115,7 @@ def layout(key, spec, inputs, *, subject_pixels=None):
         row = Image.new('RGBA', (WIDTH, HEIGHT), background)
         pen = ImageDraw.Draw(row)
 
-        def label(x, y, text):
+        def label(x, y, text, pen=pen, ink=ink):
             pen.text((x, y), text, font=font, anchor='mm', fill=ink)
 
         left = 0
@@ -184,7 +184,7 @@ def run(key):
     target = f'build/icons/{key}.sheet.png'
     with render.render_lock():
         render.checked(root / 'build/contract.lock')
-        with contract.pinned(root) as (spec, pin):
+        with contract.pinned(root) as (spec, _pin):
             previous = reconcile.read(root, target)
             inputs = sources(root, key, spec)
             data, closest = compute(key, spec, inputs)

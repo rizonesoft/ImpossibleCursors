@@ -3,17 +3,23 @@ import json
 import os
 import shutil
 
-from PIL import Image
 import pytest
+from PIL import Image
+from test_draft import archives as archive_fixture
+from test_draft import program as program_fixture
+from test_draft import run as draft_command
+from test_validate import ENGINE, command, square
+from test_validate import repo as repo_fixture
 
-from test_draft import archives, program, run as draft_command
-from test_validate import ENGINE, command, repo, square
+archives = archive_fixture
+program = program_fixture
+repo = repo_fixture
 
 
 def write_family(root, name, colour, category='system', status='hand-authored'):
     file = root / 'icons/status.json'
     records = json.loads(file.read_bytes())
-    records[name] = dict(category=category, status=status, requested_by=[])
+    records[name] = {'category': category, 'status': status, 'requested_by': []}
     file.write_text(json.dumps(records))
     for suffix in ('', '.16', '.24'):
         (root / f'icons/src/{name}{suffix}.svg').write_bytes(square(colour))
@@ -55,7 +61,7 @@ def crop(image, x, y, size):
 def reference(size, width, colour, ground, edge=False):
     # Render the literal fixture directly, independent of source selection and sheet layout.
     import check_icons
-    svg = square('#%02X%02X%02X' % colour).replace(b'36', str(width).encode())
+    svg = square('#{:02X}{:02X}{:02X}'.format(*colour)).replace(b'36', str(width).encode())
     rows = check_icons.render(svg.decode(), size)
     art = Image.frombytes('RGBA', (size, size), b''.join(rows))
     canvas = Image.new('RGBA', (size, size), (ground,)*3)
@@ -117,10 +123,10 @@ def test_neighbours_and_closest(repo):
     data = json.loads(file.read_bytes())
     for i, name in reversed(list(enumerate('bcdefgh', 1))):
         colour = f'#FF{i*30:02X}00'
-        data['roles']['test.' + name] = dict(light=colour, dark=colour)
+        data['roles']['test.' + name] = {'light': colour, 'dark': colour}
         write_family(repo, name, 'palette:test.' + name)
-    data['roles']['test.light'] = dict(light='#2285E6', dark='#FF0000')
-    data['roles']['test.dark'] = dict(light='#FF0000', dark='#2385E6')
+    data['roles']['test.light'] = {'light': '#2285E6', 'dark': '#FF0000'}
+    data['roles']['test.dark'] = {'light': '#FF0000', 'dark': '#2385E6'}
     file.write_text(json.dumps(data))
     for theme in ('light', 'dark'):
         write_family(repo, 'outside_' + theme, 'palette:test.' + theme, category='file')
@@ -180,7 +186,7 @@ def test_single_draft(repo, archives, program):
     root.mkdir()
     source = root / 'first_tile.svg'
     shutil.copyfile(program / 'brand-drafts/first_tile.svg', source)
-    entry = dict(category='system', definition=dict(status='draft', parts=[dict(name='tile')]))
+    entry = {'category': 'system', 'definition': {'status': 'draft', 'parts': [{'name': 'tile'}]}}
     source.with_suffix('.json').write_text(json.dumps(entry))
     assert 'sample' in run(repo, 'first_tile')
     with Image.open(path(repo, 'first_tile')) as sheet:
@@ -193,9 +199,9 @@ def test_single_draft(repo, archives, program):
 
 
 def test_changed_during_layout(repo, monkeypatch):
-    import sheet
     import icon_engine
     import render
+    import sheet
     run(repo)
     old = path(repo).read_bytes()
     monkeypatch.setattr(icon_engine, 'ROOT', repo)
@@ -214,13 +220,17 @@ def test_changed_during_layout(repo, monkeypatch):
 
 def test_published_count_excludes_draft(repo, monkeypatch, capsys):
     import check
-    import pack
+    import part_new
     from gitfixtures import REPO
+
+    import pack
     (repo / 'pack').mkdir()
     shutil.copyfile(REPO / 'pack/manifest.json', repo / 'pack/manifest.json')
     (repo / 'identity').mkdir()
     shutil.copyfile(REPO / 'identity/logo.svg', repo / 'identity/logo.svg')
-    (repo / 'icons/drafts').mkdir()
+    floor(repo, "new")
+    (repo / "docs").mkdir()
+    (repo / "docs/icons.md").write_text(part_new.HEADER + "| new | new.svg | T1 | 2026-12-14 |\n\n## End\n")
     draft = repo / 'icons/drafts/new.svg'
     draft.write_bytes(square())
     monkeypatch.setattr(pack, 'pack', lambda *args, **kwargs: None)
@@ -232,11 +242,11 @@ def test_published_count_excludes_draft(repo, monkeypatch, capsys):
 
 
 def floor(repo, key):
-    from parts import compose, Part
+    from parts import Part, compose
     root = repo / 'icons/drafts'
     root.mkdir()
     (root / f'{key}.svg').write_text(compose(key, Part('tile')))
-    record = dict(category='system', definition=dict(status='draft', parts=[dict(name='tile')]))
+    record = {'category': 'system', 'definition': {'status': 'draft', 'parts': [{'name': 'tile'}]}}
     (root / f'{key}.json').write_text(json.dumps(record))
 
 
@@ -281,6 +291,7 @@ def test_app_category(repo):
 
 def test_missing_renderer(repo, monkeypatch):
     import sheet
+
     import contract
     run(repo)
     old = path(repo).read_bytes()
