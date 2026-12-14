@@ -654,3 +654,26 @@ def test_crossing_stroke_cap(paint, cap, end):
     engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist, engine):
         assert any('demo.svg' in error and 'app tile' in error for error in errors), errors
+
+
+@pytest.mark.parametrize('paint', ['.25', '1'])
+@pytest.mark.parametrize('reverse', [False, True])
+@pytest.mark.parametrize('relative', [False, True])
+def test_compound_backing(paint, reverse, relative):
+    plate = 'M21 15H27a6 6 0 0 1 6 6V27a6 6 0 0 1-6 6H21a6 6 0 0 1-6-6V21a6 6 0 0 1 6-6Z'
+    shadow = 'M6 39a18 3 0 1 1 36 0a18 3 0 1 1-36 0Z'
+    first, last = (shadow, plate) if reverse else (plate, shadow)
+    def path(d):
+        return f'<path d="{d}" fill="#1450C8" opacity="{paint}"/>'
+    mark = '<circle cx="24" cy="24" r="4" fill="#FFFFFF"/>'
+    separate = svg(path(first) + path(last) + mark)
+    if relative:
+        last = ('m15 -24' if reverse else 'm-15 24') + last[6 if reverse else 5:]
+    joined = svg(path(first + last) + mark)
+    assert check_icons.render(separate.decode(), 256) == check_icons.render(joined.decode(), 256)
+    for data in (joined, separate):
+        files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+        artist = check_icons.check_family('demo', lambda key, files=files: files[key].decode(), app=True)
+        engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+        for errors in (artist, engine):
+            assert any('demo.svg' in error and 'app tile' in error for error in errors), errors

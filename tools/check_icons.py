@@ -185,6 +185,7 @@ def parse_path(d):
     last_c, last_q = None, None  # the previous control points, which S and T reflect
     d = d.strip()
     while pos < len(d):
+        start = pos
         letter = re.match(r"[\s,]*([MmLlHhVvZzCcSsQqTtAa])", d[pos:])
         if letter:
             cmd = letter[1]
@@ -222,7 +223,8 @@ def parse_path(d):
             if rel:
                 nx, ny = x + nx, y + ny
         if up == "M":
-            current = {"parts": [], "closed": False, "points": [(nx, ny)]}
+            current = {"parts": [], "closed": False, "points": [(nx, ny)],
+                       "move": (start, x, y)}
             subpaths.append(current)
             sx, sy = nx, ny
             cmd = "l" if rel else "L"  # further pairs after a moveto are linetos
@@ -488,7 +490,19 @@ def rounded_plate(alpha, bounds):
     return False
 
 
-def isolate_layers(root, layers, first, *, single=False):
+def path_contours(element):
+    """Replay each moveto from its original current point, including relative moves."""
+    if element.tag != SVG + 'path':
+        return
+    data = element.get('d', '').strip()
+    if len(re.findall('[Mm]', data)) < 2:
+        return
+    moves = [sub['move'] for sub in parse_path(data) if 'move' in sub]
+    for (start, x, y), (end, _, _) in zip(moves, moves[1:] + [(len(data), 0, 0)]):
+        yield f'M{x} {y} ' + data[start:end]
+
+
+def isolate_layers(root, layers, first, *, single=False, contour=None):
     """Keep a panel with or without subsequent paint, preserving use instances."""
     tree = copy.deepcopy(root)
     mapped = dict(zip(root.iter(), tree.iter()))
@@ -518,6 +532,8 @@ def isolate_layers(root, layers, first, *, single=False):
         ElementTree.SubElement(tree, SVG + "defs").append(instance)
         mapped[node].set(attr, "#" + name)
         mapped = dict(zip(original.iter(), instance.iter()))
+    if contour is not None:
+        mapped[layers[first][0][-1]].set("d", contour)
     return tree
 
 
@@ -571,8 +587,8 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
     if not bounds or modeled_frame(image, bounds):
         return None
 
-    def diagnostic(index, single):
-        tree = isolate_layers(root, layers, index, single=single)
+    def diagnostic(index, single, contour=None):
+        tree = isolate_layers(root, layers, index, single=single, contour=contour)
         pixels = render(ElementTree.tostring(tree, encoding="unicode"), size)
         return Image.frombytes('RGBA', (size, size), b''.join(pixels))
 
@@ -593,19 +609,23 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
         # Inspect the painted bounds, including caps, joins and clips.
         # The same panel and composite are shared by all its contours.
         surface = diagnostic(first, True)
-        panel = surface.getchannel('A')
-        if not ImageChops.subtract(face.getchannel('A'), panel.point(lambda a: 255 if a else 0)).getbbox():
-            continue
         if not any(panel_marks(box, foreground, image) for box in boxes):
             continue
-        # Compare visible pixels within the actual face. The subject
-        # can cross every edge or be split over any number of paths.
         delta = ImageChops.difference(surface, face)
-        delta.paste((0, 0, 0, 0), mask=panel.point(lambda value: 0 if value else 255))
-        if not any(band.getbbox() for band in delta.split()):
-            continue
-        if problem := app_silhouette(face, panel, visible, clipped_outlines):
-            return problem
+        coverage = surface.getchannel('A')
+        for contour in itertools.chain([None], path_contours(layers[first][0][-1])):
+            panel = coverage
+            if contour is not None:
+                # Intersect with the actual fill to retain holes and clipping.
+                individual = diagnostic(first, True, contour).getchannel('A')
+                panel = ImageChops.darker(individual, coverage)
+            solid = panel.point(lambda a: 255 if a else 0)
+            if not ImageChops.subtract(face.getchannel('A'), solid).getbbox():
+                continue
+            if not any(ImageChops.multiply(band, solid).getbbox() for band in delta.split()):
+                continue
+            if problem := app_silhouette(face, panel, visible, clipped_outlines):
+                return problem
     return None
 
 
