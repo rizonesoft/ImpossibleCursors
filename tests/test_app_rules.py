@@ -328,3 +328,31 @@ def test_spread_shadow():
                '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
     errors = check_icons.check_drawing(data.decode(), 'demo.svg', 'demo', None, [], app=True)[0]
     assert any('app tile' in error for error in errors)
+
+
+@pytest.mark.parametrize('paint,shade', [('.25', '.15'), ('1', '.35')])
+@pytest.mark.parametrize('kind', ['g', 'symbol', 'nested', 'shared'])
+def test_referenced_layers(paint, shade, kind):
+    box = '<rect x="6" y="6" width="36" height="36" rx="15" ry="12"'
+    subject = '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>'
+    shadow = f'{box} fill="#000000" transform="translate(0 2)" opacity="{shade}"/>'
+    face = f'{box} fill="#1450C8" opacity="{paint}"/>'
+    direct = svg(shadow + face + subject)
+    definition = ''
+    if kind == 'shared':
+        definition = f'{box} id="demo-box"/>'
+        shadow = shadow.replace(box, '<use href="#demo-box"')
+        face = face.replace(box, '<use href="#demo-box"')
+    tag = 'symbol' if kind == 'symbol' else 'g'
+    art = f'<{tag} id="demo-art">{shadow}{face}{subject}</{tag}>'
+    use = '<use href="#demo-art"/>'
+    if kind == 'nested':
+        definition += f'<g id="demo-outer">{use}</g>'
+        use = '<use href="#demo-outer"/>'
+    data = svg(f'<defs>{definition}{art}</defs>{use}')
+    assert check_icons.render(data.decode(), 256) == check_icons.render(direct.decode(), 256)
+    files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors)

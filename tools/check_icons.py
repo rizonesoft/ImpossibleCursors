@@ -33,6 +33,7 @@ small icons, and are not edges here.
 deletions and renames included, read from the index, not the working tree. Exit 0 when everything passes, 1 otherwise.
 """
 import argparse
+import copy
 import io
 import itertools
 import json
@@ -463,6 +464,38 @@ def rounded_plate(alpha, bounds):
     return False
 
 
+def isolate_layers(root, layers, first):
+    """Preserve SVG instance boundaries while removing paint before a layer."""
+    tree = copy.deepcopy(root)
+    mapped = dict(zip(root.iter(), tree.iter()))
+    ids = {node.get("id"): node for node in root.iter() if node.get("id")}
+    earlier = [path for path, _ in layers[:first]]
+    for depth, node in enumerate(layers[first][0]):
+        # Hide complete preceding instances at their first divergence.
+        for path in earlier:
+            if path[depth] is not node:
+                mapped[path[depth]].set("opacity", "0")
+        earlier = [path for path in earlier if path[depth] is node]
+        if not earlier:
+            break
+
+        # Only the instance spanning the cut needs a private definition.
+        # Other references to the same source keep their original paint.
+        attr = "href" if "href" in node.attrib else XLINK + "href"
+        original = ids[node.get(attr)[1:]]
+        instance = copy.deepcopy(original)
+        for child in instance.iter():
+            child.attrib.pop("id", None)
+        name = f"plate-instance-{depth}"
+        while name in ids:
+            name += "_"
+        instance.set("id", name)
+        ElementTree.SubElement(tree, SVG + "defs").append(instance)
+        mapped[node].set(attr, "#" + name)
+        mapped = dict(zip(original.iter(), instance.iter()))
+    return tree
+
+
 def app_rule(root, rows=None, plates=(), layers=()):
     """App diagnostics shared by the artist, pack and single-family checks."""
     if rows is None:
@@ -497,12 +530,7 @@ def app_rule(root, rows=None, plates=(), layers=()):
     bounds = alpha.getbbox()
     if not bounds or width * size / 48 < max(bounds[2] - bounds[0], bounds[3] - bounds[1]) / 2:
         return None
-    import copy
-    tree = copy.deepcopy(root)
-    earlier = {node for node, _ in layers[:first]}
-    for source, diagnostic in zip(root.iter(), tree.iter()):
-        if source in earlier:
-            diagnostic.set("opacity", "0")
+    tree = isolate_layers(root, layers, first)
     isolated = render(ElementTree.tostring(tree, encoding="unicode"), size)
     face = Image.frombytes('RGBA', (size, size), b''.join(isolated))
     visible = [plate for plate in layers[first][1] if any(plate is item for item in plates)]
@@ -566,7 +594,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
 
     allowed = SMALL_ELEMENTS if size else ELEMENTS
 
-    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False, clipped=False, use=None):
+    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False, clipped=False, uses=()):
         nonlocal painted
         tag = element.tag.replace(SVG, "")
         if not element.tag.startswith(SVG) or tag not in allowed or (tag == "svg" and depth):
@@ -624,13 +652,11 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                         problems.append(f"profile: {name}: invalid use position")
                         return
                     walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True, clipped,
-                         element if use is None else use)
+                         (*uses, element))
             elif subpaths and any(s["parts"] for s in subpaths) and (paint["fill"] or paint["stroke"]):
                 painted = True
                 if app:
-                    node = element if use is None else use
-                    if not layers or layers[-1][0] is not node:
-                        layers.append((node, []))
+                    layers.append(((*uses, element), []))
                     if paint["fill"]:
                         for contour in subpaths:
                             if plate := square_plate(contour["parts"], m):
@@ -651,7 +677,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                             extent[0], extent[1] = min(extent[0], x - grow), min(extent[1], y - grow)
                             extent[2], extent[3] = max(extent[2], x + grow), max(extent[3], y + grow)
         for child in element:
-            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clipped=clipped, use=use)
+            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clipped=clipped, uses=uses)
 
     plates, layers = [], []
     extent = [math.inf, math.inf, -math.inf, -math.inf]
