@@ -1127,3 +1127,60 @@ def test_unsupported_leases(tmp_path, monkeypatch, capsys, mode):
     assert pin in [p.read_bytes() for p in retained]
     if mode == 'draft':
         assert b'lateedit' in [p.read_bytes() for p in retained]
+
+
+@pytest.mark.parametrize('linked', [True, False])
+@pytest.mark.parametrize('pin', [False, True])
+def test_retention_directory_swap(tmp_path, monkeypatch, linked, pin):
+    import errno
+    import tempfile
+    from pathlib import Path
+
+    import sync
+
+    base = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(base, {'draft.svg': 'original'})
+    other = Path('/dev/shm')
+    if linked and (not other.is_dir() or other.stat().st_dev == tmp_path.stat().st_dev):
+        pytest.skip('requires a second filesystem')
+    with tempfile.TemporaryDirectory(dir=other if linked else tmp_path) as scratch:
+        root = base
+        if linked:
+            root = Path(scratch) / 'linked'
+            git(base, 'worktree', 'add', '-q', '--detach', root, head(base))
+        journal = Path(git(root, 'rev-parse', '--absolute-git-dir').strip()) / 'brand-sync.json'
+        directory = (root / 'build' if linked else journal.parent) / 'brand-preserved'
+        moved = Path(scratch) / 'moved'
+        outside = Path(scratch) / 'outside'
+        outside.mkdir()
+
+        def unsupported(*_):
+            raise OSError(errno.EOPNOTSUPP, 'unsupported')
+
+        rename = sync.reconcile.rename_atomic
+
+        def switch(first, second, flags):
+            if first.name.startswith(('.brand-retired-', '.brand-exchange-')) and not moved.exists():
+                directory.rename(moved)
+                directory.symlink_to(outside)
+            rename(first, second, flags)
+
+        old = (root / 'brand.json').read_bytes()
+        changes = {'brand.json': (old, old.replace(b'1', b'2'))} if pin else {'draft.svg': (b'original', None)}
+        before = head(root)
+        with monkeypatch.context() as patch:
+            patch.setattr(sync.fcntl, 'fcntl', unsupported)
+            patch.setattr(sync.reconcile, 'rename_atomic', switch)
+            with pytest.raises(ValueError, match='directory'):
+                sync.apply(root, journal, head(root), changes)
+        assert not list(outside.iterdir()) and (root / 'draft.svg').read_bytes() == b'original'
+        assert head(root) == before
+        directory.unlink()
+        moved.rename(directory)
+        if pin:
+            sync.finish(root, journal)
+        assert not journal.exists() and not (journal.parent / 'index.lock').exists()
+        assert (root / 'brand.json').read_bytes() == old
+        assert not git(root, 'status', '--short')
+        if linked:
+            git(base, 'worktree', 'remove', root)

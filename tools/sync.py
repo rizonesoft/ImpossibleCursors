@@ -171,35 +171,49 @@ def exclusive_read(path):
             signal.signal(signal.SIGIO, previous)
 
 
+@contextmanager
 def preservation_directory(path):
     # Keep the actual inode so a delayed save always has a reachable name.
     parent = path.parent.resolve(strict=True)
     gitdir = Path(os.fsdecode(brand_run.git(parent, 'rev-parse', '--absolute-git-dir').rstrip(b'\n')))
+    root = gitdir
     directory = gitdir / 'brand-preserved'
     if gitdir.stat().st_dev != parent.stat().st_dev:
         root = Path(os.fsdecode(brand_run.git(parent, 'rev-parse', '--show-toplevel').rstrip(b'\n')))
         directory = root / 'build/brand-preserved'
     if directory.resolve() != directory:
         raise ValueError(f'cannot preserve an open writer in linked directory {directory}')
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if directory.stat().st_dev != parent.stat().st_dev:
-        raise ValueError(f'cannot preserve an open writer across mounts: {directory}')
-    return directory
+    with render.anchored(directory, root) as entry:
+        entry.mkdir(mode=0o700, exist_ok=True)
+    selected = directory / 'retained'
+    with render.anchored(selected, root, create=False) as pinned:
+        if pinned.parent.stat().st_dev != parent.stat().st_dev:
+            raise ValueError(f'cannot preserve an open writer across mounts: {directory}')
+        yield directory, pinned.parent
 
 
 def release_slot(slot, expected, name):
     # The slot is already displaced. Keep the inode leased until unlink.
     with exclusive_read(slot) as file:
         if file is None:
-            retained = preservation_directory(slot) / (slot.name.lstrip('.') + '-' + os.urandom(8).hex())
-            if reconcile.read(slot.parent, slot.name) != expected:
-                raise ValueError(f'changed recovery file: {slot.name}')
-            print(
-                f'no read lease: preserving {name} for late writers at {retained}',
-                file=sys.stderr,
-                flush=True,
-            )
-            reconcile.rename_atomic(slot, retained, reconcile.RENAME_NOREPLACE)
+            with preservation_directory(slot) as (directory, opened):
+                leaf = slot.name.lstrip('.') + '-' + os.urandom(8).hex()
+                retained = opened / leaf
+                if reconcile.read(slot.parent, slot.name) != expected:
+                    raise ValueError(f'changed recovery file: {slot.name}')
+                print(
+                    f'no read lease: preserving {name} for late writers at {directory / leaf}',
+                    file=sys.stderr,
+                    flush=True,
+                )
+                reconcile.rename_atomic(slot, retained, reconcile.RENAME_NOREPLACE)
+                try:
+                    if directory.resolve() != directory or not directory.samefile(opened):
+                        raise ValueError('retention directory replaced')
+                except (OSError, ValueError) as error:
+                    # Both endpoints are still held. Undo only this transfer.
+                    reconcile.rename_atomic(retained, slot, reconcile.RENAME_NOREPLACE)
+                    raise ValueError(f'retention directory changed: {directory}') from error
             return
         if (
             file.read() != expected
@@ -360,7 +374,8 @@ def apply(root, journal, base, changes):
         if path.is_file():
             with exclusive_read(path) as file:
                 if file is None:
-                    preservation_directory(path)
+                    with preservation_directory(path):
+                        pass
     changes = {name: (old, checkout(root, name, new)) for name, (old, new) in changes.items()}
     pending = {
         'adjacent': True,
