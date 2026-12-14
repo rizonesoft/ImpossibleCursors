@@ -399,7 +399,7 @@ def test_measure_staged_only(tmp_path, capsys):
     repo(tmp_path)
     family(tmp_path, main=rectangle(7))
     git(tmp_path, "add", "icons/apps/demo.svg")
-    family(tmp_path, main=rectangle(9))
+    family(tmp_path, main=rectangle(12))
     code, out = run(tmp_path, capsys, "--staged", "--measure")
     assert code == 0, out
     assert [line.split() for line in out.splitlines()] == [
@@ -431,10 +431,10 @@ def test_measure_errors(tmp_path, capsys, monkeypatch):
 
 def test_measure_native_change_is_local(tmp_path, capsys):
     # A sharp colour stop crosses one of ten columns without moving any geometric edge.
-    def split(offset):
-        return (f'<defs><linearGradient id="demo-16-stop"><stop offset="{offset}" stop-color="#000"/>'
+    def split(offset, size=16):
+        return (f'<defs><linearGradient id="demo-{size}-stop"><stop offset="{offset}" stop-color="#000"/>'
                 f'<stop offset="{offset}" stop-color="#fff"/></linearGradient></defs>'
-                '<path d="M6 6H36V24H6Z" fill="url(#demo-16-stop)"/>')
+                f'<path d="M6 6H36V24H6Z" fill="url(#demo-{size}-stop)"/>')
 
     for offset, share in [("0.5", "0.00"), ("0.45", "0.10")]:
         family(tmp_path, main=rectangle(7), small16=split(offset))
@@ -444,3 +444,72 @@ def test_measure_native_change_is_local(tmp_path, capsys):
             ["demo", "16", "px", "drawn", share, "main", "shrunk", "0.10"],
             ["demo", "24", "px", "drawn", "0.00", "main", "shrunk", "0.07"],
         ]
+
+    # The 24 px width is fifteen columns. Halfway through it cuts one of them.
+    for offset, share in [("0.4", "0.00"), ("0.5", "0.07")]:
+        family(tmp_path, main=rectangle(8), small24=split(offset, 24))
+        code, out = run(tmp_path, capsys, "--measure")
+        assert code == 0, out
+        assert [line.split() for line in out.splitlines()] == [
+            ["demo", "16", "px", "drawn", "0.00", "main", "shrunk", "0.10"],
+            ["demo", "24", "px", "drawn", share, "main", "shrunk", "0.00"],
+        ]
+
+
+def test_symbol_viewport():
+    def problems(box, placement, aspect="", centre="18", radius="4"):
+        body = (f'<defs><symbol id="demo-part" viewBox="{box}" {aspect}>'
+                f'<circle cx="{centre}" cy="12" r="{radius}"/></symbol></defs>'
+                f'<use href="#demo-part" {placement}/>')
+        return check_icons.check_drawing(svg(body), "demo.svg", "demo", None, [], app=True)[0]
+
+    assert not problems("0 0 24 24", 'width="48" height="48"')
+    assert any("space:" in p for p in problems("0 0 24 24", 'x="6" width="48" height="48"'))
+    assert not problems("10 0 24 24", 'width="48" height="48"', centre="28")
+    assert not problems("0 0 24 24", 'x="6" width="44" height="24"')
+    assert any("space:" in p for p in problems("0 0 24 24", 'x="6" width="44" height="24"',
+                                              'preserveAspectRatio="none"'))
+    assert any("profile:" in p for p in problems("0 0 0 24", 'width="48" height="48"'))
+
+
+def test_shared_walk_limit(monkeypatch):
+    body = ('<defs><g id="demo-part"><circle cx="20" cy="20" r="6"/></g></defs>'
+            '<use href="#demo-part"/><use href="#demo-part" x="6"/>')
+    assert not check_icons.check_drawing(svg(body), "demo.svg", "demo", None, [])[0]
+    monkeypatch.setattr(check_icons, "MAX_VISITS", 8)
+    errors, _ = check_icons.check_drawing(svg(body), "demo.svg", "demo", None, [])
+    assert any("traversal limit" in problem for problem in errors)
+
+
+def test_measure_staged_system_palette(tmp_path, capsys):
+    repo(tmp_path)
+    palette = tmp_path / "palette.json"
+    palette.write_bytes((ROOT / "palette.json").read_bytes())
+    git(tmp_path, "add", "palette.json")
+    git(tmp_path, "commit", "-qm", "palette")
+    folder = tmp_path / "icons" / "src"
+    folder.mkdir()
+    for suffix, left in (("", 7), (".16", 6), (".24", 6)):
+        drawing = svg(rectangle(left).replace("/>", ' fill="palette:logo.blue.mid"/>'))
+        (folder / f"settings_apps{suffix}.svg").write_text(drawing, encoding="utf-8")
+    git(tmp_path, "add", "icons/src")
+    palette.write_text("{}", encoding="utf-8")
+    (folder / "settings_apps.svg").write_text(svg(rectangle(12)), encoding="utf-8")
+    code, out = run(tmp_path, capsys, "--measure", "--staged")
+    assert code == 0, out
+    assert [line.split() for line in out.splitlines()] == [
+        ["settings_apps", "16", "px", "drawn", "0.00", "main", "shrunk", "0.10"],
+        ["settings_apps", "24", "px", "drawn", "0.00", "main", "shrunk", "0.07"],
+    ]
+
+
+def test_measure_skips_unchecked_family(tmp_path, capsys, monkeypatch):
+    family(tmp_path)
+    monkeypatch.setattr(check_icons, "MAX_VISITS", 1)
+
+    def unexpected_measure(*args):
+        raise AssertionError("drawing exceeded the traversal limit")
+
+    monkeypatch.setattr(check_icons, "blur_share", unexpected_measure)
+    code, out = run(tmp_path, capsys, "--measure")
+    assert code == 1 and "traversal limit" in out

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the icons: python3 tools/check_icons.py [--staged] [--measure] [--root <repo>]
 
---measure compares each small drawing’s blur share with the reduced main drawing. Geometry decides edge alignment. Visible paint is checked on the rendered alpha channel.
+--measure compares each validated small drawing’s blur share with the reduced main drawing. Geometry decides edge alignment. Visible paint is checked on the rendered alpha channel.
 
 Every icon, an app icon in icons/apps/ or a system icon in icons/src/, is three drawings: <name>.svg (the main
 drawing, 48 grid), <name>.24.svg (drawn for 24 px, used at 20 and 24) and <name>.16.svg (drawn for 16 px, used at
@@ -50,6 +50,7 @@ else:
     import palette
 
 SMALL = (16, 24)
+MAX_VISITS = 2 * 4096  # One source tree plus the expanded element allowance in contract/os.json.
 SVG = "{http://www.w3.org/2000/svg}"
 XLINK = "{http://www.w3.org/1999/xlink}"
 NAME = re.compile(r"([a-z0-9]+(?:_[a-z0-9]+)*)(?:\.(16|24))?\.svg")
@@ -748,6 +749,36 @@ def app_silhouette(image, alpha, plates, clipped_outlines):
     return 'grid: app tile behind the subject, draw a free-standing object'
 
 
+def symbol_viewport(node, symbol, viewport):
+    """Map symbol coordinates into the use rectangle before applying placement."""
+    width, height = (float(node.get(attr, default)) for attr, default in zip(("width", "height"), viewport))
+    if not all(math.isfinite(v) and v >= 0 for v in (width, height)):
+        raise ValueError("invalid symbol viewport")
+    if not width or not height:
+        return None
+    box = symbol.get("viewBox")
+    if box is None:
+        return IDENTITY, (width, height)
+    left, top, w, h = map(float, re.split(r"\s*,\s*|\s+", box.strip()))
+    if not all(map(math.isfinite, (left, top, w, h))) or w <= 0 or h <= 0:
+        raise ValueError("invalid symbol viewBox")
+    sx, sy = width / w, height / h
+    dx = dy = 0
+    ratio = symbol.get("preserveAspectRatio", "xMidYMid meet").strip()
+    match = re.fullmatch(r"(?:defer\s+)?(none|x(Min|Mid|Max)Y(Min|Mid|Max))(?:\s+(meet|slice))?", ratio)
+    if not match:
+        raise ValueError("invalid symbol preserveAspectRatio")
+    if match[1] != "none":
+        sx = sy = (max if match[4] == "slice" else min)(sx, sy)
+        align = {"Min": 0, "Mid": 0.5, "Max": 1}
+        dx = (width - w * sx) * align[match[2]]
+        dy = (height - h * sy) * align[match[3]]
+    transform = (sx, 0, 0, sy, dx - left * sx, dy - top * sy)
+    if not all(map(math.isfinite, transform)):
+        raise ValueError("invalid symbol scale")
+    return transform, (w, h)
+
+
 def check_drawing(text, name, owner, size, others, *, raster=None, captures=None, geometry_only=False, app=False):
     """Problems with one drawing. `owner` is its id prefix, `size` its pixel size (None for the main drawing),
     `others` the prefixes this drawing must not use (the small drawings' own)."""
@@ -767,28 +798,48 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
 
     allowed = SMALL_ELEMENTS if size else ELEMENTS
 
-    def instance_target(node, matrix, references):
+    remaining = MAX_VISITS
+
+    def visit():
+        nonlocal remaining
+        remaining -= 1
+        if remaining < 0:
+            raise RecursionError("drawing traversal limit")
+
+    def instance_target(node, matrix, references, viewport):
         href = node.get("href") or node.get(XLINK + "href") or "#"
         target = by_id.get(href[1:])
         if target is None or target in references:
             return None
         offset = (1, 0, 0, 1, float(node.get("x", 0)), float(node.get("y", 0)))
-        return target, multiply(matrix, offset), references | {target}
+        if not all(map(math.isfinite, offset)):
+            raise ValueError("invalid use position")
+        matrix = multiply(matrix, offset)
+        if target.tag == SVG + "symbol":
+            mapped = symbol_viewport(node, target, viewport)
+            if mapped is None:
+                return None
+            transform, viewport = mapped
+            matrix = multiply(matrix, transform)
+        return target, matrix, references | {target}, viewport
 
-    def clip_shapes(node, matrix, references=frozenset()):
+    def clip_shapes(node, matrix, references, viewport):
+        visit()
         matrix = multiply(matrix, parse_transform(node.get("transform"), small=False))
         if node.tag == SVG + "use":
-            if placed := instance_target(node, matrix, references):
+            if placed := instance_target(node, matrix, references, viewport):
                 yield from clip_shapes(*placed)
         elif node.tag in (SVG + "g", SVG + "symbol", SVG + "clipPath"):
             for child in node:
-                yield from clip_shapes(child, matrix, references)
+                yield from clip_shapes(child, matrix, references, viewport)
         else:
             for path in outline(node) or ():
                 yield path["parts"], matrix, shape_points(node, [path])
 
-    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False, clips=(), uses=()):
+    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False, clips=(), uses=(),
+             viewport=(48, 48)):
         nonlocal painted
+        visit()
         tag = element.tag.replace(SVG, "")
         if not element.tag.startswith(SVG) or tag not in allowed or (tag == "svg" and depth):
             where = f"a small drawing ({name})" if size else name
@@ -821,7 +872,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
             target = by_id.get(ref.removeprefix("url(#").removesuffix(")"))
             if target is not None and target.tag == SVG + "clipPath":
                 try:
-                    for parts, matrix, points in clip_shapes(target, m):
+                    for parts, matrix, points in clip_shapes(target, m, references, viewport):
                         if plate := square_plate(parts, matrix, points):
                             clips = (*clips, plate)
                             clipped_outlines[id(plate)] = [apply(matrix, pt) for pt in points]
@@ -849,13 +900,13 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
             }
             if tag == "use":
                 try:
-                    placed = instance_target(element, m, references)
+                    placed = instance_target(element, m, references, viewport)
                 except ValueError:
                     problems.append(f"profile: {name}: invalid use position")
                     return
                 if placed:
-                    target, matrix, chain = placed
-                    walk(target, matrix, style, alpha, False, depth + 1, chain, True, clips, (*uses, element))
+                    target, matrix, chain, box = placed
+                    walk(target, matrix, style, alpha, False, depth + 1, chain, True, clips, (*uses, element), box)
             elif subpaths and any(s["parts"] for s in subpaths) and (paint["fill"] or paint["stroke"]):
                 painted = True
                 if app:
@@ -892,11 +943,14 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                             extent[0], extent[1] = min(extent[0], x - grow), min(extent[1], y - grow)
                             extent[2], extent[3] = max(extent[2], x + grow), max(extent[3], y + grow)
         for child in element:
-            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clips=clips, uses=uses)
+            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clips=clips, uses=uses, viewport=viewport)
 
     plates, layers, clipped_outlines = [], [], {}
     extent = [math.inf, math.inf, -math.inf, -math.inf]
-    walk(root, IDENTITY, {}, 1.0, False, 0)
+    try:
+        walk(root, IDENTITY, {}, 1.0, False, 0)
+    except RecursionError:
+        return [*problems, f"profile: {name}: drawing traversal limit exceeded"], ids
     if size is None and extent[0] < math.inf:
         area = MARK_AREA if owner in MARKS else LIVE
         lo, hi = area[0] - SPACE_TOLERANCE, area[1] + SPACE_TOLERANCE
@@ -1091,8 +1145,9 @@ def main(argv=None):
                 drawings = {f: light(f"{where}/{f}", read(f))
                             for f in (f"{icon}.svg", f"{icon}.16.svg", f"{icon}.24.svg")}
                 app = where == "icons/apps" or icon.startswith("app_")
-                problems += check_family(icon, drawings.get, app=app)
-                if args.measure and all(drawings.values()):
+                errors = check_family(icon, drawings.get, app=app)
+                problems += errors
+                if args.measure and not errors:
                     for size in SMALL:
                         try:
                             share = blur_share(drawings[f"{icon}.{size}.svg"], size)
