@@ -567,3 +567,20 @@ def test_same_outline_in_different_coordinates():
             '<path transform="translate(3 0)" d="M36 12L39 15L36 18L33 15Z" fill="none" stroke="#1450C8" '
             'stroke-width="1.5"/>')
     assert not check_icons.check_drawing(svg(body).decode(), 'demo.16.svg', 'demo-16', 16, [], app=True)[0]
+
+
+@pytest.mark.parametrize('paint', ['.25', '1'])
+@pytest.mark.parametrize('shade', ['.15', '.35', '1'])
+@pytest.mark.parametrize('order', ['before', 'between', 'after', 'both'])
+def test_shadow_order(paint, shade, order):
+    plate = f'<rect x="15" y="15" width="18" height="18" rx="6" fill="#1450C8" opacity="{paint}"/>'
+    shadow = f'<ellipse cx="24" cy="33" rx="20" ry="6" opacity="{shade}"/>'
+    disc = '<circle cx="24" cy="24" r="4" fill="#FFFFFF"/>'
+    body = {'before': shadow + plate + disc, 'between': plate + shadow + disc,
+            'after': plate + disc + shadow, 'both': shadow + plate + shadow + disc}[order]
+    data = svg(body)
+    files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors)

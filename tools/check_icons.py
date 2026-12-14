@@ -488,19 +488,20 @@ def rounded_plate(alpha, bounds):
     return False
 
 
-def isolate_layers(root, layers, first):
-    """Preserve SVG instance boundaries while removing paint before a layer."""
+def isolate_layers(root, layers, first, *, single=False):
+    """Keep a panel with or without subsequent paint, preserving use instances."""
     tree = copy.deepcopy(root)
     mapped = dict(zip(root.iter(), tree.iter()))
     ids = {node.get("id"): node for node in root.iter() if node.get("id")}
-    earlier = [path for path, _, _ in layers[:first]]
+    excluded = layers[:first] + (layers[first + 1:] if single else [])
+    omitted = [path for path, _, _ in excluded]
     for depth, node in enumerate(layers[first][0]):
-        # Hide complete preceding instances at their first divergence.
-        for path in earlier:
+        # Hide complete excluded instances at their first divergence.
+        for path in omitted:
             if path[depth] is not node:
                 mapped[path[depth]].set("opacity", "0")
-        earlier = [path for path in earlier if path[depth] is node]
-        if not earlier:
+        omitted = [path for path in omitted if path[depth] is node]
+        if not omitted:
             break
 
         # Only the instance spanning the cut needs a private definition.
@@ -538,31 +539,43 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
     if problem or not layers:
         return problem
 
-    # Check possible backing layers from back to front. A clipped
-    # foreground can have a larger source box than the actual plate.
-    # The complete image already tested the first layer. The last layer
-    # has no subject above it. Stop on the first confirmed plate.
+    # Inspect a candidate in its own coordinates. Paint before and
+    # after it can each extend the silhouette, even at full opacity.
     bounds = alpha.getbbox()
     if not bounds or modeled_frame(image, bounds):
         return None
-    for first in range(1, len(layers) - 1):
-        boxes = layers[first][1]
+
+    def diagnostic(index, single):
+        tree = isolate_layers(root, layers, index, single=single)
+        pixels = render(ElementTree.tostring(tree, encoding="unicode"), size)
+        return Image.frombytes('RGBA', (size, size), b''.join(pixels))
+
+    for first, (_, boxes, geometry) in enumerate(layers[:-1]):
         if not boxes:
             continue
-        # A repeated stroke around the very same path is its outline,
-        # not a separate subject painted on top of the fill.
-        if all(not fills and shape == layers[first][2] for _, fills, shape in layers[first + 1:]):
+        foreground = layers[first + 1:]
+        if all(not fills and shape == geometry for _, fills, shape in foreground):
             continue
         # Keep the visible outer rim of a card in front of another object.
-        if any(modeled_frame(image, tuple(round(v * size / 48) for v in box))
-               for box in layers[first - 1][1]):
+        if first and any(modeled_frame(image, tuple(round(v * size / 48) for v in box))
+                         for box in layers[first - 1][1]):
             continue
-        tree = isolate_layers(root, layers, first)
-        isolated = render(ElementTree.tostring(tree, encoding="unicode"), size)
-        face = Image.frombytes('RGBA', (size, size), b''.join(isolated))
         visible = [plate for plate in boxes if any(plate is item for item in plates)]
-        if problem := app_silhouette(face, face.getchannel('A'), visible, clipped_outlines):
+        face = diagnostic(first, False) if first else image
+        if first and (problem := app_silhouette(face, face.getchannel('A'), visible, clipped_outlines)):
             return problem
+        # If a second object is inside the panel but other paint crosses
+        # its edges, evaluate the panel mask against the visible colours.
+        for l, t, r, b in boxes:
+            if not any(l < x < (l + r) / 2 < u < r and t < y < (t + b) / 2 < v < b
+                       for _, fills, _ in foreground for x, y, u, v in fills):
+                continue
+            if all(l <= x <= r and t <= y <= b for _, _, shape in foreground for x, y in shape):
+                continue
+            panel = diagnostic(first, True).getchannel('A')
+            if problem := app_silhouette(face, panel, visible, clipped_outlines):
+                return problem
+            break
     return None
 
 
@@ -782,8 +795,11 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                     if paint["fill"] and geometry and not layers[-1][1]:
                         # A broad fill need not have explicit straight
                         # sides. Its rendered silhouette is decisive.
-                        xs, ys = zip(*geometry)
-                        layers[-1][1].append((min(xs), min(ys), max(xs), max(ys)))
+                        for contour in subpaths:
+                            points = shape_points(element, [contour])
+                            if points:
+                                xs, ys = zip(*(apply(m, pt) for pt in points))
+                                layers[-1][1].append((min(xs), min(ys), max(xs), max(ys)))
                 if size:
                     problems.extend(edge_problems(subpaths, m, paint, size, name))
                 else:

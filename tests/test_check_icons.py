@@ -99,10 +99,15 @@ def test_transforms_are_applied(tmp_path, capsys):
 
 
 def test_diagonals_curves_and_gradients_pass(tmp_path, capsys):
-    passes(tmp_path, capsys, small16=(
-        '<path d="M6 6H42V42H6Z" fill="#E3E9F0"/><path d="M12 36L21 12H27L36 36Z" fill="#1450C8"/>'
+    marks = (
+        '<path d="M12 36L21 12H27L36 36Z" fill="#1450C8"/>'
         '<path d="M3 13.5L45 13.7V15H3Z" fill="#000"/><circle cx="24.7" cy="30.3" r="5.2" fill="#FFF"/>'
-        '<path d="M12 18C20 10 28 10 36 18" fill="none" stroke="#000" stroke-width="2.3" stroke-linecap="round"/>'))
+        '<path d="M12 18C20 10 28 10 36 18" fill="none" stroke="#000" stroke-width="2.3" stroke-linecap="round"/>')
+    square = '<path d="M6 6H42V42H6Z" fill="#E3E9F0"/>' + marks
+    drawing = svg(square, "demo-16-g1")
+    assert not check_icons.check_drawing(drawing, "demo.16.svg", "demo-16", 16, [])[0]
+    refused(tmp_path, capsys, "app tile", small16=square)
+    passes(tmp_path, capsys, small16='<path d="M6 6H42V36H6Z" fill="#E3E9F0"/>' + marks)
 
 
 def test_main_drawing_is_not_held_to_pixels(tmp_path, capsys):
