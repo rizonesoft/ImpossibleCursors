@@ -71,7 +71,10 @@ def test_original_collision():
 GH = """#!/bin/bash
 set -eu
 read -r MODE UPLOAD < fixture
-[[ $# == 4 && $1 == api && $3 == --jq && $4 == .total_count ]] || exit 91
+if [[ $# != 4 || $1 != api || $3 != --jq || $4 != .total_count ]]; then
+    echo invalid-invocation >> timeline
+    exit 91
+fi
 echo "$2" >> timeline
 [[ $2 == "repos/fixture/Brand/actions/runs/713/artifacts?name=$UPLOAD" ]] || exit 92
 case "$MODE" in
@@ -142,6 +145,7 @@ PYTHON
         elapsed = Decimal(0)
         last_poll = None
         for event in (work / "timeline").read_text().splitlines():
+            assert event != "invalid-invocation", "unexpected API invocation"
             if event.startswith("["):
                 elapsed += sleep_seconds(json.loads(event))
                 continue
