@@ -493,7 +493,7 @@ def isolate_layers(root, layers, first):
     tree = copy.deepcopy(root)
     mapped = dict(zip(root.iter(), tree.iter()))
     ids = {node.get("id"): node for node in root.iter() if node.get("id")}
-    earlier = [path for path, _ in layers[:first]]
+    earlier = [path for path, _, _ in layers[:first]]
     for depth, node in enumerate(layers[first][0]):
         # Hide complete preceding instances at their first divergence.
         for path in earlier:
@@ -545,11 +545,13 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
     bounds = alpha.getbbox()
     if not bounds or modeled_frame(image, bounds):
         return None
-    left, top, right, bottom = bounds
-    half = max(right - left, bottom - top) / 2
     for first in range(1, len(layers) - 1):
         boxes = layers[first][1]
-        if not any(min(r - l, b - t) * size / 48 >= half for l, t, r, b in boxes):
+        if not boxes:
+            continue
+        # A repeated stroke around the very same path is its outline,
+        # not a separate subject painted on top of the fill.
+        if all(not fills and shape == layers[first][2] for _, fills, shape in layers[first + 1:]):
             continue
         # Keep the visible outer rim of a card in front of another object.
         if any(modeled_frame(image, tuple(round(v * size / 48) for v in box))
@@ -620,6 +622,10 @@ def app_silhouette(image, alpha, plates, clipped_outlines):
             if not points or contour_visible(alpha, points):
                 outlined = True
                 break
+    # Native edges already sit on whole pixels. An unmatched 5 by 4
+    # rectangle remains a rectangle even when its coverage is high.
+    if not outlined and size in SMALL and width != height:
+        return None
     if not outlined and abs(width - height) > 2:
         return None
     if not outlined and size not in SMALL:
@@ -759,7 +765,8 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
             elif subpaths and any(s["parts"] for s in subpaths) and (paint["fill"] or paint["stroke"]):
                 painted = True
                 if app:
-                    layers.append(((*uses, element), []))
+                    geometry = tuple(apply(m, pt) for pt in shape_points(element, subpaths))
+                    layers.append(((*uses, element), [], geometry))
                     if paint["fill"]:
                         for candidate in clips:
                             if candidate:
@@ -772,13 +779,11 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                                     clipped_outlines[id(plate)] = [apply(m, pt) for pt in points]
                                 layers[-1][1].append(plate)
                                 plates.append(plate)
-                    if paint["fill"] and not layers[-1][1]:
+                    if paint["fill"] and geometry and not layers[-1][1]:
                         # A broad fill need not have explicit straight
                         # sides. Its rendered silhouette is decisive.
-                        points = [apply(m, point) for point in shape_points(element, subpaths)]
-                        if points:
-                            xs, ys = zip(*points)
-                            layers[-1][1].append((min(xs), min(ys), max(xs), max(ys)))
+                        xs, ys = zip(*geometry)
+                        layers[-1][1].append((min(xs), min(ys), max(xs), max(ys)))
                 if size:
                     problems.extend(edge_problems(subpaths, m, paint, size, name))
                 else:

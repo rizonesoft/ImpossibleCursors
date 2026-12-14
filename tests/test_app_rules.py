@@ -108,7 +108,7 @@ def test_system_floor():
     assert any('app tile' in error and 'demo.svg' in error for error in errors)
 
 
-@pytest.mark.parametrize('program', ['iconeditor', 'minesweeper', 'sudoku', 'stickynotes', 'fonts', 'charactermap'])
+@pytest.mark.parametrize('program', ['iconeditor', 'minesweeper', 'sudoku', 'stickynotes', 'perihelion', 'ssh', 'fonts', 'charactermap'])
 def test_approved_subjects(program):
     files = {file.name: file.read_bytes() for file in (REPO / 'icons/apps').glob(program + '.*svg')}
     assert not list(validate.family('apps', program, files, SPEC, LOOKUP))
@@ -540,3 +540,30 @@ def test_clip_instance(paint, attribute, offset):
     engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist_errors, engine_errors):
         assert any('demo.svg' in error and 'app tile' in error for error in errors)
+
+
+@pytest.mark.parametrize('width', [9, 12, 16, 18, 19, 20, 24])
+@pytest.mark.parametrize('paint', ['.25', '1'])
+@pytest.mark.parametrize('clipped', [False, True])
+def test_shadow_does_not_set_minimum_size(width, paint, clipped):
+    start = 24 - width / 2
+    shape = f'<rect x="{start}" y="{start}" width="{width}" height="{width}" rx="{width / 3}"/>'
+    panel = f'<g fill="#1450C8" opacity="{paint}">{shape}</g>'
+    if clipped:
+        panel = (f'<defs><clipPath id="demo-panel">{shape}</clipPath></defs>'
+                 f'<rect width="48" height="48" fill="#1450C8" opacity="{paint}" clip-path="url(#demo-panel)"/>')
+    data = svg('<ellipse cx="24" cy="33" rx="20" ry="6" fill="#000" opacity=".15"/>' +
+               panel + f'<circle cx="24" cy="24" r="{width / 5}" fill="#FFFFFF"/>')
+    files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors)
+
+
+def test_same_outline_in_different_coordinates():
+    body = ('<circle cx="24" cy="24" r="12" fill="#000"/>'
+            '<path d="M39 12L42 15L39 18L36 15Z" fill="#FFFFFF"/>'
+            '<path transform="translate(3 0)" d="M36 12L39 15L36 18L33 15Z" fill="none" stroke="#1450C8" '
+            'stroke-width="1.5"/>')
+    assert not check_icons.check_drawing(svg(body).decode(), 'demo.16.svg', 'demo-16', 16, [], app=True)[0]
