@@ -3,6 +3,7 @@
 import fcntl
 import os
 import shutil
+import signal
 import sys
 import tempfile
 from contextlib import contextmanager
@@ -67,7 +68,14 @@ def replace(root, name, previous, new, pending):
                 reconcile.rename_atomic(slot, target, reconcile.RENAME_EXCHANGE)
                 release_slot(slot, new)
             raise ValueError(f'concurrent edit: {name}')
-        release_slot(slot, previous)
+        try:
+            release_slot(slot, previous)
+        except WriterBusy:
+            # Restore the writer's exact inode before rolling back the other files.
+            if reconcile.read(target.parent, target.name) == new:
+                reconcile.rename_atomic(slot, target, reconcile.RENAME_EXCHANGE)
+                release_slot(slot, new)
+            raise
 
 
 @contextmanager
@@ -136,12 +144,39 @@ def displaced(root, journal, pending, name):
         raise ValueError(f'{name}: inspect recovery slot {leaf} and original directory: {exc}') from exc
 
 
+class WriterBusy(ValueError):
+    pass
+
+
+@contextmanager
+def exclusive_read(path):
+    # An advisory flock cannot detect ordinary, buffered writers. A read
+    # lease requires the kernel to establish that nobody has write access.
+    with path.open('rb') as file:
+        previous = signal.signal(signal.SIGIO, signal.SIG_IGN)
+        try:
+            try:
+                fcntl.fcntl(file, fcntl.F_SETLEASE, fcntl.F_RDLCK)
+            except OSError as exc:
+                raise WriterBusy(f'cannot exclude an open writer for {path.name}: {exc.strerror}') from exc
+            try:
+                yield file
+            finally:
+                fcntl.fcntl(file, fcntl.F_SETLEASE, fcntl.F_UNLCK)
+        finally:
+            signal.signal(signal.SIGIO, previous)
+
+
 def release_slot(slot, expected):
-    # The unpredictable journal-owned name is already the quarantine.
-    # A second rename into an unrecorded temporary file would lose ownership.
-    if reconcile.read(slot.parent, slot.name) != expected:
-        raise ValueError(f'changed recovery file: {slot.name}')
-    slot.unlink()
+    # The slot is already displaced. Keep the inode leased until unlink.
+    with exclusive_read(slot) as file:
+        if (
+            file.read() != expected
+            or not os.path.samestat(os.fstat(file.fileno()), slot.lstat())
+            or fcntl.fcntl(file, fcntl.F_GETLEASE) != fcntl.F_RDLCK
+        ):
+            raise ValueError(f'changed recovery file: {slot.name}')
+        slot.unlink()
 
 
 def restore_copy(private, target, data):
@@ -288,6 +323,12 @@ def apply(root, journal, base, changes):
     if not changes:
         return
     paths = list(changes)
+    # Refuse unsupported mounts before creating a journal or an index lock.
+    for name in paths:
+        path = draft.destination(root, Path(reconcile.checked(name)))
+        if path.is_file():
+            with exclusive_read(path):
+                pass
     changes = {name: (old, checkout(root, name, new)) for name, (old, new) in changes.items()}
     pending = {
         'adjacent': True,

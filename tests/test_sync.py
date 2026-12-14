@@ -1011,3 +1011,72 @@ def test_interrupted_preparation(tmp_path, monkeypatch, during):
     hook.write_text('#!/bin/sh\ngit add -A -- art\n')
     sync.apply(root, journal, head(root), changes)
     assert git(root, 'ls-tree', '-r', '--name-only', 'HEAD', 'art') == 'art/requests.json\n'
+
+
+@pytest.mark.parametrize('name', ['art/draft.svg', 'art/16/draft.png', 'art/requests.json', 'brand.json'])
+def test_buffered_save(tmp_path, name):
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(root, {name: 'original'})
+    journal = root / '.git/brand-sync.json'
+    changes = {name: (b'original', b'new' if name.endswith('.json') else None)}
+    parent = head(root)
+    with (root / name).open('r+b') as writer:
+        writer.write(b'edited!!')
+        assert (root / name).read_bytes() == b'original'
+        with pytest.raises(ValueError, match='writer'):
+            sync.apply(root, journal, parent, changes)
+        writer.flush()
+    assert (root / name).read_bytes() == b'edited!!'
+    assert head(root) == parent and not (journal.parent / 'index.lock').exists()
+    assert not journal.exists() and git(root, 'status', '--short') == ' M ' + name + '\n'
+
+
+@pytest.mark.parametrize('name', ['art/draft.svg', 'art/requests.json'])
+def test_late_buffered_save(tmp_path, name, monkeypatch):
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(root, {name: 'original'})
+    journal = root / '.git/brand-sync.json'
+    parent = head(root)
+    rename = sync.reconcile.rename_atomic
+    opened = []
+
+    def race(first, second, flags):
+        if not opened and name.split('/')[-1] in (first.name, second.name):
+            writer = (root / name).open('r+b')
+            writer.write(b'lateedit')
+            opened.append(writer)
+        return rename(first, second, flags)
+
+    monkeypatch.setattr(sync.reconcile, 'rename_atomic', race)
+    try:
+        with pytest.raises(ValueError, match='writer'):
+            sync.apply(root, journal, parent, {name: (b'original', b'new' if name.endswith('.json') else None)})
+    finally:
+        for file in opened:
+            file.close()
+    assert (root / name).read_bytes() == b'lateedit'
+    assert head(root) == parent and not (journal.parent / 'index.lock').exists()
+    assert not journal.exists() and git(root, 'status', '--short') == ' M ' + name + '\n'
+
+
+def test_no_lease_support(tmp_path, monkeypatch):
+    import errno
+
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(root, {'draft.svg': 'original'})
+    journal = root / '.git/brand-sync.json'
+
+    def unsupported(*_):
+        raise OSError(errno.EOPNOTSUPP, 'unsupported')
+
+    monkeypatch.setattr(sync.fcntl, 'fcntl', unsupported)
+    with pytest.raises(ValueError, match='writer'):
+        sync.apply(root, journal, head(root), {'draft.svg': (b'original', None)})
+    assert not journal.exists() and not (journal.parent / 'index.lock').exists()
+    assert not git(root, 'status', '--short')
