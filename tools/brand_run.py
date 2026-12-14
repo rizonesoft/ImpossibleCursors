@@ -384,9 +384,20 @@ def resolve_history(root, revision, metadata):
         if proof and not verified():
             with tempfile.TemporaryDirectory(dir=proof.parent) as temp:
                 marker = Path(temp) / 'revision'
-                marker.write_bytes(record)
+                with marker.open('xb') as stream:
+                    stream.write(record)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                # Only canonical online ancestry reaches publication. Keep
+                # the previous bytes and never overwrite a new arrival.
+                if proof.is_file() and not proof.is_symlink() and not verified():
+                    previous = proof.with_name(proof.name + '.damaged-' + os.urandom(16).hex())
+                    move_exclusive(proof, previous)
+                    os.fsync(LOCK.get()[0])
+                    print(f'Brand retained damaged record at {previous}', file=sys.stderr)
                 try:
                     os.link(marker, proof)
+                    os.fsync(LOCK.get()[0])
                 except FileExistsError:
                     if not verified():
                         raise ValueError(f'unexpected verification record: {proof}') from None
@@ -427,7 +438,7 @@ def resolve_history(root, revision, metadata):
             elif history == cache:
                 raise ValueError('unexpected Brand history cache')
     if verified() and sources:
-        return remember(sources[0])
+        return install(sources[0])
     remote = git(root, 'ls-remote', '--refs', REMOTE, 'refs/heads/main', optional=True)
     if not remote:
         raise ValueError('Brand git fetch failed: cannot verify canonical main')

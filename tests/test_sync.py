@@ -1724,3 +1724,23 @@ def test_retained_destination_occupied(app, monkeypatch, capsys, stage):
         assert str(slot) in report
         assert (slot / 'history/restored').read_text() == 'late'
         assert (path / 'replacement').read_text() == 'keep'
+
+
+@pytest.mark.parametrize('damage', [b'', b'https://github.com/rizonesoft/', b'incomplete'])
+def test_reverify_damaged_record(app, history, damage):
+    import brand_run
+
+    source, first, _, _ = history
+    proof = app / '.git' / ('brand-verified-v2-' + first)
+    proof.write_bytes(damage)
+    key = f'url.{source.as_uri()}'
+    git(app, 'config', '--remove-section', key)
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1', error='cannot verify canonical main')
+    assert proof.read_bytes() == damage
+    git(app, 'config', key + '.insteadOf', brand_run.REMOTE)
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1')
+    assert proof.read_bytes() == f'{brand_run.REMOTE} refs/heads/main {first}\n'.encode()
+    (previous,) = proof.parent.glob(proof.name + '.damaged-*')
+    assert previous.read_bytes() == damage
+    git(app, 'config', '--remove-section', key)
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1')
