@@ -1012,3 +1012,30 @@ def test_local_step_preserves_assertions(setting, state):
 def test_independent_steps_preserve_test_coverage(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('command', ['true', '/bin/true', '/usr/bin/true', '/dev/null', 'echo', 'false'])
+@pytest.mark.parametrize('prefix', ['Run tests using', 'Run tests with', 'Execute'])
+def test_trivial_executable_is_not_a_test(command, prefix):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + prefix + ' ' + command + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Neon icons by Impossible Brand.',
+    'Run tests every quarter.',
+    'Run checks every year.',
+    'Run pytest qa spec.',
+    'Run pytest qa tests/unit spec -q.',
+    'Run the serialization tests.',
+    'Run the deserialization tests.',
+])
+def test_independent_local_equivalents(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('command', ['/usr/bin/uptime', 'basename', 'uname', 'arbitrary-command'])
+def test_unknown_test_executable(command):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun tests using ' + command + '.').encode())

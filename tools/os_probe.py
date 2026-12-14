@@ -487,6 +487,7 @@ def independent_note(token):
                     r"matte|glossy|metallic|frosted|textured|shaded|gradient|raised|inlaid|"
                     r"rounded|round|square|circular|rectangular|angular|geometric|flat|outline|outlined|"
                     r"solid|filled|layered|stylized|stylised|minimal|detailed|realistic|abstract|"
+                    r"neon|fluorescent|luminous|glowing|radiant|iridescent|prismatic|chromatic|"
                     r"duotone|tritone|halftone|multitone|sepia|polychrome|monochrome|monochromatic|greyscale|grayscale|gr[ae]y|black|white|red|green|blue|"
                     r"yellow|orange|purple|brown|pink|teal|cyan|magenta|violet|amber|colour|color|"
                     r"colourful|colorful|light|dark|pastel|muted|bright|vibrant|transparent|opaque|"
@@ -551,7 +552,7 @@ def local_step(clause):
                     "", clause)
     clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
                     r"two|three|four|five|six|seven|eight|nine|ten|\d+) )?)(?:monday|tuesday|wednesday|thursday|"
-                    r"friday|saturday|sunday|weekday|weekend|day|week|month|hour|night)s?$", "", clause)
+                    r"friday|saturday|sunday|weekday|weekend|day|week|month|quarter|year|fortnight|hour|night)s?$", "", clause)
     clause = re.sub(r" (?:hourly|daily|nightly|weekly|fortnightly|biweekly|monthly|bimonthly|quarterly|annually|semiannually|yearly|regularly|periodically)$", "", clause)
     clause = re.sub(r" (?:before|after|on|at|during|prior to|following|for) (?:the |a |each |every )?"
                     r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit|build|change|deployment|startup)$",
@@ -561,14 +562,11 @@ def local_step(clause):
     invocation = re.fullmatch(r"(?:run|invoke|execute) (?:python3? -m )?pytest(?: (.+))?", clause)
     if invocation:
         args = (invocation[1] or "").split()
-        paths = [arg for arg in args if not arg.startswith("-")]
         for arg in args:
             if arg.startswith("-"):
                 if not re.fullmatch(r"-q+|-v+|--quiet|--verbose", arg):
                     return False
-            elif len(paths) == 1 and re.fullmatch(r"[\w.-]+", arg):
-                continue
-            elif not re.fullmatch(r"(?:[\w.-]+/)+[\w.-]*|[\w.-]+\.py|tests?", arg):
+            elif not re.fullmatch(r"[\w.][\w./-]*|/[\w./-]+", arg):
                 return False
         return True
     if re.search(r"(?:^|\s)-", clause):
@@ -606,6 +604,16 @@ def local_step(clause):
     if not target:
         return verb in {"build", "compile", "test", "lint", "clean", "package", "deploy"}
 
+    # Classify build instruments positively. An arbitrary executable
+    # cannot establish that a test or a build takes place.
+    tool = (r"(?:pytest|unittest|ctest|jest|vitest|playwright|cypress|mocha|junit|xunit|nunit|"
+            r"phpunit|rspec|cargo|go|gradle|maven|mvn|dotnet|msbuild|xcodebuild|xcode|"
+            r"cmake|make|ninja|meson|clang|gcc|rustc|npm|pnpm|yarn|tox|nox|ruff|mypy|"
+            r"wix|signtool|jenkins|buildkite|circleci|appveyor|teamcity|travis|"
+            r"visual studio(?: code)?|inno setup|github actions|android studio|"
+            r"(?:azure|gitlab|github|google|amazon|aws|bitbucket|travis|circle|jenkins|teamcity|"
+            r"apple|microsoft|docker) [\w.+/-]+(?: [\w.+/-]+)?|gnu make|windows sdk|"
+            r"command prompt|docker compose|code signing tools)")
     # Scope qualifiers, instruments and completion conditions to the object.
     # Nothing after an arbitrary action is implicitly a local task.
     target = re.sub(r" (?:before|after|during) (?:the )?(?:testing|archiving|compilation|"
@@ -614,12 +622,9 @@ def local_step(clause):
                     r"ten|[0-9]+) times?)$", "", target)
     target = re.sub(r" until (?:(?:they|it|all|the tests) )?(?:pass|passes|successful|succeeds?|green)$",
                     "", target)
-    target = re.sub(r" (?:using|with|via|through|in) (?:[\w.+/-]+|visual studio(?: code)?|"
-                    r"inno setup|github actions|android studio|(?:azure|gitlab|github|google|amazon|aws|"
-                    r"bitbucket|travis|circle|jenkins|teamcity|apple|microsoft|docker) [\w.+/-]+(?: [\w.+/-]+)?|gnu make|"
-                    r"windows sdk|command prompt|docker compose|code signing tools)$", "", target)
+    target = re.sub(rf" (?:using|with|via|through|in) {tool}$", "", target)
     if verb in {"run", "invoke", "execute", "call", "launch", "use"} and re.fullmatch(
-            r"[\w./+-]+", target):
+            rf"(?:{tool}|[\w./-]+\.(?:sh|py|ps1|cmd|bat|js|mjs))", target):
         return True
     # The head noun can establish the local object even for newly named
     # suites. Modifiers must belong to the noun phrase, not a second clause.
@@ -632,6 +637,9 @@ def local_step(clause):
             "unit", "integration", "smoke", "functional", "acceptance", "regression", "system", "release",
             "end-to-end", "e2e", "static", "automated", "manual", "fast", "slow", "stress", "performance",
             "accessibility", "internationalization", "localization", "keyboard", "navigation", "color", "contrast",
+            "serialization", "deserialization", "serialisation", "deserialisation", "roundtrip", "encoding",
+            "decoding", "parser", "parsing", "formatting", "conversion", "migration", "storage", "schema",
+            "validation", "authentication", "authorization", "routing", "transport", "protocol", "filesystem",
             "concurrency", "parallelism", "parallel", "threading", "synchronization", "timing", "race",
             "condition", "deadlock", "memory", "resource", "leak", "durability", "scalability", "reliability",
             "security", "compatibility", "ui", "api", "server", "client", "network", "browser", "database",
