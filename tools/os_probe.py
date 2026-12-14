@@ -846,14 +846,9 @@ def safe_relative(name):
     return not path.is_absolute() and ".." not in path.parts and "." not in path.parts and name == str(path)
 
 
-def probe_designs(root, name, clock):
-    if not SET_NAME.fullmatch(name or ""):
-        raise NotMet(f"not a design set name: {name!r}")
+def design_manifest(name, raw):
+    """Validate the shared approval contract before resolving its files."""
     manifest = f"design/{name}.json"
-    commit = head_commit(root, clock)
-    raw = show(root, f"{commit}:{manifest}", clock)
-    if raw is None:
-        raise NotMet(f"{manifest} is not committed on HEAD")
     try:
         data = json.loads(raw)
     except ValueError as error:
@@ -877,6 +872,19 @@ def probe_designs(root, name, clock):
     bad = [f for f in files if not safe_relative(f)]
     if bad:
         raise NotMet(f"{manifest} lists paths that are not repository-relative: {bad[:3]}")
+    return data
+
+
+def probe_designs(root, name, clock):
+    if not SET_NAME.fullmatch(name or ""):
+        raise NotMet(f"not a design set name: {name!r}")
+    manifest = f"design/{name}.json"
+    commit = head_commit(root, clock)
+    raw = show(root, f"{commit}:{manifest}", clock)
+    if raw is None:
+        raise NotMet(f"{manifest} is not committed on HEAD")
+    data = design_manifest(name, raw)
+    files, approved = data["files"], data["approved"]
     code, out = run_git(["ls-tree", "-r", "-z", commit], root, CALL_SECONDS, clock)
     if code != 0:
         raise NotMet("cannot list HEAD")

@@ -79,3 +79,81 @@ def test_missing_approval_in_working_copy(monkeypatch):
     monkeypatch.setattr(approved, 'committed', lambda ref, path: original(path))
     with pytest.raises(ValueError, match=missing):
         approved.verify('0' * 40, ['notepad'], SPEC)
+
+
+@pytest.mark.parametrize('change', ['missing', 'set', 'board', 'approved'])
+def test_revoked_design(monkeypatch, change):
+    key = 'app_notepad'
+    original = gallery.reconcile.read
+    doc = json.loads(original(REPO, 'design/apps.json'))
+    if change == 'missing':
+        doc['files'].remove('icons/apps/notepad.24.svg')
+    else:
+        doc[change] = ''
+    def read(root, path):
+        if str(path) == 'design/apps.json':
+            return json.dumps(doc).encode()
+        return original(root, path)
+    report = json.loads(next(score.batch(SPEC, [key]))[1])
+    before = gallery.inputs()
+    monkeypatch.setattr(gallery.reconcile, 'read', read)
+    assert not gallery.judgement(key, report, SPEC)[0]
+    assert gallery.inputs() != before
+
+
+def test_prior_history(monkeypatch):
+    key = 'app_notepad'
+    report = json.loads(next(score.batch(SPEC, [key]))[1])
+    old = {'sheet_sha256': '0' * 64, 'revision': 'Old draft', 'judged': {}, 'round': 1}
+    monkeypatch.setattr(gallery.polish, 'history', lambda *_: [old])
+    judged, label = gallery.judgement(key, report, SPEC)
+    assert len(judged) == 7 and 'Approved' in label
+
+
+def test_failure_marker():
+    import approved
+    row = '| Hex Editor | Nibble | app_nibble | icons/apps/nibble.svg | Byte grid with highlighted cells |'
+    for wrong in (row, row[:-1] + '[failed: highlight,grid] |', row[:-1] + '[failed: grid] |'):
+        with pytest.raises(ValueError, match='light'):
+            approved.check_notes(wrong, ['grid', 'light'])
+    approved.check_notes(row[:-1] + '[failed: grid,light] |', ['light', 'grid'])
+
+
+def test_immutable_read(tmp_path, monkeypatch):
+    import approved
+    from gitfixtures import git
+    git(tmp_path, 'init', '-q')
+    for data in ('accepted', 'other'):
+        (tmp_path / 'file').write_text(data)
+        git(tmp_path, 'add', 'file')
+        git(tmp_path, '-c', 'user.name=Test', '-c', 'user.email=test@example.org', 'commit', '-qm', data)
+    git(tmp_path, 'replace', 'HEAD~1', 'HEAD')
+    monkeypatch.setattr(approved, 'ROOT', tmp_path)
+    assert approved.committed('HEAD~1', 'file') == b'accepted'
+
+
+def test_unstable_check(monkeypatch, capsys):
+    import approved
+    before = gallery.inputs
+    calls = []
+    def inputs():
+        calls.append(1)
+        return before() | {'icons/apps/notepad.16.svg': len(calls)}
+    monkeypatch.setattr(gallery, 'inputs', inputs)
+    base = '2eba27688dd70797e40090dc714d06ff02b5bff0'
+    with pytest.raises(ValueError, match='changed'):
+        approved.verify(base, ['notepad'], SPEC)
+    assert 'hand-authored' not in capsys.readouterr().out
+
+
+def test_shared_drawing_validation(monkeypatch):
+    calls = []
+    original = gallery.sheet.validate.drawing
+    def counted(path, data, *args, **kwargs):
+        calls.append((path, data))
+        return original(path, data, *args, **kwargs)
+    monkeypatch.setattr(gallery.sheet.validate, 'drawing', counted)
+    cache = {}
+    for key in ('app_notepad', 'app_wordpad'):
+        gallery.sheet.sources(REPO, key, SPEC, validated=cache)
+    assert len(calls) == len(set(calls)) > 0

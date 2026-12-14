@@ -21,7 +21,7 @@ COLUMNS = (64, 64, 64, 72, 80, 96, 104, 128, 160, 288)
 TIMEOUT = 15
 
 
-def sources(root, key, spec):
+def sources(root, key, spec, *, validated=None):
     files = engine.inputs()
     files[engine.LEDGER] = reconcile.read(root, engine.LEDGER)
     roles = engine.parse(files['palette.json'], 'palette.json')['roles']
@@ -64,9 +64,15 @@ def sources(root, key, spec):
             if data is None:
                 raise ValueError(f'missing: {path}')
             files[str(path)] = data
+            # This cache belongs to one gallery snapshot and pinned contract.
+            identity = (path, data)
+            if validated is not None and identity in validated:
+                continue
             problems = list(validate.drawing(path, data, spec, lookup))
             if problems:
                 raise ValueError('\n'.join(problems))
+            if validated is not None:
+                validated[identity] = True
     return files, paths, roles, finished, neighbours
 
 

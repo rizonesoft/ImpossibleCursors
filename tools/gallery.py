@@ -10,6 +10,7 @@ from pathlib import Path
 from string import Template
 
 import icon_engine as engine
+import os_probe
 import palette
 import part_new
 import polish
@@ -103,7 +104,17 @@ def approved_review(key, report, spec, cache):
         if point['status'] not in ('pass', 'fail') or not polish.text(point['reason']):
             raise ValueError(f'{path}: invalid {name} judgement')
     sources = [f'icons/apps/{key[4:]}{suffix}.svg' for suffix in ('', '.16', '.24')]
-    pixels, _ = sheet.layout(key, spec, sheet.sources(ROOT, key, spec), cache=cache)
+    manifest = reconcile.read(ROOT, 'design/apps.json')
+    try:
+        approved = os_probe.design_manifest('apps', manifest or b'{}')['files']
+    except os_probe.NotMet:
+        approved = []
+    if any(approved.count(p) != 1 for p in sources):
+        return {}, 'App drawing approval is missing or invalid.'
+    if cache is None:
+        cache = {}
+    views = sheet.sources(ROOT, key, spec, validated=cache.setdefault('validated', {}))
+    pixels, _ = sheet.layout(key, spec, views, cache=cache.setdefault('pictures', {}))
     if (item['sources'] != {p: report['inputs'][p] for p in sources}
             or item['sheet_pixels'] != render.digest(pixels)):
         return {}, 'Approved artwork or comparison sheet has changed. Review again.'
@@ -112,8 +123,9 @@ def approved_review(key, report, spec, cache):
 
 def judgement(key, report, spec, *, cache=None):
     rounds = polish.history(key, reconcile.read(ROOT, f'icons/polish/{key}.json'))
-    if not rounds:
-        return approved_review(key, report, spec, cache)
+    judged, label = approved_review(key, report, spec, cache)
+    if judged or label or not rounds:
+        return judged, label
     last = rounds[-1]
     pixels = bytearray()
     png, _ = sheet.compute(key, spec, sheet.sources(ROOT, key, spec), subject_pixels=pixels)
@@ -267,7 +279,8 @@ def inputs():
                 raise ValueError(f'linked gallery input: {path}')
             if path.is_file():
                 paths.append(str(path.relative_to(ROOT)))
-    return engine.inputs() | {path: render.digest(read(path)) for path in paths}
+    approval = {'design/apps.json': reconcile.read(ROOT, 'design/apps.json')}
+    return engine.inputs() | approval | {path: render.digest(read(path)) for path in paths}
 
 
 def outputs(spec, write_scores=False, validated=None):

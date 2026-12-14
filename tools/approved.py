@@ -8,6 +8,7 @@ from pathlib import Path
 
 import gallery
 import icon_engine as engine
+import os_probe
 import polish
 import render
 import score
@@ -49,23 +50,39 @@ def measured(key, points):
 
 
 def committed(ref, path):
-    return subprocess.check_output(['git', 'show', f'{ref}:{path}'], cwd=ROOT)
+    data = os_probe.show(ROOT, f'{ref}:{path}', None)
+    if data is None:
+        raise ValueError(f'{path}: missing at {ref}')
+    return data
+
+
+def check_notes(row, failed):
+    marker = re.search(r'\[failed: ([a-z0-9_,]+)\] *\|$', row)
+    recorded = marker[1].split(',') if marker else []
+    if sorted(recorded) != sorted(failed):
+        raise ValueError(f'{row}: expected failed points {failed}')
+
+
+def snapshot():
+    return os_probe.head_commit(ROOT, None), gallery.inputs(), gallery.read('site/icons.html')
 
 
 def verify(base, names, spec):
     if not re.fullmatch('[a-f0-9]{40}', base) or len(set(names)) != len(names):
         raise ValueError('expected a full baseline commit and unique app names')
+    start = snapshot()
+    results = []
     design = 'design/apps.json'
-    listed = engine.parse(gallery.read(design))['files']
-    baseline = engine.parse(committed(base, design))['files']
-    published = engine.parse(committed('HEAD', design))['files']
+    listed = os_probe.design_manifest('apps', gallery.read(design))['files']
+    baseline = os_probe.design_manifest('apps', committed(base, design))['files']
+    published = os_probe.design_manifest('apps', committed(start[0], design))['files']
     for name in names:
         if not re.fullmatch('[a-z0-9_]+', name):
             raise ValueError(f'invalid app: {name}')
         before = {p: committed(base, p) for p in paths(name)}
         sources(name, listed, before, {p: gallery.read(p) for p in before})
         sources(name, baseline, before, before)
-        sources(name, published, before, {p: committed('HEAD', p) for p in before})
+        sources(name, published, before, {p: committed(start[0], p) for p in before})
         engine.validate_one('app_' + name)
     _, families, _ = render.inventory('light')
     hashes = {path: value for value, path in
@@ -91,13 +108,15 @@ def verify(base, names, spec):
             raise ValueError(f'{key}: current visual review required')
         failed.extend(k for k, v in judged.items() if v['status'] == 'fail')
         row, = [line for line in guide if f'| {key} | {entry["source"]} |' in line]
-        if any(point not in row for point in failed):
-            raise ValueError(f'{key}: record {failed} on its catalogue row')
+        check_notes(row, failed)
         verdict, detail = gallery.rubric(report, judged, note, entry['status'])
         card = page.split(f'<article data-key="{key}"', 1)[-1].split('</article>', 1)[0]
         if page.count(f'<article data-key="{key}"') != 1 or detail not in card or f'data-verdict="{verdict}"' not in card:
             raise ValueError(f'{key}: missing or stale gallery review')
-        print(f'{key}: hand-authored, 3 approved SVGs, {len(render.SIZES)} PNGs, {len(judged)} judgements, {verdict}')
+        results.append(f'{key}: hand-authored, 3 approved SVGs, {len(render.SIZES)} PNGs, {len(judged)} judgements, {verdict}')
+    if snapshot() != start:
+        raise ValueError('approval inputs changed during verification')
+    print('\n'.join(results))
 
 
 if __name__ == '__main__':
@@ -109,5 +128,5 @@ if __name__ == '__main__':
         with render.render_lock():
             spec, _ = contract.load(ROOT)
             verify(args.base, args.names, spec)
-    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, contract.ContractError) as error:
+    except (os_probe.NotMet, ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, contract.ContractError) as error:
         sys.exit(f'approved: {error}')
