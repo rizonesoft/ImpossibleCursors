@@ -480,7 +480,7 @@ def independent_note(token):
                     r"menu|screen|background|launch|branding|default|mobile|web|site|project|"
                     r"rounded|round|square|circular|rectangular|angular|geometric|flat|outline|outlined|"
                     r"solid|filled|layered|stylized|stylised|minimal|detailed|realistic|abstract|"
-                    r"monochrome|monochromatic|greyscale|grayscale|gr[ae]y|black|white|red|green|blue|"
+                    r"duotone|tritone|halftone|multitone|sepia|polychrome|monochrome|monochromatic|greyscale|grayscale|gr[ae]y|black|white|red|green|blue|"
                     r"yellow|orange|purple|brown|pink|teal|cyan|magenta|violet|amber|colour|color|"
                     r"colourful|colorful|light|dark|pastel|muted|bright|vibrant|transparent|opaque|"
                     r"watercolou?r|ink|oil|charcoal|pencil|acrylic|digital|vector|pastel|gouache|"
@@ -533,7 +533,8 @@ def independent_note(token):
 
 def local_step(clause):
     """Accept one local action with an optional scheduling phrase."""
-    clause = re.sub(r" at (?:noon|midnight|midday|dawn|dusk|(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?: ?[ap]m)?)"
+    clause = re.sub(r" at (?:noon|midnight|midday|dawn|dusk|sunrise|sunset|breakfast|lunch|dinner|[a-z]+time|"
+                    r"(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?: ?[ap]m)?)"
                     r"(?: [a-z]{2,5})?$", "", clause)
     clause = re.sub(r" (?:in the )?(?:morning|afternoon|evening|night)s?$", "", clause)
     clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
@@ -543,10 +544,16 @@ def local_step(clause):
     clause = re.sub(r" (?:before|after|on|at|during|prior to|following|for) (?:the |a |each |every )?"
                     r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit|build|change|deployment|startup)$",
                     "", clause)
+    # Local options are distinct from instruments. Only settings of the
+    # build or test process can carry a state in this grammar.
+    clause = re.sub(r" with (?:warnings?|coverage|caching|cache|debugging|logging|tracing|"
+                    r"assertions?|optimizations?|optimisations?|profiling|diagnostics?|parallelism|"
+                    r"parallel execution|verbose output|colou?r|networking|telemetry|sanitizers?) "
+                    r"(?:enabled|disabled|turned on|turned off|on|off)$", "", clause)
     # Check the whole operation before interpreting any part as a tool
     # name or a project target. A mode that disables intake is policy.
     if re.search(r"\b(?:prs?|pulls?|requests?|offers?|proposals?|submissions?|contributions?|"
-                 r"permissions?|admissions?|branches|intake|incoming|external|outside|policy|"
+                 r"patch(?:es)?|permissions?|admissions?|branches|intake|incoming|external|outside|policy|"
                  r"rules?|invitations?|approvals?|merges?|reviews?|processing|disabled|off|"
                  r"blocked|suspended|prohibited|forbidden|restricted|rejected|denied|banned)\b", clause):
         return False
@@ -572,7 +579,9 @@ def local_step(clause):
                     r"ten|[0-9]+) times?)$", "", target)
     target = re.sub(r" until (?:(?:they|it|all|the tests) )?(?:pass|passes|successful|succeeds?|green)$",
                     "", target)
-    target = re.sub(r" (?:using|with|via|through|in) [\w.+/-]+(?: [\w.+/-]+){0,2}$", "", target)
+    target = re.sub(r" (?:using|with|via|through|in) (?:[\w.+/-]+|visual studio(?: code)?|"
+                    r"inno setup|github actions|android studio|azure pipelines|gnu make|"
+                    r"windows sdk|command prompt|docker compose|code signing tools)$", "", target)
     if verb in {"run", "invoke", "execute", "call", "launch", "use"} and re.fullmatch(
             r"[\w./+-]+(?: -[\w-]+(?: [\w./+-]+)*)?", target):
         return True

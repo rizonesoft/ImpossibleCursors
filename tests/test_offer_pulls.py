@@ -856,3 +856,24 @@ def test_local_instrument_cannot_set_policy(mode, restriction):
 def test_shapes_sources_and_clocks(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('subject', ['patches', 'deliveries', 'contributions', 'imports'])
+@pytest.mark.parametrize('restriction', ['disallowed', 'forbidden', 'paused', 'turned off'])
+def test_mode_requires_local_setting(subject, restriction):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun unattended with ' + subject + ' ' + restriction + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Duotone icons by Impossible Brand.',
+    'Two-tone cursors by Impossible Brand.',
+    'Run the tests every Friday at lunchtime.',
+    'Run the checks at breakfast.',
+    'Run tests with warnings disabled.',
+    'Run tests with coverage enabled.',
+    'Run tests with caching turned off.',
+])
+def test_local_options_and_tones(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
