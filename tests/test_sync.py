@@ -1530,3 +1530,45 @@ def test_history_exchange_during_cleanup(tmp_path, monkeypatch):
     monkeypatch.setattr(brand_run, 'ownership', exchange)
     brand_run.reclaim(private)
     assert (history / 'other').read_text() == 'keep'
+
+
+@pytest.mark.parametrize('swap', ['before_deletion', 'empty_history', 'owner'])
+def test_exchange_after_validation(tmp_path, monkeypatch, swap):
+    import brand_run
+
+    private = tmp_path / 'brand-fetch-before'
+    history = private / 'history'
+    history.mkdir(parents=True)
+    (history / 'pack').write_text('partial')
+    owner = private / 'owner'
+    owner.write_bytes(brand_run.ownership(private))
+    target = owner if swap == 'owner' else history
+    inode = target.stat().st_ino
+    original = os.path.samestat
+    saved = tmp_path / 'saved'
+
+    def exchange(first, second):
+        result = original(first, second)
+        if result and first.st_ino == inode and not saved.exists():
+            if swap == 'empty_history' and (history / 'pack').exists():
+                return result
+            target.rename(saved)
+            if swap == 'owner':
+                owner.write_bytes(b'restored')
+            else:
+                history.mkdir()
+                if swap == 'before_deletion':
+                    (history / 'pack').write_text('keep')
+        return result
+
+    monkeypatch.setattr(os.path, 'samestat', exchange)
+    brand_run.reclaim(private)
+    assert saved.exists()
+    if swap == 'owner':
+        assert owner.read_bytes() == b'restored'
+    else:
+        assert history.is_dir()
+        assert owner.exists()
+        if swap == 'before_deletion':
+            assert (history / 'pack').read_text() == 'keep'
+            assert not (saved / 'pack').exists()

@@ -1,5 +1,6 @@
 """Copy this file beside brand.json. Only run consumer commands from committed Brand code."""
 
+import ctypes
 import fcntl
 import json
 import os
@@ -104,10 +105,22 @@ def supervise(source, *command):
     sys.exit(int(code != 0) if finished else 2)
 
 
+def attempt_name(path):
+    return re.sub(r'\.cleanup-[0-9a-f]{32}$', '', path.name)
+
+
+def move_exclusive(source, target):
+    # RENAME_NOREPLACE keeps an independently restored destination intact.
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    if rename(-100, os.fsencode(source), -100, os.fsencode(target), 1):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), target)
+
+
 def ownership(path, directory=None, history=None):
     outer = path.lstat() if directory is None else os.fstat(directory)
     inner = (path / 'history').lstat() if history is None else os.fstat(history)
-    return f'Brand fetch v1 {path.name} {outer.st_ino} {inner.st_ino}\n'.encode()
+    return f'Brand fetch v1 {attempt_name(path)} {outer.st_ino} {inner.st_ino}\n'.encode()
 
 
 def reclaim(path):
@@ -139,7 +152,8 @@ def reclaim(path):
         except NotADirectoryError:
             return
         except FileNotFoundError:
-            prefix = f'Brand fetch v1 {path.name} {os.fstat(directory).st_ino} '.encode()
+            history = None
+            prefix = f'Brand fetch v1 {attempt_name(path)} {os.fstat(directory).st_ino} '.encode()
             if not re.fullmatch(re.escape(prefix) + rb'[0-9]+\n', record):
                 return
         else:
@@ -153,12 +167,28 @@ def reclaim(path):
                         os.unlink(entry.name, dir_fd=history)
             if not same(history, 'history', directory):
                 return
-            os.rmdir('history', dir_fd=directory)
-            os.fsync(directory)
-        if same(marker, 'owner', directory):
+        if not same(marker, 'owner', directory) or not same(directory, path):
+            return
+        # Detach the entire empty attempt before final removal. A restore
+        # at the public name can no longer change the entries we remove.
+        # A crash leaves the original ownership evidence discoverable.
+        slot = path.with_name(f'{attempt_name(path)}.cleanup-{os.urandom(16).hex()}')
+        move_exclusive(path, slot)
+        try:
+            if not same(directory, slot) or not same(marker, 'owner', directory):
+                return
+            if history is not None:
+                if not same(history, 'history', directory):
+                    return
+                os.rmdir('history', dir_fd=directory)
+                os.fsync(directory)
+            if set(os.listdir(directory)) != {'owner'}:
+                return
             os.unlink('owner', dir_fd=directory)
-        if not os.listdir(directory) and same(directory, path):
-            path.rmdir()
+            slot.rmdir()
+        finally:
+            if os.path.lexists(slot):
+                move_exclusive(slot, path)
 
 
 def hold_directory(*location):
