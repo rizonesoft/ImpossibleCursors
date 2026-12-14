@@ -448,40 +448,52 @@ def independent_note(token):
         "skip", "discard", "freeze", "shelve", "bypass", "block", "disallow", "deny", "cancel",
         "ignore", "reject", "decline", "disable", "withdraw", "refuse", "revoke", "suspend",
         "accept", "merge", "review", "branches", "branch", "forbidden", "prohibited",
-        "no", "without", "stop", "ban", "halt", "pending", "hold", "wait", "until", "but",
+        "no", "without", "stop", "ban", "halt", "pending", "hold", "wait", "but",
     }):
         return False
     if "brand" in words:
         # Recognize a credit by its complete grammatical structure. The
         # descriptions can name new kinds of art without a catalog change.
         author = r"(?:impossible )?brand"
-        relation = (r"(?:(?:is|are|was|were|has been|have been) )?"
-                    r"(?:(?:[a-z]+ed|drawn|made|given|built|came|come|comes) )?"
-                    r"(?:by|from|courtesy of|thanks to|via|credit(?:s)?(?: to)?)")
-        def attribution_subject(phrase):
-            for member in re.split(r", (?:and )?| and | & ", phrase):
-                if not re.fullmatch(r"[\w-]+(?: [\w-]+)*", member):
-                    return False
-                if set(member.split()) & {"is", "are", "was", "were", "will", "must", "shall",
-                                          "should", "may", "can", "has", "have", "do", "does", "be"}:
-                    return False
-            return True
+        # A copyright or explicit credit states its own purpose. Bare "by"
+        # and "from" also occur in directives, so require a creative object.
+        def artwork(phrase):
+            return all(re.search(
+                r"(?:^| )(?:icons?|art(?:work)?s?|assets?|logos?|cursors?|banners?|wallpapers?|"
+                r"pictograms?|graphics?|images?|illustrations?|designs?|identity|photography|photos?|"
+                r"decorations?|drawings?|visuals?|paintings?|symbols?|animations?|textures?|vectors?|"
+                r"sounds?|fonts?|colou?rs?|palettes?|themes?|typography|portraits?|backgrounds?|"
+                r"patterns?|sketches?|badges?|buttons?|glyphs?|emblems?|pictures?|screens?|"
+                r"sprites?|branding|layouts?|diagrams?|renders?|models?|maps?|mockups?|sequences?|"
+                r"flourishes|canvas|videos?|music|interface|ui|illustrated material)$", part)
+                for part in re.split(r", (?:and )?| and | & ", phrase))
 
-        for pattern in (
-            rf"(.+?)(?: {relation}[: ]+|: ){author}",
-            rf"(?:credit(?:s)? to|thanks to) {author} for (.+)",
-            rf"{author}(?: (?:supplies|provides|created|drew|designed|produced|made|contributed|authored)|['’]s) (.+)",
-        ):
-            match = re.fullmatch(pattern, text)
-            if match:
-                return attribution_subject(match[1])
-        return False
+        if words.intersection({"all", "any", "every"}) and text.split()[0] not in {"all", "only"}:
+            return False
+        if words.intersection({"processing", "handling", "intake", "deliveries", "material", "items", "until"}):
+            return False
+        copyright_mark = r"(?:copyright )?(?:©|\(c\)|copyright)(?: \d{4}(?:-\d{4})?)?"
+        if re.fullmatch(rf"(?:[\w &,-]+ )?{copyright_mark} {author}", text):
+            return True
+        if re.fullmatch(rf"(?:credit(?:s)? to|thanks to) {author} for [\w &,-]+", text):
+            return True
+        if re.fullmatch(rf"[\w &,-]+(?: courtesy of | thanks to | credit(?:s)?[: ]+|: ){author}", text):
+            return True
+        passive = re.fullmatch(
+            rf"(.+?) (?:(?:is|are|was|were|has been|have been) )?"
+            rf"(?:(?:[a-z]+ed|drawn|made|given|built|came|come|comes) )?(?:by|from|via) {author}", text)
+        if passive:
+            return artwork(passive[1])
+        active = re.fullmatch(rf"{author}(?: (?:supplies|provides|created|drew|designed|produced|made|"
+                              rf"contributed|authored)|['’]s) (.+)", text)
+        return bool(active and artwork(active[1]))
 
     # Recognize the requested operation at the head of the clause. A tool
     # mentioned in a reason or condition cannot authorize the main clause.
     return bool(re.fullmatch(
         r"(?:(?:please|always|then|first|finally) )?(?:re)?"
         r"(?:run|invoke|execute|use|call|launch|start|build|compile|test|lint|format|configure|"
+        r"repeat|retry|keep running|continue running|rerun|attempt|"
         r"generate|export|package|sign|assemble|install|deploy|publish|archive|verify|check|"
         r"validate|scan|prepare|fetch|download|link|bundle|create|copy|clean|restore|typecheck|"
         r"cache|update|refresh|produce|write|save|record|report|collect|upload|bootstrap|perform)"

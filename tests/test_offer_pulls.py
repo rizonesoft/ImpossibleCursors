@@ -644,3 +644,26 @@ def test_decision_with_build_reason(decision, reason):
 def test_open_credit_subjects_and_project_actions(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('action', ['Postpone', 'Defer', 'Abandon', 'Cease'])
+@pytest.mark.parametrize('object_', ['all processing of material from', 'processing of deliveries by',
+                                     'further intake from', 'handling of items supplied by'])
+def test_directive_with_source(action, object_):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + action + ' ' + object_ + ' Impossible Brand.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Artwork © Impossible Brand.',
+    'Splash screens © 2026 Impossible Brand.',
+    'Logo (c) Impossible Brand.',
+    'Graphics copyright 2025-2026 Impossible Brand.',
+    'Run tests until they pass.',
+    'Repeat the checks until successful.',
+    'Retry compilation until it succeeds.',
+    'Keep running the suite until it passes.',
+])
+def test_copyright_and_repetition(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
