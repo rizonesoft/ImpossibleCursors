@@ -577,15 +577,21 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
         preserve_nested_previews(selected, out, stage, copied)
         for path in stale:
             (stage / path).unlink(missing_ok=True)
+        if retained is not None:
+            # Authorise only this transaction's inventory, even before a first preview exists.
+            os.setxattr(stage, CURSOR_STAGE, preview_digest(stage, selected, stage.name.encode()))
+            os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, selected, listing))
+            palette.save(stage / LIST, listing)
+            if out.exists():
+                os.setxattr(stage, CURSOR_PEER, cursor_pair(selected, out, stage))
         for path, data in updated.items():
             (stage / path).parent.mkdir(exist_ok=True)
             palette.save(stage / path, data)
-        palette.save(stage / LIST, listing)
-        if selected != CANONICAL:
-            os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, selected, listing))
+        if retained is None:
+            palette.save(stage / LIST, listing)
+            if selected != CANONICAL:
+                os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, selected, listing))
         if retained:
-            # Both inventories must already exist when the first shared inode appears.
-            os.setxattr(stage, CURSOR_PEER, cursor_pair(selected, out, stage))
             for name, data in retained.items():
                 path = Path(name)
                 record = before[path]
@@ -639,6 +645,8 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                     shutil.rmtree(stage)
                 elif retirement is not None:
                     retire_cursor_stage(stage, retirement)
+                else:
+                    recover_cursor_stage(selected, out, stage)
             except OSError as exc:
                 if retained is not None:
                     raise ValueError(f'cursor stage changed during cleanup: {stage.resolve()}') from exc
@@ -660,6 +668,7 @@ def cursor_inputs(theme):
     return pack.theme_drawings(ROOT, theme, names, spec)
 
 
+CURSOR_STAGE = 'user.impossible-brand.cursor-stage'
 CURSOR_PEER = 'user.impossible-brand.cursor-peer'
 
 
@@ -673,6 +682,43 @@ def check_cursor_links(folder, records, retained):
     for path, record in records.items():
         if record[-1] is not None and (folder / path).lstat().st_nlink != 1 + (str(path) in retained):
             raise ValueError(f'linked cursor preview entry: {folder / path}')
+
+
+def capture_cursor_file(target, expected):
+    # Take the name out of the shared namespace before deciding what to delete.
+    content = sha256(output_bytes(target)).digest()
+    current = target.lstat()
+    revision = content if current.st_nlink > 1 else current.st_ctime_ns
+    if revision != expected[-1]:
+        raise ValueError(f'cursor file changed during cleanup: {target.resolve()}')
+    private = Path(tempfile.mkdtemp(dir=target.parent, prefix='.retire-'))
+    try:
+        os.setxattr(private, CURSOR_STAGE, cursor_pair(private.name, target.parent, private))
+        captured = private / target.name
+        rename_atomic(target, captured, RENAME_NOREPLACE)
+        try:
+            st = captured.lstat()
+            if ((st.st_dev, st.st_ino) != expected[:2] or st.st_nlink != current.st_nlink
+                    or sha256(output_bytes(captured)).digest() != content):
+                raise ValueError(f'cursor file changed during cleanup: {target.parent.resolve() / target.name}')
+            captured.unlink()
+        except BaseException:
+            rename_atomic(captured, target, RENAME_NOREPLACE)
+            raise
+    finally:
+        if not any(private.iterdir()):
+            private.rmdir()
+
+
+def resume_captures(stage):
+    # Interrupted between capture and removal. Restore without replacing a new save.
+    for private in [*stage.glob('.retire-*'), *stage.glob('[0-9]*/.retire-*')]:
+        if (private.is_symlink() or not private.is_dir() or CURSOR_STAGE not in os.listxattr(private)
+                or os.getxattr(private, CURSOR_STAGE) != cursor_pair(private.name, private.parent, private)):
+            continue
+        for entry in private.iterdir():
+            rename_atomic(entry, private.parent / entry.name, RENAME_NOREPLACE)
+        private.rmdir()
 
 
 def retire_cursor_stage(stage, held):
@@ -696,10 +742,7 @@ def retire_cursor_stage(stage, held):
             if expected[-1] is None:
                 target.rmdir()
             else:
-                revision = shared_digest(target) if current.st_nlink > 1 else current.st_ctime_ns
-                if revision != expected[-1]:
-                    raise ValueError(f'cursor file changed during cleanup: {stage / path}')
-                target.unlink()
+                capture_cursor_file(target, expected)
         finally:
             os.close(fd)
     stage.rmdir()
@@ -707,33 +750,40 @@ def retire_cursor_stage(stage, held):
 
 def recover_cursor_links(selected, out):
     """Retire only a verified partial or exchanged sibling left by this publisher."""
-    if not out.is_dir():
-        return
     for stage in out.parent.glob('.renders-*'):
         if stage.is_symlink() or not stage.is_dir():
             continue
-        pair = cursor_pair(selected, out, stage)
-        if not any(CURSOR_PEER in os.listxattr(p) and os.getxattr(p, CURSOR_PEER) == pair
+        if (CURSOR_STAGE in os.listxattr(stage)
+                and os.getxattr(stage, CURSOR_STAGE) == preview_digest(stage, selected, stage.name.encode())):
+            recover_cursor_stage(selected, out, stage)
+        elif out.is_dir():
+            pair = cursor_pair(selected, out, stage)
+            if any(CURSOR_PEER in os.listxattr(p) and os.getxattr(p, CURSOR_PEER) == pair
                    for p in (stage, out)):
+                recover_cursor_stage(selected, out, stage)
+
+
+def recover_cursor_stage(selected, out, stage):
+    snapshot(stage)  # Refuse links before descending into interrupted captures.
+    resume_captures(stage)
+    held = snapshot(stage)
+    if len(held) == 1:
+        stage.rmdir()
+        return
+    listing = output_bytes(stage / LIST)
+    if os.getxattr(stage, PREVIEW_MARK) != preview_digest(stage, selected, listing):
+        raise ValueError(f'unowned interrupted preview: {stage.resolve()}')
+    files = json.loads(listing)['files']
+    folders = {Path(p).parent for p in files} | {Path('.')}
+    for path, record in held.items():
+        if record[-1] is None and path in folders or path == Path(LIST):
             continue
-        held = snapshot(stage)
-        if len(held) == 1:
-            stage.rmdir()
-            continue
-        listing = output_bytes(stage / LIST)
-        if os.getxattr(stage, PREVIEW_MARK) != preview_digest(stage, selected, listing):
-            raise ValueError(f'unowned interrupted preview: {stage.resolve()}')
-        files = json.loads(listing)['files']
-        folders = {Path(p).parent for p in files} | {Path('.')}
-        for path, record in held.items():
-            if record[-1] is None and path in folders or path == Path(LIST):
-                continue
-            if str(path) not in files or digest(output_bytes(stage / path)) != files[str(path)]:
-                raise ValueError(f'changed interrupted preview: {stage.resolve() / path}')
-        verify_parent(selected, out)
-        if snapshot(stage) != held or cursor_pair(selected, out, stage) != pair:
-            raise ValueError('interrupted cursor preview changed during recovery')
-        retire_cursor_stage(stage, held)
+        if str(path) not in files or digest(output_bytes(stage / path)) != files[str(path)]:
+            raise ValueError(f'changed interrupted preview: {stage.resolve() / path}')
+    verify_parent(selected, out)
+    if snapshot(stage) != held:
+        raise ValueError('interrupted cursor preview changed during recovery')
+    retire_cursor_stage(stage, held)
 
 
 def cursor_previous(selected, out, before):

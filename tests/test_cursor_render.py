@@ -255,7 +255,7 @@ def test_converter_failure(preview, small, monkeypatch):
     assert tree(preview) == before
 
 
-@pytest.mark.parametrize('operation', ['link', 'exchange', 'cleanup'])
+@pytest.mark.parametrize('operation', ['link', 'exchange', 'capture', 'cleanup'])
 def test_interrupted_publication(small, preview, operation):
     (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[51,81]}')
     script = """import os, render, sys
@@ -277,7 +277,8 @@ else:
     original = render.rename_atomic
     def interrupt(*args, **kwargs):
         original(*args, **kwargs)
-        os._exit(77)
+        if operation == 'exchange' or args[1].parent.name.startswith('.retire-'):
+            os._exit(77)
     render.rename_atomic = interrupt
 sys.argv = ['render.py', '--kind', 'cursor', '--theme', 'extra']
 sys.exit(render.main())
@@ -354,3 +355,75 @@ def test_content_change_during_retirement(preview, small, monkeypatch):
     with pytest.raises(ValueError, match='changed'):
         render.render_cursors('extra', shutil.which('rsvg-convert'))
     assert saved[0].read_bytes() == b'concurrent edit'
+
+
+def test_replacement_at_retirement(preview, small, monkeypatch):
+    import render
+    (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[52,82]}')
+    saved = []
+    unlink, rename = render.Path.unlink, render.rename_atomic
+
+    def replace(path):
+        target = path.resolve()
+        if (not saved and target.name == 'frames.json' and target.parent.name == '24'
+                and target.parent.parent.name.startswith('.renders-')):
+            replacement = small / 'edit'
+            replacement.write_bytes(b'concurrent save')
+            replacement.replace(target)
+            saved.append(target)
+
+    def remove(path, *args, **kwargs):
+        replace(path)
+        return unlink(path, *args, **kwargs)
+
+    def move(path, *args, **kwargs):
+        replace(path)
+        return rename(path, *args, **kwargs)
+
+    monkeypatch.setattr(render.Path, 'unlink', remove)
+    monkeypatch.setattr(render, 'rename_atomic', move)
+    with pytest.raises(ValueError, match='changed'):
+        render.render_cursors('extra', shutil.which('rsvg-convert'))
+    assert saved[0].read_bytes() == b'concurrent save'
+
+
+def test_failed_first_write(small, monkeypatch):
+    import errno
+
+    import render
+    monkeypatch.setattr(render, 'ROOT', small)
+    save = render.palette.save
+    preview = small / 'build/cursors/extra'
+
+    def fail(path, data):
+        if path.suffix == '.png' and any(path.parent.glob('*.png')):
+            raise OSError(errno.ENOSPC, 'full')
+        save(path, data)
+
+    monkeypatch.setattr(render.palette, 'save', fail)
+    with pytest.raises(OSError, match='full'):
+        render.render_cursors('extra', shutil.which('rsvg-convert'))
+    assert not preview.exists() and not list(preview.parent.glob('.renders-*'))
+    cli(small, '--theme', 'extra')
+    assert len(list(preview.rglob('*.png'))) == 130
+
+
+def test_interrupted_first_write(small):
+    script = """import os, render, sys
+save = render.palette.save
+def interrupt(path, data):
+    save(path, data)
+    if path.suffix == '.png':
+        os._exit(77)
+render.palette.save = interrupt
+sys.argv = ['render.py', '--kind', 'cursor', '--theme', 'extra']
+sys.exit(render.main())
+"""
+    code, out, err = run_tree([sys.executable, '-c', script], cwd=small / 'tools')
+    assert code == 77, (out, err)
+    preview = small / 'build/cursors/extra'
+    stage, = preview.parent.glob('.renders-*')
+    assert not preview.exists() and len(list(stage.rglob('*.png'))) == 1
+    cli(small, '--theme', 'extra')
+    assert not list(preview.parent.glob('.renders-*'))
+    assert len(list(preview.rglob('*.png'))) == 130
