@@ -638,6 +638,10 @@ def cursor_inputs(theme):
 
 
 def cursor_previous(selected, out, before):
+    # A shared inode carries a content digest instead of a change timestamp in snapshot().
+    for path, record in before.items():
+        if isinstance(record[-1], bytes):
+            raise TypeError(f'linked cursor preview entry: {selected / path}')
     if not out.exists() or len(before) == 1:
         return {}, {}
     try:
@@ -695,10 +699,13 @@ def render_cursors(theme, executable):
                         if renderer and path in previous and inputs.get(path) == current[path]:
                             png = previous[path]
                         else:
-                            png = convert(executable, frame.source, size)
-                            with Image.open(io.BytesIO(png)) as image:
-                                if not image.convert('RGBA').getbbox():
-                                    raise ValueError(f'{frame.path}: blank at {size}px')
+                            try:
+                                png = convert(executable, frame.source, size)
+                                with Image.open(io.BytesIO(png)) as image:
+                                    if not image.convert('RGBA').getbbox():
+                                        raise ValueError('blank cursor')
+                            except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+                                raise ValueError(f'{frame.path} at {size}px: {error}') from error
                             rendered += 1
                         outputs[path] = png
                         frames.append({'file': filename, 'delay_ms': frame.delay})
@@ -707,9 +714,11 @@ def render_cursors(theme, executable):
             hashes = {p: digest(data) for p, data in outputs.items()}
             listing = (json.dumps({'inputs': current, 'files': hashes}, sort_keys=True) + '\n').encode()
             if outputs != previous or current != inputs:
-                publish(selected, out, before, previous.keys() - outputs.keys(), outputs, listing, verify, set(outputs))
+                changed = {name: data for name, data in outputs.items() if previous.get(name) != data}
+                publish(selected, out, before, previous.keys() - outputs.keys(), changed, listing, verify, set())
             else:
                 verify()
+                verify_parent(selected, out)
                 if snapshot(out) != before:
                     raise ValueError('cursor output changed during rendering')
             print(f'{len(drawings)} cursor drawings, {rendered} PNGs rendered')

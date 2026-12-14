@@ -117,6 +117,8 @@ def resolve_frame(path, spec, paints):
 
 def load_drawings(src, keys, spec, roles, *, historical=False):
     """Read one validated snapshot shared by previews and the Xcursor encoder."""
+    if not isinstance(roles, dict):
+        raise TypeError('palette.json: expected a cursor role map')
     paints = palette.theme_lookup(roles=roles)
     colours = LITERALS.split()
     if historical:

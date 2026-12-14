@@ -66,7 +66,7 @@ def test_pack_preview_palette(small):
                     assert image.convert('RGB').tobytes() == rgb * size**2
                     assert data[pos+36:pos+36+4*size**2] == (rgb[::-1] + b'\xff') * size**2
         pack.pack(small)
-    assert '0 PNGs rendered' in cli(small, '--theme', 'extra')
+    assert cli(small, '--theme', 'extra').strip() == '25 cursor drawings, 0 PNGs rendered'
 
 
 def test_refusals_and_recovery(small):
@@ -179,3 +179,77 @@ def test_full_packs_before_cursor_redraw():
     from gitfixtures import git
     for pin in ('12439c230d897f125441e672658b8debb5a3a9bd', 'b2eefa4be9e224c2787146bf223f05e8518b89e3'):
         release.verify_archive(pin, git(REPO, 'rev-parse', 'HEAD').strip(), ('cursor', 'default'))
+
+
+def test_no_palette_fallback(small):
+    import pack
+
+    (small / 'palette.json').write_text('{"roles":null}')
+    with pytest.raises(TypeError, match='palette'):
+        pack.pack(small, True)
+    cli(small, '--theme', 'mac', error='palette')
+
+
+@pytest.fixture
+def preview(small, monkeypatch):
+    import render
+    monkeypatch.setattr(render, 'ROOT', small)
+    cli(small, '--theme', 'extra')
+    return small / 'build/cursors/extra'
+
+
+def test_warm_parent_move(preview, monkeypatch):
+    import render
+    original = render.cursor_inputs
+    reads = 0
+
+    def move(theme):
+        nonlocal reads
+        drawings = original(theme)
+        reads += 1
+        if reads == 2:
+            preview.parent.rename(preview.parent.with_name('moved'))
+        return drawings
+
+    monkeypatch.setattr(render, 'cursor_inputs', move)
+    with pytest.raises((OSError, ValueError)):
+        render.render_cursors('extra', shutil.which('rsvg-convert'))
+    assert preview.parent.with_name('moved').is_dir()
+
+
+def test_shared_export(preview, small):
+    link = small / 'held.png'
+    link.hardlink_to(preview / '24/arrow.png')
+    original = link.read_bytes()
+    cli(small, '--theme', 'extra', error='linked')
+    assert link.read_bytes() == original
+
+
+def test_delay_only(preview, small):
+    def pixels():
+        return {path: (path.stat().st_ino, path.stat().st_mtime_ns) for path in preview.rglob('*.png')}
+    before = pixels()
+    assert len(before) == 130
+    (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[50,80]}')
+    assert cli(small, '--theme', 'extra').strip() == '25 cursor drawings, 0 PNGs rendered'
+    assert pixels() == before
+    for size in SIZES:
+        meta = read(preview / str(size) / 'frames.json')
+        assert [entry['delay_ms'] for entry in meta['wait']['frames']] == [50, 80]
+
+
+def test_converter_failure(preview, small, monkeypatch):
+    import render
+    original = render.convert
+    before = tree(preview)
+    (small / 'cursors/extra/src/wait/01.svg').write_text(drawing('#FFF'))
+
+    def fail_late(exe, data, size):
+        if size == 96:
+            raise ValueError('conversion stopped')
+        return original(exe, data, size)
+
+    monkeypatch.setattr(render, 'convert', fail_late)
+    with pytest.raises(ValueError, match=r'wait/01.svg.*96.*conversion stopped'):
+        render.render_cursors('extra', shutil.which('rsvg-convert'))
+    assert tree(preview) == before
