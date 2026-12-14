@@ -466,6 +466,10 @@ def independent_note(token):
     def artwork(phrase, *, explicit=False):
         # Compact titles can name a new medium. Longer descriptions
         # need an identifiable creative object.
+        if re.fullmatch(r"(?:(?:hand|digitally|manually|custom|computer)[ -])?"
+                        r"(?:painted|drawn|illustrated|rendered|designed|crafted|lettered|made|animated)"
+                        r" [\w-]+(?: [\w-]+)*", phrase):
+            return True
         if not explicit and re.fullmatch(r"(?:(?:the|our|only|new|custom|original|app|application|desktop|window|"
                         r"startup|splash|system|visual|program|product|software|interface|ui|ux|"
                         r"menu|screen|background|launch|branding|default|mobile|web|site|project) )*[\w-]+", phrase):
@@ -493,9 +497,13 @@ def independent_note(token):
     label = re.fullmatch(rf"([\w &,-]+): {author}", text)
     if label:
         return artwork(label[1], explicit=True)
+    if words.intersection({"nothing", "none", "nobody", "neither", "everything", "anything"}):
+        return False
     passive = re.fullmatch(
         rf"(.+?) (?:(?:is|are|was|were|has been|have been) )?"
-        rf"(?:(?:[a-z]+ed|drawn|made|given|built|came|come|comes) )?(?:by|from|via) {author}", text)
+        rf"(?:(?:created|designed|authored|commissioned|sourced|licensed|provided|supplied|drawn|"
+        rf"crafted|contributed|produced|painted|rendered|illustrated|developed|donated|adapted|"
+        rf"made|given|built|came|come|comes) )?(?:by|from|via) {author}", text)
     if passive:
         return artwork(passive[1])
     active = re.fullmatch(rf"{author}(?: (?:supplies|provides|created|drew|designed|produced|made|"
@@ -526,6 +534,8 @@ def local_step(clause):
     # Nothing after an arbitrary action is implicitly a local task.
     target = re.sub(r" (?:before|after|during) (?:the )?(?:testing|archiving|compilation|"
                     r"configuration|building|signing|deployment|packaging|installation)$", "", target)
+    target = re.sub(r" (?:once|twice|thrice|repeatedly|(?:one|two|three|four|five|six|seven|eight|nine|"
+                    r"ten|[0-9]+) times?)$", "", target)
     target = re.sub(r" until (?:(?:they|it|all|the tests) )?(?:pass|passes|successful|succeeds?|green)$",
                     "", target)
     target = re.sub(r" (?:using|with|via|through|in) [\w.+/-]+(?: [\w.+/-]+){0,2}$", "", target)

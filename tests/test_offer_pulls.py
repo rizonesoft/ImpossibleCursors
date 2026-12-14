@@ -731,3 +731,24 @@ def test_source_labels_do_not_grant_consent(label):
 def test_new_modifiers(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('subject', ['Nothing', 'Material', 'Content', 'Input'])
+@pytest.mark.parametrize('restriction', ['is permitted', 'is barred', 'is prohibited', 'is disallowed'])
+def test_permission_predicate_not_credit(subject, restriction):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + subject + ' ' + restriction + ' from Impossible Brand.').encode())
+
+
+@pytest.mark.parametrize('extra', [
+    'Hand-painted murals by Impossible Brand.',
+    'Hand-drawn vignettes by Impossible Brand.',
+    'Digitally painted panoramas by Impossible Brand.',
+    'Run the tests twice.',
+    'Run the tests three times.',
+    'Run the checks 4 times.',
+    'Run the suite once before review.',
+])
+def test_creative_process_and_frequency(extra):
+    text = (NEW + '\n' + extra).encode()
+    assert offers.edit(text) == text
