@@ -481,3 +481,17 @@ def test_quarter_turns(angle, paint):
         assert any('demo.svg' in error and 'app tile' in error for error in errors)
     parts = check_icons.outline(check_icons.ElementTree.fromstring(shape + '/>'))[0]['parts']
     assert check_icons.square_plate(parts, matrix) == pytest.approx((6, 6, 42, 42))
+
+
+@pytest.mark.parametrize('angle', [-40, -10, 2, 10, 27, 45, 78, 132, 221, 350])
+@pytest.mark.parametrize('paint', ['.25', '1'])
+def test_oblique_plate(angle, paint):
+    body = ('<rect x="8" y="9" width="36" height="35" rx="15" opacity=".15"/>'
+            f'<g transform="rotate({angle} 24 24)"><rect x="6" y="6" width="36" height="36" '
+            f'rx="12" ry="15" fill="#1450C8" opacity="{paint}"/></g>'
+            '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+    files = {'demo.svg': svg(body), 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors)

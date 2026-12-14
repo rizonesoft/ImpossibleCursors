@@ -312,10 +312,10 @@ def shape_points(element, subpaths):
         ry = min(float(element.get("ry", element.get("rx", 0))), h/2)
         if not rx or not ry:
             return [(x, y), (x+w, y), (x, y+h), (x+w, y+h)]
-        # Sample the four arcs at the same angular resolution as ellipses.
+        # Match the 24 samples per quarter arc used by equivalent path commands.
         centers = [(x+w-rx, y+h-ry), (x+rx, y+h-ry), (x+rx, y+ry), (x+w-rx, y+ry)]
-        return [(cx + rx*math.cos(a*math.pi/12), cy + ry*math.sin(a*math.pi/12))
-                for i, (cx, cy) in enumerate(centers) for a in range(i*6, i*6+7)]
+        return [(cx + rx*math.cos(a*math.pi/48), cy + ry*math.sin(a*math.pi/48))
+                for i, (cx, cy) in enumerate(centers) for a in range(i*24, i*24+25)]
     points = []
     for sub in subpaths:
         points += sub.get("points") or []
@@ -383,14 +383,25 @@ def opacity(value):
         return 1.0
 
 
-def square_plate(parts, matrix):
+def square_plate(parts, matrix, points=()):
     """Find four opposed straight sides even when the corners approach a circle."""
     horizontal, vertical = set(), set()
+    axis = None
     for kind, start, end in parts:
         if kind != 'line':
             continue
         x, y = apply(matrix, start)
         u, v = apply(matrix, end)
+        # Test in an orthonormal basis aligned with the first side.
+        # Side lengths and perpendicularity are independent of rotation.
+        if axis is None:
+            length = math.hypot(u - x, v - y)
+            if length <= 1e-9:
+                continue
+            axis = (u - x) / length, (v - y) / length
+        c, s = axis
+        x, y = c * x + s * y, c * y - s * x
+        u, v = c * u + s * v, c * v - s * u
         # Matrix products can leave a sub-nanounit residue.
         flat_x = math.isclose(x, u, rel_tol=0, abs_tol=1e-9)
         flat_y = math.isclose(y, v, rel_tol=0, abs_tol=1e-9)
@@ -404,7 +415,14 @@ def square_plate(parts, matrix):
         left, right = sorted(vertical)
         top, bottom = sorted(horizontal)
         if math.isclose(right - left, bottom - top):
-            return left, top, right, bottom
+            # Compare the transformed contour to the actual screen bounds.
+            if not points:
+                points = [(c * x - s * y, s * x + c * y)
+                          for x in (left, right) for y in (top, bottom)]
+            else:
+                points = [apply(matrix, point) for point in points]
+            xs, ys = zip(*points)
+            return min(xs), min(ys), max(xs), max(ys)
     return None
 
 
@@ -579,12 +597,16 @@ def app_silhouette(image, alpha, plates):
         return None
     left, top, right, bottom = bounds
     width, height = right - left, bottom - top
-    if abs(width - height) > (1 if size in SMALL else 2):
+    # Native drawings cannot rotate. Only main drawings can project a
+    # square with elliptical corners to unequal screen dimensions.
+    if size in SMALL and abs(width - height) > 1:
         return None
     # Unclipped sides are exact even for elliptical radii. Clipping
     # can remove those sides so only the rendered outline counts there.
     outlined = any(all(abs(coord * size / 48 - pixel) <= 1
                        for coord, pixel in zip(plate, bounds)) for plate in plates)
+    if not outlined and abs(width - height) > 2:
+        return None
     if not outlined and size not in SMALL:
         outlined = rounded_plate(alpha, bounds)
     if not outlined and (abs(width - height) > 1 or sum(alpha.tobytes()) < 255 * width * height * .90):
@@ -695,7 +717,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                     layers.append(((*uses, element), []))
                     if paint["fill"] and not clipped:
                         for contour in subpaths:
-                            if plate := square_plate(contour["parts"], m):
+                            if plate := square_plate(contour["parts"], m, shape_points(element, [contour])):
                                 layers[-1][1].append(plate)
                                 plates.append(plate)
                     if paint["fill"] and not layers[-1][1]:
