@@ -4,8 +4,10 @@ import shutil
 import struct
 from pathlib import Path
 
+import adwaita_quality
 import check
 import cursor_quality
+import pack_inputs
 import pytest
 
 import pack
@@ -19,6 +21,7 @@ def test_approved_map():
     assert len(names) == 59 and len(set(names.values())) == 25
     for theme in ('mac', 'windows-11'):
         base = ROOT / 'cursors' / theme
+        pack.cursor_sources(base / 'src', set(names.values()))
         assert set(names.values()) == pack.read(base / 'src/hotspots.json')['hotspots'].keys()
         assert names.keys() == {p.name for p in (base / 'xcursor').iterdir()}
 
@@ -62,10 +65,23 @@ def test_target(theme, drawing):
         list(cursor_quality.frames(bytes(data), drawing, xy, centre))
 
 
-@pytest.mark.parametrize('problem', ['folder', 'licence', 'missing', 'duplicate', 'unregistered', 'absent'])
-def test_catalogue(tmp_path, problem):
-    shutil.copytree(ROOT / 'cursors', tmp_path / 'cursors')
+@pytest.fixture
+def catalogue(tmp_path):
+    base = tmp_path / 'cursors'
+    base.mkdir()
+    for file in ('names.json', 'COPYING', 'themes.json'):
+        shutil.copy(ROOT / 'cursors' / file, base)
+    for alias in pack.read(base / 'names.json'):
+        (base / alias).touch()
+    for key in ('mac', 'windows-11'):
+        (base / key).mkdir()
     shutil.copy(ROOT / 'LICENSE', tmp_path)
+    return tmp_path
+
+
+@pytest.mark.parametrize('problem', ['folder', 'licence', 'missing', 'duplicate', 'unregistered', 'absent'])
+def test_catalogue(catalogue, problem):
+    tmp_path = catalogue
     path = tmp_path / 'cursors/themes.json'
     registry = pack.read(path)
     rows = registry['themes']
@@ -105,5 +121,65 @@ def test_production_check_refuses_relabelled_diagonals(tmp_path):
     registry = pack.read(catalogue)
     registry['names_sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
     catalogue.write_text(json.dumps(registry))
+    with pytest.raises(ValueError, match='alias map'):
+        pack.cursor_catalogue(tmp_path)
     code, out, err = run_tree([sys.executable, 'tools/check.py'], cwd=tmp_path, timeout=90)
     assert code == 1 and 'cursors/names.json: cursor alias map changed' in err and 'Traceback' not in out + err, (out, err)
+
+
+def test_linked_names(catalogue):
+    path = catalogue / 'cursors/names.json'
+    path.rename(catalogue / 'outside')
+    path.symlink_to(catalogue / 'outside')
+    with pytest.raises(ValueError, match='names.json'):
+        check.cursor_names(catalogue, SPEC)
+
+
+def test_duplicate_alias(catalogue):
+    path = catalogue / 'cursors/names.json'
+    path.write_text('{"arrow":"arrow","arrow":"wait"}')
+    with pytest.raises(ValueError, match='duplicate.*names.json'):
+        pack.cursor_catalogue(catalogue)
+
+
+def test_historical_digest(catalogue, monkeypatch):
+    monkeypatch.setattr(pack_inputs, 'CURSOR_ALIASES', '0' * 64)
+    names, _ = pack.cursor_catalogue(catalogue, before_themes=True)
+    assert len(names) == 59
+
+
+def test_linux_exports(catalogue):
+    folder = catalogue / 'cursors/linux/windows'
+    folder.mkdir(parents=True)
+    _, themes = pack.cursor_catalogue(catalogue)
+    assert themes['linux']['folder'] == 'cursors'
+    (folder.parent / 'xcursor').mkdir()
+    with pytest.raises(ValueError, match='linux'):
+        pack.cursor_catalogue(catalogue)
+
+
+def test_source_inventory(tmp_path):
+    source = tmp_path / 'src'
+    shutil.copytree(ROOT / 'cursors/mac/src', source)
+    names = pack.read(ROOT / 'cursors/names.json')
+    pack.cursor_sources(source, set(names.values()))
+    shutil.copy(source / 'arrow.svg', source / 'arrow-old.svg')
+    with pytest.raises(ValueError, match='arrow-old.svg'):
+        pack.cursor_sources(source, set(names.values()))
+
+
+def test_adwaita_with_fourth_theme(tmp_path):
+    base = tmp_path / 'cursors'
+    shutil.copytree(ROOT / 'cursors', base, ignore=shutil.ignore_patterns('mac', 'windows-11'))
+    shutil.copytree(ROOT / 'pack', tmp_path / 'pack')
+    shutil.copy(ROOT / 'CREDITS.md', tmp_path)
+    (base / 'extra').mkdir()
+    (base / 'linux/windows').mkdir(parents=True)
+    path = base / 'themes.json'
+    registry = pack.read(path)
+    registry['themes'].append(pack.cursor_entry('extra'))
+    path.write_text(json.dumps(registry))
+    assert len(adwaita_quality.inventory(tmp_path)) == 34
+    (base / 'unknown').mkdir()
+    with pytest.raises(ValueError, match='unknown'):
+        adwaita_quality.inventory(tmp_path)

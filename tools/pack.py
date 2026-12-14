@@ -148,23 +148,28 @@ def cursor_entry(key):
 
 def cursor_catalogue(root, *, before_themes=False):
     """Validate every output destination before rendering or publishing any family."""
-    def unique(pairs):
-        values = dict(pairs)
-        if len(values) != len(pairs):
-            raise ValueError('duplicate field in cursors/themes.json')
-        return values
+    def parse(file, data):
+        def unique(pairs):
+            values = dict(pairs)
+            if len(values) != len(pairs):
+                raise ValueError(f'duplicate field in cursors/{file}')
+            return values
+        return json.loads(data, object_pairs_hook=unique)
 
     base = root / 'cursors'
     required = {'mac', 'windows-11', 'linux'}
+    approved = pack_inputs.CURSOR_ALIASES
     if before_themes:
-        registry = {'names_sha256': pack_inputs.CURSOR_ALIASES, 'themes': [cursor_entry(k) for k in required]}
+        # The archived 59-name map predates the changeable current approval.
+        approved = '790557d45e979b3b67bd310dd89e44e03b70a6f0fb7dab05fa0bd2eac1f50f05'
+        registry = {'names_sha256': approved, 'themes': [cursor_entry(k) for k in required]}
     else:
-        registry = json.loads((base / 'themes.json').read_bytes(), object_pairs_hook=unique)
+        registry = parse('themes.json', (base / 'themes.json').read_bytes())
     if not isinstance(registry, dict) or set(registry) != {'names_sha256', 'themes'} or not isinstance(registry['themes'], list):
         raise ValueError('invalid cursors/themes.json')
     data = (base / 'names.json').read_bytes()
-    names = json.loads(data, object_pairs_hook=unique)
-    if not isinstance(names, dict) or not names or hashlib.sha256(data).hexdigest() != registry['names_sha256']:
+    names = parse('names.json', data)
+    if registry['names_sha256'] != approved or hashlib.sha256(data).hexdigest() != approved:
         raise ValueError('cursors/names.json: cursor alias map changed')
     for alias, drawing in names.items():
         name(alias)
@@ -185,10 +190,32 @@ def cursor_catalogue(root, *, before_themes=False):
             raise ValueError(f'cursor theme {key}: empty licence')
         catalogue[key] = row
     folders = {p.name for p in base.iterdir() if p.is_dir()}
+    if 'linux' in folders:
+        windows = base / 'linux/windows'
+        if not windows.is_dir() or set(windows.parent.iterdir()) != {windows}:
+            raise ValueError('linux theme allows only windows exports below cursors/linux')
+        folders.remove('linux')
     if required - catalogue.keys() or folders != catalogue.keys() - {'linux'}:
         mismatch = (required - catalogue.keys()) | (folders ^ (catalogue.keys() - {'linux'}))
         raise ValueError(f'missing or unregistered cursor themes: {sorted(mismatch)}')
     return names, catalogue
+
+
+def cursor_sources(src, drawings):
+    """Require exactly one static SVG or frame folder per approved drawing."""
+    expected = {'hotspots.json'}
+    for key in drawings:
+        folder = src / key
+        if folder.is_dir():
+            expected.add(key)
+            for path in folder.iterdir():
+                if not path.is_file() or (path.name != 'frames.json' and path.suffix != '.svg'):
+                    raise ValueError(f'unexpected cursor frame source: {path}')
+        else:
+            expected.add(f'{key}.svg')
+    mismatch = expected ^ {p.name for p in src.iterdir()}
+    if mismatch:
+        raise ValueError(f'{src}: cursor source inventory mismatch: {sorted(mismatch)}')
 
 
 def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, before_categories=False, status=None,
@@ -251,6 +278,7 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
         themes.append({'name': theme, 'folder': folder, 'status': status, 'licence': entry['licence']})
         if drawn:
             src = cursors / theme / 'src'
+            cursor_sources(src, set(names.values()))
             info = read(src / 'hotspots.json')
             if info['grid'] != 32 or set(info['hotspots']) != set(names.values()):
                 raise ValueError(f'{src}: incomplete hotspot map')

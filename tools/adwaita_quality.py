@@ -41,7 +41,9 @@ def inventory(root):
     require(themes == [{'name': 'linux', 'licence': 'cursors/COPYING', 'folder': 'cursors', 'status': 'hand-authored'}],
             'linux theme or licence')
     names = set(json.loads((base / 'names.json').read_bytes()))
-    files = {p.name for p in base.iterdir() if p.name not in {'mac', 'windows-11', 'names.json', 'themes.json'}}
+    registered = {row['name'] for row in json.loads((base / 'themes.json').read_bytes())['themes']}
+    files = {p.name for p in base.iterdir() if p.name not in {'names.json', 'themes.json'}
+             and not (p.is_dir() and not p.is_symlink() and p.name in registered)}
     require(files == names | {'COPYING'}, f'cursors: {sorted(files ^ (names | {"COPYING"}))}')
     require(sha((base / 'COPYING').read_bytes()) == NOTICE, 'cursors/COPYING')
     credits = (root / 'CREDITS.md').read_text()

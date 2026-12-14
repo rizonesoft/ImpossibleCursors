@@ -25,7 +25,10 @@ ERRORS = (ValueError, OSError, TypeError, KeyError, AttributeError, contract.Con
 
 def cursor_names(root, spec):
     """Check contract coverage independently of the generated manifest and registry."""
-    data = (root / 'cursors/names.json').read_bytes()
+    path = root / 'cursors/names.json'
+    if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+        raise ValueError('cursors/names.json must be an ordinary file')
+    data = path.read_bytes()
     names = json.loads(data)
     if not isinstance(names, dict):
         raise TypeError('invalid cursors/names.json')

@@ -136,10 +136,12 @@ def small(tmp_path):
     for f in ('defaults.json', 'LICENSE', 'cursors/COPYING', 'cursors/arrow'):
         (root / f).parent.mkdir(exist_ok=True)
         shutil.copy(ROOT / f, root / f)
-    (root / 'cursors/names.json').write_text('{"arrow":"wait"}')
+    shutil.copy(ROOT / 'cursors/names.json', root / 'cursors')
+    names = read(root / 'cursors/names.json')
+    for alias in names:
+        shutil.copy(ROOT / 'cursors' / alias, root / 'cursors')
     registry = read(ROOT / 'cursors/themes.json')
     registry['themes'].append({'name': 'extra', 'source': 'hand-authored', 'folder': 'cursors/extra/xcursor', 'licence': 'LICENSE'})
-    registry['names_sha256'] = hashlib.sha256((root / 'cursors/names.json').read_bytes()).hexdigest()
     (root / 'cursors/themes.json').write_text(json.dumps(registry))
     (root / 'design').mkdir()
     approved = ['icons/apps/notepad.svg', 'icons/apps/notepad.16.svg', 'icons/apps/notepad.24.svg']
@@ -152,7 +154,10 @@ def small(tmp_path):
     for theme in ('mac', 'windows-11', 'extra'):
         src = root / 'cursors' / theme / 'src'
         (src / 'wait').mkdir(parents=True)
-        (src / 'hotspots.json').write_text('{"grid":32,"hotspots":{"wait":[2,2]}}')
+        hotspots = {key: [2, 2] for key in set(names.values())}
+        (src / 'hotspots.json').write_text(json.dumps({'grid': 32, 'hotspots': hotspots}))
+        for key in hotspots.keys() - {'wait'}:
+            shutil.copy(ROOT / 'cursors/mac/src/arrow.svg', src / f'{key}.svg')
         for i in ('00', '01'):
             shutil.copy(ROOT / f'cursors/mac/src/wait/{i}.svg', src / f'wait/{i}.svg')
         (src / 'wait/frames.json').write_text('{"delays_ms":[40,70]}')
@@ -164,7 +169,7 @@ def test_recovery(small, monkeypatch):
     import xcursor
 
     import pack
-    path = small / 'cursors/extra/xcursor/arrow'
+    path = small / 'cursors/extra/xcursor/wait'
     data = path.read_bytes()
     assert [struct.unpack_from('<I', data, struct.unpack_from('<I', data, i)[0]+32)[0]
             for i in (24, 36)] == [40, 70]
@@ -199,7 +204,8 @@ def test_recovery(small, monkeypatch):
     manifest = read(small / 'pack/manifest.json')
     assert manifest['defaults']['cursor_theme'] == 'extra'
     assert {'name': 'extra', 'folder': 'cursors/extra/xcursor', 'licence': 'LICENSE', 'status': 'hand-authored'} in manifest['themes']
-    assert [a['source'] for a in manifest['assets'] if a.get('theme') == 'extra'] == ['cursors/extra/xcursor/arrow']
+    assert sorted(a['source'] for a in manifest['assets'] if a.get('theme') == 'extra') == sorted(
+        f'cursors/extra/xcursor/{key}' for key in read(small / 'cursors/names.json'))
     run(small, sys.executable, 'tools/pack.py', 'check')
 
 
@@ -339,7 +345,7 @@ def test_rebuild_only_renders_changed_frames(small, monkeypatch):
     assert len(calls) == 5
     calls.clear()
     pack.pack(small)
-    assert len(calls) == 3 * 2 * 5
+    assert len(calls) == 3 * (24 + 2) * 5  # Each theme has 24 static drawings and two wait frames.
 
 
 def test_windows_pixel_centres():

@@ -152,7 +152,8 @@ def test_new_pair_keeps_seed_coverage():
 def test_current_boundaries():
     from reconcile_paths import PathMap
     paths = PathMap.load(MAP)
-    for name in ('cursors/names.json', 'cursors/themes.json', 'cursors/windows-11/new', 'cursors/mac/new'):
+    for name in ('cursors/names.json', 'cursors/themes.json', 'cursors/windows-11/new', 'cursors/mac/new',
+                 'cursors/extra/src/arrow.svg', 'cursors/linux/windows/arrow.cur'):
         assert paths.to_os(name) is None
         with pytest.raises(ValueError):
             paths.to_brand('resources/' + name)

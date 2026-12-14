@@ -57,6 +57,9 @@ class PathMap:
                 raise ValueError(f'protected path outside map: {name}')
 
     def excluded(self, name):
+        # Only loose cursor files have counterparts in the OS seed.
+        if name.startswith('cursors/') and name.count('/') > 1:
+            return True
         return any(name == local or name.startswith(local + '/') for local in self.local_only)
 
     def translate(self, name, *, reverse):
