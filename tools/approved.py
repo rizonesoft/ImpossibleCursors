@@ -11,6 +11,7 @@ import gallery
 import icon_engine as engine
 import os_probe
 import polish
+import promote
 import render
 import score
 from playwright.sync_api import sync_playwright
@@ -41,7 +42,6 @@ def export(name, size, drawings, png, fingerprint):
 
 def reports(spec, keys):
     remaining = set(keys)
-    batch = {}
     for key, data in score.batch(spec, list(keys)):
         if key not in remaining:
             raise ValueError(f'{key}: duplicate or unexpected score')
@@ -49,10 +49,9 @@ def reports(spec, keys):
         report = engine.parse(data)
         if report.get("name") != key:
             raise ValueError(f"{key}: wrong score identity")
-        batch[key] = report
+        yield key, report
     if remaining:
         raise ValueError(f'missing scores: {sorted(remaining)}')
-    return batch
 
 
 def measured(key, points):
@@ -84,9 +83,13 @@ def measured(key, points):
     failed = []
     for name in polish.MECHANICAL:
         point = points[name]
-        for result in (point, *point.get('measurements', {}).values()):
-            if result['status'] not in ('pass', 'fail'):
-                raise ValueError(f'{key}: {name} not measured')
+        if name not in ('contrast', 'distance'):
+            errors = point.get('errors')
+            if (not isinstance(errors, list) or type(point.get('value')) is not int
+                    or point['value'] != len(errors) or point.get('operator') != '=='
+                    or type(point.get('threshold')) is not int or point['threshold'] != 0
+                    or point.get('status') != ('fail' if errors else 'pass')):
+                raise ValueError(f'{key}: inconsistent {name} error count')
         if point['status'] == 'fail':
             failed.append(name)
     return failed
@@ -156,14 +159,23 @@ def check_notes(row, failed, following=()):
         raise ValueError('catalogue row exceeds 120 characters')
     key = row.split('|')[3].strip()
     notes = [row]
+    scored = False
+    prefix = f'| + | {key} | '
+    count = len(polish.POINTS)
     for line in following:
-        if not line.startswith(f'| + | {key} |'):
+        if not line.startswith(prefix.rstrip()):
             break
         if len(line) > 120:
             raise ValueError('catalogue continuation exceeds 120 characters')
-        if not re.fullmatch(rf'\| \+ \| {re.escape(key)} \| (?:\| \| \[failed: [a-z0-9_,]+\]|Score [^|]+ \| \|) \|', line):
-            raise ValueError(f'{key}: malformed catalogue continuation')
-        notes.append(line)
+        body = line.removeprefix(prefix)
+        if re.fullmatch(r'\| \| \[failed: [a-z0-9_,]+\] \|', body):
+            notes.append(line)
+            continue
+        score_line = re.fullmatch(rf'Score {count}/{count} in ([1-9][0-9]*) (rounds?), attempt [1-9][0-9]* \| \| \|', body)
+        if (not score_line or scored or failed or int(score_line[1]) > polish.CAP
+                or score_line[2] != ('round' if score_line[1] == '1' else 'rounds')):
+            raise ValueError(f'{key}: malformed or contradictory catalogue continuation')
+        scored = True
     recorded = []
     for line in notes:
         marker = re.search(r'\[failed: ([a-z0-9_,]+)\] *\|$', line)
@@ -206,7 +218,7 @@ def verify(base, names, spec):
     index = cards(page)
     starts = {match[1]: match.start() for match in re.finditer(r'<article data-key="([^"]+)"', page)}
     cache = {}
-    for key, report in reports(spec, ['app_' + n for n in names]).items():
+    for key, report in reports(spec, ['app_' + n for n in names]):
         name = key[4:]
         entry, = [a for a in manifest if a['kind'] == 'icon' and a['name'] == key]
         if (entry['status'] != 'hand-authored' or entry['sizes'] != list(render.SIZES)
@@ -221,8 +233,8 @@ def verify(base, names, spec):
         if not judged:
             raise ValueError(f'{key}: current visual review required')
         failed.extend(k for k, v in judged.items() if v['status'] == 'fail')
-        row, = [line for line in guide if f'| {key} | {entry["source"]} |' in line]
-        check_notes(row, failed, guide[guide.index(row) + 1:])
+        i = promote.catalogue_position(guide, key, Path(entry['source']))
+        check_notes(guide[i - 1], failed, guide[i:])
         check_card(index, key, judged, failed)
         verdict, detail = gallery.rubric(report, judged, note, entry['status'])
         card_start = starts.get(key, -1)

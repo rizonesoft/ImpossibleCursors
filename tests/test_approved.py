@@ -298,7 +298,7 @@ def test_batch_coverage(monkeypatch):
     for returned, problem in [(keys[:1], keys[1]), (keys + keys[:1], keys[0]), (keys + ['app_paint'], 'app_paint')]:
         monkeypatch.setattr(score, 'batch', lambda spec, requested, returned=returned: [(k, json.dumps({'name': k}).encode()) for k in returned])
         with pytest.raises(ValueError, match=problem):
-            approved.reports(SPEC, keys)
+            list(approved.reports(SPEC, keys))
 
 
 def test_omitted_game(monkeypatch, capsys):
@@ -313,7 +313,7 @@ def test_wrong_score_identity(monkeypatch):
     import approved
     monkeypatch.setattr(score, 'batch', lambda spec, keys: [('app_chess', b'{"name":"app_sudoku"}')])
     with pytest.raises(ValueError, match='app_chess'):
-        approved.reports(SPEC, ['app_chess'])
+        list(approved.reports(SPEC, ['app_chess']))
 
 
 def test_continuation_shape():
@@ -328,3 +328,56 @@ def test_duplicate_request():
     import approved
     with pytest.raises(ValueError, match='chess'):
         approved.verify('a' * 40, ['chess', 'sudoku', 'chess'], SPEC)
+
+
+def test_app_table_boundary(monkeypatch):
+    import approved
+    key = 'app_perihelion'
+    lines = (REPO / 'docs/icons.md').read_text().splitlines()
+    i = next(i for i, line in enumerate(lines) if '| app_perihelion | icons/apps/' in line)
+    moved = lines[i:i+2]
+    damaged = '\n'.join(lines[:i] + lines[i+2:] + ['## Other', *moved]).encode()
+    read = gallery.read
+    monkeypatch.setattr(gallery, 'read', lambda path: damaged if str(path) == 'docs/icons.md' else read(path))
+    with pytest.raises(ValueError, match=key):
+        approved.verify('ae9b5ad23a6f4cfe22425e097d655f0849102909', ['perihelion'], SPEC)
+
+
+def test_consistent_score_notes():
+    import approved
+    row = '| Perihelion | Perihelion | app_perihelion | icons/apps/perihelion.svg | Golden planet, orbit and probe |'
+    note = '| + | app_perihelion | | | [failed: legibility] |'
+    score_line = '| + | app_perihelion | Score 13/13 in 1 round, attempt 1 | | |'
+    approved.check_notes(row, [], [score_line])
+    for extra in ([note, score_line], [score_line, note]):
+        with pytest.raises(ValueError, match='app_perihelion'):
+            approved.check_notes(row, ['legibility'], extra)
+    for extra in ([score_line, score_line], [score_line.replace('13/13', 'nonsense')],
+                  [score_line.replace('1 round', '6 rounds')]):
+        with pytest.raises(ValueError, match='app_perihelion'):
+            approved.check_notes(row, [], extra)
+
+
+def test_error_counts():
+    import approved
+    key = 'app_chess'
+    points = json.loads(next(score.batch(SPEC, [key]))[1])['points']
+    for name in ('grid', 'palette', 'profile', 'native'):
+        original = points[name]
+        for changes in ({'value': 1, 'errors': ['problem']}, {'value': False}, {'status': 'fail'},
+                        {'threshold': False}, {'errors': ['problem']}, {'operator': '>='}):
+            points[name] = original | changes
+            with pytest.raises(ValueError, match=name):
+                approved.measured(key, points)
+        points[name] = original | {'value': 1, 'errors': ['problem'], 'status': 'fail'}
+        assert approved.measured(key, points) == [name]
+        points[name] = original
+
+
+def test_streaming_reports(monkeypatch):
+    import approved
+    def batch(spec, keys):
+        yield keys[0], json.dumps({'name': keys[0]}).encode()
+        pytest.fail('second report read before first was consumed')
+    monkeypatch.setattr(score, 'batch', batch)
+    assert next(iter(approved.reports(SPEC, ['app_chess', 'app_sudoku'])))[0] == 'app_chess'
