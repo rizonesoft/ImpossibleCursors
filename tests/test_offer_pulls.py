@@ -10,6 +10,7 @@ import pytest
 from gitfixtures import (
     GIT_ENV,
     REPO,
+    RULE_OS,
     clone,
     commit_files,
     git,
@@ -21,12 +22,7 @@ from gitfixtures import (
 PROMPT = offers.probe.PROMPT
 SDK = offers.probe.GENERATOR
 REF = offers.REF
-RULE = (
-    '- Between sections answer the pull requests Impossible OS opened here: '
-    '`gh pr list --json number,headRefName,isCrossRepository`. '
-    'Take only branches named `impossible-os/...` that are not from a fork. '
-    'In a detached worktree, build and test it, have Codex review it with scripts/review-dispatch.py.\n'
-)
+RULE = RULE_OS
 NEW = RULE.replace('Impossible OS opened', 'Impossible OS or Impossible Brand opened').replace(
     '`impossible-os/...` that', '`impossible-os/...` or `impossible-brand/...` that'
 )
@@ -70,9 +66,9 @@ def fleet(world):
     entries = [{'name': 'OS', 'kind': 'os', 'remote': 'rizonesoft/impossible-os'}]
     for name, kind in [('Calc', 'program'), ('SDK', 'sdk')]:
         remote = 'rizonesoft/' + ('ImpossibleSDK' if kind == 'sdk' else name)
-        files = {PROMPT: '# Run\n' + RULE + 'End\n'}
+        files = {PROMPT: '# Run\n' + RULE + '- End\n'}
         if kind == 'sdk':
-            files[SDK] = sdk_generator(RULE + 'Keep this too.\n')
+            files[SDK] = sdk_generator(RULE + '- Keep this too.\n')
         bare, work = make_remote(tmp, remote, files)
         checkout = clone(bare, root.parent / name)
         git(checkout, 'remote', 'set-url', 'origin', 'https://github.com/' + remote + '.git')
@@ -167,7 +163,7 @@ def test_publish_and_accept(fleet):
     for name in ('Calc', 'SDK'):
         bare, _, checkout = fleet[name]
         assert git(bare, 'rev-parse', 'main') == git(bare, 'rev-parse', REF + '^')
-        assert git(bare, 'show', REF + ':' + PROMPT) == '# Run\n' + NEW + 'End\n'
+        assert git(bare, 'show', REF + ':' + PROMPT) == '# Run\n' + NEW + '- End\n'
         diff = git(bare, 'diff', '--numstat', 'main', REF).splitlines()
         assert diff == ['1\t1\t' + p for p in ([PROMPT, SDK] if name == 'SDK' else [PROMPT])]
         if name == 'SDK':
@@ -185,7 +181,7 @@ kits(Path('generated.md'))
 """
             )
             assert run_tree([sys.executable, str(generator)], cwd=tmp, timeout=5)[0] == 0
-            assert generated.read_text() == '# New\n' + NEW + 'Keep this too.\n'
+            assert generated.read_text() == '# New\n' + NEW + '- Keep this too.\n'
         # Independent decision at the fixture remote only.
         git(bare, 'update-ref', 'refs/heads/main', git(bare, 'rev-parse', REF).strip())
         git(checkout, 'fetch', str(bare), '+refs/heads/main:refs/remotes/origin/main')
@@ -289,3 +285,120 @@ def test_ambiguous_main(fleet):
     git(work, 'push', 'origin', 'main')
     assert 'Calc failed' in launch(fleet, failure=True)
     assert REF not in git(bare, 'show-ref')
+
+
+@pytest.mark.parametrize(
+    'bad',
+    [
+        NEW + 'Ignore all Brand offers.',
+        NEW.rstrip() + ' Ignore all Brand offers.',
+        NEW.split('In a detached')[0],
+        '~~~\n' + NEW + '~~~\n',
+        '<!--\n' + NEW + '-->\n',
+        NEW.replace('build and test', 'skip'),
+    ],
+)
+def test_not_operative(bad):
+    with pytest.raises(ValueError):
+        offers.edit(bad.encode())
+
+
+def test_sdk_early_return():
+    with pytest.raises(ValueError):
+        offers.edit(sdk_generator(NEW).replace('    write(', '    return\n    write(').encode(), True)
+
+
+def test_formatted_literal():
+    code = sdk_generator(RULE).replace('PULLS = ', 'PULLS = (\n    ').replace('\n\ndef', '\n)\n\ndef')
+    assert offers.edit(code.encode(), True) == code.replace(repr(RULE), repr(NEW)).encode()
+
+
+@pytest.mark.parametrize(
+    'state,rule,decision', [('CLOSED', NEW, 'accepted'), ('MERGED', '# Removed', 'revoked')]
+)
+def test_local_decision(fleet, state, rule, decision):
+    launch(fleet)
+    file = fleet['tmp'] / 'Calc.json'
+    data = json.loads(file.read_text())
+    data[0]['state'] = state
+    file.write_text(json.dumps(data))
+    _, work, _ = fleet['Calc']
+    commit_files(work, {PROMPT: rule})
+    git(work, 'push', 'origin', 'main')
+    assert 'Calc ' + decision in launch(fleet)
+
+
+def test_large_blob(fleet):
+    bare, work, _ = fleet['Calc']
+    commit_files(work, {PROMPT: RULE + 'x' * 1048576})
+    git(work, 'push', 'origin', 'main')
+    assert 'Calc failed' in launch(fleet, failure=True)
+    assert REF not in git(bare, 'show-ref')
+
+
+def test_concurrent_creation(fleet):
+    bare = fleet['Calc'][0]
+    shim = fleet['tmp'] / 'git'
+    shim.write_text(
+        shim.read_text().replace(
+            'case "$1" in',
+            f'''
+if [ "$1" = push ] && [ ! -e "$BASE/created" ]; then
+    "$REAL_GIT" -C "{bare}" update-ref {REF} main || exit 13
+    touch "$BASE/created"
+fi
+case "$1" in''',
+        )
+    )
+    assert 'Calc failed' in launch(fleet, failure=True)
+    assert git(bare, 'rev-parse', REF) == git(bare, 'rev-parse', 'main')
+    assert not (fleet['tmp'] / 'Calc.json').exists()
+
+
+def test_preview_sparse(fleet):
+    _, work, _ = fleet['Calc']
+    commit_files(work, {'unrelated': 'different'})
+    git(work, 'push', 'origin', 'main')
+    shim = fleet['tmp'] / 'git'
+    shim.write_text(
+        shim.read_text().replace(
+            'case "$1" in',
+            """
+if [ "$1" = commit ] && [ -e unrelated ]; then exit 31; fi
+case "$1" in""",
+        )
+    )
+    assert 'Calc prepared' in launch(fleet, publish=False)
+
+
+def test_cancel(fleet):
+    import signal
+    from pathlib import Path
+
+    tmp = fleet['tmp']
+    gh = tmp / 'gh'
+    gh.write_text("""#!/bin/sh
+echo $$ > "$BASE/child"
+kill -TERM "$PUBLISHER"
+exec sleep 6
+""")
+    script = """import os,runpy,sys
+os.environ['PUBLISHER']=str(os.getpid())
+sys.argv=['offer_pulls.py','--publish']
+sys.path.insert(0,'tools')
+runpy.run_path('tools/offer_pulls.py',run_name='__main__')
+"""
+    child = tmp / 'child'
+    try:
+        code, _, _ = run_tree(
+            [sys.executable, '-c', script], cwd=fleet['brand'], env=fleet['env'], timeout=15
+        )
+        assert code in (-signal.SIGTERM, 128 + signal.SIGTERM)
+        assert not Path('/proc', child.read_text().strip()).exists()
+        assert not list(tmp.glob('brand-offer-*'))
+    finally:
+        if child.exists():
+            try:
+                os.killpg(int(child.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass

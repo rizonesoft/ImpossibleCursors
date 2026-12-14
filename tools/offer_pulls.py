@@ -136,6 +136,10 @@ def refs(folder):
 def source(folder, revision, path):
     entry = git(folder, 'ls-tree', revision, '--', path)
     require(entry.startswith(('100644 blob ', '100755 blob ')), f'expected regular {path}')
+    require(
+        int(git(folder, 'cat-file', '-s', f'{revision}:{path}')) <= probe.MAX_PROMPT,
+        f'{path} exceeds 1 MiB',
+    )
     return run(folder, 'git', 'show', f'{revision}:{path}')
 
 
@@ -191,7 +195,9 @@ def verify(folder, base, head, expected):
 
 def prepare(folder, base, expected):
     tree = folder.parent / 'work'
-    git(folder, 'worktree', 'add', '-q', '--detach', str(tree), base)
+    git(folder, 'worktree', 'add', '-q', '--detach', '--no-checkout', str(tree), base)
+    git(tree, 'read-tree', 'HEAD')
+    git(tree, 'checkout-index', '--', *expected)
     for path, data in expected.items():
         target = tree / path
         require(
@@ -204,6 +210,22 @@ def prepare(folder, base, expected):
     git(tree, 'diff', '--cached', '--check')
     git(tree, 'commit', '-q', '-m', TITLE)
     return git(tree, 'rev-parse', 'HEAD')
+
+
+def create_branch(folder, head):
+    # Check the server's advertisement from this very push. Git then compares that
+    # old ID atomically when creating the ref. Never advance a concurrent branch.
+    hook = Path(git(folder, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks/pre-push'))
+    require(hook.resolve() == folder / 'hooks/pre-push', 'unexpected scratch hook path')
+    hook.parent.mkdir(exist_ok=True)
+    with hook.open('x') as script:
+        script.write(f"""#!/bin/sh
+read -r local_ref oid remote_ref old || exit 1
+[ "$oid" = "{head}" ] && [ "$remote_ref" = "{REF}" ] && [ "$old" = "{'0' * 40}" ] || exit 1
+if read -r extra; then exit 1; fi
+""")
+    hook.chmod(0o700)
+    git(folder, 'push', '--quiet', '--no-follow-tags', 'origin', head + ':' + REF)
 
 
 def offer(root, entry, publish):
@@ -223,11 +245,16 @@ def offer(root, entry, publish):
         git(folder, 'fetch', '--quiet', '--no-tags', 'origin', MAIN, *([REF] if REF in initial else []))
         require(git(folder, 'rev-parse', 'FETCH_HEAD') == base, 'main changed during fetch')
         pr = history(folder, remote)
+        try:
+            expected = changes(folder, base, sdk)
+        except (ValueError, SyntaxError):
+            if not pr or pr['state'] == 'OPEN':
+                raise
+            expected = None
+        if expected == {}:
+            return 'accepted ' + base
         if pr and pr['state'] == 'CLOSED':
             return 'declined ' + pr['url']
-        expected = changes(folder, base, sdk)
-        if not expected:
-            return 'accepted ' + base
         if pr and pr['state'] == 'MERGED':
             return 'revoked ' + pr['url']
         head = initial.get(REF)
@@ -243,7 +270,7 @@ def offer(root, entry, publish):
         if REF not in initial:
             check_origin(folder, remote)
             require(refs(folder) == initial, 'remote changed before push')
-            git(folder, 'push', '--quiet', '--no-follow-tags', 'origin', head + ':' + REF)
+            create_branch(folder, head)
         require(refs(folder) == {MAIN: base, REF: head}, 'remote changed before PR creation')
         pr = history(folder, remote)
         if not pr:
@@ -315,8 +342,15 @@ def main():
     return int(bool(failed))
 
 
-if __name__ == '__main__':
+def worker():
     try:
         sys.exit(main())
     except (ValueError, OSError, probe.NotMet) as exc:
         sys.exit(str(exc) if isinstance(exc, OfferError) else 'cannot read registry')
+
+
+if __name__ == '__main__':
+    # The supervisor owns scratch so cancellation reaps the worker tree first.
+    with tempfile.TemporaryDirectory(prefix='brand-offer-run-') as parent:
+        tempfile.tempdir = parent
+        sys.exit(probe.supervise(worker, 3600))

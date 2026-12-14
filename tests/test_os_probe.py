@@ -839,7 +839,7 @@ def test_negative_brand_mention(world):
 def test_sdk_requires_effective_template(world, template):
     files = {"docs/unattended-prompt.md": RULE_BRAND}
     if template:
-        files["tools/new_app.py"] = 'PULLS = ' + repr(RULE_BRAND if template == "unused" else template) + '\n'
+        files["tools/new_app.py"] = 'PULLS = ' + repr(RULE_BRAND) if template == "unused" else sdk_generator(template)
     bare, _ = make_remote(world["tmp"], "rizonesoft/SDK", files)
     clone(bare, world["brand"].parent / "SDK")
     write_consumers(world, [{"name": "SDK", "kind": "sdk", "remote": "rizonesoft/SDK"}])
