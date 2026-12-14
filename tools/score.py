@@ -211,7 +211,9 @@ def reason_label(values, width):
         if len(label) + width <= 120:
             return label
     link = f'{number} [reason](../icons/rejections.json)'
-    return link if len(link) + width <= 120 else number
+    if len(link) + width <= 120:
+        return link
+    return f'{number} [reason][rejections]'
 
 
 def rejection_points(values):

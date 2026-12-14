@@ -25,12 +25,15 @@ APP = 'app_nibble'
 
 @pytest.fixture
 def brand(tmp_path):
-    git(tmp_path, 'clone', '-q', '--shared', str(REPO), 'Brand')
+    # Materialize the last pre-rejection inventory, even after real rejections land.
+    git(tmp_path, 'clone', '-q', '--shared', '--no-checkout', str(REPO), 'Brand')
     root = tmp_path / 'Brand'
-    for folder in ['tools', 'icons', 'docs']:
-        shutil.copytree(
-            REPO / folder, root / folder, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__')
-        )
+    git(root, 'read-tree', 'f8c827dd54f11ffa3b78dfe6faabd552737f2750')
+    git(root, 'checkout-index', '--all')
+    shutil.copytree(
+        REPO / 'tools', root / 'tools', dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__')
+    )
+    shutil.copy2(REPO / 'icons/fingerprints.json', root / 'icons')
     return root
 
 
@@ -57,7 +60,9 @@ def test_refuse(brand):
         ('missing', 'x', 'finished'),
         ('floor', 'x', 'finished'),
     ]:
+        specific = targets(brand, key)
         reject(brand, reason, key, message)
+        assert targets(brand, key) == specific
         assert targets(brand) == before
     (brand / 'tools/brand-revision').write_text('0' * 40 + '\n')
     reject(brand, 'No contrast', error='Impossible Brand')
@@ -145,6 +150,8 @@ reject.run('app_nibble', 'Small numbers')
     command(brand, 'tools/interrupt.py', error='interrupted ledger')
     partial = targets(brand, APP)
     assert {k for k in partial if partial[k] != before[k]} == {LEDGER}
+    command(brand, ENGINE, 'score', APP, error='interrupted')
+    assert targets(brand, APP) == partial
     reject(brand, 'Different', APP, 'interrupted')
     assert targets(brand, APP) == partial
     reject(brand, 'Small numbers', APP)
@@ -204,3 +211,54 @@ def test_lost_ledger(draft):
     guide.write_text(guide.read_text().replace('sample.svg | T1', 'sample.svg | Rejected R1 Too pale'))
     with pytest.raises(ValueError, match='missing rejection'):
         publisher.check_table(draft)
+
+
+def test_invalid_owner(brand):
+    status = result(brand, STATUS)
+    status[KEY] = None
+    (brand / STATUS).write_text(json.dumps(status))
+    before = targets(brand)
+    reject(brand, 'Unreadable', error='invalid status')
+    assert targets(brand) == before
+
+
+def test_imported_copy(brand):
+    (brand / 'tools/brand-revision').write_text('0' * 40 + '\n')
+    (brand / 'tools/call.py').write_text("""import reject
+try:
+    reject.run('folder_closed', 'Unreadable')
+except ValueError as error:
+    raise SystemExit(str(error))
+""")
+    before = targets(brand)
+    command(brand, 'tools/call.py', error='Impossible Brand')
+    assert targets(brand) == before
+
+
+def test_long_names():
+    from pathlib import Path
+
+    import reject as rejection
+
+    for key in ('settings_privacy_security', 'settings_personalization'):
+        data = rejection.guide_row(
+            (REPO / GUIDE).read_bytes(),
+            key,
+            Path(f'icons/src/{key}.svg'),
+            ['The | separates two indistinguishable panels'],
+        )
+        _, rows, ids, _ = part_new.draft_rows(data)
+        row = rows[ids[key, False]]
+        assert 'Rejected R1 ' in row and len(row.rstrip()) <= 120
+        assert 'The' in row or 'reason]' in row
+
+
+def test_old_reference(brand):
+    from test_promote import unpack
+
+    unpack(brand, KEY, KEY)
+    (brand / LEDGER).write_text(json.dumps({KEY: ['Too pale']}))
+    prepare(brand, key=KEY, fail=None)
+    polish(brand, key=KEY)
+    promote(brand, KEY)
+    assert result(brand, STATUS)[KEY]['status'] == 'generated'

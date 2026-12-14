@@ -15,7 +15,7 @@ import reconcile
 
 STATUS = 'icons/status.json'
 PACK = 'pack/manifest.json'
-PENDING = 'build/promotion.json'
+PENDING = render.TRANSITION
 TARGETS = (GUIDE, PACK, STATUS)
 
 
@@ -49,9 +49,9 @@ def check_table(root):
         require(key in expected, f'non-draft: {key}')
         filename = expected.pop(key)
         label = rows[i].split('|')[3].strip()
+        # Original drafts keep their request reference until the next rejection.
         if label.startswith('Rejected R'):
             require(key in reasons, f'{key}: missing rejection history')
-        if key in reasons:
             expected_label = score.reason_label(reasons[key], len(rows[i].rstrip()) - len(label))
             require(label == expected_label, f'{key}: wrong rejection reason')
         actual = rows[i].split('|')[2].split(' [5: ', 1)[0].strip()
@@ -237,7 +237,7 @@ def finish(key, snapshot):
 
 def run(key):
     require(render.NAME.fullmatch(key + '.svg') and '.' not in key, f'invalid icon name: {key}')
-    with render.render_lock():
+    with render.render_lock(resume=True):
         render.checked(engine.ROOT / 'build/contract.lock')
         with contract.pinned(engine.ROOT) as snapshot:
             finish(key, snapshot)

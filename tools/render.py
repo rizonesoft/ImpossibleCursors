@@ -357,8 +357,11 @@ def previous_outputs(out, adopt=False):
     return set(pngs), upgrade
 
 
+TRANSITION = 'build/promotion.json'
+
+
 @contextmanager
-def render_lock(root=None):
+def render_lock(root=None, *, resume=False):
     """Serialize the complete transaction, including post-exchange verification."""
     directory = os.open(root or ROOT, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -366,6 +369,8 @@ def render_lock(root=None):
             fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError('another render is running in this checkout') from None
+        if not resume and checked((root or ROOT) / TRANSITION, root).exists():
+            raise ValueError('resume interrupted promotion or rejection first')
         yield
     finally:
         os.close(directory)

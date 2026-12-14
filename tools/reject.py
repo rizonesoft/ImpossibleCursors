@@ -38,7 +38,7 @@ def apply(key, reason, snapshot):
     if marker is not None:
         promote.recover(key, marker, targets, operation)
     before = {k: read(k) for k in targets}
-    status = engine.parse(before[STATUS], STATUS)
+    status = engine.ownership(root)
     previous = status.get(key, {}).get('status')
     require(previous in ('generated', 'hand-authored'), f'{key}: reject requires a finished icon')
     baseline = promote.pack_state(root, targets)
@@ -73,7 +73,8 @@ def apply(key, reason, snapshot):
 def run(key, reason):
     require(render.NAME.fullmatch(key + '.svg') and '.' not in key, f'invalid icon name: {key}')
     require(reason.strip() and reason.isprintable(), 'expected a printable, nonblank reason')
-    with render.render_lock():
+    part_new.require_checkout('reject icons in Impossible Brand')
+    with render.render_lock(resume=True):
         render.checked(engine.ROOT / 'build/contract.lock')
         with contract.pinned(engine.ROOT) as snapshot:
             apply(key, reason, snapshot)
