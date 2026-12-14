@@ -41,13 +41,11 @@ def git(repo, *args, optional=False, index=None, data=None, private_history=Fals
         ]
     }
     env.update(GIT_NO_REPLACE_OBJECTS='1', GIT_NO_LAZY_FETCH='1', GIT_TERMINAL_PROMPT='0')
+    operation = next(a for a in args if not a.startswith('-'))
     if private_history:
         # Reference transactions in the private bare cache use its own hooks.
         # Consumer operations keep the developer's complete Git configuration.
-        count = int(env.get('GIT_CONFIG_COUNT') or 0)
-        env['GIT_CONFIG_COUNT'] = str(count + 1)
-        env[f'GIT_CONFIG_KEY_{count}'] = 'core.hooksPath'
-        env[f'GIT_CONFIG_VALUE_{count}'] = str(repo / 'hooks')
+        args = ('-c', f'core.hooksPath={repo / "hooks"}', *args)
     if index:
         env['GIT_INDEX_FILE'] = str(index)
     if 'commit' in args and '--only' in args:
@@ -80,7 +78,7 @@ def git(repo, *args, optional=False, index=None, data=None, private_history=Fals
             output.seek(0)
             return output.read()
     if not optional:
-        raise ValueError(f'Brand git {next(a for a in args if not a.startswith("-"))} failed')
+        raise ValueError(f'Brand git {operation} failed')
 
 
 # The copied launcher must work before the pinned modules are available.

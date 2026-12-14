@@ -1404,7 +1404,7 @@ def test_cancel_upgrade(tmp_path, history, cancel):
     wrapper = tmp_path / 'git'
     wrapper.write_text(
         f"""#!/bin/sh
-if [ "$3" = fetch ]; then
+if [ "$3" = fetch ] || [ "$5" = fetch ]; then
     echo partial > "$2/incomplete-pack"
     sleep 30 &
     echo "$$ $!" > "{marker}.new"
@@ -1917,7 +1917,8 @@ def test_sha256_consumer_sync(tmp_path, history):
     invoke(app, 'sync', parent, error='expected full Brand commit')
 
 
-def test_private_reference_hooks(tmp_path, history):
+@pytest.mark.parametrize('via_alias', [False, True])
+def test_private_reference_hooks(tmp_path, history, via_alias):
     from brand_run import REMOTE
 
     source, first, target, _ = history
@@ -1946,13 +1947,25 @@ exit 0
         'GIT_CONFIG_VALUE_1': str(hooks),
         'HOOK_LOG': str(log),
     }
+
+    def launch(*args, error=None):
+        if not via_alias:
+            return invoke(app, *args, env=env, error=error)
+        code, out, err = run_tree(
+            ['git', '-c', f'core.hooksPath={hooks}', '-c', 'alias.brand=!python3 brand_run.py', 'brand', *args],
+            cwd=app,
+            env=os.environ | GIT_ENV | env | {'GIT_ALLOW_PROTOCOL': 'file', 'GIT_CONFIG_COUNT': '1'},
+            timeout=150,
+        )
+        assert code == 0 if error is None else code and error in out + err, (out, err)
+
     prior = head(app)
-    invoke(app, 'draft', 'printer', '--needed-by', 'T1', env=env)
+    launch('draft', 'printer', '--needed-by', 'T1')
     assert not log.exists()
     commit_files(app, {'note': 'before sync'})
     base = head(app)
     assert base != prior
-    invoke(app, 'sync', target, env=env, error='commit failed')
+    launch('sync', target, error='commit failed')
     assert log.read_text().splitlines() == ['main']
     assert head(app) == base and not git(app, 'status', '--short')
     assert not (app / '.git/index.lock').exists()
