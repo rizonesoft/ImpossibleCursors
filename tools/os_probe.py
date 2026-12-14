@@ -494,6 +494,7 @@ def independent_note(token):
                     r"colourful|colorful|light|dark|pastel|muted|bright|vibrant|transparent|opaque|"
                     r"watercolou?r|ink|oil|charcoal|pencil|acrylic|digital|vector|pastel|gouache|"
                     r"graphite|tempera|mixed|media|pixel|chalk|paper|wood|glass|metal|steel|"
+                    r"ivory|pearl|porcelain|marble|ebony|jade|onyx|sand|cream|beige|coral|indigo|"
                     r"copper|brass|aluminium|aluminum|tin|platinum|chrome|iron|nickel|titanium|stone|clay|ceramic|fabric|silk|bronze|gold|silver|leather|wax|resin|"
                     r"hand(?:drawn|painted|crafted|lettered|made|carved|cut|rendered|designed)?|digitally|manually|computer|stained|brushed|painted|drawn|illustrated|"
                     r"rendered|designed|crafted|lettered|made|animated)")
@@ -548,7 +549,7 @@ def local_step(clause):
                     r"(?: (?:[a-z_+-]+(?:/[\w+-]+)+|[a-z]{2,5}|local time|[a-z]+ (?:standard |daylight )?time|utc[+-]\d{1,2}))?$", "", clause)
     clause = re.sub(r" (?:in the )?(?:morning|afternoon|evening|night)s?$", "", clause)
     weekday = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?"
-    clause = re.sub(rf" on {weekday}$", "", clause)
+    clause = re.sub(rf" on (?:{weekday}|weekday[s]?|weekend[s]?)$", "", clause)
     clause = re.sub(rf" (?:(?:on|every|each) )?{weekday}(?:(?:, (?:and )?| and | or ){weekday})+$",
                     "", clause)
     clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
@@ -569,11 +570,20 @@ def local_step(clause):
                        "instead", "excluding", "skip", "disable", "ignore", "only", "and", "or",
                        "disabled", "off", "suspended", "blocked", "omitting", "bypassing"} for arg in args):
             return False
+        # An assertion or validation directive must not turn into a list
+        # of apparent directory names. Explicit paths retain their meaning.
+        bare = {arg for arg in args if re.fullmatch(r"[a-z]+", arg)}
+        if len(bare) > 1 and bare.intersection({
+            "assertion", "assertions", "validation", "checks", "safeguards", "requirements",
+            "failures", "errors", "permissions", "approval", "reviews", "review", "policy",
+            "skipping", "ignoring", "disabling", "suppressing", "overriding", "excluding",
+        }):
+            return False
         for arg in args:
             if arg.startswith("-"):
                 if not re.fullmatch(r"-q+|-v+|--quiet|--verbose", arg):
                     return False
-            elif not re.fullmatch(r"[\w./][\w./ -]*", arg):
+            elif not re.fullmatch(r"[\w./][\w./ +@-]*", arg):
                 return False
         return True
     if re.search(r"(?:^|\s)-", clause):
@@ -647,6 +657,8 @@ def local_step(clause):
             "accessibility", "internationalization", "localization", "keyboard", "navigation", "color", "contrast",
             "clipboard", "copy", "paste", "pasteboard", "drag", "drop", "input", "mouse", "touch",
             "audio", "media", "text", "graphics", "editor", "file", "picker", "window", "layout", "printing",
+            "unicode", "ascii", "utf", "utf-8", "utf-16", "utf8", "normalization", "grapheme", "emoji",
+            "language", "locale", "internationalisation", "localisation", "bidi", "bidirectional", "string",
             "serialization", "deserialization", "serialisation", "deserialisation", "roundtrip", "encoding",
             "decoding", "parser", "parsing", "formatting", "conversion", "migration", "storage", "schema",
             "validation", "authentication", "authorization", "routing", "transport", "protocol", "filesystem",

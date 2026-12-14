@@ -1066,3 +1066,23 @@ def test_pytest_prose_is_not_a_directory_list(tail):
 def test_quoted_paths_and_local_workflows(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('mode', ['ignoring', 'skipping', 'disabling', 'omitting', 'bypassing', 'without'])
+@pytest.mark.parametrize('check', ['assertions', 'validation', 'checks'])
+def test_pytest_prose_describing_safeguards(mode, check):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun pytest ' + mode + ' ' + check + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Ivory icons by Impossible Brand.',
+    'Run tests every 15 minutes on weekdays.',
+    'Run checks every 90 seconds on weekends.',
+    'Run pytest tests/unit+integration.',
+    'Run pytest tests/c++.',
+    'Run the Unicode tests.',
+])
+def test_independent_calendar_path_and_encoding(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
