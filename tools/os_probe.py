@@ -21,6 +21,7 @@ of 3 seconds and the time left, and every git call runs in its own process group
 timeout.
 """
 import argparse
+import ast
 import ctypes
 import datetime
 import io
@@ -42,7 +43,12 @@ OS_REMOTE = "rizonesoft/impossible-os"
 CONTRACT = "docs/design/brand-contract.json"
 PROMPT = "docs/unattended-prompt.md"
 RULE = "Take only branches named"
-BRAND_PREFIX = "impossible-brand/"
+PULL_SOURCE = "- Between sections answer the pull requests Impossible OS"
+OS_ONLY = "Impossible OS opened here"
+BOTH = "Impossible OS or Impossible Brand opened here"
+OS_BRANCH = "`impossible-os/...`"
+BOTH_BRANCHES = OS_BRANCH + " or `impossible-brand/...`"
+GENERATOR = "tools/new_app.py"
 DEADLINE_SECONDS = 7.5  # the probe's own clock; the watchdog in main() ends the process at WATCHDOG_SECONDS
 WATCHDOG_SECONDS = 8.0
 CALL_SECONDS = 3.0
@@ -389,19 +395,70 @@ def consumer_checkout(root, entry, clock=None):
     return (checkout, url), None
 
 
+def pull_rule(text):
+    """Recognize the operative invitation and the same-repository restriction together."""
+    candidates = [line for line in text.splitlines()
+                  if RULE in line or line.startswith(PULL_SOURCE) or "impossible-brand/" in line]
+    if len(candidates) != 1:
+        raise ValueError("expected exactly one pull rule")
+    line = candidates[0]
+    for source, branches in ((OS_ONLY, OS_BRANCH), (BOTH, BOTH_BRANCHES)):
+        prefix = PULL_SOURCE.replace("Impossible OS", source)
+        clause = f"{RULE} {branches} that are not from a fork."
+        listing = ": `gh pr list --json number,headRefName,isCrossRepository`. "
+        if (line.startswith((prefix + ". " + clause, prefix + listing + clause))
+                and line.count(RULE) == 1 and line.count("impossible-brand/") == int(source == BOTH)):
+            return line, source == BOTH
+    raise ValueError("unrecognized pull rule")
+
+
+def sdk_pulls(source):
+    """Read the literal appended by kits() without executing consumer code."""
+    tree = ast.parse(source)
+    (target,) = [node for node in ast.walk(tree) if isinstance(node, ast.Name)
+                 and node.id == "PULLS" and isinstance(node.ctx, ast.Store)]
+    (assignment,) = [node for node in tree.body if isinstance(node, ast.Assign) and node.targets == [target]]
+    (kits,) = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "kits"]
+    for statement in kits.body:
+        if not isinstance(statement, ast.Expr) or not isinstance(statement.value, ast.Call):
+            continue
+        call = statement.value
+        if (isinstance(call.func, ast.Name) and call.func.id == "write" and len(call.args) == 2
+                and isinstance(call.args[0], ast.Name) and call.args[0].id == "prompt"
+                and isinstance(call.args[1], ast.BinOp) and isinstance(call.args[1].op, ast.Add)
+                and isinstance(call.args[1].right, ast.Name) and call.args[1].right.id == "PULLS"
+                and isinstance(assignment.value, ast.Constant) and isinstance(assignment.value.value, str)):
+            return assignment.lineno, assignment.value.value
+    raise ValueError("expected kits to append PULLS to the generated prompt")
+
+
 def takes_brand_pulls(entry, root, clock):
     """None when the consumer's committed prompt takes impossible-brand/ pull requests, else the reason."""
     target, reason = consumer_checkout(root, entry, clock)
     if reason:
         return reason
     checkout, _ = target
-    text = show(checkout, f"refs/remotes/origin/main:{PROMPT}", clock)
+    revision = "refs/remotes/origin/main"
+    if entry["kind"] == "sdk":
+        code, data = run_git(["rev-parse", "--verify", revision + "^{commit}"], checkout, CALL_SECONDS, clock)
+        if code:
+            return "no origin/main"
+        revision = data.decode().strip()
+    text = show(checkout, f"{revision}:{PROMPT}", clock)
     if text is None:
         return f"origin/main has no {PROMPT}"
-    for line in text.decode("utf-8", errors="replace").splitlines():
-        if RULE in line and BRAND_PREFIX in line:
-            return None
-    return "its pull rule does not name impossible-brand/"
+    try:
+        if not pull_rule(text.decode())[1]:
+            return "its pull rule does not name impossible-brand/"
+        if entry["kind"] == "sdk":
+            source = show(checkout, f"{revision}:{GENERATOR}", clock)
+            if not source or not pull_rule(sdk_pulls(source.decode())[1])[1]:
+                return "SDK generator does not emit the Brand pull rule"
+    except (ValueError, SyntaxError, RecursionError):
+        if BOTH not in text.decode(errors="replace"):
+            return "its pull rule does not name impossible-brand/"
+        return "could not verify the Brand pull rule"
+    return None
 
 
 def probe_pulls(root, kind, clock):

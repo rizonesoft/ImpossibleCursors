@@ -13,6 +13,7 @@ from gitfixtures import (
     git,
     run_probe,
     run_tree,
+    sdk_generator,
 )
 
 PROGRAMS = [
@@ -75,6 +76,8 @@ def sibling(brand, name, kind='program', prompt=RULE_BRAND, app=None):
     git(brand, 'init', '-q', '-b', 'main', str(folder))
     git(folder, 'remote', 'add', 'origin', 'https://github.com/' + record(name, kind)['remote'] + '.git')
     files = {'docs/unattended-prompt.md': prompt}
+    if kind == 'sdk':
+        files['tools/new_app.py'] = sdk_generator(prompt)
     if kind == 'program':
         files['app.json'] = (
             json.dumps({'name': name, 'label': name, 'version': '0.0.0', 'tier': 1, 'opens': [], 'needs': []})

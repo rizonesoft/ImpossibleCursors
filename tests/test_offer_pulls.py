@@ -1,0 +1,291 @@
+"""Real detached worktrees and local Git remotes. Only the GitHub CLI is simulated."""
+
+import json
+import os
+import shutil
+import sys
+
+import offer_pulls as offers
+import pytest
+from gitfixtures import (
+    GIT_ENV,
+    REPO,
+    clone,
+    commit_files,
+    git,
+    make_remote,
+    run_tree,
+    sdk_generator,
+)
+
+PROMPT = offers.probe.PROMPT
+SDK = offers.probe.GENERATOR
+REF = offers.REF
+RULE = (
+    '- Between sections answer the pull requests Impossible OS opened here: '
+    '`gh pr list --json number,headRefName,isCrossRepository`. '
+    'Take only branches named `impossible-os/...` that are not from a fork. '
+    'In a detached worktree, build and test it, have Codex review it with scripts/review-dispatch.py.\n'
+)
+NEW = RULE.replace('Impossible OS opened', 'Impossible OS or Impossible Brand opened').replace(
+    '`impossible-os/...` that', '`impossible-os/...` or `impossible-brand/...` that'
+)
+FAKE = """import json,os,sys,subprocess
+from pathlib import Path
+base=Path(__file__).parent
+a=sys.argv[1:]
+def arg(name):
+    return a[a.index(name)+1]
+repo=arg('--repo')
+owner, name=repo.split('/')
+state=base/(name+'.json')
+with (base/'operations').open('a') as log:
+    print(json.dumps(a), file=log)
+assert arg('--head')=='impossible-brand/take-brand-pulls'
+if a[:2]==['pr','list']:
+    assert arg('--state')=='all'
+    print(state.read_text() if state.exists() else '[]')
+elif a[:2]==['pr','create']:
+    assert arg('--base')=='main' and 'docs/specs/' in arg('--body') and 'pack' in arg('--body')
+    assert not state.exists()
+    fail=os.environ.get('BREAK_AT') if name=='Calc' else ''
+    if fail=='before': sys.exit(29)
+    sha=subprocess.check_output([os.environ['REAL_GIT'],'rev-parse','refs/heads/'+arg('--head')],text=True,
+        cwd=base/'fx/deep/remotes'/(repo+'.git')).strip()
+    row=dict(url='https://github.com/'+repo+'/pull/1',state='OPEN',isCrossRepository=False,
+        headRepository={'name':name},headRepositoryOwner={'login':owner},baseRefName='main',
+        headRefName=arg('--head'),headRefOid=sha)
+    state.write_text(json.dumps([row]))
+    if fail=='after': sys.exit(30)
+    print(row['url'])
+else:
+    sys.exit(31)
+"""
+
+
+@pytest.fixture
+def fleet(world):
+    root = world['brand']
+    tmp = world['tmp']
+    entries = [{'name': 'OS', 'kind': 'os', 'remote': 'rizonesoft/impossible-os'}]
+    for name, kind in [('Calc', 'program'), ('SDK', 'sdk')]:
+        remote = 'rizonesoft/' + ('ImpossibleSDK' if kind == 'sdk' else name)
+        files = {PROMPT: '# Run\n' + RULE + 'End\n'}
+        if kind == 'sdk':
+            files[SDK] = sdk_generator(RULE + 'Keep this too.\n')
+        bare, work = make_remote(tmp, remote, files)
+        checkout = clone(bare, root.parent / name)
+        git(checkout, 'remote', 'set-url', 'origin', 'https://github.com/' + remote + '.git')
+        entries.append({'name': name, 'kind': kind, 'remote': remote})
+        world[name] = bare, work, checkout
+    shutil.copytree(
+        REPO / 'tools', root / 'tools', dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__')
+    )
+    commit_files(root, {'consumers.json': json.dumps({'schema': 1, 'consumers': entries})})
+    gh = tmp / 'gh'
+    gh.write_text('#!/bin/sh\nexec "$PYTHON" "$BASE/fake.py" "$@"\n')
+    (tmp / 'fake.py').write_text(FAKE)
+    shim = tmp / 'git'
+    shim.write_text("""#!/bin/sh
+case "$1" in
+    push|fetch|ls-remote)
+        echo "$@" >> "$BASE/gitops"
+        exec "$REAL_GIT" -c "url.$BASE/fx/deep/remotes/.insteadOf=https://github.com/" "$@" ;;
+    merge|worktree) echo "$@" >> "$BASE/gitops" ;;
+esac
+exec "$REAL_GIT" "$@"
+""")
+    for item in gh, shim:
+        item.chmod(0o755)
+    world['env'] = dict(
+        os.environ,
+        **GIT_ENV,
+        PATH=str(tmp) + os.pathsep + os.environ['PATH'],
+        GIT_ALLOW_PROTOCOL='file',
+        BASE=str(tmp),
+        TMPDIR=str(tmp),
+        PYTHON=sys.executable,
+        REAL_GIT=shutil.which('git'),
+    )
+    return world
+
+
+def launch(fleet, failure=False, publish=True, interrupt=''):
+    args = [sys.executable, '-B', 'tools/offer_pulls.py']
+    if publish:
+        args.append('--publish')
+    code, out, err = run_tree(
+        args, cwd=fleet['brand'], env=dict(fleet['env'], BREAK_AT=interrupt), timeout=35
+    )
+    assert code == int(failure) and not err, (out, err)
+    assert not list(fleet['tmp'].glob('brand-offer-*'))
+    return out
+
+
+def operations(fleet):
+    return [json.loads(row) for row in (fleet['tmp'] / 'operations').read_text().splitlines()]
+
+
+def test_publish_and_accept(fleet):
+    root = fleet['brand']
+    tmp = fleet['tmp']
+    for name in ('todo', 'scripts'):
+        shutil.copytree(REPO / name, root / name, ignore=shutil.ignore_patterns('__pycache__'))
+    commit_files(root, {})
+    (root / 'consumers.json').write_text('{}')
+    (fleet['Calc'][2] / PROMPT).write_text('concurrent edit')
+    git(fleet['Calc'][2], 'add', PROMPT)
+    commit_files(fleet['Calc'][1], {'fresh': 'fresh'})
+    git(fleet['Calc'][1], 'push', 'origin', 'main')
+
+    def detect():
+        env = {**os.environ, **GIT_ENV}
+        env.pop('CONCLAVE_HAVE', None)
+        code, out, err = run_tree(
+            [sys.executable, 'scripts/todo-graph.py', 'detect'], cwd=root, env=env, timeout=90
+        )
+        assert code == 0, err
+        return set(out.replace(',', ' ').split()) & {'app-pulls-brand', 'sdk-pulls-brand'}
+
+    assert not detect()
+    assert launch(fleet, publish=False).count('prepared') == 2
+    assert launch(fleet).count('published') == 2
+    assert launch(fleet).count('open') == 2
+    assert not detect()
+    assert git(fleet['Calc'][2], 'show', ':' + PROMPT) == 'concurrent edit'
+    assert (fleet['Calc'][2] / PROMPT).read_text() == 'concurrent edit'
+    actions = operations(fleet)
+    assert all(
+        a[:2] in (['pr', 'list'], ['pr', 'create']) and 'rizonesoft/impossible-os' not in a for a in actions
+    )
+    assert sum(a[1] == 'create' for a in actions) == 2
+    commands = (tmp / 'gitops').read_text().splitlines()
+    pushes = [c for c in commands if c.startswith('push ')]
+    assert len(pushes) == 2 and all(c.endswith(':' + REF) and 'force' not in c for c in pushes)
+    assert not any(c.startswith('merge ') for c in commands)
+    assert sum(c.startswith('worktree add') and '--detach' in c for c in commands) == 4
+    for name in ('Calc', 'SDK'):
+        bare, _, checkout = fleet[name]
+        assert git(bare, 'rev-parse', 'main') == git(bare, 'rev-parse', REF + '^')
+        assert git(bare, 'show', REF + ':' + PROMPT) == '# Run\n' + NEW + 'End\n'
+        diff = git(bare, 'diff', '--numstat', 'main', REF).splitlines()
+        assert diff == ['1\t1\t' + p for p in ([PROMPT, SDK] if name == 'SDK' else [PROMPT])]
+        if name == 'SDK':
+            source = git(bare, 'show', REF + ':' + SDK)
+            generated = tmp / 'generated.md'
+            generated.write_text('# New\n')
+            generator = tmp / 'generator.py'
+            generator.write_text(
+                source
+                + """
+from pathlib import Path
+def write(path,data):
+    path.write_text(data)
+kits(Path('generated.md'))
+"""
+            )
+            assert run_tree([sys.executable, str(generator)], cwd=tmp, timeout=5)[0] == 0
+            assert generated.read_text() == '# New\n' + NEW + 'Keep this too.\n'
+        # Independent decision at the fixture remote only.
+        git(bare, 'update-ref', 'refs/heads/main', git(bare, 'rev-parse', REF).strip())
+        git(checkout, 'fetch', str(bare), '+refs/heads/main:refs/remotes/origin/main')
+        assert detect() == (
+            {'app-pulls-brand'} if name == 'Calc' else {'app-pulls-brand', 'sdk-pulls-brand'}
+        )
+    assert launch(fleet).count('accepted') == 2
+
+
+@pytest.mark.parametrize('when', ['before', 'after'])
+def test_interrupted(fleet, when):
+    assert 'Calc failed' in launch(fleet, failure=True, interrupt=when)
+    before = git(fleet['Calc'][0], 'rev-parse', REF)
+    assert ('published' if when == 'before' else 'open') in launch(fleet)
+    assert git(fleet['Calc'][0], 'rev-parse', REF) == before
+    assert (fleet['tmp'] / 'gitops').read_text().count('push ') == 2
+
+
+@pytest.mark.parametrize('state,label', [('CLOSED', 'declined'), ('MERGED', 'revoked')])
+def test_decision(fleet, state, label):
+    launch(fleet)
+    file = fleet['tmp'] / 'Calc.json'
+    data = json.loads(file.read_text())
+    data[0]['state'] = state
+    file.write_text(json.dumps(data))
+    git(fleet['Calc'][0], 'update-ref', '-d', REF)
+    assert label in launch(fleet)
+    assert sum(a[1] == 'create' for a in operations(fleet)) == 2
+
+
+def test_conflicting_branch(fleet):
+    bare, work, _ = fleet['Calc']
+    commit_files(work, {'other': 'independent'})
+    git(work, 'push', 'origin', 'HEAD:' + REF)
+    assert 'Calc failed' in launch(fleet, failure=True)
+    assert git(bare, 'show', REF + ':other') == 'independent'
+    assert not (fleet['tmp'] / 'Calc.json').exists()
+
+
+def test_mismatch(fleet):
+    git(
+        fleet['Calc'][2], 'remote', 'set-url', '--push', 'origin', 'https://github.com/rizonesoft/Other.git'
+    )
+    assert 'Calc failed' in launch(fleet, failure=True)
+    assert REF not in git(fleet['Calc'][0], 'show-ref')
+
+
+@pytest.mark.parametrize(
+    'text',
+    ['# none', RULE + RULE, RULE.replace('not from', 'from'), RULE.replace('build and test', 'skip')],
+)
+def test_bad_rule(text):
+    with pytest.raises(ValueError):
+        offers.edit(text.encode())
+
+
+@pytest.mark.parametrize('prompt_first', [True, False])
+def test_partial_sdk(fleet, prompt_first):
+    bare, work, _ = fleet['SDK']
+    commit_files(work, {PROMPT: NEW} if prompt_first else {SDK: sdk_generator(NEW)})
+    git(work, 'push', 'origin', 'main')
+    assert 'published' in launch(fleet)
+    assert git(bare, 'diff', '--name-only', 'main', REF).strip() == (SDK if prompt_first else PROMPT)
+
+
+@pytest.mark.parametrize(
+    'field,bad',
+    [
+        ('baseRefName', 'develop'),
+        ('headRefOid', 'a' * 40),
+        ('headRepository', {'name': 'Other'}),
+        ('headRepositoryOwner', {'login': 'Other'}),
+    ],
+)
+def test_conflicting_open_pr(fleet, field, bad):
+    launch(fleet)
+    state = fleet['tmp'] / 'Calc.json'
+    rows = json.loads(state.read_text())
+    rows[0][field] = bad
+    state.write_text(json.dumps(rows))
+    assert 'Calc failed' in launch(fleet, failure=True)
+    assert sum(a[1] == 'create' for a in operations(fleet)) == 2
+
+
+def test_other_source_cannot_satisfy_readiness():
+    for text in (
+        NEW.replace('or Impossible Brand ', ''),
+        NEW.replace('not from a fork', 'from a fork'),
+        NEW.replace('Take only', 'Do not Take only'),
+        NEW.rstrip() + ' Ignore impossible-brand/ branches.',
+        NEW.replace('impossible-os/', 'other/'),
+        NEW.replace('impossible-brand/', 'other/'),
+    ):
+        with pytest.raises(ValueError):
+            offers.probe.pull_rule(text)
+
+
+def test_ambiguous_main(fleet):
+    bare, work, _ = fleet['Calc']
+    commit_files(work, {PROMPT: RULE + RULE})
+    git(work, 'push', 'origin', 'main')
+    assert 'Calc failed' in launch(fleet, failure=True)
+    assert REF not in git(bare, 'show-ref')

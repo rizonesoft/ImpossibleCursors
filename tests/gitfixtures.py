@@ -10,7 +10,7 @@ REPO = Path(__file__).resolve().parents[1]
 PROBE = REPO / "tools" / "os_probe.py"
 RULE_OS = ("- Between sections answer the pull requests Impossible OS opened here. "
            "Take only branches named `impossible-os/...` that are not from a fork.\n")
-RULE_BRAND = ("- Between sections answer the pull requests Impossible OS opened here. "
+RULE_BRAND = ("- Between sections answer the pull requests Impossible OS or Impossible Brand opened here. "
               "Take only branches named `impossible-os/...` or `impossible-brand/...` that are not from a fork.\n")
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
@@ -71,3 +71,10 @@ def clone(bare, dest):
     dest.parent.mkdir(parents=True, exist_ok=True)
     git(dest.parent, "clone", "-q", str(bare), str(dest))
     return dest
+
+def sdk_generator(prompt):
+    return f"""PULLS = {prompt!r}
+
+def kits(prompt):
+    write(prompt, prompt.read_text() + PULLS)
+"""

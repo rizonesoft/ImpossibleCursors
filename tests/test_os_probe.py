@@ -21,6 +21,7 @@ from gitfixtures import (
     make_remote,
     run_probe,
     run_tree,
+    sdk_generator,
 )
 
 # locate
@@ -174,7 +175,10 @@ def test_contract_reads_origin_main_only(world):
 # consumers
 
 def add_consumer(world, name, kind, prompt):
-    bare, _ = make_remote(world["tmp"], f"rizonesoft/{name}", {"docs/unattended-prompt.md": prompt})
+    files = {"docs/unattended-prompt.md": prompt}
+    if kind == "sdk":
+        files["tools/new_app.py"] = sdk_generator(prompt)
+    bare, _ = make_remote(world["tmp"], f"rizonesoft/{name}", files)
     clone(bare, world["brand"].parent / name)
     return {"name": name, "remote": f"rizonesoft/{name}", "kind": kind, "requests": "brand.json"}
 
@@ -823,3 +827,20 @@ def test_transport_expired_before_fetch(tmp_path):
 
     with pytest.raises(os_probe.NotMet, match='git fetch failed: timeout'):
         os_probe.run_git(['fetch', 'origin'], tmp_path, 20, os_probe.Clock(0), offline=False)
+
+
+def test_negative_brand_mention(world):
+    negative = RULE_OS.replace(" that are not from a fork.", " that are not from a fork. Exclude impossible-brand/.")
+    write_consumers(world, [add_consumer(world, "Calc", "program", negative)])
+    assert run_probe(world['brand'], 'app-pulls')[0] == 1
+
+
+@pytest.mark.parametrize("template", [None, RULE_OS, "unused"])
+def test_sdk_requires_effective_template(world, template):
+    files = {"docs/unattended-prompt.md": RULE_BRAND}
+    if template:
+        files["tools/new_app.py"] = 'PULLS = ' + repr(RULE_BRAND if template == "unused" else template) + '\n'
+    bare, _ = make_remote(world["tmp"], "rizonesoft/SDK", files)
+    clone(bare, world["brand"].parent / "SDK")
+    write_consumers(world, [{"name": "SDK", "kind": "sdk", "remote": "rizonesoft/SDK"}])
+    assert run_probe(world['brand'], 'sdk-pulls')[0] == 1
