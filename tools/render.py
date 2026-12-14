@@ -508,12 +508,12 @@ def preserve_nested_previews(selected, out, stage, copied):
             os.setxattr(staged, PREVIEW_MARK, preview_digest(staged, logical, listing))
 
 
-def publish(selected, out, before, stale, updated, listing, verify_inputs, exports):
+def publish(selected, out, before, stale, updated, listing, verify_inputs, exports, *, retained=None):
     stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
     discard = True
     preserve_original = False
     try:
-        if out.exists():
+        if out.exists() and retained is None:
             replaced = set(updated) | stale | {LIST}
 
             def skip_replaced(folder, names):
@@ -582,6 +582,17 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
         palette.save(stage / LIST, listing)
         if selected != CANONICAL:
             os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, selected, listing))
+        if retained:
+            # Both inventories must already exist when the first shared inode appears.
+            os.setxattr(stage, CURSOR_PEER, cursor_pair(selected, out, stage))
+            for name, data in retained.items():
+                path = Path(name)
+                record = before[path]
+                (stage / path).parent.mkdir(exist_ok=True)
+                if (out / path).lstat().st_ctime_ns != record[-1]:
+                    raise ValueError(f'cursor changed during staging: {path}')
+                os.link(out / path, stage / path, follow_symlinks=False)
+                before[path] = (*record[:-1], sha256(data).digest())
         prepared = snapshot(stage)
         verify_inputs()
         verify_parent(selected, out)
@@ -617,7 +628,10 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
     finally:
         if discard and stage.exists():
             try:
-                shutil.rmtree(stage)
+                if retained and (stage / LIST).is_file():
+                    retire_cursor_stage(stage)
+                else:
+                    shutil.rmtree(stage)
             except OSError as exc:
                 print(f'render: cleanup needed at {stage.resolve()}: {exc}', file=sys.stderr)
 
@@ -635,6 +649,60 @@ def cursor_inputs(theme):
         raise ValueError(f'expected a registered drawn cursor theme, got {theme!r}')
     spec, _ = contract.load(ROOT)
     return pack.theme_drawings(ROOT, theme, names, spec)
+
+
+CURSOR_PEER = 'user.impossible-brand.cursor-peer'
+
+
+def cursor_pair(selected, out, stage):
+    # Directory identities survive the exchange in either order.
+    pair = sorted((st.st_dev, st.st_ino) for st in (out.stat(), stage.stat()))
+    return sha256(json.dumps([str(selected), stage.name, pair]).encode()).digest()
+
+
+def retire_cursor_stage(stage):
+    # Keep the inventory until every retained link is gone, even across a second interruption.
+    held = snapshot(stage)
+    for path in sorted(held, reverse=True):
+        if path == Path('.') or path == Path(LIST):
+            continue
+        if held[path][-1] is None:
+            (stage / path).rmdir()
+        else:
+            (stage / path).unlink()
+    (stage / LIST).unlink()
+    stage.rmdir()
+
+
+def recover_cursor_links(selected, out):
+    """Retire only a verified partial or exchanged sibling left by this publisher."""
+    if not out.is_dir():
+        return
+    for stage in out.parent.glob('.renders-*'):
+        if stage.is_symlink() or not stage.is_dir():
+            continue
+        pair = cursor_pair(selected, out, stage)
+        if not any(CURSOR_PEER in os.listxattr(p) and os.getxattr(p, CURSOR_PEER) == pair
+                   for p in (stage, out)):
+            continue
+        held = snapshot(stage)
+        if len(held) == 1:
+            stage.rmdir()
+            continue
+        listing = output_bytes(stage / LIST)
+        if os.getxattr(stage, PREVIEW_MARK) != preview_digest(stage, selected, listing):
+            raise ValueError(f'unowned interrupted preview: {stage.resolve()}')
+        files = json.loads(listing)['files']
+        folders = {Path(p).parent for p in files} | {Path('.')}
+        for path, record in held.items():
+            if record[-1] is None and path in folders or path == Path(LIST):
+                continue
+            if str(path) not in files or digest(output_bytes(stage / path)) != files[str(path)]:
+                raise ValueError(f'changed interrupted preview: {stage.resolve() / path}')
+        verify_parent(selected, out)
+        if snapshot(stage) != held or cursor_pair(selected, out, stage) != pair:
+            raise ValueError('interrupted cursor preview changed during recovery')
+        retire_cursor_stage(stage)
 
 
 def cursor_previous(selected, out, before):
@@ -675,6 +743,7 @@ def render_cursors(theme, executable):
         drawings = cursor_inputs(theme)
         selected = checked(ROOT / 'build/cursors' / theme)
         with anchored(selected) as out:
+            recover_cursor_links(selected, out)
             before = snapshot(out)
             previous, inputs = cursor_previous(selected, out, before)
             renderer = renderer_key(executable)
@@ -715,7 +784,8 @@ def render_cursors(theme, executable):
             listing = (json.dumps({'inputs': current, 'files': hashes}, sort_keys=True) + '\n').encode()
             if outputs != previous or current != inputs:
                 changed = {name: data for name, data in outputs.items() if previous.get(name) != data}
-                publish(selected, out, before, previous.keys() - outputs.keys(), changed, listing, verify, set())
+                retained = {name: data for name, data in outputs.items() if name not in changed}
+                publish(selected, out, before, set(), changed, listing, verify, set(), retained=retained)
             else:
                 verify()
                 verify_parent(selected, out)

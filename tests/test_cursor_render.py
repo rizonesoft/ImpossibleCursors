@@ -253,3 +253,46 @@ def test_converter_failure(preview, small, monkeypatch):
     with pytest.raises(ValueError, match=r'wait/01.svg.*96.*conversion stopped'):
         render.render_cursors('extra', shutil.which('rsvg-convert'))
     assert tree(preview) == before
+
+
+@pytest.mark.parametrize('operation', ['link', 'exchange', 'cleanup'])
+def test_interrupted_publication(small, preview, operation):
+    (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[51,81]}')
+    script = """import os, render, sys
+operation = sys.argv.pop()
+if operation == 'cleanup':
+    original = render.Path.unlink
+    def interrupt(path, *args, **kwargs):
+        original(path, *args, **kwargs)
+        if path.name == render.LIST:
+            os._exit(77)
+    render.Path.unlink = interrupt
+elif operation == 'link':
+    original = os.link
+    def interrupt(*args, **kwargs):
+        original(*args, **kwargs)
+        os._exit(77)
+    os.link = interrupt
+else:
+    original = render.rename_atomic
+    def interrupt(*args, **kwargs):
+        original(*args, **kwargs)
+        os._exit(77)
+    render.rename_atomic = interrupt
+sys.argv = ['render.py', '--kind', 'cursor', '--theme', 'extra']
+sys.exit(render.main())
+"""
+    code, out, err = run_tree([sys.executable, '-c', script, operation], cwd=small / 'tools')
+    assert code == 77, (out, err)
+    if operation != 'cleanup':
+        assert any(p.stat().st_nlink == 2 for p in preview.rglob('*.png'))
+    assert cli(small, '--theme', 'extra').strip() == '25 cursor drawings, 0 PNGs rendered'
+    for size in SIZES:
+        table = read(preview / str(size) / 'frames.json')
+        assert [row['delay_ms'] for row in table['wait']['frames']] == [51, 81]
+    assert all(p.stat().st_nlink == 1 for p in preview.rglob('*.png'))
+    assert not list(preview.parent.glob('.renders-*'))
+    external = small / 'external'
+    external.hardlink_to(preview / '24/arrow.png')
+    cli(small, '--theme', 'extra', error='linked')
+    assert external.samefile(preview / '24/arrow.png')
