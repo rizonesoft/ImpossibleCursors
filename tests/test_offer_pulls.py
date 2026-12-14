@@ -943,3 +943,22 @@ def test_empty_test_selection(quantity, target):
 def test_effects_regional_clock_and_verbosity(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('kind', ['empty', 'vacant', 'disabled', 'blank', 'skipped', 'dummy', 'nonexistent'])
+def test_inoperative_suite(kind):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun the ' + kind + ' test suite.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Handcrafted icons by Impossible Brand.',
+    'Handpainted illustrations by Impossible Brand.',
+    'Run tests every Monday and Friday.',
+    'Run tests on Monday, Wednesday and Friday.',
+    'Run pytest tests/null/test_parser.py.',
+    'Run pytest tests/disabled/test_options.py.',
+])
+def test_compounds_weekdays_and_test_paths(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text

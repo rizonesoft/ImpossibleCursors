@@ -491,7 +491,7 @@ def independent_note(token):
                     r"watercolou?r|ink|oil|charcoal|pencil|acrylic|digital|vector|pastel|gouache|"
                     r"graphite|tempera|mixed|media|pixel|chalk|paper|wood|glass|metal|steel|"
                     r"stone|clay|ceramic|fabric|silk|bronze|gold|silver|leather|wax|resin|"
-                    r"hand|digitally|manually|computer|stained|brushed|painted|drawn|illustrated|"
+                    r"hand(?:drawn|painted|crafted|lettered|made|carved|cut|rendered|designed)?|digitally|manually|computer|stained|brushed|painted|drawn|illustrated|"
                     r"rendered|designed|crafted|lettered|made|animated)")
         medium = (r"(?:icons?|art(?:work)?s?|assets?|logos?|cursors?|banners?|wallpapers?|"
                   r"pictograms?|graphics?|images?|illustrations?|designs?|identity|photography|photos?|"
@@ -539,6 +539,12 @@ def independent_note(token):
 def local_step(clause):
     """Accept one local action with an optional scheduling phrase."""
     pytest_command = r"(?:python3? -m )?pytest(?: (?:[\w./]+|-q+|-v+|--quiet|--verbose))*"
+    # Parse explicit paths as arguments. Directory names do not describe
+    # the operation or the quantity of tests.
+    path = r"(?:[\w.-]+/)+[\w.-]*"
+    if re.fullmatch(rf"(?:run|invoke|execute) (?:python3? -m )?pytest"
+                    rf"(?: (?:{path}|-q+|-v+|--quiet|--verbose))+", clause):
+        return True
     # Recognize test discovery paths and verbosity flags. Unknown
     # options can change whether the consumer runs its checks.
     if re.search(r"(?:^|\s)-", clause) and not re.fullmatch(
@@ -553,6 +559,9 @@ def local_step(clause):
                     r"(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?: ?[ap]m)?)"
                     r"(?: (?:[a-z_+-]+(?:/[\w+-]+)+|[a-z]{2,5}|local time|[a-z]+ (?:standard |daylight )?time|utc[+-]\d{1,2}))?$", "", clause)
     clause = re.sub(r" (?:in the )?(?:morning|afternoon|evening|night)s?$", "", clause)
+    weekday = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?"
+    clause = re.sub(rf" (?:(?:on|every|each) )?{weekday}(?:(?:, (?:and )?| and | or ){weekday})+$",
+                    "", clause)
     clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
                     r"two|three|four|five|six|seven|eight|nine|ten|\d+) )?)(?:monday|tuesday|wednesday|thursday|"
                     r"friday|saturday|sunday|weekday|weekend|day|week|month|hour|night)s?$", "", clause)
@@ -607,6 +616,9 @@ def local_step(clause):
     # The head noun can establish the local object even for newly named
     # suites. Modifiers must belong to the noun phrase, not a second clause.
     tests = re.fullmatch(r"([\w ,&-]+) (?:tests?|checks?|suites?)", target)
+    if tests and re.search(r"\b(?:empty|vacant|disabled|blank|skipped|dummy|nonexistent|missing|"
+                           r"inactive|inert|omitted|fake|stub|placeholder|mock|void|trivial|noop|no-op)\b", tests[1]):
+        return False
     if tests and not re.search(
             r"\b(?:to|from|for|before|after|while|until|unless|if|then|instead|without|of|on|"
             r"all|no|not|incoming|outside|external|contributions?|requests?|pulls?|prs?|"
