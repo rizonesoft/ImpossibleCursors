@@ -1316,7 +1316,9 @@ def test_parallel_first_fetch(tmp_path, history, monkeypatch):
     for pack, revision in zip(packs, (target, first), strict=True):
         assert (pack / 'tools/brand-revision').read_text().strip() == revision
         assert (
-            git(app / f'.git/brand-history-v3-{revision}.git', 'rev-parse', 'refs/brand-pins/' + revision).strip()
+            git(
+                app / f'.git/brand-history-v3-{revision}.git', 'rev-parse', 'refs/brand-pins/' + revision
+            ).strip()
             == revision
         )
         commit_files(app, {'note': revision, 'brand.json': json.dumps({'commit': revision, 'requests': []})})
@@ -1362,3 +1364,88 @@ def test_interrupted_upgrade_retry(tmp_path, history, monkeypatch, lock):
     for revision in (target, first):
         pack = brand_run.resolve(app, revision)
         assert (pack / 'tools/brand-revision').read_text().strip() == revision
+
+
+@pytest.mark.parametrize('cancel', ['SIGKILL', 'SIGINT'])
+def test_cancel_upgrade(tmp_path, history, cancel):
+    import signal
+    import subprocess
+    import time
+    from pathlib import Path
+
+    from brand_run import REMOTE
+
+    source, first, target, _ = history
+    remote = tmp_path / 'remote'
+    git(tmp_path, 'init', '-q', '-b', 'main', remote)
+    git(remote, 'fetch', '-q', '--depth=2', source, target)
+    git(remote, 'update-ref', 'refs/heads/main', first)
+    app = consumer(tmp_path / 'app', first)
+    env = (
+        os.environ
+        | GIT_ENV
+        | {
+            'GIT_CONFIG_COUNT': '1',
+            'GIT_CONFIG_KEY_0': f'url.{remote.as_uri()}.insteadOf',
+            'GIT_CONFIG_VALUE_0': REMOTE,
+            'GIT_ALLOW_PROTOCOL': 'file',
+        }
+    )
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1', env=env)
+    commit_files(app, {'note': 'before upgrade'})
+    git(remote, 'update-ref', 'refs/heads/main', target)
+    metadata = app / '.git'
+    before = set(metadata.iterdir())
+    marker = tmp_path / 'fetching'
+    wrapper = tmp_path / 'git'
+    wrapper.write_text(
+        f"""#!/bin/sh
+if [ "$3" = fetch ]; then
+    sleep 30 &
+    echo "$$ $!" > "{marker}.new"
+    mv "{marker}.new" "{marker}"
+    wait
+fi
+exec "{shutil.which('git')}" "$@"
+"""
+    )
+    wrapper.chmod(0o755)
+    proc = subprocess.Popen(
+        [sys.executable, 'brand_run.py', 'sync', target],
+        cwd=app,
+        env=env | {'PATH': str(tmp_path) + ':' + env['PATH']},
+        start_new_session=True,
+    )
+    group = None
+    try:
+        deadline = time.monotonic() + 10
+        while not marker.exists():
+            assert time.monotonic() < deadline and proc.poll() is None
+            time.sleep(0.02)
+        pids = [int(pid) for pid in marker.read_text().split()]
+        group = os.getpgid(pids[0])
+        os.killpg(proc.pid, getattr(signal, cancel))
+        proc.wait(timeout=5)
+        deadline = time.monotonic() + 5
+        while True:
+            live = []
+            for pid in pids:
+                try:
+                    if Path(f'/proc/{pid}/stat').read_text().split()[2] != 'Z':
+                        live.append(pid)
+                except FileNotFoundError:
+                    pass
+            leftovers = set(metadata.iterdir()) - before
+            if not live and not leftovers:
+                break
+            assert time.monotonic() < deadline, (live, leftovers)
+            time.sleep(0.05)
+    finally:
+        for pgid in (group, proc.pid):
+            if pgid is not None:
+                try:
+                    os.killpg(pgid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        proc.wait()
+    invoke(app, 'sync', target, env=env)

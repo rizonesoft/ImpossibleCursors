@@ -5,10 +5,13 @@ import json
 import os
 import re
 import runpy
+import select
 import signal
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 REMOTE = 'https://github.com/rizonesoft/ImpossibleBrand.git'
@@ -43,27 +46,89 @@ def git(repo, *args, optional=False, index=None, data=None):
             return render.supervised(['git', '-C', str(repo), *args], b'', 120, env=env)
         except (subprocess.TimeoutExpired, ValueError) as error:
             raise ValueError('Brand git commit failed') from error
-    proc = subprocess.Popen(
-        ['git', '-C', repo, *args],
-        env=env,
-        stdin=subprocess.DEVNULL if data is None else subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
-    try:
-        data = proc.communicate(input=data, timeout=90)[0]
-    except BaseException as exc:
-        if proc.poll() is None:
-            os.killpg(proc.pid, signal.SIGKILL)
-        proc.communicate()
-        if isinstance(exc, subprocess.TimeoutExpired):
-            raise TimeoutError('Brand Git timeout') from None
-        raise
-    if not proc.returncode:
-        return data
+    # A separate interpreter can safely supervise Git even from a worker thread.
+    with tempfile.TemporaryFile() as stream, tempfile.TemporaryFile() as output:
+        if data is not None:
+            stream.write(data)
+            stream.seek(0)
+        source = stream.fileno()
+        # Closing stdin cancels the whole Git group on signal or exception.
+        with subprocess.Popen(
+            [*HELPER, 'supervise', str(source), 'git', '-C', repo, *args],
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=output,
+            stderr=subprocess.DEVNULL,
+            pass_fds=(source, *LEASE.get()),
+            start_new_session=True,
+        ) as proc:
+            proc.wait()
+        if proc.returncode == 2:
+            raise TimeoutError('Brand Git timeout')
+        if not proc.returncode:
+            output.seek(0)
+            return output.read()
     if not optional:
         raise ValueError(f'Brand git {next(a for a in args if not a.startswith("-"))} failed')
+
+
+# The copied launcher must work before the pinned modules are available.
+HELPER = [
+    sys.executable,
+    '-I',
+    '-S',
+    '-c',
+    'import runpy, sys; runpy.run_path(sys.argv[1])[sys.argv[2]](*sys.argv[3:])',
+    str(Path(__file__).resolve()),
+]
+LEASE = ContextVar('attempt', default=())
+
+
+def supervise(source, *command):
+    poll = select.poll()
+    poll.register(sys.stdin, select.POLLIN)
+    child = subprocess.Popen(command, stdin=int(source), start_new_session=True)
+    try:
+        done = os.pidfd_open(child.pid)
+        poll.register(done, select.POLLIN)
+        finished = (done, select.POLLIN) in poll.poll(90000)
+    finally:
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        code = child.wait()
+    sys.exit(int(code != 0) if finished else 2)
+
+
+def hold_directory(*location):
+    with tempfile.TemporaryDirectory(dir=location[0] if location else None) as path:
+        sys.stdout.buffer.write(os.fsencode(path) + b'\0')
+        sys.stdout.flush()
+        sys.stdin.buffer.read()
+
+
+@contextmanager
+def attempt(metadata):
+    # The launcher and its Git supervisors hold the write end until every
+    # process using this private directory has exited, even on SIGKILL.
+    location = [metadata] if metadata else []
+    with subprocess.Popen(
+        [*HELPER, 'hold_directory', *location],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        start_new_session=True,
+    ) as holder:
+        token = LEASE.set((holder.stdin.fileno(),))
+        try:
+            name = holder.stdout.read1(4096)
+            if not name.endswith(b'\0'):
+                raise OSError('Brand history setup failed')
+            yield os.fsdecode(name[:-1])
+        finally:
+            LEASE.reset(token)
+    if holder.returncode:
+        raise OSError('Brand history cleanup failed')
 
 
 def unique(items):
@@ -184,7 +249,7 @@ def resolve_history(root, revision, metadata):
     for repo in sources:
         if available(repo, tip):
             return remember(repo)
-    with tempfile.TemporaryDirectory(dir=metadata) as scratch:
+    with attempt(metadata) as scratch:
         # Never run a fetch or ref update in a published history. A killed
         # Git process can strand any of its locks in this private attempt.
         repo = Path(scratch) / 'history'
