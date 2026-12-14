@@ -57,7 +57,7 @@ def pack(root, *assets):
 @pytest.fixture
 def setup(world, monkeypatch):
     root = world['brand']
-    for folder in ['tools', 'scripts/lib']:
+    for folder in ['tools', 'scripts/lib', 'contract']:
         shutil.copytree(
             REPO / folder, root / folder, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__')
         )
@@ -90,7 +90,6 @@ def setup(world, monkeypatch):
             'docs/reviews/.keep': '',
         },
     )
-    shutil.copytree(REPO / 'contract', root / 'contract')
     # Keep the actual identity checks. Only the transport connects to local fixture remotes.
     for entry in consumers:
         checkout = world['os'] if entry['kind'] == 'os' else root.parent / entry['name']
@@ -129,7 +128,7 @@ def test_remote(setup):
         'part',
         'promote',
         'draft',
-        'tools/check.py',
+        'tools/check.py --require-asset icon printer',
         'Commit:',
     ):
         assert text in body
@@ -321,7 +320,7 @@ def test_native_names(setup):
     records = []
     for kind, name in items:
         item = req(name) | {'kind': kind}
-        del item['draft_path']
+        item['draft_path'] = 'drafts/' + name
         records.append(item)
     publish(setup['Print'], *records)
     assert collect(root).count('already in the pack') == 3
@@ -383,3 +382,33 @@ runpy.run_path('tools/requests.py',run_name='__main__')
                 os.killpg(int(pidfile.read_text()), signal.SIGKILL)
             except ProcessLookupError:
                 pass
+
+
+def test_cross_kind(setup):
+    root = setup['brand']
+    publish(setup['Print'], req(), req() | {'kind': 'cursor', 'draft_path': 'cursors/printer.cur'})
+    assert collect(root).count('filed D07') == 2
+    assert 'cursor printer' in graph(root, 'resolve', 'D07 T01 §1')
+    assert 'icon printer' in graph(root, 'resolve', 'D07 T01 §2')
+
+
+def test_pending_selection(setup):
+    root = setup['brand']
+    publish(setup['Print'], req())
+    before = git(root.parent / 'Print', 'rev-parse', 'origin/main')
+    message = command(root, 'tools/requests.py', 'collect', '--pending', error=True)
+    assert 'defer claim' in message
+    assert not (root / FIRST).exists() and not git(root, 'status', '--porcelain')
+    assert git(root.parent / 'Print', 'rev-parse', 'origin/main') == before
+    assert 'filed' in collect(root)
+    commit_files(root, {})
+    assert 'unchanged' in command(root, 'tools/requests.py', 'collect', '--pending')
+    assert not git(root, 'status', '--porcelain')
+    ready = json.loads(graph(root, 'query', 'ready'))
+    assert [item['ref'] for item in ready] == ['D07 T01 §1']
+
+
+def test_family_check():
+    cmd = ['tools/check.py', '--require-asset', 'icon']
+    assert 'missing requested icon' in command(REPO, *cmd, 'absent_fixture_g91', error=True)
+    assert 'Brand pack verified' in command(REPO, *cmd, 'folder_closed')

@@ -120,7 +120,7 @@ def check_requests(entries, filename, *, committed=False):
                 or (item['kind'] == 'icon' and ('.' in item['name'] or
                     not render.NAME.fullmatch(item['name'] + '.svg')))
                 or not re.fullmatch('[0-9a-f]{64}', item['draft_sha256'])
-                or item['name'] in seen):
+                or (item['kind'], item['name']) in seen):
             raise ValueError(f'{filename}: invalid or duplicate requests')
         if 'png_sha256' in item:
             hashes = item['png_sha256']
@@ -136,11 +136,11 @@ def check_requests(entries, filename, *, committed=False):
                         raise ValueError('unsafe committed path')
                 else:
                     destination(Path.cwd(), Path(path))
-                if Path(path).name != item['name'] + '.svg':
+                if item['kind'] == 'icon' and Path(path).name != item['name'] + '.svg':
                     raise ValueError('wrong SVG name')
             except (TypeError, ValueError) as error:
                 raise ValueError(f'{filename}: invalid draft_path: {error}') from error
-        seen.add(item['name'])
+        seen.add((item['kind'], item['name']))
 
 
 def file_request(root, args):
@@ -186,7 +186,7 @@ def file_request(root, args):
     drawing = folder / (name + '.svg')
     entry = dict(name=name, kind='icon', what=what, metaphor=metaphor, needed_by=args.needed_by.strip(),
                  draft_sha256=render.digest(raw), draft_path=drawing.relative_to(root).as_posix())
-    matches = [r for r in entries if r['name'] == name]
+    matches = [r for r in entries if r['kind'] == 'icon' and r['name'] == name]
     if matches and {k: v for k, v in matches[0].items() if k != "png_sha256"} != entry:
         raise ValueError(f'conflict: existing request for {name}')
     resolved = palette.transform(raw, lookup, tokens=spec['tokens'], token_theme='light')

@@ -33,17 +33,17 @@ def missing(spec, manifest):
                 yield f"missing: cursor {theme['name']}/{item['name']}"
 
 
-def main(root=ROOT):
+def main(root=ROOT, *, required=None):
     try:
         root = root.resolve()
         with contract.pinned(root) as snapshot:
-            return verify(root, snapshot, website=root == ROOT)
+            return verify(root, snapshot, website=root == ROOT, required=required)
     except ERRORS as error:
         print(f'contract: {error}', file=sys.stderr)
         return 1
 
 
-def verify(root, snapshot, *, website=False):
+def verify(root, snapshot, *, website=False, required=None):
     validate.dependencies()
     import pack
 
@@ -92,6 +92,8 @@ def verify(root, snapshot, *, website=False):
     try:
         manifest = pack.read(root / 'pack/manifest.json')
         errors.extend(missing(spec, manifest))
+        if required and not any((a['kind'], a['name']) == tuple(required) for a in manifest['assets']):
+            errors.append(f'missing requested {required[0]} {required[1]}')
     except ERRORS as error:
         errors.append(f'manifest: pack/manifest.json: {error}')
     try:
@@ -160,5 +162,8 @@ def staged(root=ROOT):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--staged', action='store_true', help='verify the Git index when pack inputs change')
-    sys.exit(staged() if parser.parse_args().staged else main())
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--require-asset', nargs=2, metavar=('KIND', 'NAME'))
+    mode.add_argument('--staged', action='store_true', help='verify the Git index when pack inputs change')
+    args = parser.parse_args()
+    sys.exit(staged() if args.staged else main(required=args.require_asset))

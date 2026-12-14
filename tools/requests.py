@@ -35,7 +35,7 @@ def require(ok, message):
         raise CollectionError(message)
 
 
-def read_requests(root, entry):
+def read_requests(root, entry, scratch):
     name = entry['name']
     try:
         path = entry['requests']
@@ -55,6 +55,17 @@ def read_requests(root, entry):
             (match and entry['remote'].lower() == 'rizonesoft/' + match[1].lower()),
             'unverified origin',
         )
+        if scratch:
+            # Pending CI permits read-only preparation. Fetch into a disposable
+            # mirror sharing the existing object store, leaving consumer refs alone.
+            copy = scratch / name
+            code, _ = probe.run_git(
+                ['clone', '--shared', '--bare', '--quiet', '--', str(folder), str(copy)], root, 30
+            )
+            require(code == 0, 'cannot prepare scratch checkout')
+            code, _ = probe.run_git(['remote', 'set-url', 'origin', url], copy, 3)
+            require(code == 0, 'cannot bind scratch origin')
+            folder = copy
         probe.fetch_origin(folder, url)
         clock = probe.Clock(10)
 
@@ -102,14 +113,14 @@ def read_requests(root, entry):
         raise ValueError(f'{name}: failed reading committed requests ({reason})') from None
 
 
-def incoming(root):
+def incoming(root, scratch=None):
     entries = probe.committed_consumers(root, probe.Clock(10))
     require(
         entries and len({e['remote'].lower() for e in entries}) == len(entries), 'empty or duplicate registry'
     )
     requests = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for records in pool.map(lambda entry: read_requests(root, entry), entries):
+        for records in pool.map(lambda entry: read_requests(root, entry, scratch), entries):
             for key, record in records:
                 requests.setdefault(key, []).append(record)
     return requests
@@ -193,7 +204,7 @@ Supply the requested {kind} in the Brand pack. Keep the exact asset name and exi
 - [ ] Refresh changed renders, `pack/manifest.json` and `site/`. Done when: the pack check passes and the gallery is current.
 - [ ] Commit: `art: supply requested {kind} {name} in the pack`
 
-**Test checkpoint:** `python3 tools/check.py` exits 0 and the release archive contains the verified family.
+**Test checkpoint:** `python3 tools/check.py --require-asset {kind} {name}` exits 0 and the release archive contains the verified family.
 """
 
 
@@ -349,7 +360,7 @@ def apply(root, raw):
     reconcile.publish(root / JOURNAL, None, raw)
 
 
-def publish(root, requests):
+def publish(root, requests, *, pending=False):
     manifest = json.loads(reconcile.read(root, 'pack/manifest.json'), object_pairs_hook=reconcile.unique)
     status = {}
     for asset in manifest['assets']:
@@ -361,6 +372,7 @@ def publish(root, requests):
     unchanged = update(root, requests, status, ledger, inspect_only=True)
     if unchanged is not None:
         return unchanged
+    require(not pending, 'defer claim until collection is committed after CI')
     before = snapshot(root)
     with tempfile.TemporaryDirectory(prefix='brand-requests-') as directory:
         scratch = Path(directory)
@@ -387,20 +399,25 @@ def publish(root, requests):
     return messages
 
 
-def collect(root):
+def collect(root, pending_ci=False):
     dispatch = todo._todo_lock_backend()
     lock = todo._acquire_repo_lock(dispatch, root, action='collect')
     try:
         pending = reconcile.read(root, JOURNAL)
         if pending:
+            require(not pending_ci, 'defer claim until collection recovery after CI')
             apply(root, pending)
             print('Recovered pending request collection')
-        requests = incoming(root)
+        if pending_ci:
+            with tempfile.TemporaryDirectory(prefix='brand-pending-') as folder:
+                requests = incoming(root, Path(folder))
+        else:
+            requests = incoming(root)
         contract = json.loads(reconcile.read(root, 'contract/os.json'))
         for icon in contract['icons']:
             if icon['provider'] == 'glyph' and requests.pop(('icon', icon['name']), None):
                 print(f'{icon["name"]}: OS glyph provider')
-        messages = publish(root, requests)
+        messages = publish(root, requests, pending=pending_ci)
         print('\n'.join(messages) or 'unchanged: no requests')
     finally:
         todo._release_todo_lock(dispatch, *lock)
@@ -409,9 +426,12 @@ def collect(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['collect'])
-    parser.parse_args()
+    parser.add_argument(
+        '--pending', action='store_true', help='check for queue changes without updating checkouts'
+    )
+    args = parser.parse_args()
     try:
-        collect(ROOT)
+        collect(ROOT, args.pending)
     except (ValueError, KeyError, TypeError, OSError, probe.NotMet, RecursionError) as error:
         sys.exit(f'collection failed: {error}')
 
