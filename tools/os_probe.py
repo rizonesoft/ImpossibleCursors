@@ -478,6 +478,7 @@ def independent_note(token):
         modifier = (r"(?:\w+(?:-\w+)+|the|our|only|all|these|this|new|custom|original|app|application|desktop|window|"
                     r"startup|splash|system|visual|program|product|software|interface|ui|ux|icon|"
                     r"menu|screen|background|launch|branding|default|mobile|web|site|project|"
+                    r"tactile|dimensional|skeuomorphic|haptic|physical|organic|mechanical|smooth|soft|hard|rough|"
                     r"scalable|adaptive|responsive|flexible|interactive|animated|static|resizable|"
                     r"pixelated|dithered|antialiased|aliased|rasterized|rasterised|vectorized|vectorised|"
                     r"blurred|sharpened|posterized|posterised|stylized|silhouette|stencil|line|linework|outline|collage|cutout|cut|mosaic|isometric|"
@@ -551,7 +552,7 @@ def local_step(clause):
     clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
                     r"two|three|four|five|six|seven|eight|nine|ten|\d+) )?)(?:monday|tuesday|wednesday|thursday|"
                     r"friday|saturday|sunday|weekday|weekend|day|week|month|hour|night)s?$", "", clause)
-    clause = re.sub(r" (?:hourly|daily|nightly|weekly|monthly|regularly|periodically)$", "", clause)
+    clause = re.sub(r" (?:hourly|daily|nightly|weekly|fortnightly|biweekly|monthly|bimonthly|quarterly|annually|semiannually|yearly|regularly|periodically)$", "", clause)
     clause = re.sub(r" (?:before|after|on|at|during|prior to|following|for) (?:the |a |each |every )?"
                     r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit|build|change|deployment|startup)$",
                     "", clause)
@@ -559,10 +560,14 @@ def local_step(clause):
     # A leading dash always introduces an option, even before a slash.
     invocation = re.fullmatch(r"(?:run|invoke|execute) (?:python3? -m )?pytest(?: (.+))?", clause)
     if invocation:
-        for arg in (invocation[1] or "").split():
+        args = (invocation[1] or "").split()
+        paths = [arg for arg in args if not arg.startswith("-")]
+        for arg in args:
             if arg.startswith("-"):
                 if not re.fullmatch(r"-q+|-v+|--quiet|--verbose", arg):
                     return False
+            elif len(paths) == 1 and re.fullmatch(r"[\w.-]+", arg):
+                continue
             elif not re.fullmatch(r"(?:[\w.-]+/)+[\w.-]*|[\w.-]+\.py|tests?", arg):
                 return False
         return True
@@ -575,8 +580,9 @@ def local_step(clause):
         return False
     # Local options are distinct from instruments. Only settings of the
     # build or test process can carry a state in this grammar.
+    clause = re.sub(r" with (?:test )?(?:assertions?|validation) (?:enabled|turned on|on)$", "", clause)
     clause = re.sub(r" with (?:warnings?|coverage|caching|cache|debugging|logging|tracing|"
-                    r"assertions?|optimizations?|optimisations?|profiling|diagnostics?|parallelism|"
+                    r"optimizations?|optimisations?|profiling|diagnostics?|parallelism|"
                     r"parallel execution|verbose output|colou?r|networking|telemetry|sanitizers?) "
                     r"(?:enabled|disabled|turned on|turned off|on|off)$", "", clause)
     # Check the whole operation before interpreting any part as a tool
@@ -626,6 +632,8 @@ def local_step(clause):
             "unit", "integration", "smoke", "functional", "acceptance", "regression", "system", "release",
             "end-to-end", "e2e", "static", "automated", "manual", "fast", "slow", "stress", "performance",
             "accessibility", "internationalization", "localization", "keyboard", "navigation", "color", "contrast",
+            "concurrency", "parallelism", "parallel", "threading", "synchronization", "timing", "race",
+            "condition", "deadlock", "memory", "resource", "leak", "durability", "scalability", "reliability",
             "security", "compatibility", "ui", "api", "server", "client", "network", "browser", "database",
             "snapshot", "visual", "render", "rendering", "build", "test", "ci", "project", "code", "source",
             "debug", "production", "native", "python", "generated", "platform", "package", "load", "sanity",

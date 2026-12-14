@@ -991,3 +991,24 @@ def test_option_prefix_is_not_a_path(argument, suffix):
 def test_composable_local_steps(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('state', ['off', 'disabled', 'turned off'])
+@pytest.mark.parametrize('setting', ['assertions', 'assertion', 'test assertions', 'validation'])
+def test_local_step_preserves_assertions(setting, state):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun tests with ' + setting + ' ' + state + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Tactile icons by Impossible Brand.',
+    'Run tests quarterly.',
+    'Run tests annually.',
+    'Run pytest qa.',
+    'Run pytest spec.',
+    'Run the concurrency tests.',
+    'Run the parallelism tests.',
+])
+def test_independent_steps_preserve_test_coverage(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
