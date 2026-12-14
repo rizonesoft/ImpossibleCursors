@@ -461,7 +461,8 @@ def independent_note(token):
     # "Only" can qualify the subject of a factual attribution, but
     # restricting what a runner may take is not an attribution.
     if "only" in words and not re.fullmatch(
-            r"only (?:the |our )?[\w &,-]+ (?:are|were|is|was) [\w-]+ (?:by|from) (?:impossible )?brand", text):
+            r"only (?:the |our )?[\w &,-]+ (?:(?:are|were|is|was) [\w-]+|came|come|comes) (?:by|from) "
+            r"(?:impossible )?brand", text):
         return False
     if words.intersection({"take", "allow", "consider", "limit", "restrict", "receive", "process",
                            "exclude", "include", "handle", "permit", "import", "admit", "grant"}):
@@ -472,28 +473,27 @@ def independent_note(token):
     # A copyright or explicit credit states its own purpose. Bare "by"
     # and "from" also occur in directives, so require a creative object.
     def artwork(phrase, *, explicit=False):
-        # Compact titles can name a new medium. Longer descriptions
-        # need an identifiable creative object.
-        if re.fullmatch(r"(?:watercolou?r|ink|oil|charcoal|pencil|acrylic|digital|vector|pastel|"
-                        r"gouache|graphite|tempera|mixed media|pixel|chalk|paper) [\w-]+(?: [\w-]+)*", phrase):
-            return True
-        if re.fullmatch(r"(?:(?:hand|digitally|manually|custom|computer)[ -])?"
-                        r"(?:painted|drawn|illustrated|rendered|designed|crafted|lettered|made|animated)"
-                        r" [\w-]+(?: [\w-]+)*", phrase):
-            return True
-        if not explicit and re.fullmatch(r"(?:(?:the|our|only|new|custom|original|app|application|desktop|window|"
-                        r"startup|splash|system|visual|program|product|software|interface|ui|ux|"
-                        r"menu|screen|background|launch|branding|default|mobile|web|site|project) )*[\w-]+", phrase):
-            return True
-        return all(re.search(
-            r"(?:^| )(?:icons?|art(?:work)?s?|assets?|logos?|cursors?|banners?|wallpapers?|"
-            r"pictograms?|graphics?|images?|illustrations?|designs?|identity|photography|photos?|"
-            r"decorations?|drawings?|visuals?|paintings?|symbols?|animations?|textures?|vectors?|"
-            r"lettering|soundscapes?|storyboards?|soundtracks?|sounds?|fonts?|colou?rs?|palettes?|themes?|typography|portraits?|backgrounds?|"
-            r"murals?|studies|patterns?|sketches?|badges?|buttons?|glyphs?|emblems?|pictures?|screens?|"
-            r"sprites?|branding|layouts?|diagrams?|renders?|models?|maps?|mockups?|sequences?|"
-            r"flourishes|canvas|videos?|music|interface|ui|illustrated material)$", part)
-            for part in re.split(r", (?:and )?| and | & ", phrase))
+        # Parse each entire subject. No unaccounted prefix can be an
+        # instruction that ends with an asset name.
+        modifier = (r"(?:the|our|only|all|these|this|new|custom|original|app|application|desktop|window|"
+                    r"startup|splash|system|visual|program|product|software|interface|ui|ux|icon|"
+                    r"menu|screen|background|launch|branding|default|mobile|web|site|project|"
+                    r"watercolou?r|ink|oil|charcoal|pencil|acrylic|digital|vector|pastel|gouache|"
+                    r"graphite|tempera|mixed|media|pixel|chalk|paper|wood|glass|metal|steel|"
+                    r"stone|clay|ceramic|fabric|silk|bronze|gold|silver|leather|wax|resin|"
+                    r"hand|digitally|manually|computer|stained|brushed|painted|drawn|illustrated|"
+                    r"rendered|designed|crafted|lettered|made|animated)")
+        medium = (r"(?:icons?|art(?:work)?s?|assets?|logos?|cursors?|banners?|wallpapers?|"
+                  r"pictograms?|graphics?|images?|illustrations?|designs?|identity|photography|photos?|"
+                  r"decorations?|drawings?|visuals?|paintings?|symbols?|animations?|textures?|vectors?|"
+                  r"lettering|soundscapes?|storyboards?|soundtracks?|sounds?|fonts?|colou?rs?|palettes?|"
+                  r"themes?|typography|portraits?|backgrounds?|murals?|studies|patterns?|sketches?|"
+                  r"badges?|buttons?|glyphs?|emblems?|pictures?|screens?|sprites?|branding|layouts?|"
+                  r"diagrams?|renders?|models?|maps?|mockups?|sequences?|flourishes|canvas|videos?|music|interface|ui)")
+        head = medium if explicit else r"[\w-]+"
+        return all(re.fullmatch(rf"(?:{modifier}[ -])*{head}", member)
+                   for member in re.split(r", (?:and )?| and | & ", phrase))
+
     if words.intersection({"all", "any", "every"}) and text.split()[0] not in {"all", "only"}:
         return False
     if words.intersection({"processing", "handling", "intake", "deliveries", "material", "items", "until"}):
@@ -524,6 +524,8 @@ def independent_note(token):
 
 def local_step(clause):
     """Accept one local action with an optional scheduling phrase."""
+    clause = re.sub(r" (?:(?:on|each|every|on each|on every) )?(?:monday|tuesday|wednesday|thursday|"
+                    r"friday|saturday|sunday|weekday|weekend|day|week|month|hour|night)s?$", "", clause)
     clause = re.sub(r" (?:hourly|daily|nightly|weekly|monthly|regularly|periodically)$", "", clause)
     clause = re.sub(r" (?:before|after|on|at|during|prior to|following|for) (?:the |a |each |every )?"
                     r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit|build|change|deployment|startup)$",

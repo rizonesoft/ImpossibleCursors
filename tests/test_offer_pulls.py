@@ -773,3 +773,24 @@ def test_limited_scope_is_not_blanket_consent(choice, source):
 def test_qualified_credits_and_event_schedules(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('verb', ['Quarantine', 'Isolate', 'Denylist', 'Shelter', 'Divert'])
+@pytest.mark.parametrize('asset', ['icons from', 'wallpapers by', 'system graphics from'])
+def test_command_cannot_modify_a_credit(verb, asset):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + verb + ' ' + asset + ' Impossible Brand.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Stained glass mosaics by Impossible Brand.',
+    'Brushed metal reliefs by Impossible Brand.',
+    'Only the icons came from Impossible Brand.',
+    'Only our logos come from Impossible Brand.',
+    'Run the tests every Friday.',
+    'Run the suite on Mondays.',
+    'Run all tests each weekend.',
+])
+def test_materials_provenance_and_calendar(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
