@@ -11,6 +11,7 @@ from string import Template
 
 import icon_engine as engine
 import palette
+import part_new
 import polish
 import promote
 import render
@@ -22,7 +23,8 @@ import contract
 import reconcile
 
 ROOT = engine.ROOT
-SIZES = (16, 24, 32, 48, 64, 72, 96, 128, 256)
+SIZES = render.SIZES
+VERDICTS = {'needs-review': 'Needs review', 'pending': 'Pending', 'finished': 'Finished'}
 STATES = {'draft': 'Draft', 'rejected': 'Rejected', 'generated': 'Generated', 'hand-authored': 'Hand-authored'}
 GROUPS = {'folder': 'Folders', 'drive': 'Drives', 'file': 'Files', 'system': 'System', 'app': 'Apps'}
 INDEX = b"""<!doctype html>
@@ -62,13 +64,15 @@ def inventory():
         paths[key] = Path(item['source'])
     if paths.keys() != records.keys():
         raise ValueError('incomplete icon manifest')
+    _, rows, index, _ = part_new.draft_rows(read('docs/icons.md'))
     for path in sorted((ROOT / 'icons/drafts').glob('*.svg')):
         key = path.stem
         if key in paths:
             raise ValueError(f'{key}: ambiguous draft')
         paths[key] = path.relative_to(ROOT)
         meta = engine.parse(read(str(paths[key].with_suffix('.json'))))
-        records[key] = {'category': meta['category'], 'status': 'draft', 'requested_by': []}
+        needed = rows[index[key, False]].split('|')[3].strip()
+        records[key] = {'category': meta['category'], 'status': 'draft', 'requested_by': [needed]}
     return records, paths
 
 
@@ -88,8 +92,12 @@ def judgement(key, report, spec):
         return {}, ''
     last = rounds[-1]
     pixels = bytearray()
-    sheet.layout(key, spec, sheet.sources(ROOT, key, spec), subject_pixels=pixels)
-    current = render.digest(pixels) == last['subject'] and report['rejections'] == last['score']['rejections']
+    png, _ = sheet.compute(key, spec, sheet.sources(ROOT, key, spec), subject_pixels=pixels)
+    current = (
+        render.digest(png) == last['sheet_sha256']
+        and render.digest(pixels) == last['subject']
+        and report['rejections'] == last['score']['rejections']
+    )
     label = f'Round {last["round"]} · {escape(last["revision"])}'
     if current:
         return last['judged'], label
@@ -142,9 +150,11 @@ def rubric(report, judged, note, state):
     if pending:
         summary += f' · {pending} pending'
     warning = f'<small class="fail">{", ".join(failed)}</small>' if failed else ''
-    verdict = '<span class="verdict fail">Needs review</span>' if failed else ''
-    if not failed and state not in ('draft', 'rejected'):
-        verdict = '<span class="verdict pass">Finished</span>'
+    verdict = '<span class="verdict fail" data-verdict="needs-review">Needs review</span>' if failed else ''
+    if pending and not failed:
+        verdict = '<span class="verdict pending" data-verdict="pending">Pending</span>'
+    if not failed and not pending and state not in ('draft', 'rejected'):
+        verdict = '<span class="verdict pass" data-verdict="finished">Finished</span>'
     return (
         verdict,
         (
@@ -169,13 +179,13 @@ def tiles(key, images, sizes):
 def card(key, record, state, images, report, judged, note, preview):
     name = key.removeprefix('app_').replace('_', ' ').title()
     people = ', '.join(escape(p) for p in record['requested_by']) or 'No requester listed'
-    label = 'Unpublished preview' if preview else 'Requested by' if record['requested_by'] else ''
+    label = 'Unpublished preview · Needed by' if preview else 'Requested by' if record['requested_by'] else ''
     history = ''
     if report['rejections']:
-        title = 'Rejected' if state == 'rejected' else 'Earlier rejection'
-        history = ''.join(
-            f'<p class="reason">{title} · {escape(reason)}</p>' for reason in report['rejections']
-        )
+        reasons = report['rejections']
+        for i, reason in enumerate(reasons, 1):
+            title = 'Rejected' if state == 'rejected' and i == len(reasons) else 'Earlier rejection'
+            history += f'<p class="reason">R{i} · {title} · {escape(reason)}</p>'
         history = '<aside><b>Rejection history</b>' + history + '</aside>'
     verdict, details = rubric(report, judged, note, state)
     return f'''<article data-key="{key}" data-state="{state}" data-category="{record['category']}">
@@ -211,7 +221,7 @@ def page(cards):
             js=read('tools/gallery.js').decode(),
             logo=image(read('identity/png/os_logo_32.png'), 32),
             categories=options(GROUPS),
-            states=options(STATES),
+            states=options(STATES | VERDICTS),
             total=len(cards),
             sections='\n'.join(sections),
         )
@@ -219,15 +229,27 @@ def page(cards):
     )
 
 
+def inputs():
+    paths = ['pack/manifest.json', 'identity/png/os_logo_32.png', 'docs/icons.md']
+    for base, pattern in [('icons', '**/*'), ('tools', 'gallery.*')]:
+        for path in (ROOT / base).glob(pattern):
+            if path.is_symlink():
+                raise ValueError(f'linked gallery input: {path}')
+            if path.is_file():
+                paths.append(str(path.relative_to(ROOT)))
+    return engine.inputs() | {path: render.digest(read(path)) for path in paths}
+
+
 def outputs(spec, write_scores=False, validated=None):
+    before = inputs()
+    scores = {}
     records, paths = inventory()
     cards = []
     for key, data in score.batch(spec, sorted(records), validated):
         record = records[key]
         filename = f'build/icons/{key}.score.json'
         if write_scores:
-            engine.publish(filename, reconcile.read(ROOT, filename), data)
-            data = read(filename)
+            scores[filename] = (reconcile.read(ROOT, filename), data)
         report = engine.parse(data, filename)
         state = record['status']
         if state == 'draft' and report['rejections']:
@@ -242,7 +264,14 @@ def outputs(spec, write_scores=False, validated=None):
             paths[key].parent.name == 'drafts',
         )
         cards.append((record['status'] != 'draft', record['category'], key, html))
-    return {'site/index.html': INDEX, 'site/icons.html': page(cards)}
+    result = {'site/index.html': INDEX, 'site/icons.html': page(cards)}
+    if inputs() != before:
+        raise ValueError('inputs changed during gallery build')
+    for filename, (old, data) in scores.items():
+        engine.publish(filename, old, data)
+    if scores and inputs() != before:
+        raise ValueError('inputs changed during score publication')
+    return result
 
 
 def verify(spec, validated):

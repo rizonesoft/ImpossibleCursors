@@ -7,12 +7,15 @@ from pathlib import Path
 
 import gallery
 import pytest
+import render
+import score
 from gitfixtures import REPO, git, run_tree
 from playwright.sync_api import sync_playwright
 from test_brand_hooks import make_repo
 from test_polish import draft as draft_fixture
 from test_polish import polish, prepare, revise
 from test_sheet import floor
+from test_validate import SPEC
 from test_validate import repo as source_tree
 
 draft = draft_fixture
@@ -46,7 +49,11 @@ def browser():
 def offline(browser, folder, width):
     page = browser.new_page(viewport={'width': width, 'height': 900}, offline=True)
     traffic = []
-    page.on('request', lambda r: traffic.append(r.url) if not r.url.startswith(('file:', 'data:')) else None)
+    allowed = {(folder / name).as_uri() for name in ('index.html', 'icons.html')}
+    page.on(
+        'request',
+        lambda r: traffic.append(r.url) if r.url not in allowed and not r.url.startswith('data:') else None,
+    )
     page.goto((folder / 'index.html').as_uri())
     page.wait_for_url('**/icons.html')
     page.wait_for_load_state()
@@ -65,12 +72,10 @@ def test_published_artifact(tmp_path, browser):
     previews = {p.stem for p in (REPO / 'icons/drafts').glob('*.svg')}
     assert sorted(keys) == sorted(set(expected) | previews)
     card = page.locator('[data-key=file_default]')
-    assert card.locator('.verdict').text_content() == 'Needs review'
-    assert 'Needs review' in card.locator('summary').last.text_content()
     assert card.locator('img:visible').count() == 18
-    assert 'Too few contrasting pixels' in card.text_content()
-    assert 'Awaiting visual review' in card.text_content()
-    assert page.locator('.verdict').filter(has_text='Finished').count() > 0
+    assert page.locator('article:has(.pending) .verdict').filter(has_text='Finished').count() == 0
+    assert page.locator('header').evaluate('e=>getComputedStyle(e).position') == 'sticky'
+    assert gallery.SIZES is render.SIZES
     page.evaluate('document.querySelectorAll("details").forEach(d=>d.open=true)')
     page.evaluate('Promise.all([...document.images].map(i=>i.decode()))')
     data = page.locator('article .tile img').evaluate_all("""imgs => imgs.map(img => [
@@ -129,6 +134,9 @@ def test_review_states(draft, browser):
     light = page.locator('[data-key=sample] ol li').filter(has_text='Inspected light')
     assert light.locator('strong').text_content() == 'Needs review'
     assert not traffic
+    write_family(draft, 'other', 'palette:logo.blue.mid')
+    assert b'Earlier artwork' in build(draft)
+    write_family(draft, 'other', 'palette:logo.blue.dark')
     revise(draft, 1)
     assert b'Earlier artwork' in build(draft)
     page.reload()
@@ -155,7 +163,7 @@ def test_review_states(draft, browser):
         )
     )
     (draft / 'icons/rejections.json').write_text(
-        json.dumps({'declined': ['<script>broken()</script>'], 'other': ['Previous reason']})
+        json.dumps({'declined': ['old', '<script>broken()</script>'], 'other': ['Previous reason']})
     )
     fixtures(draft)
     build(draft)
@@ -169,6 +177,9 @@ def test_review_states(draft, browser):
     assert names() == order
     assert cards.locator('.badge').all_text_contents() == ['Rejected', 'Draft', 'Draft', 'Hand-authored']
     assert 'Unpublished preview' in cards.nth(1).text_content()
+    assert 'T4' in cards.nth(1).text_content()
+    assert 'Earlier rejection · old' in cards.first.text_content()
+    assert 'Rejected · old' not in cards.first.text_content()
     assert 'OS <shell>, App & Tools' in cards.first.text_content()
     assert 'Rejected · <script>broken()</script>' in cards.first.text_content()
     assert 'Earlier rejection · Previous reason' in cards.last.text_content()
@@ -177,6 +188,15 @@ def test_review_states(draft, browser):
         == 'Needs review'
     )
     assert page.locator('article script').count() == 0
+    for value, label in gallery.VERDICTS.items():
+        expected = [
+            key for key in order if label in page.locator(f'[data-key={key}] .verdict').all_text_contents()
+        ]
+        page.select_option('#state', value)
+        assert names() == expected
+    page.select_option('#state', 'needs-review')
+    assert 'declined' in names()
+    assert all(t == 'Needs review' for t in cards.locator('.verdict').all_text_contents())
     for state in ['', *gallery.STATES]:
         page.select_option('#state', state)
         for category in ['', *gallery.GROUPS]:
@@ -219,3 +239,50 @@ def test_site_membership(tmp_path, monkeypatch):
     (site / 'unexpected').touch()
     with pytest.raises(ValueError, match='stale icon gallery'):
         gallery.verify({}, {})
+
+
+def test_changed_batch(draft, monkeypatch):
+    fixtures(draft)
+    monkeypatch.setattr(gallery, 'ROOT', draft)
+    monkeypatch.setattr(gallery.engine, 'ROOT', draft)
+    monkeypatch.setattr(render, 'ROOT', draft)
+    original = gallery.card
+
+    def edit(*args):
+        html = original(*args)
+        (draft / 'docs/icons.md').write_text('changed')
+        return html
+
+    monkeypatch.setattr(gallery, 'card', edit)
+    with pytest.raises(ValueError, match='changed during'):
+        gallery.outputs(SPEC, write_scores=True)
+    assert not list((draft / 'build/icons').glob('*.score.json'))
+
+
+def test_pair_measurements(draft, monkeypatch):
+    monkeypatch.setattr(gallery.engine, 'ROOT', draft)
+    monkeypatch.setattr(render, 'ROOT', draft)
+    calls = []
+    original = score.different
+
+    def compare(left, right):
+        if len(left) == 256 and len(set(right)) > 1:
+            calls.append(1)
+        return original(left, right)
+
+    monkeypatch.setattr(score, 'different', compare)
+    reports = dict(score.batch(SPEC, ['other', 'sample']))
+    assert len(calls) == 2
+    for key, report in reports.items():
+        assert report == score.compute(key, SPEC, *score.snapshot(key, SPEC))[1]
+
+
+def test_contrast():
+    points = {name: {'status': 'pending'} for name in gallery.polish.POINTS}
+    points['contrast'] = {'status': 'fail', 'value': -4}
+    verdict, html = gallery.rubric({'points': points, 'rejections': []}, {}, '', 'generated')
+    assert 'Needs review' in verdict and 'Needs review' in html
+    assert 'Awaiting visual review' in html and 'Too few contrasting pixels' in html
+    points['contrast'] = {'status': 'pass', 'value': 1}
+    verdict, _ = gallery.rubric({'points': points, 'rejections': []}, {}, '', 'generated')
+    assert 'Pending' in verdict

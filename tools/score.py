@@ -206,7 +206,10 @@ def measure(key, spec, files, families, roles, cache=None):
             contrasts[f'{theme}/{size}'] = minimum(count, (size**2 + 9)//10, reason)
             if size == 16:
                 for other, peer in peers.items():
-                    delta = None if reason else different(image, pixels(peer, 16, theme))
+                    pair = (theme, *sorted((source, peer)))
+                    if not reason and pair not in cache:
+                        cache[pair] = different(image, pixels(peer, 16, theme))
+                    delta = None if reason else cache[pair]
                     distances[f'{theme}/{other}'] = minimum(delta, MIN_DISTANCE, reason)
     points = {name: dict(value=len(items), threshold=0, operator='==', errors=items,
                          status='fail' if items else 'pass') for name, items in errors.items()}
