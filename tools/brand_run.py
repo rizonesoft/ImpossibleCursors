@@ -109,12 +109,40 @@ def attempt_name(path):
     return re.sub(r'\.cleanup-[0-9a-f]{32}$', '', path.name)
 
 
-def move_exclusive(source, target):
+def move_exclusive(source, target, directory=-100):
     # RENAME_NOREPLACE keeps an independently restored destination intact.
     rename = ctypes.CDLL(None, use_errno=True).renameat2
-    if rename(-100, os.fsencode(source), -100, os.fsencode(target), 1):
+    if rename(directory, os.fsencode(source), directory, os.fsencode(target), 1):
         error = ctypes.get_errno()
         raise OSError(error, os.strerror(error), target)
+
+
+def retire_entry(directory, name, checked):
+    # An open descriptor can still publish at the old name after detachment.
+    # Take that entry first, then compare what we actually took.
+    private = f'.retire-{name}-{os.urandom(16).hex()}'
+    move_exclusive(name, private, directory)
+    claimed = os.stat(private, dir_fd=directory, follow_symlinks=False)
+    if not os.path.samestat(os.fstat(checked), claimed):
+        move_exclusive(private, name, directory)
+        return False
+    if name == 'history':
+        os.rmdir(private, dir_fd=directory)
+    else:
+        os.unlink(private, dir_fd=directory)
+    return True
+
+
+def recover_entries(directory):
+    # Replay interrupted claims without replacing later arrivals.
+    for entry in os.listdir(directory):
+        match = re.fullmatch(r'\.retire-(owner|history)-[0-9a-f]{32}', entry)
+        if match:
+            try:
+                move_exclusive(entry, match[1], directory)
+            except FileExistsError:
+                return False
+    return True
 
 
 def ownership(path, directory=None, history=None):
@@ -140,6 +168,12 @@ def reclaim(path):
         if path.is_symlink() or not path.is_dir():
             return
         directory = opened(path, flags)
+        if attempt_name(path) != path.name:
+            if not os.listdir(directory) and same(directory, path):
+                path.rmdir()
+                return
+            if not recover_entries(directory):
+                return
         try:
             if not stat.S_ISREG(os.stat('owner', dir_fd=directory, follow_symlinks=False).st_mode):
                 return
@@ -180,11 +214,13 @@ def reclaim(path):
             if history is not None:
                 if not same(history, 'history', directory):
                     return
-                os.rmdir('history', dir_fd=directory)
+                if not retire_entry(directory, 'history', history):
+                    return
                 os.fsync(directory)
             if set(os.listdir(directory)) != {'owner'}:
                 return
-            os.unlink('owner', dir_fd=directory)
+            if not retire_entry(directory, 'owner', marker):
+                return
             slot.rmdir()
         finally:
             if os.path.lexists(slot):

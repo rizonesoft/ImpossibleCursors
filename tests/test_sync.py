@@ -1575,3 +1575,59 @@ def test_exchange_after_validation(tmp_path, monkeypatch, swap):
         if swap == 'before_deletion':
             assert (history / 'pack').read_text() == 'keep'
             assert not (saved / 'pack').exists()
+
+
+@pytest.mark.parametrize('name', ['history', 'owner'])
+def test_restore_with_open_attempt(tmp_path, monkeypatch, name):
+    import brand_run
+
+    path = tmp_path / 'brand-fetch-abcdefgh'
+    (path / 'history').mkdir(parents=True)
+    (path / 'owner').write_bytes(brand_run.ownership(path))
+    inode = (path / name).stat().st_ino
+    original = os.path.samestat
+    handle = os.open(path, os.O_DIRECTORY)
+    saved = tmp_path / 'saved'
+
+    def exchange(first, second):
+        result = original(first, second)
+        if result and first.st_ino == inode and not path.exists() and not saved.exists():
+            os.rename(name, saved, src_dir_fd=handle)
+            if name == 'history':
+                os.mkdir(name, dir_fd=handle)
+            else:
+                os.close(os.open(name, os.O_CREAT | os.O_EXCL, dir_fd=handle))
+        return result
+
+    try:
+        monkeypatch.setattr(os.path, 'samestat', exchange)
+        brand_run.reclaim(path)
+        assert saved.exists()
+        assert (path / name).exists()
+        assert (path / name).stat().st_ino != inode
+    finally:
+        os.close(handle)
+
+
+def test_interrupted_final_rmdir(tmp_path):
+    import brand_run
+
+    path = tmp_path / ('brand-fetch-abcdefgh.cleanup-' + 'a' * 32)
+    path.mkdir()
+    brand_run.reclaim(path)
+    assert not path.exists()
+
+
+@pytest.mark.parametrize('name', ['history', 'owner'])
+def test_interrupted_entry_retirement(tmp_path, name):
+    import brand_run
+
+    path = tmp_path / 'brand-fetch-abcdefgh'
+    (path / 'history').mkdir(parents=True)
+    (path / 'owner').write_bytes(brand_run.ownership(path))
+    if name == 'owner':
+        (path / 'history').rmdir()
+    detached = path.rename(path.with_name(path.name + '.cleanup-' + 'a' * 32))
+    (detached / name).rename(detached / (f'.retire-{name}-' + 'b' * 32))
+    brand_run.reclaim(detached)
+    assert not detached.exists()
