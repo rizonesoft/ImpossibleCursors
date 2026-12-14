@@ -521,7 +521,7 @@ def isolate_layers(root, layers, first, *, single=False):
     return tree
 
 
-def panel_marks(box, foreground):
+def panel_marks(box, foreground, image):
     """Check the structure crossing the panel edge, independent of the glyph."""
     l, t, r, b = box
     shapes = []
@@ -541,6 +541,9 @@ def panel_marks(box, foreground):
     # outside the first face. A shadow alone has no such foreground.
     for i, (x, y, u, v) in enumerate(shapes):
         if not ((x < l < u < r or l < x < r < u) and (y < t < v < b or t < y < b < v)):
+            continue
+        pixels = tuple(round(z * image.width / 48) for z in (x, y, u, v))
+        if not modeled_frame(image, pixels):
             continue
         if any(x < a < c < u and y < h < k < v and (a < l or h < t or c > r or k > b)
                for a, h, c, k in shapes[i + 1:]):
@@ -596,7 +599,7 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
         for l, t, r, b in boxes:
             if all(l <= x <= r and t <= y <= b for _, _, shape in foreground for x, y in shape):
                 continue
-            if not panel_marks((l, t, r, b), foreground):
+            if not panel_marks((l, t, r, b), foreground, image):
                 continue
             panel = diagnostic(first, True).getchannel('A')
             if problem := app_silhouette(face, panel, visible, clipped_outlines):

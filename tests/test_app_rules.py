@@ -603,3 +603,21 @@ def test_detached_marks_on_shadowed_plate(mark, paint):
         engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
         for errors in (artist, engine):
             assert any('demo.svg' in error and 'app tile' in error for error in errors), errors
+
+
+@pytest.mark.parametrize('paint', ['.25', '1'])
+@pytest.mark.parametrize('shadow', [
+    '<ellipse cx="30" cy="32" rx="9" ry="6" opacity=".35"/>',
+    '<ellipse cx="30" cy="32" rx="9" ry="6"/>',
+    '<rect x="21" y="26" width="18" height="12" opacity=".35"/>',
+    '<rect x="21" y="26" width="18" height="12"/>',
+])
+def test_shadow_highlight_is_not_a_card(paint, shadow):
+    plate = f'<rect x="15" y="15" width="18" height="18" rx="6" fill="#1450C8" opacity="{paint}"/>'
+    mark = '<path d="M24 18V30 M18 24H30" stroke="#FFFFFF" fill="none" stroke-width="2"/>'
+    highlight = '<circle cx="35" cy="35" r="1" fill="#FFFFFF"/>'
+    files = {'demo.svg': svg(plate + shadow + mark + highlight), 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist, engine):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors), errors
