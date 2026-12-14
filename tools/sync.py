@@ -1,6 +1,5 @@
 """Validate a pinned pack and retire proven consumer duplicates in a single commit."""
 
-import errno
 import fcntl
 import os
 import shutil
@@ -30,11 +29,60 @@ def head(root):
     return brand_run.git(root, 'rev-parse', '--verify', 'HEAD').decode().strip()
 
 
-def replace(root, name, previous, new):
+def place(target, data, mode):
+    # Anonymous preparation followed by one exclusive link. No unrecorded
+    # worktree name exists, even if interrupted during a short write.
+    fd = os.open(target.parent, os.O_TMPFILE | os.O_RDWR, 0o600)
+    with os.fdopen(fd, 'wb') as file:
+        file.write(data)
+        file.flush()
+        os.fchmod(fd, mode)
+        os.link(f'/proc/self/fd/{fd}', target.name, dst_dir_fd=int(target.parent.name))
+
+
+def replace(root, name, previous, new, pending):
+    # Publication and rollback share the same journal-owned exchange slot.
+    with exchange(root, name, pending) as (target, slot):
+        place(slot, new, target.stat().st_mode & 0o777)
+        reconcile.rename_atomic(slot, target, reconcile.RENAME_EXCHANGE)
+        displaced_data = reconcile.read(slot.parent, slot.name)
+        if displaced_data != previous:
+            if reconcile.read(target.parent, target.name) == new:
+                reconcile.rename_atomic(slot, target, reconcile.RENAME_EXCHANGE)
+                release_slot(slot, new)
+            raise ValueError(f'concurrent edit: {name}')
+        release_slot(slot, previous)
+
+
+@contextmanager
+def exchange(root, name, pending):
     path = draft.destination(root, Path(reconcile.checked(name)))
+    nonce = pending.get('nonce', pending['parent'])
+    slot_name = '.brand-exchange-' + nonce + '-' + render.digest(name.encode())
     with render.anchored(path, root, create=False) as target:
-        reconcile.publish(target, new, previous)
+        expected = pending.get('parents', {}).get(name)
+        if expected and identity(target.parent) != expected:
+            raise ValueError(f'changed directory: locate {slot_name} for {name}')
+        yield target, target.with_name(slot_name)
         render.verify_parent(path, target, root)
+
+
+def settle_exchange(root, name, pending, before, digest):
+    with exchange(root, name, pending) as (target, slot):
+        saved = reconcile.read(slot.parent, slot.name)
+        live = reconcile.read(target.parent, target.name)
+        if saved is not None:
+            if saved != before and state(saved) != digest:
+                if state(live) != digest and live != before:
+                    raise ValueError(f'conflict: preserve {name} and {slot.name}')
+                reconcile.rename_atomic(slot, target, reconcile.RENAME_EXCHANGE)
+                release_slot(slot, live)
+                return
+            release_slot(slot, saved)
+    if state(live) == digest:
+        replace(root, name, live, before, pending)
+    elif live != before:
+        print(f'kept concurrent edit: {name}', file=sys.stderr)
 
 
 def state(raw):
@@ -80,18 +128,8 @@ def release_slot(slot, expected):
 
 
 def restore_copy(private, target, data):
-    try:
-        os.link(private, target)
-    except OSError as exc:
-        if exc.errno != errno.EXDEV:
-            raise
-        # No named worktree temporary can escape into a staging hook.
-        fd = os.open(target.parent, os.O_TMPFILE | os.O_RDWR, 0o600)
-        with os.fdopen(fd, 'wb') as file:
-            file.write(data)
-            file.flush()
-            os.fchmod(fd, private.stat().st_mode & 0o777)
-            os.link(f'/proc/self/fd/{fd}', target.name, dst_dir_fd=int(target.parent.name))
+    # A restored file must never alias the private copy, even during cleanup.
+    place(target, data, private.stat().st_mode & 0o777)
 
 
 def secure_original(journal, pending, name, slot, old):
@@ -108,15 +146,13 @@ def recover_slot(root, journal, pending, name, before, published):
             reconcile.publish(private, None, before)
         return
     with displaced(root, journal, pending, name) as (target, slot):
-        if pending.get('private') and not pending.get('direct'):
-            for folder in target.parent.glob('.reconcile-*'):
-                if folder.is_dir() and not folder.is_symlink() and (folder / 'asset').is_file():
-                    raise ValueError(
-                        f'preserve older interrupted file {Path(name).parent / folder.name / "asset"} outside the checkout before retrying'
-                    )
         original = reconcile.read(slot.parent, slot.name)
         live = None if published else reconcile.read(target.parent, target.name)
         if pending.get('private') and private.exists():
+            if live is not None and private.samefile(target):
+                # An older interrupted restoration hard-linked the live file.
+                private.unlink()
+                return
             if reconcile.read(private.parent, private.name) != before:
                 raise ValueError(f'conflict: inspect {private}')
             if original is None and live is None:
@@ -162,6 +198,14 @@ def finish(root, journal):
     planned = pending['paths']
     current = head(root)
     ready = journal.with_suffix('.ready')
+    if ready.exists() and not pending.get('exchange'):
+        for name in planned:
+            parent = draft.destination(root, Path(reconcile.checked(name))).parent
+            for folder in parent.glob('.reconcile-*'):
+                if folder.is_dir() and not folder.is_symlink() and (folder / 'asset').is_file():
+                    raise ValueError(
+                        f'preserve older interrupted file {folder / "asset"} outside the checkout before retrying'
+                    )
     if not ready.exists():
         pass  # The index was never locked and checked, or recovery already finished.
     elif not ready.samefile(journal):
@@ -174,14 +218,11 @@ def finish(root, journal):
             if digest is None and 'nonce' in pending:
                 recover_slot(root, journal, pending, name, before, False)
                 continue
-            live = reconcile.read(root, name)
             if digest is None:
-                if live is None:
+                if reconcile.read(root, name) is None:
                     print(f'legacy sync: inspect missing {name} against {base}', file=sys.stderr)
-            elif state(live) == digest:
-                replace(root, name, live, before)
-            elif live != before:
-                print(f'kept concurrent edit: {name}', file=sys.stderr)
+            else:
+                settle_exchange(root, name, pending, before, digest)
     else:
         changed = (
             brand_run.git(root, 'diff-tree', '-r', '--no-renames', '--name-only', '-z', base, current)
@@ -233,6 +274,7 @@ def apply(root, journal, base, changes):
         'adjacent': True,
         'private': True,
         'direct': True,
+        'exchange': True,
         'parents': {name: identity((root / name).parent) for name in paths},
         'nonce': os.urandom(16).hex(),
         'parent': base,
@@ -270,7 +312,7 @@ def apply(root, journal, base, changes):
                             raise ValueError(f'concurrent edit: {name}')
                         secure_original(journal, pending, name, slot, old)
                 else:
-                    replace(root, name, old, new)
+                    replace(root, name, old, new, pending)
             if head(root) != base or any(reconcile.read(root, p) != v for p, (_, v) in changes.items()):
                 raise ValueError('consumer changed during sync')
             brand_run.git(

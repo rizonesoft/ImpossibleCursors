@@ -857,3 +857,84 @@ def test_old_interrupted_transfer(tmp_path):
     old.rename(tmp_path / 'preserved')
     sync.finish(root, journal)
     assert not git(root, 'status', '--short')
+
+
+@pytest.mark.parametrize('during', ['publish', 'rollback'])
+def test_request_exchange_crash(tmp_path, monkeypatch, during):
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    name = 'art/requests.json'
+    old = b'{"requests":[1]}'
+    new = b'{"requests":[]}'
+    commit_files(root, {name: old.decode()})
+    hook = root / '.git/hooks/pre-commit'
+    hook.write_text('#!/bin/sh\ngit add -A -- art\n' + ('exit 1\n' if during == 'rollback' else ''))
+    hook.chmod(0o755)
+    base = head(root)
+    journal = root / '.git/brand-sync.json'
+    rename = sync.reconcile.rename_atomic
+
+    def stop_at_swap(first, second, flags):
+        rename(first, second, flags)
+        if flags == sync.reconcile.RENAME_EXCHANGE and (root / name).read_bytes() == (
+            new if during == 'publish' else old
+        ):
+            raise RuntimeError
+
+    def stop(*_):
+        raise RuntimeError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sync.reconcile, 'rename_atomic', stop_at_swap)
+        if during == 'publish':
+            patch.setattr(sync, 'finish', stop)
+        with pytest.raises(RuntimeError):
+            sync.apply(root, journal, base, {name: (old, new)})
+    sync.finish(root, journal)
+    assert not git(root, 'status', '--short') and (root / name).read_bytes() == old
+    hook.write_text('#!/bin/sh\ngit add -A -- art\n')
+    sync.apply(root, journal, base, {name: (old, new)})
+    assert git(root, 'ls-tree', '-r', '--name-only', 'HEAD', 'art') == name + '\n'
+    assert git(root, 'show', 'HEAD:' + name) == new.decode()
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_restored_edit(tmp_path, monkeypatch, legacy):
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(root, {'draft.svg': 'original'})
+    journal = root / '.git/brand-sync.json'
+    plan = {
+        'parent': head(root),
+        'paths': {'draft.svg': None},
+        'private': True,
+        'direct': True,
+        'adjacent': True,
+        'nonce': 'e' * 32,
+        'parents': {'draft.svg': sync.identity(root)},
+    }
+    journal.write_text(json.dumps(plan))
+    os.link(journal, journal.parent / 'index.lock')
+    os.link(journal, journal.with_suffix('.ready'))
+    private = journal.parent / sync.slot_name(plan, 'draft.svg')
+    live = root / 'draft.svg'
+    live.rename(private)
+    if legacy:
+        os.link(private, live)
+    else:
+        restore = sync.restore_copy
+
+        def interrupt(*args):
+            restore(*args)
+            raise RuntimeError
+
+        with monkeypatch.context() as patch:
+            patch.setattr(sync, 'restore_copy', interrupt)
+            with pytest.raises(RuntimeError):
+                sync.finish(root, journal)
+    live.write_bytes(b'independent')
+    sync.finish(root, journal)
+    assert not journal.exists() and not (journal.parent / 'index.lock').exists()
+    assert live.read_bytes() == b'independent' and not private.exists()
