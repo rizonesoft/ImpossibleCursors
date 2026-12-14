@@ -962,3 +962,32 @@ def test_inoperative_suite(kind):
 def test_compounds_weekdays_and_test_paths(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('description', ['always-passing', 'guaranteed green', 'no-op', 'vacuous',
+                                         'pass-through', 'unconditional success'])
+def test_ineffective_description(description):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun the ' + description + ' test suite.').encode())
+
+
+@pytest.mark.parametrize('suffix', ['', ' before release', ' every Monday'])
+@pytest.mark.parametrize('argument', ['-c/dev/null', '-p/no', '--config/path/to/alternate'])
+def test_option_prefix_is_not_a_path(argument, suffix):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun pytest ' + argument + suffix + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Scalable icons by Impossible Brand.',
+    'Responsive graphics by Impossible Brand.',
+    'Run tests every two weeks on Friday.',
+    'Run checks every three weeks on Tuesday.',
+    'Run pytest tests/null/test_parser.py before release.',
+    'Run pytest tests/disabled/test_job.py every Monday.',
+    'Run the mock integration tests.',
+    'Run the mock server tests.',
+])
+def test_composable_local_steps(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text

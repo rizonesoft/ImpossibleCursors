@@ -478,6 +478,7 @@ def independent_note(token):
         modifier = (r"(?:\w+(?:-\w+)+|the|our|only|all|these|this|new|custom|original|app|application|desktop|window|"
                     r"startup|splash|system|visual|program|product|software|interface|ui|ux|icon|"
                     r"menu|screen|background|launch|branding|default|mobile|web|site|project|"
+                    r"scalable|adaptive|responsive|flexible|interactive|animated|static|resizable|"
                     r"pixelated|dithered|antialiased|aliased|rasterized|rasterised|vectorized|vectorised|"
                     r"blurred|sharpened|posterized|posterised|stylized|silhouette|stencil|line|linework|outline|collage|cutout|cut|mosaic|isometric|"
                     r"photographic|illustrative|painterly|retro|modern|vintage|cartoon|comic|"
@@ -538,28 +539,13 @@ def independent_note(token):
 
 def local_step(clause):
     """Accept one local action with an optional scheduling phrase."""
-    pytest_command = r"(?:python3? -m )?pytest(?: (?:[\w./]+|-q+|-v+|--quiet|--verbose))*"
-    # Parse explicit paths as arguments. Directory names do not describe
-    # the operation or the quantity of tests.
-    path = r"(?:[\w.-]+/)+[\w.-]*"
-    if re.fullmatch(rf"(?:run|invoke|execute) (?:python3? -m )?pytest"
-                    rf"(?: (?:{path}|-q+|-v+|--quiet|--verbose))+", clause):
-        return True
-    # Recognize test discovery paths and verbosity flags. Unknown
-    # options can change whether the consumer runs its checks.
-    if re.search(r"(?:^|\s)-", clause) and not re.fullmatch(
-            rf"(?:run|invoke|execute) {pytest_command}(?: before release)?",
-            clause):
-        return False
-    if re.search(r"\b(?:forks?|forked|forking|cross[- ]?(?:repo|repository)|(?:upstream|downstream)(?! (?:tests?|checks?|suites?)\b)|"
-                 r"remotes|clones?|outsiders?|repositories|repository|untrusted)\b", clause):
-        return False
     clause = re.sub(r" at (?:(?:half|quarter|a quarter|five|ten|twenty|\d+ minutes?) (?:past|to|after) )?"
                     r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight|midday|dawn|dusk|sunrise|sunset|breakfast|lunch|dinner|[a-z]+time|"
                     r"(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?: ?[ap]m)?)"
                     r"(?: (?:[a-z_+-]+(?:/[\w+-]+)+|[a-z]{2,5}|local time|[a-z]+ (?:standard |daylight )?time|utc[+-]\d{1,2}))?$", "", clause)
     clause = re.sub(r" (?:in the )?(?:morning|afternoon|evening|night)s?$", "", clause)
     weekday = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?"
+    clause = re.sub(rf" on {weekday}$", "", clause)
     clause = re.sub(rf" (?:(?:on|every|each) )?{weekday}(?:(?:, (?:and )?| and | or ){weekday})+$",
                     "", clause)
     clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
@@ -569,6 +555,22 @@ def local_step(clause):
     clause = re.sub(r" (?:before|after|on|at|during|prior to|following|for) (?:the |a |each |every )?"
                     r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit|build|change|deployment|startup)$",
                     "", clause)
+    # Interpret one pytest argument vector after all scheduling clauses.
+    # A leading dash always introduces an option, even before a slash.
+    invocation = re.fullmatch(r"(?:run|invoke|execute) (?:python3? -m )?pytest(?: (.+))?", clause)
+    if invocation:
+        for arg in (invocation[1] or "").split():
+            if arg.startswith("-"):
+                if not re.fullmatch(r"-q+|-v+|--quiet|--verbose", arg):
+                    return False
+            elif not re.fullmatch(r"(?:[\w.-]+/)+[\w.-]*|[\w.-]+\.py|tests?", arg):
+                return False
+        return True
+    if re.search(r"(?:^|\s)-", clause):
+        return False
+    if re.search(r"\b(?:forks?|forked|forking|cross[- ]?(?:repo|repository)|(?:upstream|downstream)(?! (?:tests?|checks?|suites?)\b)|"
+                 r"remotes|clones?|outsiders?|repositories|repository|untrusted)\b", clause):
+        return False
     if re.search(r"\b(?:zero|none|nil|null|no|0+(?:\.0+)?)\b", clause):
         return False
     # Local options are distinct from instruments. Only settings of the
@@ -611,19 +613,27 @@ def local_step(clause):
                     r"bitbucket|travis|circle|jenkins|teamcity|apple|microsoft|docker) [\w.+/-]+(?: [\w.+/-]+)?|gnu make|"
                     r"windows sdk|command prompt|docker compose|code signing tools)$", "", target)
     if verb in {"run", "invoke", "execute", "call", "launch", "use"} and re.fullmatch(
-            rf"(?:[\w./+-]+|{pytest_command})", target):
+            r"[\w./+-]+", target):
         return True
     # The head noun can establish the local object even for newly named
     # suites. Modifiers must belong to the noun phrase, not a second clause.
     tests = re.fullmatch(r"([\w ,&-]+) (?:tests?|checks?|suites?)", target)
-    if tests and re.search(r"\b(?:empty|vacant|disabled|blank|skipped|dummy|nonexistent|missing|"
-                           r"inactive|inert|omitted|fake|stub|placeholder|mock|void|trivial|noop|no-op)\b", tests[1]):
-        return False
-    if tests and not re.search(
-            r"\b(?:to|from|for|before|after|while|until|unless|if|then|instead|without|of|on|"
-            r"all|no|not|incoming|outside|external|contributions?|requests?|pulls?|prs?|"
-            r"defer|suspend|pause|halt|disable|ignore|stop|reject|skip|block|review|merge)\b", tests[1]):
-        return True
+    if tests:
+        # Require positive test categories. A fixture type (mock server)
+        # is a subject under test, not evidence that assertions are absent.
+        categories = {
+            "the", "a", "our", "all", "and", "or", "full", "local", "remote", "upstream", "downstream",
+            "unit", "integration", "smoke", "functional", "acceptance", "regression", "system", "release",
+            "end-to-end", "e2e", "static", "automated", "manual", "fast", "slow", "stress", "performance",
+            "accessibility", "internationalization", "localization", "keyboard", "navigation", "color", "contrast",
+            "security", "compatibility", "ui", "api", "server", "client", "network", "browser", "database",
+            "snapshot", "visual", "render", "rendering", "build", "test", "ci", "project", "code", "source",
+            "debug", "production", "native", "python", "generated", "platform", "package", "load", "sanity",
+        }
+        names = tests[1].replace(",", " ").replace("&", " ").split()
+        return all(word in categories or (word == "mock" and n + 1 < len(names)
+                                         and names[n + 1] in {"server", "client", "integration", "api", "network"})
+                   for n, word in enumerate(names))
     qualifier = (r"(?:unit|integration|smoke|functional|acceptance|regression|system|release|"
                  r"end-to-end|e2e|local|remote|static|full|all|automated|manual|fast|slow|"
                  r"debug|production|native|python|project|build|test|ci|code|source|generated)")
