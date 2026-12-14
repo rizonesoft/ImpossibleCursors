@@ -478,6 +478,8 @@ def independent_note(token):
         modifier = (r"(?:\w+(?:-\w+)+|the|our|only|all|these|this|new|custom|original|app|application|desktop|window|"
                     r"startup|splash|system|visual|program|product|software|interface|ui|ux|icon|"
                     r"menu|screen|background|launch|branding|default|mobile|web|site|project|"
+                    r"embossed|debossed|engraved|etched|carved|sculpted|beveled|bevelled|polished|"
+                    r"matte|glossy|metallic|frosted|textured|shaded|gradient|raised|inlaid|"
                     r"rounded|round|square|circular|rectangular|angular|geometric|flat|outline|outlined|"
                     r"solid|filled|layered|stylized|stylised|minimal|detailed|realistic|abstract|"
                     r"duotone|tritone|halftone|multitone|sepia|polychrome|monochrome|monochromatic|greyscale|grayscale|gr[ae]y|black|white|red|green|blue|"
@@ -533,7 +535,11 @@ def independent_note(token):
 
 def local_step(clause):
     """Accept one local action with an optional scheduling phrase."""
-    clause = re.sub(r" at (?:noon|midnight|midday|dawn|dusk|sunrise|sunset|breakfast|lunch|dinner|[a-z]+time|"
+    if re.search(r"\b(?:forks?|forked|forking|cross[- ]?(?:repo|repository)|upstream|downstream|"
+                 r"remotes|clones?|outsiders?|repositories|repository|untrusted)\b", clause):
+        return False
+    clause = re.sub(r" at (?:(?:half|quarter|a quarter|five|ten|twenty|\d+ minutes?) (?:past|to|after) )?"
+                    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight|midday|dawn|dusk|sunrise|sunset|breakfast|lunch|dinner|[a-z]+time|"
                     r"(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?: ?[ap]m)?)"
                     r"(?: [a-z]{2,5})?$", "", clause)
     clause = re.sub(r" (?:in the )?(?:morning|afternoon|evening|night)s?$", "", clause)
@@ -580,7 +586,8 @@ def local_step(clause):
     target = re.sub(r" until (?:(?:they|it|all|the tests) )?(?:pass|passes|successful|succeeds?|green)$",
                     "", target)
     target = re.sub(r" (?:using|with|via|through|in) (?:[\w.+/-]+|visual studio(?: code)?|"
-                    r"inno setup|github actions|android studio|azure pipelines|gnu make|"
+                    r"inno setup|github actions|android studio|(?:azure|gitlab|github|google|amazon|aws|"
+                    r"bitbucket|travis|circle|jenkins|teamcity|apple|microsoft|docker) [\w.+/-]+(?: [\w.+/-]+)?|gnu make|"
                     r"windows sdk|command prompt|docker compose|code signing tools)$", "", target)
     if verb in {"run", "invoke", "execute", "call", "launch", "use"} and re.fullmatch(
             r"[\w./+-]+(?: -[\w-]+(?: [\w./+-]+)*)?", target):

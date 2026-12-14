@@ -877,3 +877,23 @@ def test_mode_requires_local_setting(subject, restriction):
 def test_local_options_and_tones(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('scope', ['forks', 'fork', 'cross-repository', 'forked-branches', 'cross-repo'])
+@pytest.mark.parametrize('operation', ['Run unattended with', 'Run tests using', 'Use'])
+def test_repository_scope_is_not_a_tool(operation, scope):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + operation + ' ' + scope + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Embossed icons by Impossible Brand.',
+    'Engraved icons by Impossible Brand.',
+    'Run the tests every Friday at half past noon.',
+    'Run the tests every Thursday at quarter to six.',
+    'Run tests using Azure DevOps.',
+    'Run tests using GitLab CI.',
+])
+def test_finishes_spoken_times_and_ci_services(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
