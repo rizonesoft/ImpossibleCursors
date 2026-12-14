@@ -286,3 +286,20 @@ def test_boundary_antialiasing(width):
                'fill-opacity=".9" fill="#1450C8"/><circle cx="24" cy="24" r="5" fill="#FFFFFF"/>')
     errors = check_icons.check_drawing(data.decode(), 'demo.svg', 'demo', None, [], app=True)[0]
     assert any('app tile' in error for error in errors)
+
+
+@pytest.mark.parametrize('rx,ry', [(15, 12), (12, 15), (15, 15), (3, 9), (17, 16)])
+@pytest.mark.parametrize('dx,dy', [(0, 0), (0, 2), (-2, 0), (1, 2)])
+@pytest.mark.parametrize('clipped', [True, False])
+def test_plate_layers(rx, ry, dx, dy, clipped):
+    box = f'<rect x="6" y="6" width="36" height="36" rx="{rx}" ry="{ry}"'
+    shadow = f'{box} fill="#000000" fill-opacity=".15" transform="translate({dx} {dy})"/>' if dx or dy else ''
+    body = f'{shadow}{box} fill="#1450C8"/><circle cx="24" cy="24" r="6" fill="#FFFFFF"/>'
+    if clipped:
+        body = ('<defs><clipPath id="demo-frame"><rect width="48" height="48"/></clipPath></defs>'
+                f'<g clip-path="url(#demo-frame)">{body}</g>')
+    files = {'demo.svg': svg(body), 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors)

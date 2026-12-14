@@ -425,9 +425,8 @@ def rounded_plate(alpha, bounds):
         return False
     if abs(l - left) > 1 or abs(r - right) > 1 or abs(t - top) > 1 or abs(b - bottom) > 1:
         return False
-    # For a circular corner, the distances u and v from the two sides
-    # obey (radius - u)^2 + (radius - v)^2 = radius^2. A disk has no
-    # straight sides. A folded page has unlike corners.
+    # Fold four edge profiles onto one corner. A real rounded panel
+    # follows one ellipse, even when the two radii differ.
     corners = [[], [], [], []]
     radius = min(r - l, b - t) / 2
     for row in range(top, bottom):
@@ -441,18 +440,27 @@ def rounded_plate(alpha, bounds):
             corners[pair + index].append((u, v))
     if not all(corners):
         return False
-    # An overlapping shadow can share a bounding box without following
-    # a single arc. Check the fitted curve against every measured edge.
-    radii = []
+    def offset(v, ry):
+        return 1 - math.sqrt(1 - max(0, 1 - v / ry)**2)
+
+    # Exclude disks first. Fractional edge samples give subpixel precision.
     for samples in corners:
-        estimates = sorted(u + v + math.sqrt(2 * u * v) for u, v in samples if u > .05)
-        fitted = estimates[len(estimates) // 2] if estimates else 0
-        for u, v in samples:
-            expected = fitted - math.sqrt(fitted**2 - max(0, fitted - v)**2)
-            if abs(u - expected) > 1:
-                return False
-        radii.append(fitted)
-    return max(radii) < radius - .1 and max(radii) - min(radii) < 2
+        extra = sum(radius * offset(v, radius) - u for u, v in samples)
+        if extra <= .04 * len(samples):
+            return False
+
+    # Fit the horizontal radius by least squares for each possible
+    # vertical radius, accepting only a common fit within a pixel.
+    points = list(itertools.chain.from_iterable(corners))
+    for ry in range(math.ceil(radius), 0, -1):
+        factors = [offset(v, ry) for _, v in points]
+        divisor = sum(f * f for f in factors)
+        if not divisor:
+            return all(u <= 1 for u, _ in points)
+        rx = sum(u * f for (u, _), f in zip(points, factors)) / divisor
+        if rx <= radius + 1 and all(abs(rx * f - u) <= 1 for (u, _), f in zip(points, factors)):
+            return True
+    return False
 
 
 def app_rule(root, rows=None, plates=()):
@@ -469,11 +477,21 @@ def app_rule(root, rows=None, plates=()):
     if alpha.getextrema()[0]:
         return 'grid: app tile covers the entire canvas'
 
-    # Inspect the composite, including transformed paths, clipping and groups.
-    # A plain square behind a subject is a backing plate. The depicted
-    # frames of devices and game boards have a distinct modeled rim.
-    # FAINT is the live-area allowance for shadows. A translucent panel
-    # still has an outline, down to the last nonzero rendered alpha.
+    # Check the entire visible drawing and the art inside a possible
+    # shadow separately. A faint plate must survive the first check.
+    problem = app_silhouette(image, alpha, plates)
+    if problem:
+        return problem
+    if not plates and size in SMALL:
+        return None
+    solid = alpha.point(lambda value: value if value > 255 * FAINT else 0)
+    if solid.getbbox() != alpha.getbbox():
+        return app_silhouette(image, solid, plates)
+    return None
+
+
+def app_silhouette(image, alpha, plates):
+    size = image.width
     bounds = alpha.getbbox()
     if not bounds:
         return None
@@ -481,12 +499,11 @@ def app_rule(root, rows=None, plates=()):
     width, height = right - left, bottom - top
     if abs(width - height) > (1 if size in SMALL else 2):
         return None
-    # Native drawings have no clipping and can resolve even short straight
-    # sides in source units. Main drawings require the final silhouette.
-    if size in SMALL:
-        outlined = any(all(abs(coord * size / 48 - pixel) <= 1
-                           for coord, pixel in zip(plate, bounds)) for plate in plates)
-    else:
+    # Unclipped sides are exact even for elliptical radii. Clipping
+    # can remove those sides so only the rendered outline counts there.
+    outlined = any(all(abs(coord * size / 48 - pixel) <= 1
+                       for coord, pixel in zip(plate, bounds)) for plate in plates)
+    if not outlined and size not in SMALL:
         outlined = rounded_plate(alpha, bounds)
     if not outlined and (abs(width - height) > 1 or sum(alpha.tobytes()) < 255 * width * height * .90):
         return None
@@ -530,7 +547,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
 
     allowed = SMALL_ELEMENTS if size else ELEMENTS
 
-    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False):
+    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False, clipped=False):
         nonlocal painted
         tag = element.tag.replace(SVG, "")
         if not element.tag.startswith(SVG) or tag not in allowed or (tag == "svg" and depth):
@@ -560,6 +577,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
         alpha *= opacity(element.get("opacity", 1))
         # A symbol paints only as the root of a use instance. Nested definitions stay inert.
         in_defs = in_defs or (tag in CONTAINERS and not (instance and tag == "symbol")) or tag in ("title", "desc")
+        clipped = clipped or bool(element.get("clip-path"))
         if tag in SHAPES and not in_defs:
             try:
                 subpaths = outline(element)
@@ -586,10 +604,10 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                     except ValueError:
                         problems.append(f"profile: {name}: invalid use position")
                         return
-                    walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True)
+                    walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True, clipped)
             elif subpaths and any(s["parts"] for s in subpaths) and (paint["fill"] or paint["stroke"]):
                 painted = True
-                if app and size and paint["fill"]:
+                if app and not clipped and paint["fill"]:
                     for contour in subpaths:
                         if plate := square_plate(contour["parts"], m):
                             plates.append(plate)
@@ -607,7 +625,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                             extent[0], extent[1] = min(extent[0], x - grow), min(extent[1], y - grow)
                             extent[2], extent[3] = max(extent[2], x + grow), max(extent[3], y + grow)
         for child in element:
-            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references)
+            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clipped=clipped)
 
     plates = []
     extent = [math.inf, math.inf, -math.inf, -math.inf]
