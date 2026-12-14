@@ -1,0 +1,200 @@
+"""Regenerate the registry offline from committed refs, then consume it from Brand HEAD."""
+
+import json
+import shutil
+import sys
+
+import pytest
+from gitfixtures import (
+    REPO,
+    RULE_BRAND,
+    RULE_OS,
+    commit_files,
+    git,
+    run_probe,
+    run_tree,
+)
+
+PROGRAMS = [
+    'Browser',
+    'Calculator',
+    'Calendar',
+    'CharacterMap',
+    'Chat',
+    'Chess',
+    'Clock',
+    'Colophon',
+    'ColorPicker',
+    'Command',
+    'Compare',
+    'DiskMap',
+    'FTP',
+    'Fonts',
+    'Heliograph',
+    'IconEditor',
+    'Imprint',
+    'Magnifier',
+    'Mail',
+    'MediaPlayer',
+    'Minesweeper',
+    'Music',
+    'NewsReader',
+    'Nibble',
+    'Notepad',
+    'OnScreenKeyboard',
+    'Paint',
+    'Perihelion',
+    'Photos',
+    'RemoteDesktop',
+    'Rename',
+    'SSH',
+    'Screensavers',
+    'Solitaire',
+    'SoundRecorder',
+    'StickyNotes',
+    'Stillframe',
+    'Sudoku',
+    'Weather',
+    'WordPad',
+    'Zip',
+]
+
+
+def record(name, kind='program'):
+    repo = {'sdk': 'ImpossibleSDK', 'os': 'impossible-os'}.get(kind, name)
+    return {
+        'name': name,
+        'remote': f'rizonesoft/{repo}',
+        'kind': kind,
+        'requests': 'docs/design/brand-requests.json' if kind == 'os' else 'brand.json',
+    }
+
+
+def sibling(brand, name, kind='program', prompt=RULE_BRAND, app=None):
+    folder = brand.parent / name
+    git(brand, 'init', '-q', '-b', 'main', str(folder))
+    git(folder, 'remote', 'add', 'origin', 'https://github.com/' + record(name, kind)['remote'] + '.git')
+    files = {'docs/unattended-prompt.md': prompt}
+    if kind == 'program':
+        files['app.json'] = json.dumps({'name': name, 'label': name}) if app is None else app
+    commit_files(folder, files)
+    git(folder, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    return folder
+
+
+@pytest.fixture
+def brand(tmp_path):
+    root = tmp_path / 'repos/Brand'
+    root.mkdir(parents=True)
+    git(root, 'init', '-q', '-b', 'main')
+    for name in ('os_probe', 'consumers', 'reconcile', 'reconcile_paths'):
+        (root / 'tools').mkdir(exist_ok=True)
+        shutil.copy2(REPO / f'tools/{name}.py', root / 'tools')
+    commit_files(root, {'README.md': 'Brand'})
+    sibling(root, 'OS', 'os')
+    sibling(root, 'SDK', 'sdk')
+    return root
+
+
+def refresh(root, error=None):
+    code, out, err = run_tree([sys.executable, '-B', 'tools/consumers.py', 'refresh'], cwd=root)
+    assert code == int(bool(error)) and 'Traceback' not in err, (out, err)
+    if error:
+        assert error in err, err
+    return (root / 'consumers.json').read_bytes()
+
+
+def expected(names):
+    entries = [record('OS', 'os'), record('SDK', 'sdk'), *map(record, names)]
+    return {'schema': 1, 'consumers': sorted(entries, key=lambda item: item['name'])}
+
+
+def test_membership(brand):
+    assert len(PROGRAMS) == 41
+    for name in PROGRAMS:
+        sibling(brand, name)
+    (brand.parent / 'Browser/app.json').unlink()
+    extra = sibling(brand, 'Unpublished', 'other')
+    (extra / 'app.json').write_text('{}')
+    data = refresh(brand)
+    assert json.loads(data) == expected(PROGRAMS)
+    assert refresh(brand) == data
+    commit_files(brand, {})
+    assert run_probe(brand, 'app-pulls')[0] == run_probe(brand, 'sdk-pulls')[0] == 0
+    sibling(brand, 'NewApp', prompt=RULE_OS)
+    new = refresh(brand)
+    assert json.loads(new) == expected([*PROGRAMS, 'NewApp'])
+    assert refresh(brand) == new
+    assert run_probe(brand, 'app-pulls')[0] == 0
+    commit_files(brand, {})
+    code, message = run_probe(brand, 'app-pulls')
+    assert code == 1 and 'NewApp (' in message
+    (brand / 'consumers.json').unlink()
+    assert refresh(brand) == new
+
+
+def test_committed_inventory():
+    data = json.loads((REPO / 'consumers.json').read_bytes())
+    assert all(entry in data['consumers'] for entry in expected(PROGRAMS)['consumers'])
+
+
+@pytest.mark.parametrize('name', ['OS', 'SDK', 'Browser'])
+def test_missing(brand, name):
+    sibling(brand, 'Browser')
+    before = refresh(brand)
+    commit_files(brand, {})
+    (brand.parent / name).rename(brand.parent.parent / name)
+    assert refresh(brand, name) == before
+
+
+def test_bad_source(brand):
+    before = refresh(brand)
+    app = sibling(brand, 'Broken', app='{')
+    assert refresh(brand, 'Broken') == before
+    git(app, 'update-ref', '-d', 'refs/remotes/origin/main')
+    assert refresh(brand, 'Broken') == before
+
+
+def test_duplicate(brand):
+    app = sibling(brand, 'Browser')
+    before = refresh(brand)
+    shutil.copytree(app, brand.parent / 'Copy')
+    assert refresh(brand, 'duplicate') == before
+
+
+def test_replacement(brand, monkeypatch):
+    import consumers
+
+    before = refresh(brand)
+    sibling(brand, 'Browser')
+
+    def refuse(*args):
+        raise OSError('replacement refused')
+
+    monkeypatch.setattr(consumers.reconcile, 'rename_atomic', refuse)
+    with pytest.raises(OSError, match='replacement refused'):
+        consumers.refresh(brand)
+    assert (brand / 'consumers.json').read_bytes() == before
+
+
+@pytest.mark.parametrize('name', ['OS', 'SDK'])
+def test_missing_ref(brand, name):
+    before = refresh(brand)
+    git(brand.parent / name, 'update-ref', '-d', 'refs/remotes/origin/main')
+    assert refresh(brand, name) == before
+
+
+def test_wrong_host(brand):
+    before = refresh(brand)
+    git(brand.parent / 'OS', 'remote', 'set-url', 'origin', 'https://example.invalid/rizonesoft/impossible-os')
+    assert refresh(brand, 'OS') == before
+
+
+def test_linked_program(brand):
+    app = sibling(brand, 'Browser')
+    before = refresh(brand)
+    git(app, 'worktree', 'add', '--detach', str(brand.parent / 'lane'))
+    try:
+        assert refresh(brand) == before
+    finally:
+        git(app, 'worktree', 'remove', str(brand.parent / 'lane'))
