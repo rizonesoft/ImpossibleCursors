@@ -8,10 +8,11 @@ import runpy
 import select
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 
@@ -103,39 +104,77 @@ def supervise(source, *command):
     sys.exit(int(code != 0) if finished else 2)
 
 
-def ownership(path):
-    history = path / 'history'
-    return f'Brand fetch v1 {path.name} {path.lstat().st_ino} {history.lstat().st_ino}\n'.encode()
+def ownership(path, directory=None, history=None):
+    outer = path.lstat() if directory is None else os.fstat(directory)
+    inner = (path / 'history').lstat() if history is None else os.fstat(history)
+    return f'Brand fetch v1 {path.name} {outer.st_ino} {inner.st_ino}\n'.encode()
 
 
 def reclaim(path):
-    # Only the private history belongs to this attempt. Retain the owner
-    # record until the last large object is gone, even during another crash.
-    marker = path / 'owner'
-    if path.is_symlink() or not path.is_dir() or marker.is_symlink() or not marker.is_file():
-        return
-    history = path / 'history'
-    if history.is_symlink() or (history.exists() and not history.is_dir()):
-        return
-    if history.exists():
-        if marker.read_bytes() != ownership(path):
+    # Verify and empty the same open directory. A concurrent restore must
+    # never redirect recursive removal into a replacement tree.
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
+    with ExitStack() as stack:
+
+        def opened(name, mode, parent=None):
+            fd = os.open(name, mode, dir_fd=parent)
+            stack.callback(os.close, fd)
+            return fd
+
+        def same(fd, name, parent=None):
+            return os.path.samestat(os.fstat(fd), os.stat(name, dir_fd=parent, follow_symlinks=False))
+
+        if path.is_symlink() or not path.is_dir():
             return
-        shutil.rmtree(history)
-    elif not re.fullmatch(
-        re.escape(f'Brand fetch v1 {path.name} {path.lstat().st_ino} '.encode()) + rb'[0-9]+\n',
-        marker.read_bytes(),
-    ):
-        return
-    marker.unlink()
-    if not any(path.iterdir()):
-        path.rmdir()
+        directory = opened(path, flags)
+        try:
+            if not stat.S_ISREG(os.stat('owner', dir_fd=directory, follow_symlinks=False).st_mode):
+                return
+            marker = opened('owner', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, directory)
+        except FileNotFoundError:
+            return
+        record = os.read(marker, 512)
+        try:
+            history = opened('history', flags, directory)
+        except NotADirectoryError:
+            return
+        except FileNotFoundError:
+            prefix = f'Brand fetch v1 {path.name} {os.fstat(directory).st_ino} '.encode()
+            if not re.fullmatch(re.escape(prefix) + rb'[0-9]+\n', record):
+                return
+        else:
+            if record != ownership(path, directory, history) or not same(history, 'history', directory):
+                return
+            with os.scandir(history) as entries:
+                for entry in entries:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(entry.name, dir_fd=history)
+                    else:
+                        os.unlink(entry.name, dir_fd=history)
+            if not same(history, 'history', directory):
+                return
+            os.rmdir('history', dir_fd=directory)
+            os.fsync(directory)
+        if same(marker, 'owner', directory):
+            os.unlink('owner', dir_fd=directory)
+        if not os.listdir(directory) and same(directory, path):
+            path.rmdir()
 
 
 def hold_directory(*location):
     path = Path(tempfile.mkdtemp(prefix='brand-fetch-', dir=location[0] if location else None))
     try:
         (path / 'history').mkdir()
-        (path / 'owner').write_bytes(ownership(path))
+        with (path / 'owner').open('xb') as marker:
+            marker.write(ownership(path))
+            marker.flush()
+            os.fsync(marker.fileno())
+        for directory in (path / 'history', path, path.parent):
+            fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
         sys.stdout.buffer.write(os.fsencode(path) + b'\0')
         sys.stdout.flush()
         sys.stdin.buffer.read()

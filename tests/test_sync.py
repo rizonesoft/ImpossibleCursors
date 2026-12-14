@@ -1480,3 +1480,53 @@ def test_preserve_replaced_history(tmp_path):
     (history / 'other').write_text('keep')
     brand_run.reclaim(private)
     assert (history / 'other').read_text() == 'keep'
+
+
+def test_attempt_durable_before_fetch(tmp_path, monkeypatch):
+    import io
+    from types import SimpleNamespace
+
+    import brand_run
+
+    synced = []
+    sync = os.fsync
+
+    def record(fd):
+        sync(fd)
+        synced.append(os.readlink(f'/proc/self/fd/{fd}'))
+
+    class Ready(io.BytesIO):
+        def write(self, name):
+            path = os.fsdecode(name[:-1])
+            assert synced == [path + '/owner', path + '/history', path, str(tmp_path)]
+            return super().write(name)
+
+    monkeypatch.setattr(os, 'fsync', record)
+    monkeypatch.setattr(
+        brand_run,
+        'sys',
+        SimpleNamespace(stdout=io.TextIOWrapper(Ready()), stdin=SimpleNamespace(buffer=io.BytesIO())),
+    )
+    brand_run.hold_directory(tmp_path)
+
+
+def test_history_exchange_during_cleanup(tmp_path, monkeypatch):
+    import brand_run
+
+    private = tmp_path / 'brand-fetch-old'
+    history = private / 'history'
+    history.mkdir(parents=True)
+    (history / 'pack').write_text('partial')
+    (private / 'owner').write_bytes(brand_run.ownership(private))
+    ownership = brand_run.ownership
+
+    def exchange(*args, **kwargs):
+        result = ownership(*args, **kwargs)
+        history.rename(tmp_path / 'saved')
+        history.mkdir()
+        (history / 'other').write_text('keep')
+        return result
+
+    monkeypatch.setattr(brand_run, 'ownership', exchange)
+    brand_run.reclaim(private)
+    assert (history / 'other').read_text() == 'keep'
