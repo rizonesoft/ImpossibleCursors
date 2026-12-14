@@ -742,3 +742,16 @@ def test_detached_accent_order(paint, rounded):
         engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
         for errors in (artist, engine):
             assert any('demo.svg' in error and 'app tile' in error for error in errors), errors
+
+
+@pytest.mark.parametrize('color', ['#000000', '#FFFFFF'])
+@pytest.mark.parametrize('subject_first', [False, True])
+def test_alpha_only_mark(color, subject_first):
+    plate = f'<rect x="6" y="6" width="36" height="36" fill="{color}" opacity=".25"/>'
+    mark = f'<circle cx="24" cy="24" r="6" fill="{color}"/>'
+    data = svg(mark + plate if subject_first else plate + mark)
+    files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist, engine):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors), errors
