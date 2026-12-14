@@ -494,6 +494,7 @@ def independent_note(token):
                     r"colourful|colorful|light|dark|pastel|muted|bright|vibrant|transparent|opaque|"
                     r"watercolou?r|ink|oil|charcoal|pencil|acrylic|digital|vector|pastel|gouache|"
                     r"graphite|tempera|mixed|media|pixel|chalk|paper|wood|glass|metal|steel|"
+                    r"velvet|linen|cotton|satin|wool|felt|denim|canvas|suede|lace|woven|embroidered|"
                     r"ivory|pearl|porcelain|marble|ebony|jade|onyx|sand|cream|beige|coral|indigo|"
                     r"copper|brass|aluminium|aluminum|tin|platinum|chrome|iron|nickel|titanium|stone|clay|ceramic|fabric|silk|bronze|gold|silver|leather|wax|resin|"
                     r"hand(?:drawn|painted|crafted|lettered|made|carved|cut|rendered|designed)?|digitally|manually|computer|stained|brushed|painted|drawn|illustrated|"
@@ -549,6 +550,7 @@ def local_step(clause):
                     r"(?: (?:[a-z_+-]+(?:/[\w+-]+)+|[a-z]{2,5}|local time|[a-z]+ (?:standard |daylight )?time|utc[+-]\d{1,2}))?$", "", clause)
     clause = re.sub(r" (?:in the )?(?:morning|afternoon|evening|night)s?$", "", clause)
     weekday = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?"
+    clause = re.sub(rf" (?:on |from )?{weekday}(?: through | to | thru | ?- ?){weekday}$", "", clause)
     clause = re.sub(rf" on (?:{weekday}|weekday[s]?|weekend[s]?)$", "", clause)
     clause = re.sub(rf" (?:(?:on|every|each) )?{weekday}(?:(?:, (?:and )?| and | or ){weekday})+$",
                     "", clause)
@@ -564,26 +566,20 @@ def local_step(clause):
     invocation = re.fullmatch(r"(?:run|invoke|execute) (?:python3? -m )?pytest(?: (.+))?", clause)
     if invocation:
         args = shlex.split(invocation[1] or "")
-        # A quoted directory is a single argument. Separate prepositions
-        # introduce prose about the command, not additional pathnames.
-        if any(arg in {"with", "without", "using", "but", "except", "unless", "under",
-                       "instead", "excluding", "skip", "disable", "ignore", "only", "and", "or",
-                       "disabled", "off", "suspended", "blocked", "omitting", "bypassing"} for arg in args):
-            return False
-        # An assertion or validation directive must not turn into a list
-        # of apparent directory names. Explicit paths retain their meaning.
-        bare = {arg for arg in args if re.fullmatch(r"[a-z]+", arg)}
-        if len(bare) > 1 and bare.intersection({
-            "assertion", "assertions", "validation", "checks", "safeguards", "requirements",
-            "failures", "errors", "permissions", "approval", "reviews", "review", "policy",
-            "skipping", "ignoring", "disabling", "suppressing", "overriding", "excluding",
-        }):
-            return False
+        # Parse each argument independently of the form and count of
+        # its neighbours. A directory called checks is not a directive.
+        directions = {
+            "with", "without", "using", "but", "except", "unless", "under", "instead",
+            "excluding", "skip", "disable", "ignore", "only", "and", "or", "disabled",
+            "off", "suspended", "blocked", "omitting", "bypassing", "skipping", "ignoring",
+            "disabling", "suppressing", "overriding", "disregarding", "avoiding",
+            "zero", "none", "nil", "no", "never", "discarding", "suspending", "filtering",
+        }
         for arg in args:
             if arg.startswith("-"):
                 if not re.fullmatch(r"-q+|-v+|--quiet|--verbose", arg):
                     return False
-            elif not re.fullmatch(r"[\w./][\w./ +@-]*", arg):
+            elif arg in directions or re.fullmatch(r"0+(?:\.0+)?", arg) or not re.fullmatch(r"[\w./][\w./ +@()\[\]-]*", arg):
                 return False
         return True
     if re.search(r"(?:^|\s)-", clause):
@@ -657,6 +653,11 @@ def local_step(clause):
             "accessibility", "internationalization", "localization", "keyboard", "navigation", "color", "contrast",
             "clipboard", "copy", "paste", "pasteboard", "drag", "drop", "input", "mouse", "touch",
             "audio", "media", "text", "graphics", "editor", "file", "picker", "window", "layout", "printing",
+            "calculator", "calendar", "character", "map", "chat", "chess", "clock", "colophon", "command",
+            "compare", "disk", "ftp", "fonts", "heliograph", "icon", "imprint", "magnifier", "mail", "player",
+            "minesweeper", "music", "newsreader", "nibble", "notepad", "screen", "paint", "perihelion", "photos",
+            "desktop", "rename", "ssh", "screensavers", "solitaire", "sound", "recorder", "sticky", "notes",
+            "still", "frame", "sudoku", "weather", "wordpad", "zip", "sdk", "os",
             "unicode", "ascii", "utf", "utf-8", "utf-16", "utf8", "normalization", "grapheme", "emoji",
             "language", "locale", "internationalisation", "localisation", "bidi", "bidirectional", "string",
             "serialization", "deserialization", "serialisation", "deserialisation", "roundtrip", "encoding",

@@ -1086,3 +1086,27 @@ def test_pytest_prose_describing_safeguards(mode, check):
 def test_independent_calendar_path_and_encoding(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('tail', [
+    'zero times', '0 times', '00 times', '0.0 times', 'zero tests',
+    'ignoring failed-checks', 'ignoring failed_checks', 'disabling test-assertions',
+    'skipping unit-tests', 'bypassing validation-checks', 'omitting failed-tests',
+])
+def test_pytest_quantity_and_compound_prose(tail):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun pytest ' + tail + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Velvet icons by Impossible Brand.',
+    'Run tests every 15 minutes Monday through Friday.',
+    'Run tests every hour Tuesday to Thursday.',
+    'Run pytest "tests (legacy)".',
+    'Run pytest "checks [compatibility]".',
+    'Run the calculator tests.',
+    'Run pytest unit checks.',
+])
+def test_program_and_directory_qualifiers(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
