@@ -617,11 +617,17 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
         if extent := coverage.getbbox():
             left, top, right, bottom = extent
             surround = alpha.crop((left - 1, top - 1, right + 1, bottom + 1))
-            # Compare paint inside the face. An earlier connector visible
-            # only through antialiased edge pixels is not an inset mark.
-            interior = (left + 1, top + 1, right - 1, bottom - 1)
-            if right - left > 2 and bottom - top > 2 and surround.getextrema()[0] < 255:
-                change = ImageChops.difference(image.crop(interior), surface.crop(interior))
+            # Measure the whole face including its edge. Ignore partial
+            # edge coverage at a connector, but keep every fully painted
+            # edge pixel even when the entire face is translucent.
+            if surround.getextrema()[0] < 255:
+                change = ImageChops.difference(image.crop(extent), surface.crop(extent))
+                mask = coverage.crop(extent)
+                peak = mask.getextrema()[1]
+                if min(mask.size) > 2:
+                    fringe = mask.point(lambda value, peak=peak: 255 if value < peak else 0)
+                    fringe.paste(0, (1, 1, mask.width - 1, mask.height - 1))
+                    change.paste((0, 0, 0, 0), mask=fringe)
                 if (any(band.getbbox() for band in change.split())
                         and (problem := app_silhouette(image, coverage, visible, clipped_outlines))):
                     return problem

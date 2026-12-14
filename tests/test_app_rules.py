@@ -773,3 +773,28 @@ def test_alpha_edge_mark(size, side, subject_first):
     engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist, engine):
         assert any(name in error and 'app tile' in error for error in errors), errors
+
+
+@pytest.mark.parametrize('size', [16, 24, 256])
+@pytest.mark.parametrize('side', ['top', 'bottom', 'left', 'right'])
+def test_edge_mark_with_detached_accent(size, side):
+    pixel = 48 / size
+    edge = 12 if side in ('top', 'left') else 36 - pixel
+    x, y, w, h = (18, edge, 12, pixel) if side in ('top', 'bottom') else (edge, 18, pixel, 12)
+    mark = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="#808080"/>'
+    def path(d):
+        return f'<path d="{d}" fill="#808080" opacity=".7"/>'
+    plate, accent = 'M12 12h24v24H12Z', 'M3 21h6v6H3Z' if size != 256 else 'M4 21h6v6H4Z'
+    separate = svg(mark + path(plate) + path(accent))
+    joined = svg(mark + path(plate + accent))
+    assert check_icons.render(separate.decode(), size) == check_icons.render(joined.decode(), size)
+    cx = 6 if size != 256 else 7
+    circle = svg(mark + path(plate) + f'<circle cx="{cx}" cy="24" r="3" fill="#FFFFFF"/>')
+    name = 'demo.svg' if size == 256 else f'demo.{size}.svg'
+    for data in (circle, separate, joined):
+        files = {'demo.svg': svg(OBJECT), 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+        files[name] = data
+        artist = check_icons.check_family('demo', lambda key, files=files: files[key].decode(), app=True)
+        engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+        for errors in (artist, engine):
+            assert any(name in error and 'app tile' in error for error in errors), errors
