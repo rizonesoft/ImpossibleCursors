@@ -557,3 +557,36 @@ def test_merged_context(fleet, extra, decision):
     git(checkout, 'fetch', str(bare), '+refs/heads/main:refs/remotes/origin/main')
     assert 'Calc ' + decision in launch(fleet)
     assert run_probe(fleet['brand'], 'app-pulls')[0] == int(decision != 'accepted')
+
+
+@pytest.mark.parametrize('subject', ['All contributions from Impossible Brand',
+                                     'Items from Brand', 'Patches from Brand'])
+@pytest.mark.parametrize('reason', ['are on hold pending the icon redesign.',
+                                    'must wait for the new artwork.',
+                                    'are suspended during cursor work.'])
+def test_subject_is_not_a_credit(subject, reason):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + subject + ' ' + reason).encode())
+
+
+@pytest.mark.parametrize('note', [
+    'UI graphics courtesy of Impossible Brand.',
+    'Visual identity by Impossible Brand.',
+    'Custom desktop illustrations thanks to Impossible Brand.',
+    'Pictograms provided by Impossible Brand.',
+    'Rebuild the project with CMake.',
+    'Recompile the application with clang.',
+    'Configure the build with Meson.',
+    'Regenerate the build files before testing.',
+])
+def test_independent_notes_have_open_vocabulary(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('text', ['Block all contributions from Impossible Brand.',
+                                  'Freeze submissions by Impossible Brand.',
+                                  'Disallow changes from Impossible Brand.'])
+def test_decisions_are_not_attributions(text):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + text).encode())

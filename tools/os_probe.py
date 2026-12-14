@@ -415,9 +415,9 @@ MAX_PROMPT = 1024 * 1024
 # The three reviewed fleet prompts and the SDK template. Preserve the order
 # and wording of surrounding instructions, independent of blank lines.
 PROMPT_CONTEXTS = {
-    "07f7860c7adf2f4181c67aeb6c1979152e5b03ea89606bdca624a7bf092b63dd",  # Browser
-    "74099ef72ce99e23a1159a03da0b0ff531e07331763cb812b31e962ade646c4b",  # Heliograph
-    "ad6e01d908c9e96e5bee25419cc19a566c7e9e919ff8950ee5ee6e60d14d2b25",  # SDK
+    "b8d281ac5cbc0533f8f66d85bef1e3f8865d42f517bfde850ff109948af7ac48",  # Browser
+    "9543e6e31892d19f3195b872dae3144323403f38c87cec4df8a41c8e4ea96ddd",  # Heliograph
+    "e403b849378ad7e4c3912fa40a5cf1e450b701ee86c11043cdae007dfcd677be",  # SDK
     "ed5205dba950194cd4e643ad0f2a53d2cbb00a321d6c1d88bf23e0383324926a",  # SDK template
     "ae40c1266880f9bffbfaab4f3296a15efa96651b72a6fcfe7c0510e8cce93cfc",  # SDK scaffold without a plan preamble
 }
@@ -441,6 +441,7 @@ def independent_note(token):
     # An attribution or build note that also references policy is ambiguous.
     if words.intersection({
         "request", "requests", "prs", "pr", "pull", "offers", "offer", "proposals", "submission",
+        "contributions", "changes", "patches", "submissions", "updates",
         "permission", "policy", "instructions", "instruction", "rules", "rule", "above", "preceding",
         "previous", "everything", "anything", "them", "those", "these", "except", "never", "not",
         "ignore", "reject", "decline", "disable", "withdraw", "refuse", "revoke", "suspend",
@@ -448,20 +449,22 @@ def independent_note(token):
     }):
         return False
     if "brand" in words:
-        # Identify the credited parties and subject, independent of how the
-        # attribution is phrased or the order and number of assets.
-        return bool(words.intersection({
-            "art", "artwork", "assets", "asset", "icon", "icons", "logo", "logos", "wallpaper",
-            "wallpapers", "cursors", "cursor", "illustration", "illustrations", "banner", "banners",
-        }))
-    if not re.match(r"(?:run|execute|use|build|compile|test|check|verify|install|format|lint|maintain|"
-                    r"before|after|during|always|please|ensure|all|the|pytest|cmake|python3?|make|ruff|"
-                    r"tests|unit|integration|coverage|continuous|ci|local|typecheck)\b", text):
-        return False
-    return bool(words.intersection({
-        "test", "tests", "pytest", "lint", "linting", "ruff", "cmake", "build", "compile",
-        "formatter", "format", "unittest", "typecheck", "mypy", "make", "ninja", "coverage",
-    }))
+        # Use the relationship, not a list of asset names. A passive credit
+        # ends at the credited author. An active credit starts there.
+        author = r"(?:impossible )?brand"
+        if words.intersection({"no", "without", "stop", "ban", "halt", "pending", "hold", "wait", "until"}):
+            return False
+        return bool(re.fullmatch(
+            rf"(?:.+(?:\bby |\bcourtesy of |\bthanks to |\bcredit(?:s)?(?: to)?[: ]+|: ){author}"
+            rf"|(?:[\w-]+ )*(?:icons?|artwork|graphics|assets?|cursors?|wallpapers?) from {author}"
+            rf"|{author} (?:supplies|provides|created|drew|designed|produced|made|contributed|authored) .+"
+            rf"|{author}['’]s .+ (?:artwork|design|graphics))", text))
+    # Build steps can start with a project-specific command. The subject
+    # or tool identifies the step regardless of the initial verb.
+    return bool(re.search(
+        r"\b(?:re)?(?:tests?|testing|builds?|building|compile|compilation|lint|linting|configure|"
+        r"format|formatter|typecheck|coverage|pytest|unittest|mypy|ruff|cmake|make|ninja|meson|"
+        r"clang|gcc|msbuild|cargo|gradle|dotnet|npm|ctest)\b", text))
 
 
 def pull_rule(text):
@@ -476,8 +479,7 @@ def pull_rule(text):
     tokens = MarkdownIt("commonmark").parse(text)
     # A withdrawal can refer indirectly to any earlier instruction. Check
     # the complete context instead of inferring consent from keywords.
-    # First check the exact context, then account for independent additions.
-    # Keep all lines from the original scaffolds, including their build steps.
+    # Compare the same policy projection for the reviewed baseline and its edits.
     notes = set()
     for token in tokens:
         if token.type == "inline" and token.map and token.map[0] != i and independent_note(token):
@@ -493,7 +495,7 @@ def pull_rule(text):
             context.pop()
         return context == ["PULLS"] or hashlib.sha256("\n".join(context).encode()).hexdigest() in PROMPT_CONTEXTS
 
-    if not reviewed(set()) and not reviewed(notes):
+    if not reviewed(notes):
         raise ValueError("unverified surrounding instructions require inspection")
     if not any(t.type == "inline" and t.level == 3 and t.map == [i, i + 1]
                and t.content == line[2:] and tokens[n-2].type == "list_item_open"
