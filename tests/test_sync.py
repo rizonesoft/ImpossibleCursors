@@ -1368,6 +1368,7 @@ def test_interrupted_upgrade_retry(tmp_path, history, monkeypatch, lock):
 
 @pytest.mark.parametrize('cancel', ['SIGKILL', 'SIGINT', 'job'])
 def test_cancel_upgrade(tmp_path, history, cancel):
+    import select
     import signal
     import subprocess
     import time
@@ -1421,6 +1422,7 @@ exec "{shutil.which('git')}" "$@"
         start_new_session=True,
     )
     group = None
+    descriptors = []
     try:
         deadline = time.monotonic() + 10
         while not marker.exists():
@@ -1428,6 +1430,10 @@ exec "{shutil.which('git')}" "$@"
             time.sleep(0.02)
         pids = [int(pid) for pid in marker.read_text().split()]
         group = os.getpgid(pids[0])
+        poll = select.poll()
+        for pid in pids:
+            descriptors.append(os.pidfd_open(pid))
+            poll.register(descriptors[-1], select.POLLIN)
         if cancel == 'job':
             os.kill(proc.pid, signal.SIGSTOP)
             children = Path(f'/proc/{proc.pid}/task/{proc.pid}/children').read_text().split()
@@ -1445,19 +1451,16 @@ exec "{shutil.which('git')}" "$@"
         proc.wait(timeout=5)
         deadline = time.monotonic() + 5
         while True:
-            live = []
-            for pid in pids:
-                try:
-                    if Path(f'/proc/{pid}/stat').read_text().split()[2] != 'Z':
-                        live.append(pid)
-                except FileNotFoundError:
-                    pass
+            exited = {fd for fd, events in poll.poll(0) if events & select.POLLIN}
+            live = set(descriptors) - exited
             leftovers = set(metadata.iterdir()) - before
             if not live and not leftovers:
                 break
             assert time.monotonic() < deadline, (live, leftovers)
             time.sleep(0.05)
     finally:
+        for fd in descriptors:
+            os.close(fd)
         for pgid in (group, proc.pid):
             if pgid is not None:
                 try:
