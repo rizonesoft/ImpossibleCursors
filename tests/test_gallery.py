@@ -68,6 +68,9 @@ def test_published_artifact(tmp_path, browser):
     page, traffic = offline(browser, tmp_path / 'isolated', 1440)
     assets = json.loads((REPO / 'pack/manifest.json').read_bytes())['assets']
     expected = {a['name']: a for a in assets if a['kind'] == 'icon'}
+    for key, label in {'app_ftp': 'FTP', 'app_ssh': 'SSH', 'app_newsreader': 'News Reader',
+                       'app_remotedesktop': 'Remote Desktop', 'app_stillframe': 'Screenshot'}.items():
+        assert page.locator(f'article[data-key="{key}"] h3').inner_text() == label
     keys = page.locator('article').evaluate_all('cards => cards.map(c=>c.dataset.key)')
     previews = {p.stem for p in (REPO / 'icons/drafts').glob('*.svg')}
     assert sorted(keys) == sorted(set(expected) | previews)
@@ -322,3 +325,18 @@ def test_failure_before_finished(draft, browser):
     ]
     assert page.locator('h2:visible').all_text_contents() == ['Needs review · System 2', 'Finished · System 1']
     assert not traffic
+
+
+def test_stale_membership_before_scoring(monkeypatch):
+    read = gallery.reconcile.read
+    page = read(REPO, 'site/icons.html')
+    def unexpected(*args):
+        pytest.fail('scoring started for an incomplete gallery')
+    monkeypatch.setattr(gallery.score, 'batch', unexpected)
+    for replacement in (b'<removed data-key="app_mail"', b'<article data-key="app_chat"'):
+        stale = page.replace(b'<article data-key="app_mail"', replacement)
+        def staged(root, path, stale=stale):
+            return stale if str(path) == 'site/icons.html' else read(root, path)
+        monkeypatch.setattr(gallery.reconcile, 'read', staged)
+        with pytest.raises(ValueError, match='stale icon gallery'):
+            gallery.verify(SPEC, {})

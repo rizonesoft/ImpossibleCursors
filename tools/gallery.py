@@ -2,6 +2,7 @@
 
 import base64
 import io
+import re
 import shutil
 import sys
 from html import escape
@@ -65,7 +66,16 @@ def inventory():
         paths[key] = Path(item['source'])
     if paths.keys() != records.keys():
         raise ValueError('incomplete icon manifest')
-    _, rows, index, _ = part_new.draft_rows(read('docs/icons.md'))
+    guide = read('docs/icons.md')
+    lines = guide.decode().splitlines()
+    for key, source in paths.items():
+        if source.parent.name == 'apps':
+            position = promote.catalogue_position(lines, key, source)
+            label = lines[position - 1].split('|')[1].strip()
+            if not label:
+                raise ValueError(f'{key}: missing app display name')
+            records[key] = dict(records[key], label=label)
+    _, rows, index, _ = part_new.draft_rows(guide)
     for path in sorted((ROOT / 'icons/drafts').glob('*.svg')):
         key = path.stem
         if key in paths:
@@ -211,7 +221,7 @@ def tiles(key, images, sizes):
 
 
 def card(key, record, state, images, report, judged, note, preview):
-    name = key.removeprefix('app_').replace('_', ' ').title()
+    name = record.get('label') or key.removeprefix('app_').replace('_', ' ').title()
     people = ', '.join(escape(p) for p in record['requested_by']) or 'No requester listed'
     label = 'Unpublished preview · Needed by' if preview else 'Requested by' if record['requested_by'] else ''
     history = ''
@@ -283,10 +293,16 @@ def inputs():
     return engine.inputs() | approval | {path: render.digest(read(path)) for path in paths}
 
 
-def outputs(spec, write_scores=False, validated=None):
+def outputs(spec, write_scores=False, validated=None, *, verify_site=False):
     before = inputs()
     scores = {}
     records, paths = inventory()
+    if verify_site:
+        # Reject missing or duplicate cards before rendering and scoring the pack.
+        page_bytes = reconcile.read(ROOT, 'site/icons.html') or b''
+        keys = re.findall(rb'<article data-key="([^"]+)"', page_bytes)
+        if sorted(keys) != sorted(key.encode() for key in records):
+            raise ValueError('stale icon gallery membership, run python3 tools/gallery.py')
     cards = []
     sheet_cache = {}
     for key, data in score.batch(spec, sorted(records), validated):
@@ -319,7 +335,7 @@ def outputs(spec, write_scores=False, validated=None):
 
 
 def verify(spec, validated):
-    expected = outputs(spec, validated=validated)
+    expected = outputs(spec, validated=validated, verify_site=True)
     site = ROOT / 'site'
     if (
         not site.is_dir()
