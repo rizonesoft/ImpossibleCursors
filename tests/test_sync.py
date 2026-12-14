@@ -1915,3 +1915,44 @@ def test_sha256_consumer_sync(tmp_path, history):
     assert 'already current' in invoke(app, 'sync', target)
     assert head(app) == current
     invoke(app, 'sync', parent, error='expected full Brand commit')
+
+
+def test_private_reference_hooks(tmp_path, history):
+    from brand_run import REMOTE
+
+    source, first, target, _ = history
+    app = consumer(tmp_path / 'app', first)
+    hooks = tmp_path / 'shared'
+    hooks.mkdir()
+    hook = hooks / 'reference-transaction'
+    hook.write_text("""#!/bin/sh
+if [ "$1" = prepared ]; then
+    while read -r old new ref; do
+        case "$ref" in
+            refs/heads/main) echo main >> "$HOOK_LOG"; exit 1 ;;
+            refs/brand-pins/*) echo private >> "$HOOK_LOG"; exit 1 ;;
+        esac
+    done
+fi
+exit 0
+""")
+    hook.chmod(0o755)
+    log = tmp_path / 'hooks.log'
+    env = {
+        'GIT_CONFIG_COUNT': '2',
+        'GIT_CONFIG_KEY_0': f'url.{source.as_uri()}.insteadOf',
+        'GIT_CONFIG_VALUE_0': REMOTE,
+        'GIT_CONFIG_KEY_1': 'core.hooksPath',
+        'GIT_CONFIG_VALUE_1': str(hooks),
+        'HOOK_LOG': str(log),
+    }
+    prior = head(app)
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1', env=env)
+    assert not log.exists()
+    commit_files(app, {'note': 'before sync'})
+    base = head(app)
+    assert base != prior
+    invoke(app, 'sync', target, env=env, error='commit failed')
+    assert log.read_text().splitlines() == ['main']
+    assert head(app) == base and not git(app, 'status', '--short')
+    assert not (app / '.git/index.lock').exists()

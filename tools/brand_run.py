@@ -21,7 +21,7 @@ from pathlib import Path
 REMOTE = 'https://github.com/rizonesoft/ImpossibleBrand.git'
 
 
-def git(repo, *args, optional=False, index=None, data=None):
+def git(repo, *args, optional=False, index=None, data=None, private_history=False):
     env = {
         k: v
         for k, v in os.environ.items()
@@ -41,6 +41,13 @@ def git(repo, *args, optional=False, index=None, data=None):
         ]
     }
     env.update(GIT_NO_REPLACE_OBJECTS='1', GIT_NO_LAZY_FETCH='1', GIT_TERMINAL_PROMPT='0')
+    if private_history:
+        # Reference transactions in the private bare cache use its own hooks.
+        # Consumer operations keep the developer's complete Git configuration.
+        count = int(env.get('GIT_CONFIG_COUNT') or 0)
+        env['GIT_CONFIG_COUNT'] = str(count + 1)
+        env[f'GIT_CONFIG_KEY_{count}'] = 'core.hooksPath'
+        env[f'GIT_CONFIG_VALUE_{count}'] = str(repo / 'hooks')
     if index:
         env['GIT_INDEX_FILE'] = str(index)
     if 'commit' in args and '--only' in args:
@@ -486,10 +493,19 @@ def resolve_history(root, revision, metadata):
             raise ValueError('unexpected Brand history cache')
         depth = 1
         while True:
-            git(repo, 'fetch', '--quiet', '--no-tags', f'--depth={depth}', REMOTE, 'refs/heads/main')
+            git(
+                repo,
+                'fetch',
+                '--quiet',
+                '--no-tags',
+                f'--depth={depth}',
+                REMOTE,
+                'refs/heads/main',
+                private_history=True,
+            )
             if available(repo, tip):
                 if cache and (damaged is not None or not cache.exists()):
-                    git(repo, 'update-ref', ref, revision, '0' * 40)
+                    git(repo, 'update-ref', ref, revision, '0' * 40, private_history=True)
                     publish_history(repo, cache, damaged)
                     repo = cache
                 return remember(repo)
