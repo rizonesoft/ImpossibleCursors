@@ -1631,3 +1631,53 @@ def test_interrupted_entry_retirement(tmp_path, name):
     (detached / name).rename(detached / (f'.retire-{name}-' + 'b' * 32))
     brand_run.reclaim(detached)
     assert not detached.exists()
+
+
+@pytest.mark.parametrize('stage', ['late', 'detached', 'ordinary'])
+def test_retirement_late_write(tmp_path, monkeypatch, stage):
+    import brand_run
+
+    path = tmp_path / 'brand-fetch-abcdefgh'
+    history = path / 'history'
+    history.mkdir(parents=True)
+    (path / 'owner').write_bytes(brand_run.ownership(path))
+    (history / 'pack').write_text('partial')
+    if stage == 'late':
+        remove = os.rmdir
+        fd = os.open(history, os.O_DIRECTORY)
+
+        def late(name, **kwargs):
+            if str(name).startswith('.retire-history-'):
+                with os.fdopen(os.open('restored', os.O_WRONLY | os.O_CREAT, dir_fd=fd), 'w') as stream:
+                    stream.write('keep')
+            remove(name, **kwargs)
+
+        try:
+            with monkeypatch.context() as patch:
+                patch.setattr(os, 'rmdir', late)
+                brand_run.reclaim(path)
+        finally:
+            os.close(fd)
+    else:
+        (history / 'pack').unlink()
+        (history / 'restored').write_text('keep')
+        history.rename(path / ('.retire-history-' + 'b' * 32))
+        if stage == 'detached':
+            path.rename(path.with_name(path.name + '.cleanup-' + 'a' * 32))
+    for _ in range(2):
+        for attempt in list(tmp_path.glob('brand-fetch-*')):
+            brand_run.reclaim(attempt)
+        assert (history / 'restored').read_text() == 'keep'
+        assert not (history / 'pack').exists()
+        assert not list(path.glob('.retire-*'))
+
+
+def test_no_replay_without_owner(tmp_path):
+    import brand_run
+
+    unrelated = tmp_path / 'brand-fetch-unrelated'
+    entry = unrelated / ('.retire-history-' + 'c' * 32)
+    entry.mkdir(parents=True)
+    (entry / 'work').write_text('keep')
+    brand_run.reclaim(unrelated)
+    assert list(unrelated.iterdir()) == [entry]

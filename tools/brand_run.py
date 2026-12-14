@@ -1,6 +1,7 @@
 """Copy this file beside brand.json. Only run consumer commands from committed Brand code."""
 
 import ctypes
+import errno
 import fcntl
 import json
 import os
@@ -126,23 +127,29 @@ def retire_entry(directory, name, checked):
     if not os.path.samestat(os.fstat(checked), claimed):
         move_exclusive(private, name, directory)
         return False
-    if name == 'history':
-        os.rmdir(private, dir_fd=directory)
-    else:
-        os.unlink(private, dir_fd=directory)
+    try:
+        if name == 'history':
+            os.rmdir(private, dir_fd=directory)
+        else:
+            os.unlink(private, dir_fd=directory)
+    except OSError as error:
+        if error.errno == errno.ENOTEMPTY and name == 'history':
+            preserve_history(directory)
+            move_exclusive(private, name, directory)
+            return False
+        move_exclusive(private, name, directory)
+        raise
     return True
 
 
-def recover_entries(directory):
-    # Replay interrupted claims without replacing later arrivals.
-    for entry in os.listdir(directory):
-        match = re.fullmatch(r'\.retire-(owner|history)-[0-9a-f]{32}', entry)
-        if match:
-            try:
-                move_exclusive(entry, match[1], directory)
-            except FileExistsError:
-                return False
-    return True
+def preserve_history(directory):
+    # Once emptied, any new content is independent. Persist that fact before
+    # returning it to the ordinary name, including during crash recovery.
+    try:
+        os.close(os.open('.preserved', os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory))
+    except FileExistsError:
+        pass
+    os.fsync(directory)
 
 
 def ownership(path, directory=None, history=None):
@@ -168,29 +175,48 @@ def reclaim(path):
         if path.is_symlink() or not path.is_dir():
             return
         directory = opened(path, flags)
-        if attempt_name(path) != path.name:
-            if not os.listdir(directory) and same(directory, path):
-                path.rmdir()
-                return
-            if not recover_entries(directory):
-                return
+        ordinary = path.with_name(attempt_name(path))
+        if ordinary != path and not os.listdir(directory) and same(directory, path):
+            path.rmdir()
+            return
+        # Recover both ordinary and detached attempts, but only after
+        # proving ownership from the actual marker, even mid-rename.
+        names = os.listdir(directory)
+        claims = [key for key in names if re.fullmatch(r'\.retire-(owner|history)-[0-9a-f]{32}', key)]
+        if len(claims) > 1:
+            return
+        claim = claims[0] if claims else ''
+        owner = claim if claim.startswith('.retire-owner-') else 'owner'
+        source = claim if claim.startswith('.retire-history-') else 'history'
         try:
-            if not stat.S_ISREG(os.stat('owner', dir_fd=directory, follow_symlinks=False).st_mode):
+            if not stat.S_ISREG(os.stat(owner, dir_fd=directory, follow_symlinks=False).st_mode):
                 return
-            marker = opened('owner', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, directory)
+            marker = opened(owner, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, directory)
         except FileNotFoundError:
             return
         record = os.read(marker, 512)
+        prefix = f'Brand fetch v1 {ordinary.name} {os.fstat(directory).st_ino} '.encode()
+        if not re.fullmatch(re.escape(prefix) + rb'[0-9]+\n', record):
+            return
         try:
-            history = opened('history', flags, directory)
+            history = opened(source, flags, directory)
         except NotADirectoryError:
             return
         except FileNotFoundError:
             history = None
-            prefix = f'Brand fetch v1 {attempt_name(path)} {os.fstat(directory).st_ino} '.encode()
-            if not re.fullmatch(re.escape(prefix) + rb'[0-9]+\n', record):
+        if history is not None and (ordinary != path or claim) and os.listdir(history):
+            preserve_history(directory)
+        if claim:
+            try:
+                move_exclusive(claim, claim.split('-')[1], directory)
+            except FileExistsError:
                 return
-        else:
+        if '.preserved' in os.listdir(directory):
+            if path != ordinary:
+                move_exclusive(path, ordinary)
+            print(f'Brand retained late changes at {ordinary}', file=sys.stderr)
+            return
+        if history is not None:
             if record != ownership(path, directory, history) or not same(history, 'history', directory):
                 return
             with os.scandir(history) as entries:
@@ -224,6 +250,8 @@ def reclaim(path):
             slot.rmdir()
         finally:
             if os.path.lexists(slot):
+                if '.preserved' in os.listdir(directory):
+                    print(f'Brand retained late changes at {path}', file=sys.stderr)
                 move_exclusive(slot, path)
 
 
