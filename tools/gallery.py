@@ -1,0 +1,272 @@
+"""Generate the offline icon gallery from the pack and current review evidence."""
+
+import base64
+import io
+import shutil
+import sys
+from html import escape
+from itertools import groupby
+from pathlib import Path
+from string import Template
+
+import icon_engine as engine
+import palette
+import polish
+import promote
+import render
+import score
+import sheet
+from PIL import Image
+
+import contract
+import reconcile
+
+ROOT = engine.ROOT
+SIZES = (16, 24, 32, 48, 64, 72, 96, 128, 256)
+STATES = {'draft': 'Draft', 'rejected': 'Rejected', 'generated': 'Generated', 'hand-authored': 'Hand-authored'}
+GROUPS = {'folder': 'Folders', 'drive': 'Drives', 'file': 'Files', 'system': 'System', 'app': 'Apps'}
+INDEX = b"""<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Impossible OS Icon gallery</title>
+<meta http-equiv="refresh" content="0;url=icons.html">
+<a href="icons.html">Open the icon gallery</a></html>
+"""
+
+
+def read(path):
+    value = reconcile.read(ROOT, path)
+    if value is None:
+        raise ValueError(f'missing {path}')
+    return value
+
+
+def image(data, size):
+    with Image.open(io.BytesIO(data)) as pic:
+        if pic.format != 'PNG' or pic.size != (size, size):
+            raise ValueError(f'expected {size}px PNG')
+        pic.load()
+    return 'data:image/png;base64,' + base64.b64encode(data).decode()
+
+
+def inventory():
+    records = engine.ownership(ROOT)
+    paths = {}
+    manifest = engine.parse(read('pack/manifest.json'))
+    for item in manifest['assets']:
+        if item['kind'] != 'icon':
+            continue
+        key = item['name']
+        if key in paths or item['sizes'] != list(SIZES):
+            raise ValueError(f'{key}: duplicate icon or unexpected sizes')
+        if any(item[field] != records[key][field] for field in ('status', 'requested_by')):
+            raise ValueError(f'{key}: stale pack metadata')
+        paths[key] = Path(item['source'])
+    if paths.keys() != records.keys():
+        raise ValueError('incomplete icon manifest')
+    for path in sorted((ROOT / 'icons/drafts').glob('*.svg')):
+        key = path.stem
+        if key in paths:
+            raise ValueError(f'{key}: ambiguous draft')
+        paths[key] = path.relative_to(ROOT)
+        meta = engine.parse(read(str(paths[key].with_suffix('.json'))))
+        records[key] = {'category': meta['category'], 'status': 'draft', 'requested_by': []}
+    return records, paths
+
+
+def pictures(path, spec):
+    if path.parent.name != 'drafts':
+        return {n: image(read(f'icons/color/{n}/{path.stem}.png'), n) for n in SIZES}
+    roles = engine.parse(read('palette.json'))['roles']
+    svg = palette.transform(
+        read(str(path)), palette.theme_lookup('light', roles), tokens=spec['tokens'], token_theme='light'
+    )
+    return {n: image(render.convert(shutil.which('rsvg-convert'), svg, n), n) for n in SIZES}
+
+
+def judgement(key, report, spec):
+    rounds = polish.history(key, reconcile.read(ROOT, f'icons/polish/{key}.json'))
+    if not rounds:
+        return {}, ''
+    last = rounds[-1]
+    pixels = bytearray()
+    sheet.layout(key, spec, sheet.sources(ROOT, key, spec), subject_pixels=pixels)
+    current = render.digest(pixels) == last['subject'] and report['rejections'] == last['score']['rejections']
+    label = f'Round {last["round"]} · {escape(last["revision"])}'
+    if current:
+        return last['judged'], label
+    prior = ''.join(
+        f'<li>{escape(k.replace("_", " "))} · {v["status"]} · {escape(v["reason"])}</li>'
+        for k, v in last['judged'].items()
+    )
+    return {}, f'Earlier artwork · {label}<ul>{prior}</ul>'
+
+
+def rubric(report, judged, note, state):
+    points = report['points'] | judged
+    rows = []
+    failed = []
+    for key in (*polish.POINTS, *score.rejection_points(report['rejections'])):
+        point = points[key]
+        status = point['status']
+        title = key.replace('_', ' ').capitalize()
+        if status in ('fail', 'not measured'):
+            failed.append(title)
+        detail = point.get('reason') or ', '.join(point.get('errors', []))
+        if point.get('value') is not None:
+            value = point['value']
+            if key == 'contrast':
+                detail = (
+                    'Too few contrasting pixels'
+                    if value < 0
+                    else f'All sizes meet the threshold by at least {value} pixels.'
+                )
+            elif key == 'distance':
+                detail = f'Closest match differs by {value} pixels. Minimum {point["threshold"]}.'
+            else:
+                detail = f'{value} issues. {detail}' if value else 'No issues found.'
+        if status == 'pending' and not detail:
+            detail = 'Awaiting visual review'
+        for name, test in point.get('measurements', {}).items():
+            if test['status'] == 'fail':
+                label = name.replace('/', ' ') + ' px' if key == 'contrast' else name
+                detail += f'\n{label} ({test["value"]} of {test["threshold"]} required)'
+        result = 'Needs review' if status == 'fail' else status.capitalize()
+        rows.append(
+            f'<li><b>{title}</b><span>{escape(detail)}</span>'
+            f'<strong class="{status.split()[0]}">{result}</strong></li>'
+        )
+    pending = sum(p['status'] == 'pending' for p in points.values())
+    passed = sum(p['status'] == 'pass' for p in points.values())
+    summary = f'{passed} passed'
+    if failed:
+        summary += f' · {len(failed)} Needs review'
+    if pending:
+        summary += f' · {pending} pending'
+    warning = f'<small class="fail">{", ".join(failed)}</small>' if failed else ''
+    verdict = '<span class="verdict fail">Needs review</span>' if failed else ''
+    if not failed and state not in ('draft', 'rejected'):
+        verdict = '<span class="verdict pass">Finished</span>'
+    return (
+        verdict,
+        (
+            f'<details><summary>Score <span>{summary}{warning}</span></summary>'
+            f'<ol>{"".join(rows)}</ol>{note}</details>'
+        ),
+    )
+
+
+def tiles(key, images, sizes):
+    figures = ''.join(
+        f'<figure><img width="{n}" height="{n}" alt="{key} at {n} pixels" '
+        f'src="{images[n]}"><figcaption>{n}</figcaption></figure>'
+        for n in sizes
+    )
+    return (
+        f'<div class="pair"><div class="tile light"><b>Light</b><div>{figures}</div></div>'
+        '<div class="tile dark"><b>Dark</b></div></div>'
+    )
+
+
+def card(key, record, state, images, report, judged, note, preview):
+    name = key.removeprefix('app_').replace('_', ' ').title()
+    people = ', '.join(escape(p) for p in record['requested_by']) or 'No requester listed'
+    label = 'Unpublished preview' if preview else 'Requested by' if record['requested_by'] else ''
+    history = ''
+    if report['rejections']:
+        title = 'Rejected' if state == 'rejected' else 'Earlier rejection'
+        history = ''.join(
+            f'<p class="reason">{title} · {escape(reason)}</p>' for reason in report['rejections']
+        )
+        history = '<aside><b>Rejection history</b>' + history + '</aside>'
+    verdict, details = rubric(report, judged, note, state)
+    return f'''<article data-key="{key}" data-state="{state}" data-category="{record['category']}">
+<div class="heading"><h3>{escape(name)}</h3><div>{verdict}<span class="badge {state}">{STATES[state]}</span></div></div>
+<code>{key}</code>
+{tiles(key, images, (128, 16, 24, 32, 48, 64))}
+<p class="people">{label} {people}</p>{history}
+<details class="extra" open><summary>More sizes <span>72, 96, 256 px</span></summary>
+{tiles(key, images, (72, 96))}
+<p class="scroll-hint">Scroll sideways to compare both 256 px tiles.</p>
+<div class="large">{tiles(key, images, (256,))}</div></details>
+{details}
+</article>'''
+
+
+def page(cards):
+    def options(items):
+        return ''.join(f'<option value="{key}">{name}</option>' for key, name in items.items())
+
+    sections = []
+    order = sorted(cards, key=lambda item: (item[0], list(GROUPS).index(item[1]), item[2]))
+    for (finished, category), group in groupby(order, lambda item: item[:2]):
+        content = list(group)
+        title = ('' if finished else 'Outstanding · ') + GROUPS[category]
+        sections.append(
+            f'<section><h2>{title} <span>{len(content)}</span></h2>'
+            f'<div class="grid">{"".join(c[3] for c in content)}</div></section>'
+        )
+    return (
+        Template(read('tools/gallery.html').decode())
+        .substitute(
+            css=read('tools/gallery.css').decode(),
+            js=read('tools/gallery.js').decode(),
+            logo=image(read('identity/png/os_logo_32.png'), 32),
+            categories=options(GROUPS),
+            states=options(STATES),
+            total=len(cards),
+            sections='\n'.join(sections),
+        )
+        .encode()
+    )
+
+
+def outputs(spec, write_scores=False, validated=None):
+    records, paths = inventory()
+    cards = []
+    for key, data in score.batch(spec, sorted(records), validated):
+        record = records[key]
+        filename = f'build/icons/{key}.score.json'
+        if write_scores:
+            engine.publish(filename, reconcile.read(ROOT, filename), data)
+            data = read(filename)
+        report = engine.parse(data, filename)
+        state = record['status']
+        if state == 'draft' and report['rejections']:
+            state = 'rejected'
+        html = card(
+            key,
+            record,
+            state,
+            pictures(paths[key], spec),
+            report,
+            *judgement(key, report, spec),
+            paths[key].parent.name == 'drafts',
+        )
+        cards.append((record['status'] != 'draft', record['category'], key, html))
+    return {'site/index.html': INDEX, 'site/icons.html': page(cards)}
+
+
+def verify(spec, validated):
+    expected = outputs(spec, validated=validated)
+    site = ROOT / 'site'
+    if (
+        not site.is_dir()
+        or site.is_symlink()
+        or {str(p.relative_to(ROOT)) for p in site.iterdir()} != expected.keys()
+        or any(reconcile.read(ROOT, path) != data for path, data in expected.items())
+    ):
+        raise ValueError('stale icon gallery, run python3 tools/gallery.py')
+
+
+def main():
+    with render.render_lock(), contract.pinned(ROOT) as (spec, _):
+        promote.check_table(ROOT)
+        for path, data in outputs(spec, write_scores=True).items():
+            engine.publish(path, reconcile.read(ROOT, path), data)
+        print('Generated site/icons.html and site/index.html')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (ValueError, OSError, KeyError, TypeError, contract.ContractError) as exc:
+        sys.exit(f'gallery: {exc}')

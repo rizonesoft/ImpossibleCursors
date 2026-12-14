@@ -22,7 +22,7 @@ def make_repo(tmp_path, source):
     root = tmp_path / 'brand'
     root.mkdir()
     git(root, 'init', '-q', '-b', 'main')
-    for name in ('.githooks', 'scripts', 'tools', 'parts', 'design', 'contract', 'pack', 'icons',
+    for name in ('.githooks', 'scripts', 'tools', 'parts', 'design', 'contract', 'pack', 'icons', 'site',
                  'identity', 'cursors', 'wallpapers', 'defaults.json', 'palette.json', 'LICENSE', '.gitignore'):
         if (source / name).is_symlink():
             raise ValueError(f"linked fixture root {name}")
@@ -184,7 +184,7 @@ def test_fixture_does_not_copy_external_files(tmp_path):
     external = tmp_path / 'external'
     external.mkdir()
     (external / 'marker').write_text('outside')
-    for name in ('.githooks', 'scripts', 'tools', 'parts', 'design', 'contract', 'pack', 'icons',
+    for name in ('.githooks', 'scripts', 'tools', 'parts', 'design', 'contract', 'pack', 'icons', 'site',
                  'identity', 'cursors', 'wallpapers', 'defaults.json', 'palette.json', 'LICENSE', '.gitignore'):
         (source / name).mkdir(parents=True)
     (source / 'docs').mkdir()

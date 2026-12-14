@@ -58,6 +58,13 @@ def snapshot(key, spec):
             files[native] = reconcile.read(root, native)
             if files[native] is None and name != key:
                 raise ValueError(f'missing: {native}')
+    if key is None:
+        return files, families, roles
+    return subject(key, files, families, roles)
+
+
+def subject(key, files, families, roles):
+    root = engine.ROOT
     draft = Path('icons/drafts') / (key + '.svg')
     for item in (draft, draft.with_suffix('.json')):
         files[str(item)] = reconcile.read(root, str(item))
@@ -75,7 +82,21 @@ def snapshot(key, spec):
     return files, families, roles
 
 
-def measure(key, spec, files, families, roles):
+def batch(spec, keys, validated=None):
+    # Share only within this fixed input snapshot. Each report still names
+    # exactly the inputs used by the single-icon command.
+    common, families, roles = snapshot(None, spec)
+    cache = {'validated': validated or {}}
+    for key in keys:
+        files = common.copy()
+        if key in families:
+            native = str(families[key].with_suffix('.24.svg'))
+            files[native] = reconcile.read(engine.ROOT, native)
+        inputs = subject(key, files, families.copy(), roles)
+        yield key, compute(key, spec, *inputs, cache=cache)[1]
+
+
+def measure(key, spec, files, families, roles, cache=None):
     path = families[key]
     folder = path.parent.name
     single = folder == 'drafts'
@@ -108,22 +129,29 @@ def measure(key, spec, files, families, roles):
             record(finding)
         if problems:
             raise ValueError('\n'.join(problems))
-    else:
+    elif cache is None or cache['validated'].get((folder, path.stem)) != drawings:
         for problem in validate.family(folder, path.stem, drawings, spec, lookups['light'], native_check=native):
             record(problem)
         if checked != {16, 24}:
             unavailable['native'] = 'native validation incomplete at ' + str(sorted({16, 24} - checked))
 
-    cache = {}
+    if cache is None:
+        cache = {}
 
     def pixels(source, size, theme):
+        label = (source, size, theme)
+        if label in cache:
+            return cache[label]
         data = files[str(source)]
         resolved = palette.transform(data, lookups[theme], tokens=spec['tokens'], token_theme=theme,
                                      allow_literals=source.parent.name == 'apps')
         if (resolved, size) not in cache:
             cache[resolved, size] = check_icons.render(resolved.decode(), size)
-        return [validate.composite(row[i:i+4], GROUNDS[theme])
-                for row in cache[resolved, size] for i in range(0, size*4, 4)]
+        result = [validate.composite(row[i:i+4], GROUNDS[theme])
+                  for row in cache[resolved, size] for i in range(0, size*4, 4)]
+        if size == 16:
+            cache[label] = result
+        return result
 
     blocked = {}
     for source, data in drawings.items():
@@ -160,7 +188,9 @@ def measure(key, spec, files, families, roles):
     for other, sibling in families.items():
         if other != key:
             peer = sibling.with_suffix('.16.svg')
-            problems = list(validate.drawing(peer, files[str(peer)], spec, lookups['light']))
+            if peer not in cache:
+                cache[peer] = list(validate.drawing(peer, files[str(peer)], spec, lookups['light']))
+            problems = cache[peer]
             if problems:
                 raise ValueError(f'distance: {other}: ' + '\n'.join(problems))
             peers[other] = peer
@@ -221,9 +251,10 @@ def rejection_points(values):
             for n, value in enumerate(values, 1)}
 
 
-def compute(key, spec, files, families, roles):
+def compute(key, spec, files, families, roles, *, cache=None):
     try:
-        points = measure(key, spec, files, families, roles)
+        options = {} if cache is None else dict(cache=cache)
+        points = measure(key, spec, files, families, roles, **options)
     except subprocess.TimeoutExpired as error:
         raise ValueError(f'render: {error}') from error
     history = reasons(key, files[REJECTIONS])

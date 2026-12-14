@@ -92,7 +92,8 @@ def test_staged_tables(tmp_path):
     git(root, 'add', GUIDE)
     assert 'Brand pack verified' in command(root, CHECK, '--staged')
     unpack(root, 'folder_closed', 'folder_closed')
-    git(root, 'add', STATUS, PACK, GUIDE)
+    command(root, 'tools/gallery.py')
+    git(root, 'add', STATUS, PACK, GUIDE, 'site')
     git(root, 'commit', '-m', 'Valid draft')
     valid = guide.read_bytes()
     guide.write_bytes(clean)
@@ -235,6 +236,7 @@ promote.run('app_nibble')
         }
         assert (name, False) not in part_new.draft_rows(guide.read_bytes())[2]
     command(root, ENGINE, 'build')
+    command(root, 'tools/gallery.py')
     command(root, CHECK)
     assert artwork() == assets
 

@@ -13,7 +13,7 @@ from validate import drawing
 import contract
 from pack_inputs import INPUTS as PACK_INPUTS
 
-INPUTS = (*PACK_INPUTS, "docs/icons.md", "parts", "tools/*.py")
+INPUTS = (*PACK_INPUTS, "docs/icons.md", "parts", "tools/*.py", "tools/gallery.*", "site")
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS = (ValueError, OSError, TypeError, KeyError, AttributeError, contract.ContractError,
@@ -37,13 +37,13 @@ def main(root=ROOT):
     try:
         root = root.resolve()
         with contract.pinned(root) as snapshot:
-            return verify(root, snapshot)
+            return verify(root, snapshot, website=root == ROOT)
     except ERRORS as error:
         print(f'contract: {error}', file=sys.stderr)
         return 1
 
 
-def verify(root, snapshot):
+def verify(root, snapshot, *, website=False):
     validate.dependencies()
     import pack
 
@@ -98,6 +98,12 @@ def verify(root, snapshot):
         pack.pack(root, snapshot=snapshot)
     except ERRORS as error:
         errors.extend(str(error).splitlines())
+    if website and not errors:
+        import gallery
+        try:
+            gallery.verify(spec, families)
+        except ERRORS as error:
+            errors.append(f'gallery: {error}')
     if errors:
         for error in errors:
             print(' '.join(error.splitlines()), file=sys.stderr)

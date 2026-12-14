@@ -97,6 +97,7 @@ def test_cycles(brand):
         reject(brand, reason, error='finished')
         promote(brand, KEY, f'rejection_{n}')
         assert targets(brand) == before
+        command(brand, 'tools/gallery.py')
         command(brand, CHECK)
         doc = prepare(brand, key=KEY, fail=None)
         judgement = brand / f'build/icons/{KEY}.judgement.json'
@@ -160,6 +161,7 @@ reject.run('app_nibble', 'Small numbers')
     assert result(brand, STATUS)[APP] == {**record, 'status': 'draft'}
     assert '| app_nibble | `nibble.svg` | Rejected R1 Small numbers |' in (brand / GUIDE).read_text()
     assert not (brand / 'build/promotion.json').exists()
+    command(brand, 'tools/gallery.py')
     command(brand, CHECK)
     prepare(brand, key=APP, fail=None)
     polish(brand, key=APP)
