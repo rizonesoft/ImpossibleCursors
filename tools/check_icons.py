@@ -614,14 +614,17 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
             continue
         delta = ImageChops.difference(surface, face)
         coverage = surface.getchannel('A')
-        if not foreground and (extent := coverage.getbbox()):
-            # A detail embedded in an opaque object has no exposed outline.
+        if extent := coverage.getbbox():
             left, top, right, bottom = extent
             surround = alpha.crop((left - 1, top - 1, right + 1, bottom + 1))
-            if surround.getextrema()[0] == 255:
-                continue
-            if problem := app_silhouette(image, coverage, visible, clipped_outlines):
-                return problem
+            # Compare paint inside the face. An earlier connector visible
+            # only through antialiased edge pixels is not an inset mark.
+            interior = (left + 1, top + 1, right - 1, bottom - 1)
+            if right - left > 2 and bottom - top > 2 and surround.getextrema()[0] < 255:
+                change = ImageChops.difference(image.crop(interior), surface.crop(interior))
+                if (any(band.getbbox() for band in change.split())
+                        and (problem := app_silhouette(image, coverage, visible, clipped_outlines))):
+                    return problem
         for contour in itertools.chain([None], contours):
             panel = coverage
             if contour is not None:

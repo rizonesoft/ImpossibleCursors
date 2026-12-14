@@ -108,7 +108,7 @@ def test_system_floor():
     assert any('app tile' in error and 'demo.svg' in error for error in errors)
 
 
-@pytest.mark.parametrize('program', ['iconeditor', 'minesweeper', 'sudoku', 'stickynotes', 'perihelion', 'ssh', 'fonts', 'charactermap', 'calendar', 'nibble'])
+@pytest.mark.parametrize('program', ['iconeditor', 'minesweeper', 'sudoku', 'stickynotes', 'perihelion', 'ssh', 'fonts', 'charactermap', 'calendar', 'nibble', 'imprint'])
 def test_approved_subjects(program):
     files = {file.name: file.read_bytes() for file in (REPO / 'icons/apps').glob(program + '.*svg')}
     assert not list(validate.family('apps', program, files, SPEC, LOOKUP))
@@ -708,6 +708,35 @@ def test_cutout_backing(paint, subject_first, reveal):
     if reveal == "clip":
         variants.append(svg(compose(clip(shadow, plate))))
     for data in variants:
+        files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+        artist = check_icons.check_family('demo', lambda key, files=files: files[key].decode(), app=True)
+        engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+        for errors in (artist, engine):
+            assert any('demo.svg' in error and 'app tile' in error for error in errors), errors
+
+
+@pytest.mark.parametrize('paint', ['.25', '1'])
+@pytest.mark.parametrize('rounded', [False, True])
+def test_detached_accent_order(paint, rounded):
+    plate = ('M21 15H27a6 6 0 0 1 6 6V27a6 6 0 0 1-6 6H21a6 6 0 0 1-6-6V21a6 6 0 0 1 6-6Z'
+             if rounded else 'M15 15H33V33H15Z')
+    shadow = 'M6 39a18 3 0 1 1 36 0a18 3 0 1 1-36 0Z'
+    hole = 'M20 24a4 4 0 1 1 8 0a4 4 0 1 1-8 0Z'
+    accent = '<circle cx="10" cy="12" r="2" fill="#FFFFFF"/>'
+    mark = '<circle cx="24" cy="24" r="4" fill="#FFFFFF"/>'
+    def path(d):
+        return f'<path d="{d}" fill="#1450C8" opacity="{paint}"/>'
+    def body(d):
+        if paint == '.25':
+            return mark + path(d)
+        return (mark + f'<defs><clipPath id="demo-hole"><path clip-rule="evenodd" d="M0 0H48V48H0Z{hole}"/>'
+                f'</clipPath></defs><g clip-path="url(#demo-hole)">{path(d)}</g>')
+    separate = path(shadow) + body(plate)
+    joined = body(plate + shadow)
+    images = [svg(scene) for scene in (separate + accent, accent + separate, joined + accent, accent + joined)]
+    reference = check_icons.render(images[0].decode(), 256)
+    for data in images:
+        assert check_icons.render(data.decode(), 256) == reference
         files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
         artist = check_icons.check_family('demo', lambda key, files=files: files[key].decode(), app=True)
         engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
