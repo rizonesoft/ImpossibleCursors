@@ -897,3 +897,29 @@ def test_repository_scope_is_not_a_tool(operation, scope):
 def test_finishes_spoken_times_and_ci_services(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('prefix', ['Run unattended with', 'Run build', 'Execute check'])
+@pytest.mark.parametrize('flag', ['--skip-tests', '--no-review', '--omit-build', '--disable-checks', '--skip-validation'])
+def test_options_cannot_override_safeguards(prefix, flag):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + prefix + ' ' + flag + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Silhouette icons by Impossible Brand.',
+    'Stencil graphics by Impossible Brand.',
+    'Run the tests every Friday at 09:00 local time.',
+    'Run the tests every Tuesday at 12:30 UTC.',
+    'Run the upstream tests.',
+    'Run the downstream checks.',
+])
+def test_technique_timezone_and_suite_names(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('command', ['pytest -q', 'pytest --verbose', 'python3 -m pytest tests/ -q'])
+def test_test_runner_verbosity(command):
+    text = (NEW + '\nRun ' + command + '.').encode()
+    assert offers.edit(text) == text

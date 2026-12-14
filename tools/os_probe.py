@@ -478,6 +478,8 @@ def independent_note(token):
         modifier = (r"(?:\w+(?:-\w+)+|the|our|only|all|these|this|new|custom|original|app|application|desktop|window|"
                     r"startup|splash|system|visual|program|product|software|interface|ui|ux|icon|"
                     r"menu|screen|background|launch|branding|default|mobile|web|site|project|"
+                    r"silhouette|stencil|line|linework|outline|collage|cutout|cut|mosaic|isometric|"
+                    r"photographic|illustrative|painterly|retro|modern|vintage|cartoon|comic|"
                     r"embossed|debossed|engraved|etched|carved|sculpted|beveled|bevelled|polished|"
                     r"matte|glossy|metallic|frosted|textured|shaded|gradient|raised|inlaid|"
                     r"rounded|round|square|circular|rectangular|angular|geometric|flat|outline|outlined|"
@@ -535,13 +537,19 @@ def independent_note(token):
 
 def local_step(clause):
     """Accept one local action with an optional scheduling phrase."""
-    if re.search(r"\b(?:forks?|forked|forking|cross[- ]?(?:repo|repository)|upstream|downstream|"
+    # Recognize test discovery paths and verbosity flags. Unknown
+    # options can change whether the consumer runs its checks.
+    if re.search(r"(?:^|\s)-", clause) and not re.fullmatch(
+            r"(?:run|invoke|execute) (?:python3? -m )?pytest(?: (?:[\w./]+|-q|-v|--quiet|--verbose))*(?: before release)?",
+            clause):
+        return False
+    if re.search(r"\b(?:forks?|forked|forking|cross[- ]?(?:repo|repository)|(?:upstream|downstream)(?! (?:tests?|checks?|suites?)\b)|"
                  r"remotes|clones?|outsiders?|repositories|repository|untrusted)\b", clause):
         return False
     clause = re.sub(r" at (?:(?:half|quarter|a quarter|five|ten|twenty|\d+ minutes?) (?:past|to|after) )?"
                     r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight|midday|dawn|dusk|sunrise|sunset|breakfast|lunch|dinner|[a-z]+time|"
                     r"(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?: ?[ap]m)?)"
-                    r"(?: [a-z]{2,5})?$", "", clause)
+                    r"(?: (?:[a-z]{2,5}|local time|[a-z]+ (?:standard |daylight )?time|utc[+-]\d{1,2}))?$", "", clause)
     clause = re.sub(r" (?:in the )?(?:morning|afternoon|evening|night)s?$", "", clause)
     clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
                     r"two|three|four|five|six|seven|eight|nine|ten|\d+) )?)(?:monday|tuesday|wednesday|thursday|"
@@ -590,7 +598,7 @@ def local_step(clause):
                     r"bitbucket|travis|circle|jenkins|teamcity|apple|microsoft|docker) [\w.+/-]+(?: [\w.+/-]+)?|gnu make|"
                     r"windows sdk|command prompt|docker compose|code signing tools)$", "", target)
     if verb in {"run", "invoke", "execute", "call", "launch", "use"} and re.fullmatch(
-            r"[\w./+-]+(?: -[\w-]+(?: [\w./+-]+)*)?", target):
+            r"(?:[\w./+-]+|(?:python3? -m )?pytest(?: (?:[\w./]+|-q|-v|--quiet|--verbose))*)", target):
         return True
     # The head noun can establish the local object even for newly named
     # suites. Modifiers must belong to the noun phrase, not a second clause.
