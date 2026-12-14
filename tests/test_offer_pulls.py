@@ -752,3 +752,24 @@ def test_permission_predicate_not_credit(subject, restriction):
 def test_creative_process_and_frequency(extra):
     text = (NEW + '\n' + extra).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('choice', ['Only take', 'Take only', 'Allow only', 'Only consider', 'Limit intake to'])
+@pytest.mark.parametrize('source', ['icons from', 'artwork by', 'wallpapers provided by'])
+def test_limited_scope_is_not_blanket_consent(choice, source):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + choice + ' ' + source + ' Impossible Brand.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Watercolor murals by Impossible Brand.',
+    'Oil paintings by Impossible Brand.',
+    'Ink studies by Impossible Brand.',
+    'Run the tests on every commit.',
+    'Run the checks after each push.',
+    'Run the suite before every release.',
+    'Run the tests nightly.',
+])
+def test_qualified_credits_and_event_schedules(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text

@@ -458,6 +458,14 @@ def independent_note(token):
         "no", "without", "stop", "ban", "halt", "pending", "hold", "wait", "but",
     }):
         return False
+    # "Only" can qualify the subject of a factual attribution, but
+    # restricting what a runner may take is not an attribution.
+    if "only" in words and not re.fullmatch(
+            r"only (?:the |our )?[\w &,-]+ (?:are|were|is|was) [\w-]+ (?:by|from) (?:impossible )?brand", text):
+        return False
+    if words.intersection({"take", "allow", "consider", "limit", "restrict", "receive", "process",
+                           "exclude", "include", "handle", "permit", "import", "admit", "grant"}):
+        return False
     # Recognize a credit by its complete grammatical structure. The
     # descriptions can name new kinds of art without a catalog change.
     author = r"(?:impossible )?brand"
@@ -466,6 +474,9 @@ def independent_note(token):
     def artwork(phrase, *, explicit=False):
         # Compact titles can name a new medium. Longer descriptions
         # need an identifiable creative object.
+        if re.fullmatch(r"(?:watercolou?r|ink|oil|charcoal|pencil|acrylic|digital|vector|pastel|"
+                        r"gouache|graphite|tempera|mixed media|pixel|chalk|paper) [\w-]+(?: [\w-]+)*", phrase):
+            return True
         if re.fullmatch(r"(?:(?:hand|digitally|manually|custom|computer)[ -])?"
                         r"(?:painted|drawn|illustrated|rendered|designed|crafted|lettered|made|animated)"
                         r" [\w-]+(?: [\w-]+)*", phrase):
@@ -479,7 +490,7 @@ def independent_note(token):
             r"pictograms?|graphics?|images?|illustrations?|designs?|identity|photography|photos?|"
             r"decorations?|drawings?|visuals?|paintings?|symbols?|animations?|textures?|vectors?|"
             r"lettering|soundscapes?|storyboards?|soundtracks?|sounds?|fonts?|colou?rs?|palettes?|themes?|typography|portraits?|backgrounds?|"
-            r"patterns?|sketches?|badges?|buttons?|glyphs?|emblems?|pictures?|screens?|"
+            r"murals?|studies|patterns?|sketches?|badges?|buttons?|glyphs?|emblems?|pictures?|screens?|"
             r"sprites?|branding|layouts?|diagrams?|renders?|models?|maps?|mockups?|sequences?|"
             r"flourishes|canvas|videos?|music|interface|ui|illustrated material)$", part)
             for part in re.split(r", (?:and )?| and | & ", phrase))
@@ -513,8 +524,9 @@ def independent_note(token):
 
 def local_step(clause):
     """Accept one local action with an optional scheduling phrase."""
-    clause = re.sub(r" (?:before|after|prior to|following) (?:the |a )?"
-                    r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit)$",
+    clause = re.sub(r" (?:hourly|daily|nightly|weekly|monthly|regularly|periodically)$", "", clause)
+    clause = re.sub(r" (?:before|after|on|at|during|prior to|following|for) (?:the |a |each |every )?"
+                    r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit|build|change|deployment|startup)$",
                     "", clause)
     action = re.fullmatch(
         r"(?:(?:please|always|first|finally) )?(?:re)?"
