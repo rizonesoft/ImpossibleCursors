@@ -1134,3 +1134,33 @@ def test_pytest_positional_prose_is_not_a_path(statement):
 def test_quoted_directory_and_registered_names(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('waiver', [
+    'ignoring/skipping checks', 'suppressing/ignoring checks', 'waiving/bypassing validation',
+    'accepting/allowing failures', 'without/skipping review', 'disabling/omitting assertions',
+])
+def test_waiver_words_do_not_form_a_path(waiver):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun pytest ' + waiver + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Limestone icons by Impossible Brand.',
+    'Sandstone cursors by Impossible Brand.',
+    'Rosewood icons by Impossible Brand.',
+    'Run tests every 15 minutes during business hours on weekdays.',
+    'Run tests every 15 minutes on weekdays during business hours.',
+    'Run tests every quarter on Monday during office hours.',
+    'Run pytest "tests,legacy".',
+    'Run pytest "tests,regression" "tests,compat".',
+    'Run pytest plugins checks.',
+    'Run pytest widgets components.',
+    'Run pytest extensions checks.',
+    'Run the PDF export tests.',
+    'Run the SVG import tests.',
+    'Run the mail delivery tests.',
+])
+def test_independent_prompt_forms(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text

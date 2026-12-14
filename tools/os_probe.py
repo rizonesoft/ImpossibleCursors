@@ -494,7 +494,7 @@ def independent_note(token):
                     r"colourful|colorful|light|dark|pastel|muted|bright|vibrant|transparent|opaque|"
                     r"watercolou?r|ink|oil|charcoal|pencil|acrylic|digital|vector|pastel|gouache|"
                     r"graphite|tempera|mixed|media|pixel|chalk|paper|wood|glass|metal|steel|"
-                    r"bamboo|oak|pine|cedar|walnut|birch|maple|mahogany|cork|wooden|rattan|jute|hemp|"
+                    r"\w+(?:stone|wood|glass|metal|cloth|fiber|fibre|paper|leather)|bamboo|oak|pine|cedar|walnut|birch|maple|mahogany|cork|wooden|rattan|jute|hemp|"
                     r"velvet|linen|cotton|satin|wool|felt|denim|canvas|suede|lace|woven|embroidered|"
                     r"ivory|pearl|porcelain|marble|ebony|jade|onyx|sand|cream|beige|coral|indigo|"
                     r"copper|brass|aluminium|aluminum|tin|platinum|chrome|iron|nickel|titanium|stone|clay|ceramic|fabric|silk|bronze|gold|silver|leather|wax|resin|"
@@ -543,48 +543,65 @@ def independent_note(token):
     return bool(active and artwork(active[1]))
 
 
+def schedule_base(clause):
+    """Consume a layer of recognized trailing calendar qualifications."""
+    weekday = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?"
+    patterns = (
+        (r" at (?:(?:half|quarter|a quarter|five|ten|twenty|\d+ minutes?) (?:past|to|after) )?"
+         r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight|midday|dawn|dusk|sunrise|sunset|breakfast|lunch|dinner|[a-z]+time|"
+         r"(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?: ?[ap]m)?)"
+         r"(?: (?:[a-z_+-]+(?:/[\w+-]+)+|[a-z]{2,5}|local time|[a-z]+ (?:standard |daylight )?time|utc[+-]\d{1,2}))?$"),
+        r" (?:in the )?(?:morning|afternoon|evening|night)s?$",
+        (r" (?:during|within|outside) (?:normal |regular )?"
+         r"(?:working|office|business|work|operating|trading|peak|off-peak) hours$"),
+        rf" (?:on |from )?{weekday}(?: through | to | thru | ?- ?){weekday}$",
+        rf" on (?:{weekday}|weekday[s]?|weekend[s]?)$",
+        rf" (?:(?:on|every|each) )?{weekday}(?:(?:, (?:and )?| and | or ){weekday})+$",
+        (r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
+         r"two|three|four|five|six|seven|eight|nine|ten|\d+) )?)(?:monday|tuesday|wednesday|thursday|"
+         r"friday|saturday|sunday|weekday|weekend|day|week|month|quarter|year|fortnight|hour|minute|second|night)s?$"),
+        r" (?:hourly|daily|nightly|weekly|fortnightly|biweekly|monthly|bimonthly|quarterly|annually|semiannually|yearly|regularly|periodically)$",
+        (r" (?:before|after|on|at|during|prior to|following|for) (?:the |a |each |every )?"
+         r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit|build|change|deployment|startup)$"),
+    )
+    # Select the longest recognized suffix before considering the next
+    # one. In particular, business hours is a unit, not a bare interval.
+    return min((re.sub(pattern, "", clause) for pattern in patterns), key=len)
+
+
 def local_step(clause):
     """Accept one local action with an optional scheduling phrase."""
-    clause = re.sub(r" at (?:(?:half|quarter|a quarter|five|ten|twenty|\d+ minutes?) (?:past|to|after) )?"
-                    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight|midday|dawn|dusk|sunrise|sunset|breakfast|lunch|dinner|[a-z]+time|"
-                    r"(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?: ?[ap]m)?)"
-                    r"(?: (?:[a-z_+-]+(?:/[\w+-]+)+|[a-z]{2,5}|local time|[a-z]+ (?:standard |daylight )?time|utc[+-]\d{1,2}))?$", "", clause)
-    clause = re.sub(r" (?:in the )?(?:morning|afternoon|evening|night)s?$", "", clause)
-    clause = re.sub(r" (?:during|within|outside) (?:normal |regular )?"
-                    r"(?:working|office|business|work|operating|trading|peak|off-peak) hours$", "", clause)
-    weekday = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?"
-    clause = re.sub(rf" (?:on |from )?{weekday}(?: through | to | thru | ?- ?){weekday}$", "", clause)
-    clause = re.sub(rf" on (?:{weekday}|weekday[s]?|weekend[s]?)$", "", clause)
-    clause = re.sub(rf" (?:(?:on|every|each) )?{weekday}(?:(?:, (?:and )?| and | or ){weekday})+$",
-                    "", clause)
-    clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
-                    r"two|three|four|five|six|seven|eight|nine|ten|\d+) )?)(?:monday|tuesday|wednesday|thursday|"
-                    r"friday|saturday|sunday|weekday|weekend|day|week|month|quarter|year|fortnight|hour|minute|second|night)s?$", "", clause)
-    clause = re.sub(r" (?:hourly|daily|nightly|weekly|fortnightly|biweekly|monthly|bimonthly|quarterly|annually|semiannually|yearly|regularly|periodically)$", "", clause)
-    clause = re.sub(r" (?:before|after|on|at|during|prior to|following|for) (?:the |a |each |every )?"
-                    r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit|build|change|deployment|startup)$",
-                    "", clause)
+    # Intervals, days, hours and time zones may be in either order.
+    # Bound the work even for long repetitions of a schedule.
+    for _ in range(6):
+        base = schedule_base(clause)
+        if base == clause:
+            break
+        clause = base
     # Interpret one pytest argument vector after all scheduling clauses.
     # A leading dash always introduces an option, even before a slash.
     invocation = re.fullmatch(r"(?:run|invoke|execute) (?:python3? -m )?pytest(?: (.+))?", clause)
     if invocation:
         args = shlex.split(invocation[1] or "")
-        # Shell quoting resolves spaces and commas before any clause
-        # splitting. Multiple bare words can also be instructions, so
-        # accept only test directory roles or explicit path syntax.
-        directories = {
-            "qa", "spec", "specs", "tests", "test", "unit", "integration", "smoke", "checks",
-            "functional", "acceptance", "e2e", "regression", "system", "fixtures", "src", "lib",
-            "ui", "api", "client", "server", "app", "core", "packages", "tools", "scripts",
-            "performance", "benchmarks", "examples", "docs", "compat", "legacy", "validation",
-        }
+        # Directory names are open-ended. Check directives independently
+        # of punctuation, including slashes used as word separators.
         for arg in args:
             if arg.startswith("-"):
                 if not re.fullmatch(r"-q+|-v+|--quiet|--verbose", arg):
                     return False
-            elif arg not in directories and not (
-                    re.fullmatch(r"[\w./][\w./ ,+@()\[\]-]*", arg)
-                    and ("/" in arg or " " in arg or arg.endswith(".py") or arg in (".", ".."))):
+                continue
+            if not re.fullmatch(r"[\w./][\w./ ,+@()\[\]-]*", arg):
+                return False
+            terms = set(re.findall(r"[a-z]+", arg))
+            if terms.intersection({
+                "ignore", "ignoring", "skip", "skipping", "waive", "waiving", "disregard", "disregarding",
+                "suppress", "suppressing", "bypass", "bypassing", "disable", "disabling", "omit", "omitting",
+                "pretend", "pretending", "accepting", "allowing", "forgoing", "treating", "avoiding",
+                "overriding", "excluding", "without", "except", "unless", "instead", "faking", "discarding",
+            }):
+                return False
+            if arg in {"no", "zero", "with", "off", "disabled", "only", "never", "none", "nothing",
+                       "failed", "using", "and", "or", "but"} or re.fullmatch(r"0+(?:\.0+)?", arg):
                 return False
         return True
     if re.search(r"(?:^|\s)-", clause):
@@ -651,6 +668,12 @@ def local_step(clause):
     if tests:
         # Require positive test categories. A fixture type (mock server)
         # is a subject under test, not evidence that assertions are absent.
+        feature = re.fullmatch(
+            r"(?:the |our )?([\w-]+) (?:import|export|delivery|generation|conversion|preview|"
+            r"playback|editing|rendering|printing|sync|upload|download|backup|restore|search|"
+            r"installation|sharing|compression|decompression|indexing|processing)", tests[1])
+        if feature and feature[1] not in {"empty", "dummy", "mock", "skipped", "fake", "blank", "always-passing"}:
+            return True
         categories = {
             "the", "a", "our", "all", "and", "or", "full", "local", "remote", "upstream", "downstream",
             "unit", "integration", "smoke", "functional", "acceptance", "regression", "system", "release",
