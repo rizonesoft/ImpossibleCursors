@@ -6,6 +6,7 @@ import re
 import shlex
 import shutil
 import sys
+from decimal import Decimal
 
 import pytest
 import yaml
@@ -71,7 +72,7 @@ GH = """#!/bin/bash
 set -eu
 read -r MODE UPLOAD < fixture
 [[ $# == 4 && $1 == api && $3 == --jq && $4 == .total_count ]] || exit 91
-echo "$2" >> calls
+echo "$2" >> timeline
 [[ $2 == "repos/fixture/Brand/actions/runs/713/artifacts?name=$UPLOAD" ]] || exit 92
 case "$MODE" in
     refused) exit 47 ;;
@@ -89,7 +90,7 @@ esac
 
 
 SLEEP = """import json, sys
-with open("sleeps", "a") as log:
+with open("timeline", "a") as log:
     print(json.dumps(sys.argv[1:]), file=log)
 """
 
@@ -97,14 +98,14 @@ with open("sleeps", "a") as log:
 def sleep_seconds(args):
     """GNU sleep adds its duration arguments and defaults to seconds."""
     units = {"s": 1, "m": 60, "h": 3600, "d": 86400}
-    total = 0.0
+    total = Decimal(0)
     if args[:1] == ["--"]:
         args = args[1:]
     assert args
     for arg in args:
         duration = re.fullmatch(r"([+]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)(?:[eE][+-]?[0-9]+)?)([smhd]?)", arg)
         assert duration, f"invalid sleep operand {arg!r}"
-        total += float(duration[1]) * units.get(duration[2], 1)
+        total += Decimal(duration[1]) * units.get(duration[2], 1)
     return total
 
 
@@ -137,23 +138,29 @@ PYTHON
         status, _, err = run_tree(
             [shutil.which("bash"), *options, "-c", script], cwd=work, env=env, timeout=5
         )
-        calls = (work / "calls").read_text().splitlines()
+        calls = []
+        elapsed = Decimal(0)
+        last_poll = None
+        for event in (work / "timeline").read_text().splitlines():
+            if event.startswith("["):
+                elapsed += sleep_seconds(json.loads(event))
+                continue
+            assert last_poll is None or elapsed > last_poll, "immediate retry"
+            calls.append(event)
+            last_poll = elapsed
+        assert elapsed < deadline, "step deadline exhausted"
         count = {"delayed": 2, "refused": 1, "missing": 12, "duplicate": 12}[scenario]
         assert (
             calls
             == [f"repos/fixture/Brand/actions/runs/713/artifacts?name={upload}"] * count
         )
-        if scenario != "refused":
-            delays = [sleep_seconds(json.loads(line)) for line in (work / "sleeps").read_text().splitlines()]
-            assert all(delay > 0 for delay in delays)
-            assert sum(delays) < deadline
         if scenario == "delayed":
             assert status == 0, err
-            assert len(delays) == 1
+            assert elapsed == last_poll, "wait after successful listing"
             assert visible.read_text().splitlines() == names[:attempt]
         elif mode == "refused":
             assert status != 0
+            assert elapsed == 0, "wait on API refusal"
         else:
             assert status != 0
             assert f"attempt {attempt}" in err
-            assert count - 1 <= len(delays) <= count
