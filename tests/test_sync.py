@@ -88,7 +88,9 @@ def history(tmp_path_factory):
 def app(history, tmp_path):
     brand, first, _, _ = history
     (tmp_path / 'Brand').symlink_to(brand)
-    return consumer(tmp_path / 'program', first)
+    app = consumer(tmp_path / 'program', first)
+    git(app, 'config', f'url.{brand.as_uri()}.insteadOf', 'https://github.com/rizonesoft/ImpossibleBrand.git')
+    return app
 
 
 def test_bootstrap(app, history):
@@ -226,6 +228,7 @@ def test_os(tmp_path, history):
     brand, _, target, _ = history
     (tmp_path / 'ImpossibleBrand').symlink_to(brand)
     app = consumer(tmp_path / 'os', target)
+    git(app, 'config', f'url.{brand.as_uri()}.insteadOf', 'https://github.com/rizonesoft/ImpossibleBrand.git')
     (app / 'brand.json').unlink()
     commit_files(
         app, {'todo/imports.json': json.dumps({'sources': {'art': {'kind': 'brand', 'commit': target}}})}
@@ -522,3 +525,50 @@ def test_no_restore_before_publication(tmp_path):
     with pytest.raises(ValueError, match='dirty'):
         sync.apply(root, root / '.git/brand-sync.json', head(root), {'draft.svg': (b'original', None)})
     assert not (root / 'draft.svg').exists()
+
+
+def test_repointed_fork(history, tmp_path):
+    from brand_run import REMOTE
+
+    brand, _, target, _ = history
+    fork = tmp_path / 'Brand'
+    git(tmp_path, 'clone', '-q', '--shared', brand, fork)
+    commit_files(fork, {'tools/pinned.py': "raise SystemExit('fork executed')"})
+    git(fork, 'update-ref', 'refs/remotes/origin/main', head(fork))
+    git(fork, 'remote', 'set-url', 'origin', REMOTE)
+    assert git(fork, 'rev-parse', 'origin/main').strip() == head(fork)
+    app = consumer(tmp_path / 'app', head(fork))
+    remote = tmp_path / 'mirror'
+    git(tmp_path, 'init', '-q', '-b', 'main', remote)
+    git(remote, 'fetch', '-q', '--depth=1', brand, target)
+    git(remote, 'update-ref', 'refs/heads/main', target)
+    env = {
+        'GIT_CONFIG_COUNT': '1',
+        'GIT_CONFIG_KEY_0': f'url.{remote.as_uri()}.insteadOf',
+        'GIT_CONFIG_VALUE_0': REMOTE,
+    }
+    output = invoke(app, 'draft', 'printer', '--needed-by', 'T1', error='main', env=env)
+    assert 'fork executed' not in output and not (app / 'brand-drafts').exists()
+
+
+def test_mid_sync_deletion(app, history, tmp_path):
+    invoke(app, 'draft', 'folder_closed', '--needed-by', 'T1')
+    commit_files(app, {'note': 'before'})
+    before = head(app), git(app, 'write-tree'), (app / 'brand.json').read_bytes()
+    # A consumer process deletes a later tracked PNG just after the SVG moves.
+    (tmp_path / 'sitecustomize.py').write_text("""
+import os,sys
+from pathlib import Path
+svg=Path('brand-drafts/folder_closed.svg')
+later=Path('brand-drafts/24/folder_closed.png')
+def observe(frame,event,arg):
+    if frame.f_code.co_filename.endswith('/tools/sync.py') and frame.f_code.co_name=='apply':
+        if event=='line' and not svg.exists() and later.exists():
+            sys.settrace(None)
+            later.unlink()
+        return observe
+sys.settrace(observe)
+""")
+    invoke(app, 'sync', history[2], env={'PYTHONPATH': str(tmp_path)}, error='folder_closed.png')
+    assert before == (head(app), git(app, 'write-tree'), (app / 'brand.json').read_bytes())
+    assert git(app, 'status', '--short') == ' D brand-drafts/24/folder_closed.png\n'

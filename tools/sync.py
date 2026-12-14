@@ -39,6 +39,11 @@ def state(raw):
     return None if raw is None else render.digest(raw)
 
 
+def displaced(journal, pending, name):
+    # The moved inode is the evidence that this operation removed the file.
+    return journal.parent / ('brand-retired-' + pending['nonce'] + '-' + render.digest(name.encode()))
+
+
 def finish(root, journal):
     if not journal.exists():
         return
@@ -58,7 +63,20 @@ def finish(root, journal):
             live = reconcile.read(root, name)
             if before is None:
                 raise ValueError(f'missing original {name}')
-            if state(live) == digest:
+            if digest is None:
+                slot = displaced(journal, pending, name)
+                if slot.exists() or slot.is_symlink():
+                    if live is None:
+                        path = draft.destination(root, Path(reconcile.checked(name)))
+                        with render.anchored(path, root) as target:
+                            reconcile.rename_atomic(slot, target, reconcile.RENAME_NOREPLACE)
+                            render.verify_parent(path, target, root)
+                    elif reconcile.read(slot.parent, slot.name) == before:
+                        reconcile.publish(slot, None, before)
+                        print(f'kept concurrent edit: {name}', file=sys.stderr)
+                    else:
+                        raise ValueError(f'conflict: keep both {slot} and {name}')
+            elif state(live) == digest:
                 replace(root, name, live, before)
             elif live != before:
                 print(f'kept concurrent edit: {name}', file=sys.stderr)
@@ -87,6 +105,11 @@ def finish(root, journal):
                 shutil.copy2(index, copy)
                 brand_run.git(root, 'read-tree', '-i', '-m', base, current, index=copy)
                 os.replace(copy, index)
+        for name, digest in planned.items():
+            if digest is None:
+                slot = displaced(journal, pending, name)
+                if slot.exists() or slot.is_symlink():
+                    reconcile.publish(slot, None, blob(root, base, name))
     ready.unlink(missing_ok=True)
     lock = journal.parent / 'index.lock'
     if lock.exists() and lock.samefile(journal):
@@ -106,7 +129,11 @@ def apply(root, journal, base, changes):
         return
     paths = list(changes)
     changes = {name: (old, checkout(root, name, new)) for name, (old, new) in changes.items()}
-    pending = {'parent': base, 'paths': {name: state(new) for name, (_, new) in changes.items()}}
+    pending = {
+        'nonce': os.urandom(16).hex(),
+        'parent': base,
+        'paths': {name: state(new) for name, (_, new) in changes.items()},
+    }
     raw = encode(pending)
     reconcile.publish(journal, raw)
     try:
@@ -129,7 +156,19 @@ def apply(root, journal, base, changes):
             shutil.copy2(journal.parent / 'index', copy)
             os.link(journal, journal.with_suffix('.ready'))
             for name, (old, new) in changes.items():
-                replace(root, name, old, new)
+                if new is None:
+                    path = draft.destination(root, Path(reconcile.checked(name)))
+                    slot = displaced(journal, pending, name)
+                    with render.anchored(path, root) as target:
+                        try:
+                            reconcile.rename_atomic(target, slot, reconcile.RENAME_NOREPLACE)
+                        except OSError as error:
+                            raise ValueError(f'cannot retire {name}: {error.strerror}') from error
+                        render.verify_parent(path, target, root)
+                    if reconcile.read(slot.parent, slot.name) != old:
+                        raise ValueError(f'concurrent edit: {name}')
+                else:
+                    replace(root, name, old, new)
             if head(root) != base or any(reconcile.read(root, p) != v for p, (_, v) in changes.items()):
                 raise ValueError('consumer changed during sync')
             brand_run.git(
