@@ -108,7 +108,7 @@ def publish(root, path, data, previous=None):
         render.verify_parent(path, target, root)
 
 
-def check_requests(entries, filename):
+def check_requests(entries, filename, *, committed=False):
     if not isinstance(entries, list):
         raise ValueError(f'{filename}: expected requests list')
     fields = ('name', 'kind', 'what', 'metaphor', 'needed_by', 'draft_sha256')
@@ -131,7 +131,11 @@ def check_requests(entries, filename):
             path = item['draft_path']
             try:
                 reconcile.checked(path)
-                destination(Path.cwd(), Path(path))
+                if committed:
+                    if any(p.lower() == '.git' for p in Path(path).parts) or ':' in path:
+                        raise ValueError('unsafe committed path')
+                else:
+                    destination(Path.cwd(), Path(path))
                 if Path(path).name != item['name'] + '.svg':
                     raise ValueError('wrong SVG name')
             except (TypeError, ValueError) as error:

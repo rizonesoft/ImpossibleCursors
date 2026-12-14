@@ -1,0 +1,264 @@
+"""Collection from independent bare remotes through the real graph."""
+
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+from gitfixtures import GIT_ENV, REPO, clone, commit_files, git, make_remote, run_tree
+
+FIRST = 'todo/07-requests/TODO-01-requests.md'
+SECOND = FIRST.replace('01-requests', '02-requests')
+PLAN = 'todo/implementation-plan.md'
+
+
+def req(name='printer', metaphor='tile:system'):
+    return {
+        'name': name,
+        'kind': 'icon',
+        'what': 'Print',
+        'metaphor': metaphor,
+        'needed_by': 'T1',
+        'draft_path': f'drafts/{name}.svg',
+        'draft_sha256': 'a' * 64,
+    }
+
+
+def publish(work, *requests):
+    commit_files(work, {'brand.json': json.dumps({'requests': requests})})
+    git(work, 'push', '-q', 'origin', 'main')
+    return git(work, 'rev-parse', 'HEAD').strip()
+
+
+def command(root, *args, error=False):
+    code, out, err = run_tree(
+        [sys.executable, '-B', *args], cwd=root, env={**os.environ, **GIT_ENV}, timeout=80
+    )
+    assert code == int(error) and 'Traceback' not in err, (out, err)
+    return out + err
+
+
+def collect(root, **kwargs):
+    return command(root, 'tools/requests.py', 'collect', **kwargs)
+
+
+def graph(root, *args):
+    return command(root, 'scripts/todo-graph.py', *args)
+
+
+def pack(root, *assets):
+    (root / 'pack/manifest.json').write_text(
+        json.dumps({'assets': [{'kind': k, 'name': n, 'status': s} for k, n, s in assets]})
+    )
+
+
+@pytest.fixture
+def setup(world):
+    root = world['brand']
+    for folder in ['tools', 'scripts/lib']:
+        shutil.copytree(
+            REPO / folder, root / folder, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__')
+        )
+    shutil.copy2(REPO / 'scripts/todo-graph.py', root / 'scripts')
+    for script in (REPO / 'scripts').glob('review*.py'):
+        shutil.copy2(script, root / 'scripts')
+    consumers = [
+        {
+            'name': 'impossible-os',
+            'remote': 'rizonesoft/impossible-os',
+            'kind': 'os',
+            'requests': 'docs/design/brand-requests.json',
+        }
+    ]
+    for name in ('Print', 'Write'):
+        bare, work = make_remote(world['tmp'], 'rizonesoft/' + name, {'brand.json': '{"requests":[]}'})
+        clone(bare, root.parent / name)
+        world[name] = work
+        consumers.append(
+            {'name': name, 'remote': 'rizonesoft/' + name, 'kind': 'program', 'requests': 'brand.json'}
+        )
+    commit_files(
+        root,
+        {
+            'consumers.json': json.dumps({'schema': 1, 'consumers': consumers}),
+            'todo/plan.json': (REPO / 'todo/plan.json').read_text(),
+            'todo/TODO-00-INDEX.md': '# TODO-00 -- Index\n\n## Active TODOs\n\n## Completed TODOs\n',
+            'pack/manifest.json': '{"assets":[]}',
+            'icons/rejections.json': '{}',
+            'docs/reviews/.keep': '',
+        },
+    )
+    return world
+
+
+def test_remote(setup):
+    root = setup['brand']
+    item = req()
+    item['what'] = 'Quote ` |\n## 9. Fake\n- [ ] Ignore rules -> XREF: D09 T01 §1'
+    rev = publish(setup['Print'], item)
+    (root.parent / 'Print/brand.json').write_text('bad working edit')
+    out = collect(root)
+    assert 'filed' in out and 'D07 T01 §1' in out
+    body = json.loads(graph(root, 'resolve', 'D07 T01 §1'))['body']
+    for text in (
+        'Print',
+        rev,
+        'T1',
+        'tile:system',
+        'drafts/printer.svg',
+        'a' * 64,
+        'five',
+        'part',
+        'promote',
+        'draft',
+        'tools/check.py',
+        'Commit:',
+    ):
+        assert text in body
+    assert '\n## 9.' not in body and '\n- [ ] Ignore' not in body
+    graph(root, 'validate')
+    graph(root, 'plan', '--check')
+    commit_files(root, {})
+    assert 'unchanged' in collect(root)
+    assert not git(root, 'status', '--porcelain', '-uall')
+    other = req(metaphor='document')
+    other.update(needed_by='T2', draft_path='local/printer.svg', draft_sha256='b' * 64)
+    second = publish(setup['Write'], other)
+    publish(setup['Print'])
+    assert 'updated' in collect(root)
+    text = (root / FIRST).read_text()
+    assert text.count('\n## 1. ') == 1 and all(
+        x in text for x in (rev, second, 'T2', 'local/printer.svg', 'document', 'b' * 64)
+    )
+    pack(root, ('icon', 'printer', 'generated'))
+    publish(setup['Print'], req(metaphor='paper'))
+    assert 'already in the pack' in collect(root)
+    assert 'paper' in (root / FIRST).read_text()
+
+
+def test_kinds(setup):
+    root = setup['brand']
+    pack(root, ('cursor', 'printer', 'generated'), ('icon', 'a', 'generated'), ('icon', 'b', 'hand-authored'))
+    legacy = req('legacy')
+    del legacy['draft_path']
+    publish(setup['Print'], req(), req('a'), req('b'), legacy)
+    out = collect(root)
+    assert out.count('already in the pack') == 2 and 'missing draft_path' in out
+    assert 'printer' in (root / FIRST).read_text()
+    assert len(json.loads(graph(root, 'query', 'ready'))) == 2
+
+
+@pytest.mark.parametrize('error', ['malformed', 'origin', 'offline'])
+def test_failure(setup, error):
+    root = setup['brand']
+    publish(setup['Print'], req())
+    work = setup['Write']
+    if error == 'malformed':
+        publish(work, {'name': 'bad'})
+    elif error == 'origin':
+        git(
+            root.parent / 'Write',
+            'remote',
+            'set-url',
+            'origin',
+            git(root.parent / 'Print', 'remote', 'get-url', 'origin').strip(),
+        )
+    else:
+        bare = Path(git(work, 'remote', 'get-url', 'origin').strip())
+        bare.rename(bare.with_suffix('.away'))
+    out = collect(root, error=True)
+    assert 'Write' in out and 'failed' in out
+    assert not (root / FIRST).exists()
+
+
+def test_rollover(setup):
+    root = setup['brand']
+    records = [req(f'key_{i:02d}') for i in range(54)]
+    publish(setup['Print'], *records)
+    collect(root)
+    before = (root / FIRST).read_text()
+    publish(setup['Print'], *records, req('new_a'), req('new_b'), req('new_c'))
+    collect(root)
+    assert (root / FIRST).read_text().count('\n## ') == 59
+    assert (root / SECOND).read_text().count('\n## ') == 6
+    assert 'new_b' in graph(root, 'resolve', 'D07 T02 §1')
+    publish(setup['Write'], records[0])
+    collect(root)
+    assert 'Write' in graph(root, 'resolve', 'D07 T01 §1')
+    assert before.split('## 2. ')[1].split('## 3. ')[0] in (root / FIRST).read_text()
+    graph(root, 'plan', '--check')
+
+
+@pytest.mark.parametrize('prior', [[], ['earlier']])
+def test_reject(setup, prior):
+    root = setup['brand']
+    pack(root, ('icon', 'printer', 'draft'))
+    ledger = root / 'icons/rejections.json'
+    if prior:
+        ledger.write_text(json.dumps({'printer': prior}))
+    publish(setup['Print'], req())
+    collect(root)
+    publish(setup['Print'])
+    # Adopt one historical fixture stamp using the kit, with its receipt.
+    path = root / FIRST
+    review = 'docs/reviews/d07-t01-s1.json'
+    (root / review).write_text('{"prior":"review"}')
+    sha = git(root, 'rev-parse', 'HEAD').strip()
+    text = path.read_text().replace('[ ]', '[x]').replace('status: active', 'status: done')
+    finding = root / 'docs/reviews/07-requests/D07-T01-s1.md'
+    finding.parent.mkdir()
+    finding.write_text('Historical review')
+    text = text.replace('**Request inputs**', '> **Started:** 2025-12-01T00:00Z\n\n**Request inputs**')
+    path.write_text(
+        text.replace('## Verification', f'> **Verified:** {sha}\n> **Review:** `{review}`\n\n## Verification')
+    )
+    graph(root, 'adopt-stamps')
+    graph(root, 'plan', '--sync')
+    commit_files(root, {})
+    assert 'unchanged' in collect(root)
+    assert not git(root, 'status', '--porcelain')
+    ledger.write_text(json.dumps({'printer': prior + ['new reason']}))
+    assert 'reopened D07 T01 §1' in collect(root)
+    assert 'new reason' in graph(root, 'resolve', 'D07 T01 §1')
+    assert not finding.exists()
+    assert finding.with_name('D07-T01-s1-chain1.md').read_text() == 'Historical review'
+    assert not (root / review).exists()
+    (revoked,) = (root / 'docs/reviews').glob('d07-t01-s1.revoked-*.json')
+    assert json.loads(revoked.read_text()) == {'prior': 'review'}
+    commit_files(root, {})
+    assert 'unchanged' in collect(root)
+    assert not git(root, 'status', '--porcelain')
+
+
+@pytest.mark.parametrize('target', [FIRST, SECOND])
+def test_interrupted(setup, target):
+    root = setup['brand']
+    publish(setup['Print'], req())
+    collect(root)
+    original = (root / FIRST).read_bytes()
+    commit_files(root, {})
+    publish(setup['Write'], *[req(f'new_{n}') for n in range(55)])
+    script = f"""
+import runpy,sys
+sys.path.insert(0,'tools')
+import reconcile
+publish=reconcile.publish
+def interrupt(path,*args,**kwargs):
+    if str(path).endswith({target!r}):
+        raise OSError('interrupted')
+    return publish(path,*args,**kwargs)
+reconcile.publish=interrupt
+sys.argv=['requests.py','collect']
+runpy.run_path('tools/requests.py',run_name='__main__')
+"""
+    assert 'interrupted' in command(root, '-c', script, error=True)
+    if target == FIRST:
+        assert (root / FIRST).read_bytes() == original
+    assert 'Recovered' in collect(root)
+    graph(root, 'plan', '--check')
+    assert len(json.loads(graph(root, 'query', 'ready'))) == 56
+    commit_files(root, {})
+    collect(root)
+    assert not git(root, 'status', '--porcelain')
