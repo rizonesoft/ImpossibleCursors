@@ -815,3 +815,22 @@ def test_all_credit_forms_require_subjects(prefix, form):
 def test_compound_modifiers_and_intervals(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('action', ['Unsubscribe', 'Disconnect', 'Withdraw', 'Opt-out', 'Unlink', 'Disengage'])
+def test_bare_from_requires_an_art_object(action):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + action + ' from Impossible Brand.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Monochrome icons by Impossible Brand.',
+    'Grayscale illustrations by Impossible Brand.',
+    'Blue cursors from Impossible Brand.',
+    'Run the tests every Friday morning.',
+    'Run the suite each Monday evening.',
+    'Run tests every other Sunday afternoon.',
+])
+def test_color_and_time_modifiers(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text

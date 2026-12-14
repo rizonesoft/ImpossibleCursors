@@ -478,6 +478,9 @@ def independent_note(token):
         modifier = (r"(?:\w+(?:-\w+)+|the|our|only|all|these|this|new|custom|original|app|application|desktop|window|"
                     r"startup|splash|system|visual|program|product|software|interface|ui|ux|icon|"
                     r"menu|screen|background|launch|branding|default|mobile|web|site|project|"
+                    r"monochrome|monochromatic|greyscale|grayscale|gr[ae]y|black|white|red|green|blue|"
+                    r"yellow|orange|purple|brown|pink|teal|cyan|magenta|violet|amber|colour|color|"
+                    r"colourful|colorful|light|dark|pastel|muted|bright|vibrant|transparent|opaque|"
                     r"watercolou?r|ink|oil|charcoal|pencil|acrylic|digital|vector|pastel|gouache|"
                     r"graphite|tempera|mixed|media|pixel|chalk|paper|wood|glass|metal|steel|"
                     r"stone|clay|ceramic|fabric|silk|bronze|gold|silver|leather|wax|resin|"
@@ -516,11 +519,11 @@ def independent_note(token):
         return False
     passive = re.fullmatch(
         rf"(.+?) (?:(?:is|are|was|were|has been|have been) )?"
-        rf"(?:(?:created|designed|authored|commissioned|sourced|licensed|provided|supplied|drawn|"
+        rf"(?:((?:created|designed|authored|commissioned|sourced|licensed|provided|supplied|drawn|"
         rf"crafted|contributed|produced|painted|rendered|illustrated|developed|donated|adapted|"
-        rf"made|given|built|came|come|comes) )?(?:by|from|via) {author}", text)
+        rf"made|given|built|came|come|comes)) )?(by|from|via) {author}", text)
     if passive:
-        return artwork(passive[1])
+        return artwork(passive[1], explicit=passive[2] is None and passive[3] != "by")
     active = re.fullmatch(rf"{author}(?: (?:supplies|provides|created|drew|designed|produced|made|"
                           rf"contributed|authored)|['’]s) (.+)", text)
     return bool(active and artwork(active[1]))
@@ -528,6 +531,7 @@ def independent_note(token):
 
 def local_step(clause):
     """Accept one local action with an optional scheduling phrase."""
+    clause = re.sub(r" (?:in the )?(?:morning|afternoon|evening|night)s?$", "", clause)
     clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
                     r"two|three|four|five|six|seven|eight|nine|ten|\d+) )?)(?:monday|tuesday|wednesday|thursday|"
                     r"friday|saturday|sunday|weekday|weekend|day|week|month|hour|night)s?$", "", clause)
