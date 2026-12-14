@@ -512,6 +512,7 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
     stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
     discard = True
     preserve_original = False
+    retirement = None
     try:
         if out.exists() and retained is None:
             replaced = set(updated) | stale | {LIST}
@@ -594,11 +595,14 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                 os.link(out / path, stage / path, follow_symlinks=False)
                 before[path] = (*record[:-1], sha256(data).digest())
         prepared = snapshot(stage)
+        retirement = prepared
         verify_inputs()
         verify_parent(selected, out)
         existed = out.exists()
         if snapshot(out) != before:
             raise ValueError('output changed during rendering')
+        if retained is not None:
+            check_cursor_links(stage, prepared, retained)
         # Failure before the atomic rename leaves our original stage in place.
         identity = stage.stat()
         discard = False
@@ -612,6 +616,8 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
             verify_parent(selected, out)
             if (existed and snapshot(stage) != before) or snapshot(out) != prepared:
                 raise ValueError('output changed during publication')
+            if retained is not None:
+                check_cursor_links(out, prepared, retained)
         except BaseException as error:
             if existed:
                 rename_atomic(stage, out, RENAME_EXCHANGE)
@@ -621,6 +627,7 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                 raise ValueError(f'{error}. Concurrent output preserved at {stage.resolve()}') from error
             discard = True
             raise
+        retirement = before
         discard = not preserve_original
         if preserve_original:
             print(f'render: could not link all unrelated files. Check the originals at {stage.resolve()} '
@@ -628,11 +635,13 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
     finally:
         if discard and stage.exists():
             try:
-                if retained and (stage / LIST).is_file():
-                    retire_cursor_stage(stage)
-                else:
+                if retained is None:
                     shutil.rmtree(stage)
+                elif retirement is not None:
+                    retire_cursor_stage(stage, retirement)
             except OSError as exc:
+                if retained is not None:
+                    raise ValueError(f'cursor stage changed during cleanup: {stage.resolve()}') from exc
                 print(f'render: cleanup needed at {stage.resolve()}: {exc}', file=sys.stderr)
 
 
@@ -660,17 +669,39 @@ def cursor_pair(selected, out, stage):
     return sha256(json.dumps([str(selected), stage.name, pair]).encode()).digest()
 
 
-def retire_cursor_stage(stage):
-    # Keep the inventory until every retained link is gone, even across a second interruption.
-    held = snapshot(stage)
-    for path in sorted(held, reverse=True):
-        if path == Path('.') or path == Path(LIST):
-            continue
-        if held[path][-1] is None:
-            (stage / path).rmdir()
-        else:
-            (stage / path).unlink()
-    (stage / LIST).unlink()
+def check_cursor_links(folder, records, retained):
+    for path, record in records.items():
+        if record[-1] is not None and (folder / path).lstat().st_nlink != 1 + (str(path) in retained):
+            raise ValueError(f'linked cursor preview entry: {folder / path}')
+
+
+def retire_cursor_stage(stage, held):
+    # Delete only verified entries. A new snapshot may veto cleanup but never authorise it.
+    if snapshot(stage) != held:
+        raise ValueError(f'cursor stage changed before cleanup: {stage.resolve()}')
+    # Pin each parent so a directory replacement cannot redirect a removal.
+    paths = sorted(held.keys() - {Path('.'), Path(LIST)}, reverse=True)
+    if Path(LIST) in held:
+        paths.append(Path(LIST))
+    for path in paths:
+        fd = os.open(stage / path.parent, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            parent = os.fstat(fd)
+            target = Path(f'/proc/self/fd/{fd}') / path.name
+            current = target.lstat()
+            expected = held[path]
+            if ((parent.st_dev, parent.st_ino) != held[path.parent][:2]
+                    or (current.st_dev, current.st_ino) != expected[:2]):
+                raise ValueError(f'cursor entry changed during cleanup: {stage / path}')
+            if expected[-1] is None:
+                target.rmdir()
+            else:
+                revision = shared_digest(target) if current.st_nlink > 1 else current.st_ctime_ns
+                if revision != expected[-1]:
+                    raise ValueError(f'cursor file changed during cleanup: {stage / path}')
+                target.unlink()
+        finally:
+            os.close(fd)
     stage.rmdir()
 
 
@@ -702,7 +733,7 @@ def recover_cursor_links(selected, out):
         verify_parent(selected, out)
         if snapshot(stage) != held or cursor_pair(selected, out, stage) != pair:
             raise ValueError('interrupted cursor preview changed during recovery')
-        retire_cursor_stage(stage)
+        retire_cursor_stage(stage, held)
 
 
 def cursor_previous(selected, out, before):
@@ -786,6 +817,8 @@ def render_cursors(theme, executable):
                 changed = {name: data for name, data in outputs.items() if previous.get(name) != data}
                 retained = {name: data for name, data in outputs.items() if name not in changed}
                 publish(selected, out, before, set(), changed, listing, verify, set(), retained=retained)
+                verify_parent(selected, out)
+                check_cursor_links(out, snapshot(out), set())
             else:
                 verify()
                 verify_parent(selected, out)

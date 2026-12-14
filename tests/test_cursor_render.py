@@ -296,3 +296,61 @@ sys.exit(render.main())
     external.hardlink_to(preview / '24/arrow.png')
     cli(small, '--theme', 'extra', error='linked')
     assert external.samefile(preview / '24/arrow.png')
+
+
+def test_external_link_during_staging(preview, small, monkeypatch):
+    import render
+    (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[52,82]}')
+    original = render.os.link
+    held = small / 'held.png'
+
+    def add_link(src, dst, **options):
+        original(src, dst, **options)
+        if not held.exists():
+            original(src, held)
+
+    monkeypatch.setattr(render.os, 'link', add_link)
+    before = tree(preview)
+    with pytest.raises(ValueError, match='linked'):
+        render.render_cursors('extra', shutil.which('rsvg-convert'))
+    assert held.exists() and tree(preview) == before
+
+
+@pytest.mark.parametrize('replacement', [False, True])
+def test_retirement_keeps_concurrent_file(preview, small, monkeypatch, replacement):
+    import render
+    original = render.retire_cursor_stage
+    saved = []
+    (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[52,82]}')
+
+    def edit(stage, *args, **kwargs):
+        path = stage / ('24/frames.json' if replacement else 'note')
+        path.write_bytes(b'concurrent edit')
+        saved.append(path.resolve())
+        original(stage, *args, **kwargs)
+
+    monkeypatch.setattr(render, 'retire_cursor_stage', edit)
+    with pytest.raises(ValueError, match='changed'):
+        render.render_cursors('extra', shutil.which('rsvg-convert'))
+    assert saved[0].read_bytes() == b'concurrent edit'
+
+
+def test_content_change_during_retirement(preview, small, monkeypatch):
+    import render
+
+    original = render.Path.unlink
+    saved = []
+    (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[52,82]}')
+
+    def edit(path, *args, **kwargs):
+        original(path, *args, **kwargs)
+        if not saved and path.name.endswith('.png'):
+            folder, = preview.parent.glob('.renders-*')
+            target = folder / '24/frames.json'
+            target.write_bytes(b'concurrent edit')
+            saved.append(target)
+
+    monkeypatch.setattr(render.Path, 'unlink', edit)
+    with pytest.raises(ValueError, match='changed'):
+        render.render_cursors('extra', shutil.which('rsvg-convert'))
+    assert saved[0].read_bytes() == b'concurrent edit'
