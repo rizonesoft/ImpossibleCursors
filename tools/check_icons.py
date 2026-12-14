@@ -728,10 +728,13 @@ def app_silhouette(image, alpha, plates, clipped_outlines):
     # empty plate spanning the live area or a rounded tile on its own.
     if width < round(40 * size / 48) and alpha.crop(bounds).getextrema()[0]:
         colors = image.crop(bounds).convert('RGB').getextrema()
-        # Fractional outer edges vary in coverage even for a flat swatch.
-        # Within the face, opacity alone can draw a visible subject.
-        interior = (left + 1, top + 1, right - 1, bottom - 1) if min(width, height) > 2 else bounds
-        opacity_range = image.getchannel('A').crop(interior).getextrema()
+        # Native edges are grid aligned. On a fractional main edge,
+        # antialiasing can reduce coverage but cannot increase it.
+        opacity = image.getchannel('A')
+        low, high = opacity.crop(bounds).getextrema()
+        if size not in SMALL and min(width, height) > 2:
+            low = opacity.crop((left + 1, top + 1, right - 1, bottom - 1)).getextrema()[0]
+        opacity_range = low, high
         if all(hi - lo < 3 for lo, hi in (*colors, opacity_range)):
             return None
     if modeled_frame(image, bounds):

@@ -755,3 +755,21 @@ def test_alpha_only_mark(color, subject_first):
     engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist, engine):
         assert any('demo.svg' in error and 'app tile' in error for error in errors), errors
+
+
+@pytest.mark.parametrize('size', [16, 24, 256])
+@pytest.mark.parametrize('side', ['top', 'bottom', 'left', 'right'])
+@pytest.mark.parametrize('subject_first', [False, True])
+def test_alpha_edge_mark(size, side, subject_first):
+    pixel = 48 / size
+    plate = '<rect x="6" y="6" width="36" height="36" fill="#808080" opacity=".7"/>'
+    edge = 6 if side in ('top', 'left') else 42 - pixel
+    x, y, w, h = (18, edge, 12, pixel) if side in ('top', 'bottom') else (edge, 18, pixel, 12)
+    mark = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="#808080"/>'
+    name = 'demo.svg' if size == 256 else f'demo.{size}.svg'
+    files = {'demo.svg': svg(OBJECT), 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    files[name] = svg(mark + plate if subject_first else plate + mark)
+    artist = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist, engine):
+        assert any(name in error and 'app tile' in error for error in errors), errors
