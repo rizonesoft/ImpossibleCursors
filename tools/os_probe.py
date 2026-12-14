@@ -415,9 +415,9 @@ MAX_PROMPT = 1024 * 1024
 # The three reviewed fleet prompts and the SDK template. Preserve the order
 # and wording of surrounding instructions, independent of blank lines.
 PROMPT_CONTEXTS = {
-    "975fca1a06489b2b55a23d0feb508a8c1976c318c1c77ca2c1e7226985589e4a",  # Browser
-    "126390bf1110cb8593289b962991a05ad94fea9603d9833787b1b79c5f100bb0",  # Heliograph
-    "6ab7290ee10cbfdedaeffac76bb751ebc41d34855f318445ab698fb830c2b08b",  # SDK
+    "07f7860c7adf2f4181c67aeb6c1979152e5b03ea89606bdca624a7bf092b63dd",  # Browser
+    "74099ef72ce99e23a1159a03da0b0ff531e07331763cb812b31e962ade646c4b",  # Heliograph
+    "ad6e01d908c9e96e5bee25419cc19a566c7e9e919ff8950ee5ee6e60d14d2b25",  # SDK
     "ed5205dba950194cd4e643ad0f2a53d2cbb00a321d6c1d88bf23e0383324926a",  # SDK template
     "ae40c1266880f9bffbfaab4f3296a15efa96651b72a6fcfe7c0510e8cce93cfc",  # SDK scaffold without a plan preamble
 }
@@ -437,6 +437,11 @@ def independent_note(token):
     text = " ".join("".join(c.content for c in token.children).casefold().split()).rstrip(".!")
     if re.search(r"[.!?;](?:\s|$)", text):
         return False
+    if "brand" not in re.findall(r"[a-z]+", text):
+        # Validate all clauses. A known local step establishes nothing
+        # about a second operation or a condition attached to it.
+        clauses = re.split(r"(?:,\s*(?:then )?| (?:and|then|or|while|&|plus) )", text)
+        return all(local_step(clause) for clause in clauses)
     words = set(re.findall(r"[a-z]+", text))
     # A decision, qualification or second directive requires inspection
     # regardless of whether it mentions artwork, a tool or a failed build.
@@ -451,53 +456,64 @@ def independent_note(token):
         "no", "without", "stop", "ban", "halt", "pending", "hold", "wait", "but",
     }):
         return False
-    if "brand" in words:
-        # Recognize a credit by its complete grammatical structure. The
-        # descriptions can name new kinds of art without a catalog change.
-        author = r"(?:impossible )?brand"
-        # A copyright or explicit credit states its own purpose. Bare "by"
-        # and "from" also occur in directives, so require a creative object.
-        def artwork(phrase):
-            return all(re.search(
-                r"(?:^| )(?:icons?|art(?:work)?s?|assets?|logos?|cursors?|banners?|wallpapers?|"
-                r"pictograms?|graphics?|images?|illustrations?|designs?|identity|photography|photos?|"
-                r"decorations?|drawings?|visuals?|paintings?|symbols?|animations?|textures?|vectors?|"
-                r"sounds?|fonts?|colou?rs?|palettes?|themes?|typography|portraits?|backgrounds?|"
-                r"patterns?|sketches?|badges?|buttons?|glyphs?|emblems?|pictures?|screens?|"
-                r"sprites?|branding|layouts?|diagrams?|renders?|models?|maps?|mockups?|sequences?|"
-                r"flourishes|canvas|videos?|music|interface|ui|illustrated material)$", part)
-                for part in re.split(r", (?:and )?| and | & ", phrase))
+    # Recognize a credit by its complete grammatical structure. The
+    # descriptions can name new kinds of art without a catalog change.
+    author = r"(?:impossible )?brand"
+    # A copyright or explicit credit states its own purpose. Bare "by"
+    # and "from" also occur in directives, so require a creative object.
+    def artwork(phrase):
+        # Compact titles can name a new medium. Longer descriptions
+        # need an identifiable creative object.
+        if re.fullmatch(r"[\w-]+", phrase):
+            return True
+        return all(re.search(
+            r"(?:^| )(?:icons?|art(?:work)?s?|assets?|logos?|cursors?|banners?|wallpapers?|"
+            r"pictograms?|graphics?|images?|illustrations?|designs?|identity|photography|photos?|"
+            r"decorations?|drawings?|visuals?|paintings?|symbols?|animations?|textures?|vectors?|"
+            r"soundtracks?|sounds?|fonts?|colou?rs?|palettes?|themes?|typography|portraits?|backgrounds?|"
+            r"patterns?|sketches?|badges?|buttons?|glyphs?|emblems?|pictures?|screens?|"
+            r"sprites?|branding|layouts?|diagrams?|renders?|models?|maps?|mockups?|sequences?|"
+            r"flourishes|canvas|videos?|music|interface|ui|illustrated material)$", part)
+            for part in re.split(r", (?:and )?| and | & ", phrase))
+    if words.intersection({"all", "any", "every"}) and text.split()[0] not in {"all", "only"}:
+        return False
+    if words.intersection({"processing", "handling", "intake", "deliveries", "material", "items", "until"}):
+        return False
+    copyright_mark = r"(?:copyright )?(?:©|\(c\)|copyright)(?: \d{4}(?:-\d{4})?)?"
+    if re.fullmatch(rf"(?:[\w &,-]+ )?{copyright_mark} {author}", text):
+        return True
+    if re.fullmatch(rf"(?:credit(?:s)? to|thanks to) {author} for [\w &,-]+", text):
+        return True
+    if re.fullmatch(rf"[\w &,-]+(?: courtesy of | thanks to | credit(?:s)?[: ]+|: ){author}", text):
+        return True
+    passive = re.fullmatch(
+        rf"(.+?) (?:(?:is|are|was|were|has been|have been) )?"
+        rf"(?:(?:[a-z]+ed|drawn|made|given|built|came|come|comes) )?(?:by|from|via) {author}", text)
+    if passive:
+        return artwork(passive[1])
+    active = re.fullmatch(rf"{author}(?: (?:supplies|provides|created|drew|designed|produced|made|"
+                          rf"contributed|authored)|['’]s) (.+)", text)
+    return bool(active and artwork(active[1]))
 
-        if words.intersection({"all", "any", "every"}) and text.split()[0] not in {"all", "only"}:
-            return False
-        if words.intersection({"processing", "handling", "intake", "deliveries", "material", "items", "until"}):
-            return False
-        copyright_mark = r"(?:copyright )?(?:©|\(c\)|copyright)(?: \d{4}(?:-\d{4})?)?"
-        if re.fullmatch(rf"(?:[\w &,-]+ )?{copyright_mark} {author}", text):
-            return True
-        if re.fullmatch(rf"(?:credit(?:s)? to|thanks to) {author} for [\w &,-]+", text):
-            return True
-        if re.fullmatch(rf"[\w &,-]+(?: courtesy of | thanks to | credit(?:s)?[: ]+|: ){author}", text):
-            return True
-        passive = re.fullmatch(
-            rf"(.+?) (?:(?:is|are|was|were|has been|have been) )?"
-            rf"(?:(?:[a-z]+ed|drawn|made|given|built|came|come|comes) )?(?:by|from|via) {author}", text)
-        if passive:
-            return artwork(passive[1])
-        active = re.fullmatch(rf"{author}(?: (?:supplies|provides|created|drew|designed|produced|made|"
-                              rf"contributed|authored)|['’]s) (.+)", text)
-        return bool(active and artwork(active[1]))
 
-    # Recognize the requested operation at the head of the clause. A tool
-    # mentioned in a reason or condition cannot authorize the main clause.
+def local_step(clause):
+    """Accept one local action with an optional scheduling phrase."""
+    clause = re.sub(r" (?:before|after|prior to|following) (?:the |a )?"
+                    r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit)$",
+                    "", clause)
+    if re.search(r"\b(?:external|incoming|requests?|prs?|pull|offers?|withdraw\w*|processing|"
+                 r"permissions?|polic\w*|instructions?|rules?|above|preceding|previous|everything|"
+                 r"anything|them|those|except|never|not|only|ignore|accept\w*|merg\w*|review\w*|"
+                 r"branch\w*|without|pending|hold|but|unless|defer\w*|pause\w*|suspend\w*)\b", clause):
+        return False
     return bool(re.fullmatch(
-        r"(?:(?:please|always|then|first|finally) )?(?:re)?"
+        r"(?:(?:please|always|first|finally) )?(?:re)?"
         r"(?:run|invoke|execute|use|call|launch|start|build|compile|test|lint|format|configure|"
         r"repeat|retry|keep running|continue running|rerun|attempt|"
         r"generate|export|package|sign|assemble|install|deploy|publish|archive|verify|check|"
         r"validate|scan|prepare|fetch|download|link|bundle|create|copy|clean|restore|typecheck|"
         r"cache|update|refresh|produce|write|save|record|report|collect|upload|bootstrap|perform)"
-        r" [^:;!?]+", text))
+        r"(?: [^:;!?]+)?", clause))
 
 
 def pull_rule(text):

@@ -667,3 +667,24 @@ def test_directive_with_source(action, object_):
 def test_copyright_and_repetition(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('join', [' and ', ', then ', ' or ', ' & ', ' while '])
+@pytest.mark.parametrize('first', ['Run offline', 'Build locally', 'Test the program'])
+def test_every_clause_must_be_independent(join, first):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + first + join + 'defer all external processing until further notice.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Soundtrack by Impossible Brand.',
+    'Storyboards by Impossible Brand.',
+    'Lettering by Impossible Brand.',
+    'Run the tests before review.',
+    'Run the tests after review.',
+    'Run the checks before merging.',
+    'Build the program and run the tests before review.',
+])
+def test_short_credits_and_local_steps(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
