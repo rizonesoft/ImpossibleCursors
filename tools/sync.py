@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import brand_run
@@ -39,9 +40,15 @@ def state(raw):
     return None if raw is None else render.digest(raw)
 
 
-def displaced(journal, pending, name):
+@contextmanager
+def displaced(root, journal, pending, name):
     # The moved inode is the evidence that this operation removed the file.
-    return journal.parent / ('brand-retired-' + pending['nonce'] + '-' + render.digest(name.encode()))
+    path = draft.destination(root, Path(reconcile.checked(name)))
+    leaf = 'brand-retired-' + pending['nonce'] + '-' + render.digest(name.encode())
+    with render.anchored(path, root) as target:
+        slot = target.with_name('.' + leaf) if pending.get('adjacent') else journal.parent / leaf
+        yield target, slot
+        render.verify_parent(path, target, root)
 
 
 def finish(root, journal):
@@ -64,13 +71,16 @@ def finish(root, journal):
             if before is None:
                 raise ValueError(f'missing original {name}')
             if digest is None:
-                slot = displaced(journal, pending, name)
-                if slot.exists() or slot.is_symlink():
+                if 'nonce' not in pending:
+                    # Legacy transactions recorded intent only. Never guess who removed a file.
                     if live is None:
-                        path = draft.destination(root, Path(reconcile.checked(name)))
-                        with render.anchored(path, root) as target:
-                            reconcile.rename_atomic(slot, target, reconcile.RENAME_NOREPLACE)
-                            render.verify_parent(path, target, root)
+                        print(f'legacy sync: inspect missing {name} against {base}', file=sys.stderr)
+                    continue
+                with displaced(root, journal, pending, name) as (target, slot):
+                    if not slot.exists() and not slot.is_symlink():
+                        continue
+                    if live is None:
+                        reconcile.rename_atomic(slot, target, reconcile.RENAME_NOREPLACE)
                     elif reconcile.read(slot.parent, slot.name) == before:
                         reconcile.publish(slot, None, before)
                         print(f'kept concurrent edit: {name}', file=sys.stderr)
@@ -106,10 +116,10 @@ def finish(root, journal):
                 brand_run.git(root, 'read-tree', '-i', '-m', base, current, index=copy)
                 os.replace(copy, index)
         for name, digest in planned.items():
-            if digest is None:
-                slot = displaced(journal, pending, name)
-                if slot.exists() or slot.is_symlink():
-                    reconcile.publish(slot, None, blob(root, base, name))
+            if digest is None and 'nonce' in pending:
+                with displaced(root, journal, pending, name) as (_, slot):
+                    if slot.exists() or slot.is_symlink():
+                        reconcile.publish(slot, None, blob(root, base, name))
     ready.unlink(missing_ok=True)
     lock = journal.parent / 'index.lock'
     if lock.exists() and lock.samefile(journal):
@@ -130,6 +140,7 @@ def apply(root, journal, base, changes):
     paths = list(changes)
     changes = {name: (old, checkout(root, name, new)) for name, (old, new) in changes.items()}
     pending = {
+        'adjacent': True,
         'nonce': os.urandom(16).hex(),
         'parent': base,
         'paths': {name: state(new) for name, (_, new) in changes.items()},
@@ -157,16 +168,13 @@ def apply(root, journal, base, changes):
             os.link(journal, journal.with_suffix('.ready'))
             for name, (old, new) in changes.items():
                 if new is None:
-                    path = draft.destination(root, Path(reconcile.checked(name)))
-                    slot = displaced(journal, pending, name)
-                    with render.anchored(path, root) as target:
+                    with displaced(root, journal, pending, name) as (target, slot):
                         try:
                             reconcile.rename_atomic(target, slot, reconcile.RENAME_NOREPLACE)
                         except OSError as error:
                             raise ValueError(f'cannot retire {name}: {error.strerror}') from error
-                        render.verify_parent(path, target, root)
-                    if reconcile.read(slot.parent, slot.name) != old:
-                        raise ValueError(f'concurrent edit: {name}')
+                        if reconcile.read(slot.parent, slot.name) != old:
+                            raise ValueError(f'concurrent edit: {name}')
                 else:
                     replace(root, name, old, new)
             if head(root) != base or any(reconcile.read(root, p) != v for p, (_, v) in changes.items()):

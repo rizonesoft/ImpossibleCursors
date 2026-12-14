@@ -572,3 +572,59 @@ sys.settrace(observe)
     invoke(app, 'sync', history[2], env={'PYTHONPATH': str(tmp_path)}, error='folder_closed.png')
     assert before == (head(app), git(app, 'write-tree'), (app / 'brand.json').read_bytes())
     assert git(app, 'status', '--short') == ' D brand-drafts/24/folder_closed.png\n'
+
+
+@pytest.mark.parametrize('version', ['before-slots', 'git-slots', 'after-commit'])
+def test_legacy_recovery(tmp_path, version, capsys):
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(root, {'draft.svg': 'original'})
+    base = head(root)
+    journal = root / '.git/brand-sync.json'
+    plan = {'parent': base, 'paths': {'draft.svg': None}}
+    draft = root / 'draft.svg'
+    if version == 'git-slots':
+        plan['nonce'] = 'a' * 32
+        draft.rename(
+            journal.parent / ('brand-retired-' + 'a' * 32 + '-' + hashlib.sha256(b'draft.svg').hexdigest())
+        )
+    else:
+        draft.unlink()
+    if version == 'after-commit':
+        git(root, 'commit', '-qm', 'retired', '--only', '--', 'draft.svg')
+    journal.write_text(json.dumps(plan))
+    os.link(journal, journal.with_suffix('.ready'))
+    os.link(journal, journal.parent / 'index.lock')
+    sync.finish(root, journal)
+    assert not any(
+        path.exists() for path in (journal, journal.with_suffix('.ready'), journal.parent / 'index.lock')
+    )
+    if version == 'before-slots':
+        assert not draft.exists() and 'draft.svg' in capsys.readouterr().err
+    else:
+        assert not git(root, 'status', '--short')
+        assert draft.exists() == (version == 'git-slots')
+
+
+def test_cross_device(tmp_path):
+    import tempfile
+    from pathlib import Path
+
+    import sync
+
+    other = Path('/dev/shm')
+    if not other.is_dir() or other.stat().st_dev == tmp_path.stat().st_dev:
+        pytest.skip('requires a second filesystem')
+    app = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(app, {'draft.svg': 'original'})
+    with tempfile.TemporaryDirectory(dir=other) as scratch:
+        root = Path(scratch) / 'linked'
+        git(app, 'worktree', 'add', '-q', '--detach', root, head(app))
+        try:
+            journal = Path(git(root, 'rev-parse', '--absolute-git-dir').strip()) / 'brand-sync.json'
+            assert root.stat().st_dev != journal.parent.stat().st_dev
+            sync.apply(root, journal, head(root), {'draft.svg': (b'original', None)})
+            assert not (root / 'draft.svg').exists() and not git(root, 'status', '--short')
+        finally:
+            git(app, 'worktree', 'remove', root)
