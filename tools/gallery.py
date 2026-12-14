@@ -150,11 +150,9 @@ def rubric(report, judged, note, state):
     if pending:
         summary += f' · {pending} pending'
     warning = f'<small class="fail">{", ".join(failed)}</small>' if failed else ''
-    verdict = '<span class="verdict fail" data-verdict="needs-review">Needs review</span>' if failed else ''
-    if pending and not failed:
-        verdict = '<span class="verdict pending" data-verdict="pending">Pending</span>'
-    if not failed and not pending and state not in ('draft', 'rejected'):
-        verdict = '<span class="verdict pass" data-verdict="finished">Finished</span>'
+    verdict = 'needs-review' if failed else 'pending' if pending else 'finished'
+    if state in ('draft', 'rejected') and verdict == 'finished':
+        verdict = None
     return (
         verdict,
         (
@@ -188,8 +186,14 @@ def card(key, record, state, images, report, judged, note, preview):
             history += f'<p class="reason">R{i} · {title} · {escape(reason)}</p>'
         history = '<aside><b>Rejection history</b>' + history + '</aside>'
     verdict, details = rubric(report, judged, note, state)
-    return f'''<article data-key="{key}" data-state="{state}" data-category="{record['category']}">
-<div class="heading"><h3>{escape(name)}</h3><div>{verdict}<span class="badge {state}">{STATES[state]}</span></div></div>
+    group = 'Outstanding' if state in ('draft', 'rejected') else VERDICTS[verdict]
+    if verdict:
+        colour = {'needs-review': 'fail', 'pending': 'pending', 'finished': 'pass'}[verdict]
+        verdict = f'<span class="verdict {colour}" data-verdict="{verdict}">{VERDICTS[verdict]}</span>'
+    return (
+        group,
+        f'''<article data-key="{key}" data-state="{state}" data-category="{record['category']}">
+<div class="heading"><h3>{escape(name)}</h3><div>{verdict or ''}<span class="badge {state}">{STATES[state]}</span></div></div>
 <code>{key}</code>
 {tiles(key, images, (128, 16, 24, 32, 48, 64))}
 <p class="people">{label} {people}</p>{history}
@@ -198,7 +202,8 @@ def card(key, record, state, images, report, judged, note, preview):
 <p class="scroll-hint">Scroll sideways to compare both 256 px tiles.</p>
 <div class="large">{tiles(key, images, (256,))}</div></details>
 {details}
-</article>'''
+</article>''',
+    )
 
 
 def page(cards):
@@ -206,10 +211,11 @@ def page(cards):
         return ''.join(f'<option value="{key}">{name}</option>' for key, name in items.items())
 
     sections = []
-    order = sorted(cards, key=lambda item: (item[0], list(GROUPS).index(item[1]), item[2]))
-    for (finished, category), group in groupby(order, lambda item: item[:2]):
+    priority = ['Outstanding', *VERDICTS.values()]
+    order = sorted(cards, key=lambda item: (priority.index(item[0]), list(GROUPS).index(item[1]), item[2]))
+    for (group_name, category), group in groupby(order, lambda item: item[:2]):
         content = list(group)
-        title = ('' if finished else 'Outstanding · ') + GROUPS[category]
+        title = f'{group_name} · {GROUPS[category]}'
         sections.append(
             f'<section><h2>{title} <span>{len(content)}</span></h2>'
             f'<div class="grid">{"".join(c[3] for c in content)}</div></section>'
@@ -254,7 +260,7 @@ def outputs(spec, write_scores=False, validated=None):
         state = record['status']
         if state == 'draft' and report['rejections']:
             state = 'rejected'
-        html = card(
+        group, html = card(
             key,
             record,
             state,
@@ -263,7 +269,7 @@ def outputs(spec, write_scores=False, validated=None):
             *judgement(key, report, spec),
             paths[key].parent.name == 'drafts',
         )
-        cards.append((record['status'] != 'draft', record['category'], key, html))
+        cards.append((group, record['category'], key, html))
     result = {'site/index.html': INDEX, 'site/icons.html': page(cards)}
     if inputs() != before:
         raise ValueError('inputs changed during gallery build')

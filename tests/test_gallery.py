@@ -71,6 +71,14 @@ def test_published_artifact(tmp_path, browser):
     keys = page.locator('article').evaluate_all('cards => cards.map(c=>c.dataset.key)')
     previews = {p.stem for p in (REPO / 'icons/drafts').glob('*.svg')}
     assert sorted(keys) == sorted(set(expected) | previews)
+    groups = page.locator('article').evaluate_all("""cards => cards.map(c =>
+        ['draft','rejected'].includes(c.dataset.state) ? 'Outstanding' :
+        c.querySelector('.verdict').textContent)""")
+    assert groups == sorted(groups, key=['Outstanding', 'Needs review', 'Pending', 'Finished'].index)
+    headings = page.locator('article').evaluate_all(
+        "cards => cards.map(c=>c.closest('section').querySelector('h2').textContent)"
+    )
+    assert all(h.startswith(group) for h, group in zip(headings, groups, strict=True))
     card = page.locator('[data-key=file_default]')
     assert card.locator('img:visible').count() == 18
     assert page.locator('article:has(.pending) .verdict').filter(has_text='Finished').count() == 0
@@ -281,8 +289,8 @@ def test_contrast():
     points = {name: {'status': 'pending'} for name in gallery.polish.POINTS}
     points['contrast'] = {'status': 'fail', 'value': -4}
     verdict, html = gallery.rubric({'points': points, 'rejections': []}, {}, '', 'generated')
-    assert 'Needs review' in verdict and 'Needs review' in html
+    assert verdict == 'needs-review' and 'Needs review' in html
     assert 'Awaiting visual review' in html and 'Too few contrasting pixels' in html
     points['contrast'] = {'status': 'pass', 'value': 1}
     verdict, _ = gallery.rubric({'points': points, 'rejections': []}, {}, '', 'generated')
-    assert 'Pending' in verdict
+    assert verdict == 'pending'
