@@ -68,6 +68,14 @@ def test_published_artifact(tmp_path, browser):
     page, traffic = offline(browser, tmp_path / 'isolated', 1440)
     assets = json.loads((REPO / 'pack/manifest.json').read_bytes())['assets']
     expected = {a['name']: a for a in assets if a['kind'] == 'icon'}
+    rows = (REPO / 'docs/icons.md').read_text().split('## App icons\n')[1].split('\n## ')[0]
+    labels = {row.split('|')[3].strip(): row.split('|')[1].strip()
+              for row in rows.splitlines() if row.startswith('| ') and '| icons/apps/' in row}
+    assert set(labels) == {k for k, item in expected.items() if item['source'].startswith('icons/apps/')}
+    titles = page.locator('article[data-key^=app_] h3').evaluate_all(
+        'els=>Object.fromEntries(els.map(e=>[e.closest("article").dataset.key,e.innerText]))'
+    )
+    assert titles == labels
     for key, label in {'app_ftp': 'FTP', 'app_ssh': 'SSH', 'app_newsreader': 'News Reader',
                        'app_remotedesktop': 'Remote Desktop', 'app_stillframe': 'Screenshot'}.items():
         assert page.locator(f'article[data-key="{key}"] h3').inner_text() == label

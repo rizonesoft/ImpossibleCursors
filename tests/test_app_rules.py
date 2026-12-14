@@ -27,13 +27,16 @@ def test_catalogue():
     files = set()
     found = []
     status = json.loads((REPO / 'icons/status.json').read_bytes())
+    preceding = None
     for number, line in enumerate(guide[start:], start):
         if not line.startswith('|'):
             break
         assert len(line.rstrip()) <= 120
         label, program, name, path, metaphor = [v.strip().strip('`') for v in line.split('|')[1:-1]]
         if label == '+':
+            assert program == preceding
             continue
+        preceding = name
         assert label and metaphor and program in expected
         found.append(program)
         if program == 'Heliograph':

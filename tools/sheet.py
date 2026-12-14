@@ -21,7 +21,7 @@ COLUMNS = (64, 64, 64, 72, 80, 96, 104, 128, 160, 288)
 TIMEOUT = 15
 
 
-def sources(root, key, spec, *, validated=None):
+def sources(root, key, spec, *, validated=None, paired=False):
     files = engine.inputs()
     files[engine.LEDGER] = reconcile.read(root, engine.LEDGER)
     roles = engine.parse(files['palette.json'], 'palette.json')['roles']
@@ -57,7 +57,7 @@ def sources(root, key, spec, *, validated=None):
         source = paths[name]
         if source == draft:
             continue
-        sizes = (16, 24, None) if name == key or name in neighbours else (16,)
+        sizes = (16, 24, None) if name == key or name in neighbours else (16, 24) if paired else (16,)
         for size in sizes:
             path = source.with_suffix(f'.{size}.svg') if size else source
             data = read(path) if size else mains[str(path.relative_to('icons'))]
@@ -76,7 +76,7 @@ def sources(root, key, spec, *, validated=None):
     return files, paths, roles, finished, neighbours
 
 
-def layout(key, spec, inputs, *, subject_pixels=None, cache=None):
+def layout(key, spec, inputs, *, subject_pixels=None, cache=None, paired=False):
     files, paths, roles, finished, neighbours = inputs
     converter = shutil.which('rsvg-convert')
     if not converter:
@@ -143,13 +143,16 @@ def layout(key, spec, inputs, *, subject_pixels=None, cache=None):
         label(46, 411, 'Subject')
         if not neighbours:
             label(322, 368, 'No finished neighbours')
-        label(727, 316, 'Closest  /  16 px')
+        label(727, 316, 'Closest  /  16 + 24 px' if paired else 'Closest  /  16 px')
         if finished:
             subject = small(key)
             match = min(finished, key=lambda name: score.different(subject, small(name)))
             closest[theme] = match
             place(key, 16, 703, 368)
             place(match, 16, 751, 368)
+            if paired:
+                place(key, 24, 703, 400)
+                place(match, 24, 751, 400)
         else:
             label(727, 368, 'No match')
         label(965, 316, 'Page edge  /  16 to 48 px')
@@ -172,12 +175,12 @@ def encode(executable, pixels):
     return data
 
 
-def compute(key, spec, inputs, *, subject_pixels=None):
+def compute(key, spec, inputs, *, subject_pixels=None, paired=False):
     executable = shutil.which('magick') or shutil.which('convert')
     if not executable:
         raise ValueError('Install ImageMagick (magick or convert) to render a sheet')
     try:
-        pixels, closest = layout(key, spec, inputs, subject_pixels=subject_pixels)
+        pixels, closest = layout(key, spec, inputs, subject_pixels=subject_pixels, paired=paired)
         return encode(executable, pixels), closest
     except subprocess.TimeoutExpired as error:
         raise ValueError(f'sheet: {error}') from error
@@ -192,9 +195,10 @@ def run(key):
         render.checked(root / 'build/contract.lock')
         with contract.pinned(root) as (spec, _pin):
             previous = reconcile.read(root, target)
-            inputs = sources(root, key, spec)
-            data, closest = compute(key, spec, inputs)
-            if sources(root, key, spec) != inputs:
+            paired = key.startswith('app_') and engine.ownership(root).get(key, {}).get('status') == 'hand-authored'
+            inputs = sources(root, key, spec, paired=paired)
+            data, closest = compute(key, spec, inputs, paired=paired)
+            if sources(root, key, spec, paired=paired) != inputs:
                 raise ValueError('sheet inputs changed, retry')
             engine.publish(target, previous, data)
     print(f'{target}  neighbours: {", ".join(inputs[-1]) or "none"}  closest: {closest}')

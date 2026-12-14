@@ -102,6 +102,13 @@ def committed(ref, path):
     return data
 
 
+def packed(ref, path):
+    data = gallery.read(path)
+    if committed(ref, path) != data:
+        raise ValueError(f'{path}: tested file differs from committed pack')
+    return data
+
+
 def cards(page):
     """Open each real score disclosure and index its visible decisions once."""
     with sync_playwright() as api:
@@ -163,8 +170,10 @@ def check_notes(row, failed, following=()):
     prefix = f'| + | {key} | '
     count = len(polish.POINTS)
     for line in following:
-        if not line.startswith(prefix.rstrip()):
+        if not line.startswith('| + |'):
             break
+        if not line.startswith(prefix):
+            raise ValueError(f'{key}: wrong continuation {line}')
         if len(line) > 120:
             raise ValueError('catalogue continuation exceeds 120 characters')
         body = line.removeprefix(prefix)
@@ -181,6 +190,10 @@ def check_notes(row, failed, following=()):
         marker = re.search(r'\[failed: ([a-z0-9_,]+)\] *\|$', line)
         if marker:
             recorded.extend(marker[1].split(','))
+    if len(notes) > 1:
+        subject = re.sub(r' \[failed: [a-z0-9_,]+\]$', '', row.rstrip('|').rstrip())
+        if len(f"{subject} [failed: {','.join(recorded)}] |") <= 120:
+            raise ValueError(f'{key}: use an inline failure note')
     if sorted(recorded) != sorted(failed):
         raise ValueError(f'{row}: expected failed points {failed}')
 
@@ -211,8 +224,8 @@ def verify(base, names, spec):
         engine.validate_one('app_' + name)
     _, families, _ = render.inventory('light')
     hashes = {path: value for value, path in
-              (line.split('  ', 1) for line in gallery.read('icons/color/SOURCES.sha256').decode().splitlines())}
-    manifest = engine.parse(gallery.read('pack/manifest.json'))['assets']
+              (line.split('  ', 1) for line in packed(start[0], 'icons/color/SOURCES.sha256').decode().splitlines())}
+    manifest = engine.parse(packed(start[0], 'pack/manifest.json'))['assets']
     page = gallery.read('site/icons.html').decode()
     guide = gallery.read('docs/icons.md').decode().splitlines()
     index = cards(page)
@@ -226,7 +239,7 @@ def verify(base, names, spec):
             raise ValueError(f'{key}: incorrect manifest entry')
         for size in render.SIZES:
             path = f'{size}/{name}.png'
-            png = gallery.read('icons/color/' + path)
+            png = packed(start[0], 'icons/color/' + path)
             export(name, size, families[name], png, hashes[path])
         failed = measured(key, report['points'])
         judged, note = gallery.approved_review(key, report, spec, cache)

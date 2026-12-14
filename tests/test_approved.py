@@ -381,3 +381,44 @@ def test_streaming_reports(monkeypatch):
         pytest.fail('second report read before first was consumed')
     monkeypatch.setattr(score, 'batch', batch)
     assert next(iter(approved.reports(SPEC, ['app_chess', 'app_sudoku'])))[0] == 'app_chess'
+
+
+def test_changed_closest_native(monkeypatch):
+    key = 'app_browser'
+    report = json.loads(next(score.batch(SPEC, [key]))[1])
+    assert gallery.judgement(key, report, SPEC)[0]
+    read = gallery.reconcile.read
+    peer = json.loads(read(REPO, 'icons/approved/app_browser.json'))['closest']['light']
+    _, paths = gallery.inventory()
+    target = paths[peer].with_suffix('.24.svg')
+    def changed(root, path):
+        if str(path) == str(target):
+            return read(root, path).replace(b'<path ', b'<path opacity=".5" ', 1)
+        return read(root, path)
+    monkeypatch.setattr(gallery.reconcile, 'read', changed)
+    judged, note = gallery.judgement(key, report, SPEC)
+    assert not judged and 'changed' in note
+    assert gallery.rubric(report, judged, note, 'hand-authored')[0] == 'pending'
+
+
+def test_only_local_export(monkeypatch):
+    import approved
+    bad = 'icons/color/24/notepad.png'
+    original = approved.committed
+    def committed(ref, path):
+        if path == bad:
+            return gallery.read('icons/color/24/photos.png')
+        return original(ref, path)
+    monkeypatch.setattr(approved, 'committed', committed)
+    with pytest.raises(ValueError, match=bad):
+        approved.verify('2eba27688dd70797e40090dc714d06ff02b5bff0', ['notepad'], SPEC)
+
+
+def test_continuation_placement():
+    import approved
+    row = '| Chat | Chat | app_chat | icons/apps/chat.svg | Blue and white speech bubbles |'
+    note = '| + | app_chat | | | [failed: stroke,legibility] |'
+    with pytest.raises(ValueError, match='inline'):
+        approved.check_notes(row, ['stroke', 'legibility'], [note])
+    with pytest.raises(ValueError, match='app_chat'):
+        approved.check_notes(row, [], [note.replace('app_chat', 'app_calendar')])
