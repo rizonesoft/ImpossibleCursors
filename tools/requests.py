@@ -60,11 +60,24 @@ def read_requests(root, entry, scratch):
             # mirror sharing the existing object store, leaving consumer refs alone.
             copy = scratch / name
             code, _ = probe.run_git(
-                ['clone', '--shared', '--bare', '--quiet', '--', str(folder), str(copy)], root, 30
+                ['clone', '--shared', '--no-checkout', '--quiet', '--', str(folder), str(copy)], root, 30
             )
             require(code == 0, 'cannot prepare scratch checkout')
             code, _ = probe.run_git(['remote', 'set-url', 'origin', url], copy, 3)
             require(code == 0, 'cannot bind scratch origin')
+            # Read transport settings in place. Never copy private config into scratch.
+            code, enabled = probe.run_git(['config', '--bool', '--get', 'extensions.worktreeConfig'], folder, 3)
+            require(code in (0, 1), 'cannot check worktree configuration')
+            filenames = ('config', 'config.worktree') if enabled.strip() == b'true' else ('config',)
+            for filename in filenames:
+                code, location = probe.run_git(
+                    ['rev-parse', '--path-format=absolute', '--git-path', filename], folder, 3
+                )
+                require(code == 0, 'cannot locate consumer configuration')
+                config = Path(location.removesuffix(b'\n').decode())
+                if config.is_file():
+                    code, _ = probe.run_git(['config', '--local', '--add', 'include.path', str(config)], copy, 3)
+                    require(code == 0, 'cannot include consumer configuration')
             folder = copy
         probe.fetch_origin(folder, url)
         clock = probe.Clock(10)
@@ -204,7 +217,7 @@ Supply the requested {kind} in the Brand pack. Keep the exact asset name and exi
 - [ ] Refresh changed renders, `pack/manifest.json` and `site/`. Done when: the pack check passes and the gallery is current.
 - [ ] Commit: `art: supply requested {kind} {name} in the pack`
 
-**Test checkpoint:** `python3 tools/check.py --require-asset {kind} {name}` exits 0 and the release archive contains the verified family.
+**Test checkpoint:** Run `python3 tools/check.py --require-asset {kind} {name}`, commit the family, then run `python3 tools/release.py --verify-asset {kind} {name} HEAD`. Both exit 0. Record the verified archive commit.
 """
 
 

@@ -8,7 +8,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from pack import ROOT, pack
+from pack import ROOT, pack, read
 
 ORIGIN = re.compile(r'(?:https://github[.]com/|git@github[.]com:|ssh://git@github[.]com/)'
                     r'rizonesoft/impossiblebrand(?:[.]git)?', re.IGNORECASE)
@@ -18,7 +18,7 @@ def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT, env={**os.environ, 'GIT_NO_REPLACE_OBJECTS': '1'})
 
 
-def verify_archive(commit, main):
+def verify_archive(commit, main, required=None):
     # Only ancestors of the last subset commit may use the original schema 1 inventory.
     last_subset = 'af7c950bb7df5cd99cf09cdf842ed39026b303e9'
     last_uncategorized = '74103e422c41ce8cadf31d3ac74b7d345d52cb1f'
@@ -36,6 +36,20 @@ def verify_archive(commit, main):
                 raise ValueError('release assets must be regular files')
             files.extractall(directory, filter='data')
         pack(Path(directory), subset=subset, before_categories=before_categories)
+        if required:
+            assets = read(Path(directory) / 'pack/manifest.json')['assets']
+            if not any((a['kind'], a['name']) == required for a in assets):
+                raise ValueError(f'missing requested {required[0]} {required[1]} in {commit}')
+
+
+def verify_asset(kind, name, revision):
+    if revision != 'HEAD' and not re.fullmatch('[0-9a-f]{40}', revision):
+        raise ValueError('expected HEAD or full commit SHA')
+    head = git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
+    commit = head if revision == 'HEAD' else revision
+    git('merge-base', '--is-ancestor', commit, head)
+    verify_archive(commit, head, (kind, name))
+    print(f'Archive verified for {kind} {name} at {commit}')
 
 
 def announce(tag, changes):
@@ -68,10 +82,17 @@ def announce(tag, changes):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('tag')
-    parser.add_argument('changes')
+    parser.add_argument('tag', nargs='?')
+    parser.add_argument('changes', nargs='?')
+    parser.add_argument('--verify-asset', nargs=3, metavar=('KIND', 'NAME', 'REVISION'),
+                        help='check a committed archive without announcing it')
     args = parser.parse_args()
     try:
-        announce(args.tag, args.changes)
+        if args.verify_asset and args.tag is None:
+            verify_asset(*args.verify_asset)
+        elif not args.verify_asset and args.changes is not None:
+            announce(args.tag, args.changes)
+        else:
+            parser.error('provide tag and changes or --verify-asset KIND NAME REVISION')
     except (ValueError, OSError, KeyError, TypeError, tarfile.TarError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'release: {error}\n')

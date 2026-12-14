@@ -98,11 +98,16 @@ def setup(world, monkeypatch):
     shim.write_text(f'''#!/bin/sh
 if [ "$3" = fetch ]; then
     origin=$("{shutil.which('git')}" -C "$2" config remote.origin.url)
+    case "$origin" in
+        */Print.git)
+            [ "$("{shutil.which('git')}" -C "$2" config core.sshCommand)" = fixture-transport ] || exit 7 ;;
+    esac
     exec "{shutil.which('git')}" -C "$2" fetch --quiet "{world['os_bare'].parent}/${{origin##*/}}" "$6"
 fi
 exec "{shutil.which('git')}" "$@"
 ''')
     shim.chmod(0o755)
+    git(root.parent / 'Print', 'config', 'core.sshCommand', 'fixture-transport')
     monkeypatch.setenv('PATH', str(shim.parent) + os.pathsep + os.environ['PATH'])
     monkeypatch.setenv('GIT_ALLOW_PROTOCOL', 'file')
     return world
@@ -129,6 +134,7 @@ def test_remote(setup):
         'promote',
         'draft',
         'tools/check.py --require-asset icon printer',
+        'tools/release.py --verify-asset icon printer HEAD',
         'Commit:',
     ):
         assert text in body
@@ -325,6 +331,17 @@ def test_native_names(setup):
     publish(setup['Print'], *records)
     assert collect(root).count('already in the pack') == 3
     assert not (root / FIRST).exists()
+    pack(root)
+    assert collect(root).count('filed') == 3
+    commit_files(root, {})
+    body = json.loads(graph(root, 'resolve', 'D07 T01 §2'))['body']
+    line = next(line for line in body.splitlines() if line.startswith('**Request inputs**'))
+    meta = json.loads(line.split('`')[1])
+    assert (meta['kind'], meta['name']) == items[2]
+    assert meta['sources'][0]['draft_path'] == 'drafts/png/os_logo_16.png'
+    assert meta['sources'][0]['draft_sha256'] == 'a' * 64
+    assert collect(root).count('unchanged') == 3
+    assert not git(root, 'status', '--porcelain')
 
 
 def test_glyph(setup):
@@ -412,3 +429,10 @@ def test_family_check():
     cmd = ['tools/check.py', '--require-asset', 'icon']
     assert 'missing requested icon' in command(REPO, *cmd, 'absent_fixture_g91', error=True)
     assert 'Brand pack verified' in command(REPO, *cmd, 'folder_closed')
+
+
+def test_archived_family():
+    cmd = ['tools/release.py', '--verify-asset', 'icon', 'folder_closed']
+    subset = 'af7c950bb7df5cd99cf09cdf842ed39026b303e9'
+    assert 'missing requested icon folder_closed' in command(REPO, *cmd, subset, error=True)
+    assert git(REPO, 'rev-parse', 'HEAD').strip() in command(REPO, *cmd, 'HEAD')
