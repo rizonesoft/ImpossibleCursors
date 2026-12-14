@@ -401,6 +401,28 @@ def square_plate(parts, matrix):
     return None
 
 
+def app_contours(element, subpaths, matrix):
+    for contour in subpaths:
+        points = [apply(matrix, p) for p in shape_points(element, [contour])]
+        if points:
+            xs, ys = zip(*points)
+            yield (min(xs), min(ys), max(xs), max(ys)), square_plate(contour["parts"], matrix)
+
+
+def clipped_plates(shape, clips):
+    """Only count a square if the fill and each clip allow its straight sides."""
+    def permits(contour, plate):
+        bounds, square = contour
+        if square:
+            return True
+        return (bounds[0] < plate[0] and bounds[1] < plate[1]
+                and bounds[2] > plate[2] and bounds[3] > plate[3])
+
+    for _, plate in itertools.chain((shape,), *clips):
+        if plate and permits(shape, plate) and all(any(permits(c, plate) for c in group) for group in clips):
+            yield plate
+
+
 def app_rule(root, rows=None, plates=()):
     """App diagnostics shared by the artist, pack and single-family checks."""
     if rows is None:
@@ -470,7 +492,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
 
     allowed = SMALL_ELEMENTS if size else ELEMENTS
 
-    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False):
+    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False, clips=()):
         nonlocal painted
         tag = element.tag.replace(SVG, "")
         if not element.tag.startswith(SVG) or tag not in allowed or (tag == "svg" and depth):
@@ -500,6 +522,18 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
         alpha *= opacity(element.get("opacity", 1))
         # A symbol paints only as the root of a use instance. Nested definitions stay inert.
         in_defs = in_defs or (tag in CONTAINERS and not (instance and tag == "symbol")) or tag in ("title", "desc")
+        if app and not in_defs and (clip := element.get("clip-path")):
+            target = by_id.get(clip.removeprefix("url(#").removesuffix(")"))
+            if target is not None and target.tag == SVG + "clipPath":
+                try:
+                    clip_matrix = multiply(m, parse_transform(target.get("transform"), small=False))
+                    contours = []
+                    for child in target:
+                        matrix = multiply(clip_matrix, parse_transform(child.get("transform"), small=False))
+                        contours.extend(app_contours(child, outline(child) or [], matrix))
+                    clips = (*clips, contours)
+                except ValueError as error:
+                    problems.append(f"profile: {name}: {error}")
         if tag in SHAPES and not in_defs:
             try:
                 subpaths = outline(element)
@@ -526,13 +560,17 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                     except ValueError:
                         problems.append(f"profile: {name}: invalid use position")
                         return
-                    walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True)
+                    walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True, clips)
             elif subpaths and any(s["parts"] for s in subpaths) and (paint["fill"] or paint["stroke"]):
                 painted = True
                 if app and paint["fill"] and alpha * opacity(style.get("fill-opacity", 1)) > FAINT:
-                    for contour in subpaths:
-                        if plate := square_plate(contour["parts"], m):
-                            plates.append(plate)
+                    if clips:
+                        for shape in app_contours(element, subpaths, m):
+                            plates.extend(clipped_plates(shape, clips))
+                    else:
+                        for contour in subpaths:
+                            if plate := square_plate(contour["parts"], m):
+                                plates.append(plate)
                 if size:
                     problems.extend(edge_problems(subpaths, m, paint, size, name))
                 else:
@@ -547,7 +585,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                             extent[0], extent[1] = min(extent[0], x - grow), min(extent[1], y - grow)
                             extent[2], extent[3] = max(extent[2], x + grow), max(extent[3], y + grow)
         for child in element:
-            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references)
+            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clips=clips)
 
     plates = []
     extent = [math.inf, math.inf, -math.inf, -math.inf]

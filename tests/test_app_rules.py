@@ -173,3 +173,39 @@ def test_plate_radius(radius, kind):
     else:
         plate = f'<rect x="6" y="6" width="36" height="36" rx="{radius}" fill="#1450C8"/>'
     assert_plate_refused(plate)
+
+
+@pytest.mark.parametrize('group', [True, False])
+@pytest.mark.parametrize('clip', [
+    '<circle cx="24" cy="24" r="18"/>',
+    '<rect x="6" y="6" width="36" height="36" rx="15"/>',
+])
+def test_visible_clip(group, clip):
+    attr = 'clip-path="url(#demo-mask)"'
+    body = '<rect x="6" y="6" width="36" height="36" fill="#1450C8"/>'
+    body = f'<g {attr}>{body}</g>' if group else body.replace('<rect', f'<rect {attr}')
+    data = svg(f'<defs><clipPath id="demo-mask">{clip}</clipPath></defs>' + body +
+               '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+    files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        if clip.startswith('<circle'):
+            assert not errors
+        else:
+            assert len(errors) == 1 and 'app tile' in errors[0] and 'demo.svg' in errors[0]
+
+
+@pytest.mark.parametrize('body,expected', [
+    (OBJECT, False),
+    ('<rect x="6" y="6" width="36" height="36" rx="15" fill="#1450C8"/>', True),
+])
+@pytest.mark.parametrize('inset', [0, 6])
+def test_nonlimiting_clip(body, expected, inset):
+    extent = 48 - 2 * inset
+    clip = f'<rect x="{inset}" y="{inset}" width="{extent}" height="{extent}"/>'
+    data = svg(f'<defs><clipPath id="demo-mask">{clip}</clipPath></defs>'
+               f'<g clip-path="url(#demo-mask)">{body}</g><circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+    errors = check_icons.check_drawing(data.decode(), 'demo.svg', 'demo', None, [], app=True)[0]
+    assert bool(errors) == expected
+    assert not errors or 'app tile' in errors[0]
