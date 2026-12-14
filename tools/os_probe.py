@@ -415,8 +415,11 @@ def pull_rule(text):
     """The reviewed invitation must be an operative top-level Markdown list item."""
     from markdown_it import MarkdownIt
 
+    # One source of consent. Do not guess precedence among additional PR instructions.
+    policy = re.compile(r"\b(?:pull[\s-]*requests?|prs?|impossible[\s-]*brand)\b", re.IGNORECASE)
     candidates = [(i, line) for i, line in enumerate(text.splitlines())
-                  if RULE in line or line.startswith(PULL_SOURCE) or "impossible-brand/" in line]
+                  if RULE in line or line.startswith(PULL_SOURCE)
+                  or policy.search(re.sub(r"[*_`~]", "", line))]
     if len(candidates) != 1:
         raise ValueError("expected exactly one pull rule")
     i, line = candidates[0]
@@ -442,17 +445,26 @@ def sdk_pulls(source):
     (kits,) = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "kits"]
     if any(isinstance(node, (ast.Return, ast.Raise, ast.Yield, ast.YieldFrom)) for node in ast.walk(kits)):
         raise ValueError("cannot verify SDK prompt control flow")
-    for statement in kits.body:
-        if not isinstance(statement, ast.Expr) or not isinstance(statement.value, ast.Call):
-            continue
-        call = statement.value
-        if (isinstance(call.func, ast.Name) and call.func.id == "write" and len(call.args) == 2
-                and isinstance(call.args[0], ast.Name) and call.args[0].id == "prompt"
-                and isinstance(call.args[1], ast.BinOp) and isinstance(call.args[1].op, ast.Add)
-                and isinstance(call.args[1].right, ast.Name) and call.args[1].right.id == "PULLS"
-                and isinstance(assignment.value, ast.Constant) and isinstance(assignment.value.value, str)):
-            return assignment.value.lineno, assignment.value.value
-    raise ValueError("expected kits to append PULLS to the generated prompt")
+    # Inspect the entire prompt data flow. Any additional use, including a write
+    # through an alias, makes the final generated text unverified.
+    uses = [statement for statement in kits.body if any(
+        (isinstance(node, ast.Name) and node.id in ("prompt", "PULLS"))
+        or (isinstance(node, ast.Constant) and node.value == PROMPT)
+        for node in ast.walk(statement))]
+    if "prompt" not in {arg.arg for arg in kits.args.args}:
+        binding = uses.pop(0) if uses else None
+        if not binding or ast.unparse(binding) != f"prompt = root / {PROMPT!r}":
+            raise ValueError("unverified SDK prompt path")
+    if len(uses) != 1 or not isinstance(uses[0], ast.Expr):
+        raise ValueError("expected a single SDK prompt write")
+    call = uses[0].value
+    if (not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id != "write"
+            or len(call.args) != 2 or call.keywords or ast.unparse(call.args[0]) != "prompt"
+            or not isinstance(call.args[1], ast.BinOp) or not isinstance(call.args[1].op, ast.Add)
+            or ast.unparse(call.args[1].right) != "PULLS"
+            or not isinstance(assignment.value, ast.Constant) or not isinstance(assignment.value.value, str)):
+        raise ValueError("expected kits to append PULLS to the generated prompt")
+    return assignment.value.lineno, assignment.value.value
 
 
 def prompt_blob(checkout, spec, clock):

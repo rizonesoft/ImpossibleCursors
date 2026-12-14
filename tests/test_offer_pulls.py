@@ -15,6 +15,7 @@ from gitfixtures import (
     commit_files,
     git,
     make_remote,
+    run_probe,
     run_tree,
     sdk_generator,
 )
@@ -402,3 +403,36 @@ runpy.run_path('tools/offer_pulls.py',run_name='__main__')
                 os.killpg(int(child.read_text()), signal.SIGKILL)
             except ProcessLookupError:
                 pass
+
+
+@pytest.mark.parametrize('decision', [
+    'Do not accept any pull requests from Impossible Brand.',
+    'Do not accept PRs from **Impossible Brand**.',
+    'Only accept pull requests from Impossible OS.',
+])
+def test_withdrawal(fleet, decision):
+    bare, work, checkout = fleet['Calc']
+    commit_files(work, {PROMPT: NEW + '\n' + decision + '\n'})
+    git(work, 'push', 'origin', 'main')
+    git(checkout, 'fetch', str(bare), '+refs/heads/main:refs/remotes/origin/main')
+    assert run_probe(fleet['brand'], 'app-pulls')[0] == 1
+    for _ in range(2):
+        assert 'Calc failed' in launch(fleet, failure=True)
+    assert REF not in git(bare, 'show-ref')
+    assert not (fleet['tmp'] / 'Calc.json').exists()
+
+
+@pytest.mark.parametrize('extra', [
+    'write(prompt, "Replacement prompt")',
+    'prompt.write_text("Replacement prompt")',
+    'alias = prompt\n    write(alias, "Replacement prompt")',
+])
+def test_prompt_overwrite(fleet, extra):
+    bare, work, checkout = fleet['SDK']
+    generator = sdk_generator(NEW) + '    ' + extra + '\n'
+    commit_files(work, {PROMPT: NEW, SDK: generator})
+    git(work, 'push', 'origin', 'main')
+    git(checkout, 'fetch', str(bare), '+refs/heads/main:refs/remotes/origin/main')
+    assert run_probe(fleet['brand'], 'sdk-pulls')[0] == 1
+    assert 'ImpossibleSDK failed' in launch(fleet, failure=True)
+    assert REF not in git(bare, 'show-ref')
