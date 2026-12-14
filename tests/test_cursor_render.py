@@ -514,3 +514,40 @@ sys.exit(render.main())
     unrelated.mkdir()
     cli(small, '--theme', 'extra')
     assert list(parent.glob('.renders-*')) == [unrelated]
+
+
+def test_block_exhaustion(small, monkeypatch):
+    import errno
+    import os
+
+    import render
+    monkeypatch.setattr(render, 'ROOT', small)
+    preview = small / 'build/cursors/extra'
+    sync, mkdir, close = os.fsync, os.mkdir, os.close
+    full = False
+
+    def flush(fd):
+        nonlocal full
+        if list(preview.parent.glob('.renders-*/24/*.png')) and os.path.isfile(f'/proc/self/fd/{fd}'):
+            full = True
+            raise OSError(errno.ENOSPC, 'no blocks')
+        sync(fd)
+
+    def release(fd):
+        nonlocal full
+        if full and os.fstat(fd).st_nlink == 0 and os.fstat(fd).st_blocks * 512 >= os.fstatvfs(fd).f_frsize:
+            full = False
+        close(fd)
+
+    def create(path, *args, **kwargs):
+        if full:
+            raise OSError(errno.ENOSPC, 'no blocks for cleanup')
+        mkdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, 'fsync', flush)
+    monkeypatch.setattr(os, 'close', release)
+    monkeypatch.setattr(os, 'mkdir', create)
+    with pytest.raises(OSError, match='no blocks'):
+        render.render_cursors('extra', shutil.which('rsvg-convert'))
+    assert not preview.exists() and not list(preview.parent.glob('.renders-*'))
+    cli(small, '--theme', 'extra')

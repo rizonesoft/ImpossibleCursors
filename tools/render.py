@@ -588,8 +588,9 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
             # Authorise only this transaction's inventory, even before a first preview exists.
             os.setxattr(stage, CURSOR_STAGE, preview_digest(stage, selected, stage.name.encode()))
             os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, selected, listing))
-            # Hold one inode for the first cleanup capture. A crash also releases it.
+            # Reserve an inode and blocks for the capture directory, parent growth and attributes.
             reserve_fd = os.open(stage, os.O_RDWR | os.O_TMPFILE, 0o600)
+            os.posix_fallocate(reserve_fd, 0, 4 * os.fstatvfs(reserve_fd).f_frsize)
             save_cursor(stage / LIST, listing)
             if out.exists():
                 os.setxattr(stage, CURSOR_PEER, cursor_pair(selected, out, stage))
