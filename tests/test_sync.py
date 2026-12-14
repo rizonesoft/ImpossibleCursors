@@ -1885,3 +1885,33 @@ def test_private_history_init(tmp_path, history, setting):
     assert git(cache, 'rev-parse', '--show-object-format').strip() == 'sha1'
     assert (template / 'hooks/pre-commit').read_text() == 'consumer hook'
     invoke(app, 'draft', 'printer', '--needed-by', 'T1')
+
+
+def test_sha256_consumer_sync(tmp_path, history):
+    import brand_run
+
+    source, first, target, _ = history
+    app = tmp_path / 'sha256'
+    git(tmp_path, 'init', '-q', '-b', 'main', '--object-format=sha256', app)
+    shutil.copy2(REPO / 'tools/brand_run.py', app)
+    commit_files(app, {'.gitignore': '/build/\n', 'brand.json': json.dumps({'commit': first, 'requests': []})})
+    env = {
+        'GIT_CONFIG_COUNT': '1',
+        'GIT_CONFIG_KEY_0': f'url.{source.as_uri()}.insteadOf',
+        'GIT_CONFIG_VALUE_0': brand_run.REMOTE,
+    }
+    parent = head(app)
+    assert len(parent) == 64
+    (app / 'unrelated').write_text('staged')
+    git(app, 'add', 'unrelated')
+    invoke(app, 'sync', target, env=env)
+    assert git(app, 'rev-parse', 'HEAD^').strip() == parent
+    assert json.loads(git(app, 'show', 'HEAD:brand.json'))['commit'] == target
+    assert git(app, 'diff', '--cached', '--name-only').strip() == 'unrelated'
+    assert git(app, 'show', ':unrelated') == 'staged'
+    assert not (app / '.git/index.lock').exists()
+    assert not (app / '.git/brand-sync.json').exists()
+    current = head(app)
+    assert 'already current' in invoke(app, 'sync', target)
+    assert head(app) == current
+    invoke(app, 'sync', parent, error='expected full Brand commit')

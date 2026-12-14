@@ -306,9 +306,17 @@ def finish(root, journal):
         return
     raw = reconcile.read(journal.parent, journal.name)
     pending = parse(raw, 'sync journal')
-    base = brand_run.commit(pending['parent'])
+    base = pending['parent']
     planned = pending['paths']
     current = head(root)
+    # The journal parent belongs to the consumer's object database.
+    if (
+        not isinstance(base, str)
+        or len(base) != len(current)
+        or len(base) not in (40, 64)
+        or any(c not in '0123456789abcdef' for c in base)
+    ):
+        raise ValueError('expected full consumer commit')
     ready = journal.with_suffix('.ready')
     if ready.exists() and not pending.get('exchange'):
         for name in planned:
