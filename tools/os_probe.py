@@ -478,6 +478,8 @@ def independent_note(token):
         modifier = (r"(?:\w+(?:-\w+)+|the|our|only|all|these|this|new|custom|original|app|application|desktop|window|"
                     r"startup|splash|system|visual|program|product|software|interface|ui|ux|icon|"
                     r"menu|screen|background|launch|branding|default|mobile|web|site|project|"
+                    r"rounded|round|square|circular|rectangular|angular|geometric|flat|outline|outlined|"
+                    r"solid|filled|layered|stylized|stylised|minimal|detailed|realistic|abstract|"
                     r"monochrome|monochromatic|greyscale|grayscale|gr[ae]y|black|white|red|green|blue|"
                     r"yellow|orange|purple|brown|pink|teal|cyan|magenta|violet|amber|colour|color|"
                     r"colourful|colorful|light|dark|pastel|muted|bright|vibrant|transparent|opaque|"
@@ -490,7 +492,7 @@ def independent_note(token):
                   r"pictograms?|graphics?|images?|illustrations?|designs?|identity|photography|photos?|"
                   r"decorations?|drawings?|visuals?|paintings?|symbols?|animations?|textures?|vectors?|"
                   r"lettering|soundscapes?|storyboards?|soundtracks?|sounds?|fonts?|colou?rs?|palettes?|"
-                  r"themes?|typography|portraits?|backgrounds?|murals?|studies|patterns?|sketches?|"
+                  r"mosaics?|reliefs?|vignettes?|panoramas?|themes?|typography|portraits?|backgrounds?|murals?|studies|patterns?|sketches?|"
                   r"badges?|buttons?|glyphs?|emblems?|pictures?|screens?|sprites?|branding|layouts?|"
                   r"diagrams?|renders?|models?|maps?|mockups?|sequences?|flourishes|canvas|videos?|music|interface|ui)")
         head = medium if explicit else r"[\w-]+"
@@ -531,6 +533,8 @@ def independent_note(token):
 
 def local_step(clause):
     """Accept one local action with an optional scheduling phrase."""
+    clause = re.sub(r" at (?:noon|midnight|midday|dawn|dusk|(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?: ?[ap]m)?)"
+                    r"(?: [a-z]{2,5})?$", "", clause)
     clause = re.sub(r" (?:in the )?(?:morning|afternoon|evening|night)s?$", "", clause)
     clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
                     r"two|three|four|five|six|seven|eight|nine|ten|\d+) )?)(?:monday|tuesday|wednesday|thursday|"
@@ -539,6 +543,13 @@ def local_step(clause):
     clause = re.sub(r" (?:before|after|on|at|during|prior to|following|for) (?:the |a |each |every )?"
                     r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit|build|change|deployment|startup)$",
                     "", clause)
+    # Check the whole operation before interpreting any part as a tool
+    # name or a project target. A mode that disables intake is policy.
+    if re.search(r"\b(?:prs?|pulls?|requests?|offers?|proposals?|submissions?|contributions?|"
+                 r"permissions?|admissions?|branches|intake|incoming|external|outside|policy|"
+                 r"rules?|invitations?|approvals?|merges?|reviews?|processing|disabled|off|"
+                 r"blocked|suspended|prohibited|forbidden|restricted|rejected|denied|banned)\b", clause):
+        return False
     action = re.fullmatch(
         r"(?:(?:please|always|first|finally) )?(?:re)?"
         r"(run|invoke|execute|use|call|launch|start|build|compile|test|lint|format|configure|"

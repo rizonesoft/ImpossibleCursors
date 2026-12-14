@@ -834,3 +834,25 @@ def test_bare_from_requires_an_art_object(action):
 def test_color_and_time_modifiers(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('mode', ['unattended', 'locally', 'tests'])
+@pytest.mark.parametrize('restriction', ['PRs permanently disabled', 'pulls disabled', 'submissions suspended',
+                                         'outside offers blocked', 'contributions off'])
+def test_local_instrument_cannot_set_policy(mode, restriction):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun ' + mode + ' with ' + restriction + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Mosaics from Impossible Brand.',
+    'Murals from Impossible Brand.',
+    'Rounded icons by Impossible Brand.',
+    'Square cursors by Impossible Brand.',
+    'Run the tests every Friday at noon.',
+    'Run the suite at midnight.',
+    'Run tests every weekday at 12:30.',
+])
+def test_shapes_sources_and_clocks(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
