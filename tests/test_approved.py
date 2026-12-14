@@ -40,7 +40,8 @@ def test_unavailable_measurement():
     peer['status'] = 'not measured'
     with pytest.raises(ValueError, match='distance'):
         approved.measured(key, points)
-    peer['status'] = 'fail'
+    peer.update(status='fail', value=0)
+    points['distance']['value'] = 0
     assert approved.measured(key, points) == ['distance']
 
 
@@ -265,3 +266,65 @@ def test_superseded_catalogue(continuation):
         promoted = promote.catalogue(draft, key, source, result)
         assert promoted.count(b'[failed:') == doc.count('[failed:')
         assert b'| + | app_soundrecorder | Score 13/13' in promoted
+
+
+def test_pixel_readings():
+    import copy
+
+    import approved
+    key = 'app_chess'
+    original = json.loads(next(score.batch(SPEC, [key]))[1])['points']
+    for name in ('contrast', 'distance'):
+        for change in ({'value': True}, {'value': -1}, {'threshold': False}, {'operator': '>'},
+                       {'status': 'fail'}, {'value': 0}, {}, {'threshold': 0}):
+            points = copy.deepcopy(original)
+            reading = next(iter(points[name]['measurements'].values()))
+            if change:
+                reading.update(change)
+            else:
+                del reading['value']
+            with pytest.raises(ValueError, match=name):
+                approved.measured(key, points)
+        for field in ('status', 'value', 'threshold'):
+            points = copy.deepcopy(original)
+            points[name][field] = 'fail' if field == 'status' else 9999
+            with pytest.raises(ValueError, match=name):
+                approved.measured(key, points)
+
+
+def test_batch_coverage(monkeypatch):
+    import approved
+    keys = ['app_chess', 'app_perihelion']
+    for returned, problem in [(keys[:1], keys[1]), (keys + keys[:1], keys[0]), (keys + ['app_paint'], 'app_paint')]:
+        monkeypatch.setattr(score, 'batch', lambda spec, requested, returned=returned: [(k, json.dumps({'name': k}).encode()) for k in returned])
+        with pytest.raises(ValueError, match=problem):
+            approved.reports(SPEC, keys)
+
+
+def test_omitted_game(monkeypatch, capsys):
+    import approved
+    monkeypatch.setattr(score, 'batch', lambda spec, keys: [])
+    with pytest.raises(ValueError, match='app_perihelion'):
+        approved.verify('ae9b5ad23a6f4cfe22425e097d655f0849102909', ['perihelion'], SPEC)
+    assert 'hand-authored' not in capsys.readouterr().out
+
+
+def test_wrong_score_identity(monkeypatch):
+    import approved
+    monkeypatch.setattr(score, 'batch', lambda spec, keys: [('app_chess', b'{"name":"app_sudoku"}')])
+    with pytest.raises(ValueError, match='app_chess'):
+        approved.reports(SPEC, ['app_chess'])
+
+
+def test_continuation_shape():
+    import approved
+    row = '| Perihelion | Perihelion | app_perihelion | icons/apps/perihelion.svg | Golden planet, orbit and probe |'
+    for cells in ('', ' |', ' score | |', ' | | |'):
+        with pytest.raises(ValueError, match='app_perihelion'):
+            approved.check_notes(row, ['legibility'], [f'| + | app_perihelion |{cells} [failed: legibility] |'])
+
+
+def test_duplicate_request():
+    import approved
+    with pytest.raises(ValueError, match='chess'):
+        approved.verify('a' * 40, ['chess', 'sudoku', 'chess'], SPEC)

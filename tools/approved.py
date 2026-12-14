@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import gallery
@@ -38,6 +39,22 @@ def export(name, size, drawings, png, fingerprint):
         raise ValueError(f'icons/color/{size}/{name}.png: wrong render or fingerprint')
 
 
+def reports(spec, keys):
+    remaining = set(keys)
+    batch = {}
+    for key, data in score.batch(spec, list(keys)):
+        if key not in remaining:
+            raise ValueError(f'{key}: duplicate or unexpected score')
+        remaining.remove(key)
+        report = engine.parse(data)
+        if report.get("name") != key:
+            raise ValueError(f"{key}: wrong score identity")
+        batch[key] = report
+    if remaining:
+        raise ValueError(f'missing scores: {sorted(remaining)}')
+    return batch
+
+
 def measured(key, points):
     peers = set(engine.ownership(ROOT)) - {key}
     for name, subjects in (('contrast', (16, 20, 24, 32, 48)), ('distance', peers)):
@@ -45,6 +62,25 @@ def measured(key, points):
         actual = points[name].get('measurements', {})
         if not required or set(actual) != required:
             raise ValueError(f'{key}: {name} measurement mismatch {sorted(required ^ set(actual))[:3]}')
+        margins = []
+        for subject, reading in actual.items():
+            size = int(subject.split('/')[1]) if name == 'contrast' else 16
+            floor = (size**2 + 9)//10 if name == 'contrast' else score.MIN_DISTANCE
+            value = reading.get('value')
+            if (type(value) is not int or not 0 <= value <= size**2
+                    or type(reading.get('threshold')) is not int or reading['threshold'] != floor
+                    or reading.get('operator') != '>='
+                    or reading.get('status') != ('pass' if value >= floor else 'fail')):
+                raise ValueError(f'{key}: invalid {name} reading for {subject}')
+            margins.append(value - floor)
+        point = points[name]
+        threshold = 0 if name == 'contrast' else score.MIN_DISTANCE
+        margin = min(margins)
+        if (type(point.get('value')) is not int or point['value'] != margin + threshold
+                or type(point.get('threshold')) is not int or point['threshold'] != threshold
+                or point.get('operator') != '>='
+                or point.get('status') != ('pass' if margin >= 0 else 'fail')):
+            raise ValueError(f'{key}: inconsistent {name} summary')
     failed = []
     for name in polish.MECHANICAL:
         point = points[name]
@@ -125,6 +161,8 @@ def check_notes(row, failed, following=()):
             break
         if len(line) > 120:
             raise ValueError('catalogue continuation exceeds 120 characters')
+        if not re.fullmatch(rf'\| \+ \| {re.escape(key)} \| (?:\| \| \[failed: [a-z0-9_,]+\]|Score [^|]+ \| \|) \|', line):
+            raise ValueError(f'{key}: malformed catalogue continuation')
         notes.append(line)
     recorded = []
     for line in notes:
@@ -140,8 +178,11 @@ def snapshot():
 
 
 def verify(base, names, spec):
-    if not re.fullmatch('[a-f0-9]{40}', base) or len(set(names)) != len(names):
-        raise ValueError('expected a full baseline commit and unique app names')
+    if not re.fullmatch('[a-f0-9]{40}', base):
+        raise ValueError('expected a full baseline commit')
+    for name, count in Counter(names).items():
+        if count > 1:
+            raise ValueError(f'{name}: duplicate app request')
     start = snapshot()
     results = []
     design = 'design/apps.json'
@@ -165,7 +206,7 @@ def verify(base, names, spec):
     index = cards(page)
     starts = {match[1]: match.start() for match in re.finditer(r'<article data-key="([^"]+)"', page)}
     cache = {}
-    for key, data in score.batch(spec, ['app_' + n for n in names]):
+    for key, report in reports(spec, ['app_' + n for n in names]).items():
         name = key[4:]
         entry, = [a for a in manifest if a['kind'] == 'icon' and a['name'] == key]
         if (entry['status'] != 'hand-authored' or entry['sizes'] != list(render.SIZES)
@@ -175,7 +216,6 @@ def verify(base, names, spec):
             path = f'{size}/{name}.png'
             png = gallery.read('icons/color/' + path)
             export(name, size, families[name], png, hashes[path])
-        report = engine.parse(data)
         failed = measured(key, report['points'])
         judged, note = gallery.approved_review(key, report, spec, cache)
         if not judged:
