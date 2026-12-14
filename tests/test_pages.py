@@ -1,0 +1,123 @@
+"""Offline replay of the gallery artifact handoff across two attempts of one run."""
+
+import hashlib
+import shutil
+
+import pytest
+import yaml
+from gitfixtures import REPO, run_tree
+
+PAGES = REPO / ".github/workflows/pages.yml"
+OLD = REPO / "tests/fixtures/pages/55406e9.yml"
+ATTEMPT = "${{ github.run_attempt }}"
+
+
+def handoff(workflow):
+    steps = workflow["jobs"]["publish"]["steps"]
+    (upload,) = [
+        s
+        for s in steps
+        if s.get("uses", "").startswith("actions/upload-pages-artifact@")
+    ]
+    (deploy,) = [
+        s for s in steps if s.get("uses", "").startswith("actions/deploy-pages@")
+    ]
+    assert upload["with"]["path"] == "site"
+    assert steps.index(upload) < steps.index(deploy)
+    names = []
+    for attempt in ("1", "2"):
+        name = upload["with"].get("name", "github-pages").replace(ATTEMPT, attempt)
+        target = (
+            deploy.get("with", {})
+            .get("artifact_name", "github-pages")
+            .replace(ATTEMPT, attempt)
+        )
+        assert name == target
+        if name in names:
+            raise ValueError(f"repeated artifact name {name}")
+        names.append(name)
+    (wait,) = steps[steps.index(upload) + 1 : steps.index(deploy)]
+    for step in (upload, wait, deploy):
+        assert "if" not in step and "continue-on-error" not in step
+    assert (
+        workflow["jobs"]["publish"].get("permissions", workflow["permissions"])[
+            "actions"
+        ]
+        == "read"
+    )
+    assert wait["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert 0 < wait["timeout-minutes"] <= 2
+    return names, wait["run"]
+
+
+def test_original_collision():
+    data = OLD.read_bytes()
+    blob = b"blob " + str(len(data)).encode() + b"\0" + data
+    assert hashlib.sha1(blob).hexdigest() == "a13ef6d8944f45b6a6f17116149c6233df7ab7b6"
+    workflow = yaml.safe_load(data)
+    with pytest.raises(ValueError, match="^repeated artifact name github-pages$"):
+        handoff(workflow)
+
+
+# Only the two fixture commands are on PATH. The previous upload stays visible on retry.
+GH = """#!/bin/bash
+set -eu
+[[ $# == 4 && $1 == api && $3 == --jq && $4 == .total_count ]] || exit 91
+echo "$2" >> calls
+[[ $2 == "repos/fixture/Brand/actions/runs/713/artifacts?name=$UPLOAD" ]] || exit 92
+case "$MODE" in
+    refused) exit 47 ;;
+    missing) echo 0 ;;
+    duplicate) echo 2 ;;
+    delayed)
+        count=0
+        while read -r name; do
+            if [[ $name == "$UPLOAD" ]]; then count=$((count+1)); fi
+        done < ../visible
+        if [[ $count == 0 ]]; then echo "$UPLOAD" >> ../visible; fi
+        echo "$count" ;;
+esac
+"""
+
+
+@pytest.mark.parametrize("mode", ["delayed", "missing", "duplicate", "refused"])
+def test_retry(tmp_path, mode):
+    names, script = handoff(yaml.safe_load(PAGES.read_bytes()))
+    for name, body in [("gh", GH), ("sleep", '#!/bin/bash\necho "$1" >> sleeps\n')]:
+        tool = tmp_path / name
+        tool.write_text(body)
+        tool.chmod(0o755)
+
+    visible = tmp_path / "visible"
+    visible.touch()
+    for attempt, upload in enumerate(names, 1):
+        work = tmp_path / str(attempt)
+        work.mkdir()
+        env = {
+            "PATH": str(tmp_path),
+            "GITHUB_REPOSITORY": "fixture/Brand",
+            "GITHUB_RUN_ID": "713",
+            "GITHUB_RUN_ATTEMPT": str(attempt),
+            "UPLOAD": upload,
+            "MODE": "delayed" if attempt == 1 else mode,
+        }
+        status, _, err = run_tree(
+            [shutil.which("bash"), "-e", "-c", script], cwd=work, env=env, timeout=5
+        )
+        calls = (work / "calls").read_text().splitlines()
+        count = {"delayed": 2, "refused": 1, "missing": 12, "duplicate": 12}[
+            env["MODE"]
+        ]
+        assert (
+            calls
+            == [f"repos/fixture/Brand/actions/runs/713/artifacts?name={upload}"] * count
+        )
+        if env["MODE"] == "delayed":
+            assert status == 0, err
+            assert (work / "sleeps").read_text().splitlines() == ["2"]
+            assert visible.read_text().splitlines() == names[:attempt]
+        elif mode == "refused":
+            assert status == 47
+        else:
+            assert status == 1
+            assert f"attempt {attempt}" in err
