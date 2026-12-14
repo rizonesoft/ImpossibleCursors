@@ -632,7 +632,8 @@ def test_cross_device(tmp_path):
 
 @pytest.mark.parametrize('replaced', [False, True])
 @pytest.mark.parametrize('legacy', [False, True])
-def test_renamed_parent(tmp_path, monkeypatch, replaced, legacy):
+@pytest.mark.parametrize('external', [False, True])
+def test_renamed_parent(tmp_path, monkeypatch, replaced, legacy, external):
     import sync
 
     root = consumer(tmp_path / 'app', '1' * 40)
@@ -640,7 +641,7 @@ def test_renamed_parent(tmp_path, monkeypatch, replaced, legacy):
     commit_files(root, {name: 'original'})
     journal = root / '.git/brand-sync.json'
     original = root / 'art'
-    moved = root / 'moved'
+    moved = (tmp_path if external else root) / 'moved'
 
     def interrupt(*args, **kwargs):
         raise InterruptedError
@@ -675,3 +676,28 @@ def test_renamed_parent(tmp_path, monkeypatch, replaced, legacy):
     moved.rename(original)
     sync.finish(root, journal)
     assert (root / name).read_bytes() == b'original' and not git(root, 'status', '--short')
+
+
+@pytest.mark.parametrize('published', [False, True])
+def test_legacy_unproven_slots(tmp_path, capsys, published):
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(root, {'draft.svg': 'original'})
+    journal = root / '.git/brand-sync.json'
+    plan = {'parent': head(root), 'paths': {'draft.svg': None}, 'adjacent': True, 'nonce': 'a' * 32}
+    journal.write_text(json.dumps(plan))
+    os.link(journal, journal.with_suffix('.ready'))
+    os.link(journal, journal.parent / 'index.lock')
+    if published:
+        (journal.parent / 'index.lock').unlink()
+        (root / 'draft.svg').unlink()
+        git(root, 'commit', '-qm', 'retired', '--only', '--', 'draft.svg')
+        os.link(journal, journal.parent / 'index.lock')
+    sync.finish(root, journal)
+    warning = capsys.readouterr().err
+    assert sync.slot_name(plan, 'draft.svg') in warning
+    (evidence,) = journal.parent.glob('brand-unconfirmed-*.json')
+    assert json.loads(evidence.read_bytes()) == plan
+    assert not (journal.parent / 'index.lock').exists()
+    assert not git(root, 'status', '--short')

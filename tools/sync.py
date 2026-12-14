@@ -49,7 +49,7 @@ def slot_name(pending, name):
     return 'brand-retired-' + pending['nonce'] + '-' + render.digest(name.encode())
 
 
-def verify_directories(root, pending):
+def verify_directories(root, pending, journal, published):
     if not pending.get('adjacent'):
         return
     for name, digest in pending['paths'].items():
@@ -62,13 +62,23 @@ def verify_directories(root, pending):
                 f'changed directory {parent}: locate {leaf}, return the original directory and retry sync'
             )
         if not expected and digest is None and not (parent / leaf).exists():
-            # Early adjacent slots lack a directory identity. Look for a moved
-            # original before treating a missing slot as an unpublished path.
-            moved = next(root.rglob(leaf), None)
-            if moved:
+            # The old format cannot distinguish a move (even outside the
+            # checkout) from an unpublished or already settled retirement.
+            if not published and not path.is_file():
                 raise ValueError(
-                    f'moved recovery file {moved}: return the original directory to {parent} and retry sync'
+                    f'legacy recovery: locate {leaf} and return its original directory to {parent}. '
+                    f'If never moved, recover {name} from {pending["parent"]} before retrying'
                 )
+            evidence = journal.with_name('brand-unconfirmed-' + render.digest(journal.read_bytes()) + '.json')
+            try:
+                os.link(journal, evidence)
+            except FileExistsError:
+                if not evidence.samefile(journal):
+                    raise ValueError(f'preserve conflicting recovery record: {evidence}') from None
+            print(
+                f'legacy recovery: inspect backups for {leaf} from {name}. Evidence retained at {evidence}',
+                file=sys.stderr,
+            )
 
 
 @contextmanager
@@ -94,9 +104,10 @@ def finish(root, journal):
     planned = pending['paths']
     current = head(root)
     ready = journal.with_suffix('.ready')
-    if ready.exists():
-        verify_directories(root, pending)
-    if not ready.exists():
+    active = ready.exists()
+    if active:
+        verify_directories(root, pending, journal, current != base)
+    if not active:
         pass  # The index was never locked and checked, or recovery already finished.
     elif not ready.samefile(journal):
         raise ValueError('unexpected sync recovery marker')
