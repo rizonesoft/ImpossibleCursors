@@ -409,6 +409,9 @@ runpy.run_path('tools/offer_pulls.py',run_name='__main__')
     'Do not accept any pull requests from Impossible Brand.',
     'Do not accept PRs from **Impossible Brand**.',
     'Only accept pull requests from Impossible OS.',
+    'Decline all offers from Brand until further notice.',
+    'Brand proposals are suspended.',
+    'Do not process any more offers.',
 ])
 def test_withdrawal(fleet, decision):
     bare, work, checkout = fleet['Calc']
@@ -436,3 +439,18 @@ def test_prompt_overwrite(fleet, extra):
     assert run_probe(fleet['brand'], 'sdk-pulls')[0] == 1
     assert 'ImpossibleSDK failed' in launch(fleet, failure=True)
     assert REF not in git(bare, 'show-ref')
+
+def test_credit_is_not_a_decision():
+    assert offers.edit((NEW + '\nThe icons are supplied by Impossible Brand.').encode()).startswith(NEW.encode())
+
+
+@pytest.mark.parametrize('later', [
+    'write(root / "docs" / "unattended-prompt.md", "Replacement prompt")',
+    '(root / "docs" / "unattended-prompt.md").write_text("Replacement prompt")',
+    'alias = root / "docs" / "unattended-prompt.md"\n    write(alias, "Replacement prompt")',
+])
+def test_another_destination_spelling(later):
+    source = sdk_generator(NEW).replace('kits(prompt):', 'kits(root):\n    prompt = root / "docs/unattended-prompt.md"')
+    assert offers.probe.sdk_pulls(source)[1] == NEW
+    with pytest.raises(ValueError):
+        offers.probe.sdk_pulls(source + '    ' + later + '\n')

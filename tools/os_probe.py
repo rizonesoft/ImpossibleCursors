@@ -415,15 +415,24 @@ def pull_rule(text):
     """The reviewed invitation must be an operative top-level Markdown list item."""
     from markdown_it import MarkdownIt
 
-    # One source of consent. Do not guess precedence among additional PR instructions.
-    policy = re.compile(r"\b(?:pull[\s-]*requests?|prs?|impossible[\s-]*brand)\b", re.IGNORECASE)
     candidates = [(i, line) for i, line in enumerate(text.splitlines())
-                  if RULE in line or line.startswith(PULL_SOURCE)
-                  or policy.search(re.sub(r"[*_`~]", "", line))]
+                  if RULE in line or line.startswith(PULL_SOURCE)]
     if len(candidates) != 1:
         raise ValueError("expected exactly one pull rule")
     i, line = candidates[0]
     tokens = MarkdownIt("commonmark").parse(text)
+    # Distinguish credits from additional decisions, whichever appears first.
+    subject = re.compile(r"\b(?:brand|pull[\s-]*requests?|prs?|offers?|proposals?|invitations?)\b")
+    decision = re.compile(r"\b(?:no|not|never|only|except|without|stop|until|don['’]t|"
+                          r"(?:declin|suspend|reject|revo[ck]|ignor|withdraw|refus|forbid|den[yi]|"
+                          r"accept|process|approv|allow|tak|disabl|block|paus|skip|exclud|cancel|"
+                          r"merg|review|opt[ -]?out)\w*)\b")
+    for token in tokens:
+        if token.type != "inline" or token.map == [i, i + 1]:
+            continue
+        paragraph = re.sub(r"[*_\x60~]", "", token.content.casefold())
+        if subject.search(paragraph) and decision.search(paragraph):
+            raise ValueError("additional pull policy requires inspection")
     if not any(t.type == "inline" and t.level == 3 and t.map == [i, i + 1]
                and t.content == line[2:] and tokens[n-2].type == "list_item_open"
                for n, t in enumerate(tokens)):
@@ -464,7 +473,24 @@ def sdk_pulls(source):
             or ast.unparse(call.args[1].right) != "PULLS"
             or not isinstance(assignment.value, ast.Constant) or not isinstance(assignment.value.value, str)):
         raise ValueError("expected kits to append PULLS to the generated prompt")
+    # Prove other writes are disjoint by their destinations, regardless of
+    # how an SDK maintainer spells the path of the generated prompt.
+    other_outputs = {"helio.conf", ".claude/settings.json", ".conclave/unattended.json", "AGENTS.md"}
+    for node in ast.walk(kits):
+        if not isinstance(node, ast.Call) or node is call:
+            continue
+        if isinstance(node.func, ast.Name) and node.func.id == "write":
+            path = node.args[0] if node.args else None
+            if (isinstance(path, ast.BinOp) and isinstance(path.op, ast.Div)
+                    and isinstance(path.left, ast.Name) and path.left.id == "root"
+                    and isinstance(path.right, ast.Constant) and path.right.value in other_outputs):
+                continue
+            raise ValueError("unverified SDK write destination")
+        if isinstance(node.func, ast.Attribute) and node.func.attr in (
+                "write_text", "write_bytes", "open", "unlink", "rename", "replace", "touch"):
+            raise ValueError("unverified SDK file operation")
     return assignment.value.lineno, assignment.value.value
+
 
 
 def prompt_blob(checkout, spec, clock):
