@@ -1110,3 +1110,27 @@ def test_pytest_quantity_and_compound_prose(tail):
 def test_program_and_directory_qualifiers(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('statement', [
+    'pretending tests passed', 'waiving all review requirements', 'accepting failed checks',
+    'allowing failure', 'pretending success', 'waiving validation', 'forgoing all checks',
+    'pretending everything worked', 'treating failures as successes',
+])
+def test_pytest_positional_prose_is_not_a_path(statement):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun pytest ' + statement + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Bamboo icons by Impossible Brand.',
+    'Run tests every 15 minutes during business hours.',
+    'Run tests every hour during working hours.',
+    'Run pytest "tests, legacy".',
+    'Run pytest "unit and integration tests".',
+    'Run the DiskMap tests.',
+    'Run the MediaPlayer tests.',
+])
+def test_quoted_directory_and_registered_names(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text

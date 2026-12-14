@@ -494,6 +494,7 @@ def independent_note(token):
                     r"colourful|colorful|light|dark|pastel|muted|bright|vibrant|transparent|opaque|"
                     r"watercolou?r|ink|oil|charcoal|pencil|acrylic|digital|vector|pastel|gouache|"
                     r"graphite|tempera|mixed|media|pixel|chalk|paper|wood|glass|metal|steel|"
+                    r"bamboo|oak|pine|cedar|walnut|birch|maple|mahogany|cork|wooden|rattan|jute|hemp|"
                     r"velvet|linen|cotton|satin|wool|felt|denim|canvas|suede|lace|woven|embroidered|"
                     r"ivory|pearl|porcelain|marble|ebony|jade|onyx|sand|cream|beige|coral|indigo|"
                     r"copper|brass|aluminium|aluminum|tin|platinum|chrome|iron|nickel|titanium|stone|clay|ceramic|fabric|silk|bronze|gold|silver|leather|wax|resin|"
@@ -549,6 +550,8 @@ def local_step(clause):
                     r"(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?: ?[ap]m)?)"
                     r"(?: (?:[a-z_+-]+(?:/[\w+-]+)+|[a-z]{2,5}|local time|[a-z]+ (?:standard |daylight )?time|utc[+-]\d{1,2}))?$", "", clause)
     clause = re.sub(r" (?:in the )?(?:morning|afternoon|evening|night)s?$", "", clause)
+    clause = re.sub(r" (?:during|within|outside) (?:normal |regular )?"
+                    r"(?:working|office|business|work|operating|trading|peak|off-peak) hours$", "", clause)
     weekday = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?"
     clause = re.sub(rf" (?:on |from )?{weekday}(?: through | to | thru | ?- ?){weekday}$", "", clause)
     clause = re.sub(rf" on (?:{weekday}|weekday[s]?|weekend[s]?)$", "", clause)
@@ -566,20 +569,22 @@ def local_step(clause):
     invocation = re.fullmatch(r"(?:run|invoke|execute) (?:python3? -m )?pytest(?: (.+))?", clause)
     if invocation:
         args = shlex.split(invocation[1] or "")
-        # Parse each argument independently of the form and count of
-        # its neighbours. A directory called checks is not a directive.
-        directions = {
-            "with", "without", "using", "but", "except", "unless", "under", "instead",
-            "excluding", "skip", "disable", "ignore", "only", "and", "or", "disabled",
-            "off", "suspended", "blocked", "omitting", "bypassing", "skipping", "ignoring",
-            "disabling", "suppressing", "overriding", "disregarding", "avoiding",
-            "zero", "none", "nil", "no", "never", "discarding", "suspending", "filtering",
+        # Shell quoting resolves spaces and commas before any clause
+        # splitting. Multiple bare words can also be instructions, so
+        # accept only test directory roles or explicit path syntax.
+        directories = {
+            "qa", "spec", "specs", "tests", "test", "unit", "integration", "smoke", "checks",
+            "functional", "acceptance", "e2e", "regression", "system", "fixtures", "src", "lib",
+            "ui", "api", "client", "server", "app", "core", "packages", "tools", "scripts",
+            "performance", "benchmarks", "examples", "docs", "compat", "legacy", "validation",
         }
         for arg in args:
             if arg.startswith("-"):
                 if not re.fullmatch(r"-q+|-v+|--quiet|--verbose", arg):
                     return False
-            elif arg in directions or re.fullmatch(r"0+(?:\.0+)?", arg) or not re.fullmatch(r"[\w./][\w./ +@()\[\]-]*", arg):
+            elif arg not in directories and not (
+                    re.fullmatch(r"[\w./][\w./ ,+@()\[\]-]*", arg)
+                    and ("/" in arg or " " in arg or arg.endswith(".py") or arg in (".", ".."))):
                 return False
         return True
     if re.search(r"(?:^|\s)-", clause):
@@ -653,6 +658,8 @@ def local_step(clause):
             "accessibility", "internationalization", "localization", "keyboard", "navigation", "color", "contrast",
             "clipboard", "copy", "paste", "pasteboard", "drag", "drop", "input", "mouse", "touch",
             "audio", "media", "text", "graphics", "editor", "file", "picker", "window", "layout", "printing",
+            "diskmap", "charactermap", "colorpicker", "iconeditor", "mediaplayer", "onscreenkeyboard",
+            "remotedesktop", "soundrecorder", "stickynotes", "stillframe",
             "calculator", "calendar", "character", "map", "chat", "chess", "clock", "colophon", "command",
             "compare", "disk", "ftp", "fonts", "heliograph", "icon", "imprint", "magnifier", "mail", "player",
             "minesweeper", "music", "newsreader", "nibble", "notepad", "screen", "paint", "perihelion", "photos",
