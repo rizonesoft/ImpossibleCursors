@@ -402,34 +402,48 @@ def square_plate(parts, matrix):
 
 
 def rounded_plate(alpha, bounds):
-    """Compare the visible main silhouette to its inscribed disk after all clipping.
-
-    Estimate the diameter from central painted spans, including fractional
-    edge pixels. Each quadrant must extend beyond the equivalent circle.
-    """
+    """Fit a rounded square to the four visible corners, independent of paint density."""
     left, top, right, bottom = bounds
-    x, y = (left + right) // 2, (top + bottom) // 2
     if min(right - left, bottom - top) < 4:
         return False
 
-    def area(box):
-        return sum(alpha.crop(box).tobytes()) / 255
+    def span(line):
+        # Locate the outside edges. Interpolate the antialiased boundary
+        # against its own adjacent paint, never against the subject inside.
+        def edge(samples):
+            for i, value in enumerate(samples):
+                if value > 255 * FAINT:
+                    prev = samples[i - 1] if i else 0
+                    solid = max(samples[i:i + 3])
+                    return i + 1 - (value + prev) / solid
+            return len(samples)
+        return edge(line), len(line) - edge(line[::-1])
 
-    width = area((left, y - 1, right, y + 1)) / 2
-    height = area((x - 1, top, x + 1, bottom)) / 2
-    if width < right - left - 2 or height < bottom - top - 2:
+    x, y = (left + right) // 2, (top + bottom) // 2
+    l, r = span(alpha.crop((0, y, alpha.width, y + 1)).tobytes())
+    t, b = span(alpha.crop((x, 0, x + 1, alpha.height)).tobytes())
+    if abs((r - l) - (b - t)) > 1:
         return False
-    # A disk leaves (1 - pi/4) of its box empty, equally distributed
-    # between corners. Measure missing paint from the central spans on
-    # each side so a fractional centre does not favour one quadrant.
-    empty = (1 - math.pi / 4) * width * height / 4
-    for l, r in ((left, x), (x, right)):
-        dx = area((l, y - 1, r, y + 1)) / 2
-        for t, b in ((top, y), (y, bottom)):
-            dy = area((x - 1, t, x + 1, b)) / 2
-            if dx * dy - area((l, t, r, b)) >= empty - 1:
-                return False
-    return True
+    if abs(l - left) > 1 or abs(r - right) > 1 or abs(t - top) > 1 or abs(b - bottom) > 1:
+        return False
+    # For a circular corner, the distances u and v from the two sides
+    # obey (radius - u)^2 + (radius - v)^2 = radius^2. A disk has no
+    # straight sides. A folded page has unlike corners.
+    corners = [[], [], [], []]
+    radius = min(r - l, b - t) / 2
+    for row in range(top, bottom):
+        v = min(row + .5 - t, b - row - .5)
+        if not .18 * radius <= v <= .60 * radius:
+            continue
+        lo, hi = span(alpha.crop((0, row, alpha.width, row + 1)).tobytes())
+        pair = 0 if row < y else 2
+        for index, u in enumerate((lo - l, r - hi)):
+            u = max(0, u)
+            corners[pair + index].append(u + v + math.sqrt(2 * u * v) if u > .05 else 0)
+    if not all(corners):
+        return False
+    radii = [sum(values) / len(values) for values in corners]
+    return max(radii) < radius - .1 and max(radii) - min(radii) < 2
 
 
 def app_rule(root, rows=None, plates=()):
@@ -455,7 +469,7 @@ def app_rule(root, rows=None, plates=()):
         return None
     left, top, right, bottom = bounds
     width, height = right - left, bottom - top
-    if abs(width - height) > 1:
+    if abs(width - height) > (1 if size in SMALL else 2):
         return None
     # Native drawings have no clipping and can resolve even short straight
     # sides in source units. Main drawings require the final silhouette.
@@ -464,11 +478,11 @@ def app_rule(root, rows=None, plates=()):
                            for coord, pixel in zip(plate, bounds)) for plate in plates)
     else:
         outlined = rounded_plate(alpha, bounds)
-    if not outlined and mask.histogram()[255] < width * height * .90:
+    if not outlined and (abs(width - height) > 1 or mask.histogram()[255] < width * height * .90):
         return None
     # A folded page has one cut corner. A plain plate has matching corners.
     corners = [mask.getpixel((x, y)) for x in (left, right - 1) for y in (top, bottom - 1)]
-    if not outlined and corners.count(0) == 1:
+    if corners.count(0) == 1:
         return None
     # A solid colour sample has no foreground subject. Still refuse an
     # empty plate spanning the live area or a rounded tile on its own.

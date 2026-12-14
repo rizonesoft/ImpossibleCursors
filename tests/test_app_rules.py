@@ -238,3 +238,51 @@ def test_subpixel_main_plate(x):
         errors = check_icons.check_drawing(data.decode(), 'demo.svg', 'demo', None, [], app=True)[0]
         assert bool(errors) == expected
         assert not errors or 'app tile' in errors[0]
+
+
+@pytest.mark.parametrize('opacity', ['.35', '.5', '.75', '.9', '1'])
+@pytest.mark.parametrize('kind', ['fill', 'group', 'clipped', 'path'])
+def test_translucent_plate(opacity, kind):
+    plate = '<rect x="6" y="6" width="36" height="36" rx="15" fill="#1450C8"/>'
+    if kind == 'group':
+        plate = f'<g opacity="{opacity}">{plate}</g>'
+    elif kind == 'clipped':
+        clip = '<defs><clipPath id="demo-frame"><rect y="6" width="48" height="36"/></clipPath></defs>'
+        data = svg(clip + f'<g opacity="{opacity}" clip-path="url(#demo-frame)">{plate}</g>'
+                   '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+        errors = check_icons.check_drawing(data.decode(), 'demo.svg', 'demo', None, [], app=True)[0]
+        assert any('app tile' in error for error in errors)
+        return
+    elif kind == 'path':
+        plate = (f'<path fill-opacity="{opacity}" fill="#1450C8" d="M21 6H27A15 15 0 0 1 42 21V27'
+                 'A15 15 0 0 1 27 42H21A15 15 0 0 1 6 27V21A15 15 0 0 1 21 6Z"/>')
+    else:
+        plate = plate.replace('<rect ', f'<rect fill-opacity="{opacity}" ')
+    assert_plate_refused(plate)
+
+
+@pytest.mark.parametrize('shape', [
+    'M6 6H30L42 18V42H6Z', 'M18 6H42V42H6V18Z',
+    'M6 6H42V30L30 42H6Z', 'M6 6H42V42H18L6 30Z',
+])
+def test_folded_page(shape):
+    data = svg(f'<path d="{shape}" fill="#1450C8"/><circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+    files = {f'demo{suffix}.svg': data for suffix in ('', '.16', '.24')}
+    assert not check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    assert not list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+
+
+def test_nine_unit_fold():
+    body = '<path d="M6 6H33L42 15V42H6Z" fill="#1450C8"/><circle cx="24" cy="24" r="6" fill="#FFFFFF"/>'
+    files = {'demo.svg': svg(body), 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    assert not check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    assert not list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+
+
+@pytest.mark.parametrize('width', [35, 38])
+def test_boundary_antialiasing(width):
+    x = (48 - width) / 2
+    data = svg(f'<rect x="{x}" y="{x}" width="{width}" height="{width}" rx="{width / 2 - .1}" '
+               'fill-opacity=".9" fill="#1450C8"/><circle cx="24" cy="24" r="5" fill="#FFFFFF"/>')
+    errors = check_icons.check_drawing(data.decode(), 'demo.svg', 'demo', None, [], app=True)[0]
+    assert any('app tile' in error for error in errors)
