@@ -529,10 +529,6 @@ def panel_marks(box, foreground, image):
         if points:
             xs, ys = zip(*points)
             shapes.append((min(xs), min(ys), max(xs), max(ys)))
-    inset = any(l <= x <= u <= r and t <= y <= v <= b and (x, y, u, v) != box
-                for x, y, u, v in shapes)
-    if not inset:
-        return False
     # A bound sheet has a full-width header and separate tabs across its top.
     if (any(x == l and u == r and y == t and t < v < b for x, y, u, v in shapes)
             and len({x for x, y, u, v in shapes if l < x < u < r and y < t < v < b}) >= 2):
@@ -558,7 +554,7 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
             return 'profile: app text must be drawn as original shapes'
         return None
 
-    from PIL import Image
+    from PIL import Image, ImageChops
     size = len(rows)
     image = Image.frombytes('RGBA', (size, size), b''.join(rows))
     alpha = image.getchannel('A')
@@ -601,7 +597,14 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
                 continue
             if not panel_marks((l, t, r, b), foreground, image):
                 continue
-            panel = diagnostic(first, True).getchannel('A')
+            surface = diagnostic(first, True)
+            panel = surface.getchannel('A')
+            # Compare visible pixels within the actual face. The subject
+            # can cross every edge or be split over any number of paths.
+            delta = ImageChops.difference(surface, face)
+            delta.paste((0, 0, 0, 0), mask=panel.point(lambda value: 0 if value else 255))
+            if not any(band.getbbox() for band in delta.split()):
+                continue
             if problem := app_silhouette(face, panel, visible, clipped_outlines):
                 return problem
             break

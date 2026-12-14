@@ -621,3 +621,22 @@ def test_shadow_highlight_is_not_a_card(paint, shadow):
     engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist, engine):
         assert any('demo.svg' in error and 'app tile' in error for error in errors), errors
+
+
+@pytest.mark.parametrize('paint', ['.25', '1'])
+@pytest.mark.parametrize('arms', [('M24 18V30', 'M18 24H36'), ('M24 12V36', 'M12 24H36')])
+@pytest.mark.parametrize("width", [2, 2.25])
+def test_crossing_subject_subpaths(paint, arms, width):
+    plate = f'<rect x="15" y="15" width="18" height="18" rx="6" fill="#1450C8" opacity="{paint}"/>'
+    def stroke(path):
+        return f'<path d="{path}" fill="none" stroke="#FFFFFF" stroke-width="{width}"/>'
+    separate = svg(plate + ''.join(map(stroke, arms)))
+    joined = svg(plate + stroke(' '.join(arms)))
+    if width == 2.25:  # Whole pixel edges at the diagnostic resolution.
+        assert check_icons.render(separate.decode(), 256) == check_icons.render(joined.decode(), 256)
+    for data in (joined, separate):
+        files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+        artist = check_icons.check_family('demo', lambda key, files=files: files[key].decode(), app=True)
+        engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+        for errors in (artist, engine):
+            assert any('demo.svg' in error and 'app tile' in error for error in errors), errors
