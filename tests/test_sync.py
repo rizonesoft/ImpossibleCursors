@@ -1249,3 +1249,31 @@ def test_first_fetch_retry(tmp_path, history, monkeypatch, legacy):
                 brand_run.resolve(app, target)
     invoke(app, 'draft', 'printer', '--needed-by', 'T1', env=env)
     invoke(app, 'draft', 'offline', '--needed-by', 'T1')
+
+
+def test_offline_prior_pin(tmp_path, history):
+    from brand_run import REMOTE
+
+    source, first, target, _ = history
+    remote = tmp_path / 'mirror'
+    git(tmp_path, 'init', '-q', '-b', 'main', remote)
+    git(remote, 'fetch', '-q', '--depth=2', source, target)
+    git(remote, 'update-ref', 'refs/heads/main', first)
+    env = {
+        'GIT_CONFIG_COUNT': '1',
+        'GIT_CONFIG_KEY_0': f'url.{remote.as_uri()}.insteadOf',
+        'GIT_CONFIG_VALUE_0': REMOTE,
+    }
+    app = consumer(tmp_path / 'program', first)
+    assert 'earlier engine' in invoke(app, 'draft', 'printer', '--needed-by', 'T1', env=env)
+    commit_files(app, {'note': 'retain'})
+    prior = head(app)
+    git(remote, 'update-ref', 'refs/heads/main', target)
+    invoke(app, 'sync', target, env=env)
+    assert git(app, 'rev-parse', 'HEAD^').strip() == prior
+    assert 'earlier engine' not in invoke(app, 'draft', 'printer', '--needed-by', 'T1')
+    git(app, 'switch', '--detach', prior)
+    assert 'earlier engine' in invoke(app, 'draft', 'printer', '--needed-by', 'T1')
+    cache = app / '.git/brand-history-v2.git'
+    for revision in (first, target):
+        assert git(cache, 'rev-parse', 'refs/brand-pins/' + revision).strip() == revision

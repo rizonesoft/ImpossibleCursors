@@ -117,6 +117,15 @@ def resolve(root, revision):
         return proof and not proof.is_symlink() and proof.is_file() and proof.read_bytes() == record
 
     def remember(repo):
+        if repo == cache:
+            # A later shallow fetch can sever main ancestry. Retain each
+            # proved object independently of FETCH_HEAD and shallow edges.
+            ref = 'refs/brand-pins/' + revision
+            current = git(repo, 'rev-parse', '--verify', ref, optional=True)
+            if current is None:
+                git(repo, 'update-ref', ref, revision, '0' * 40)
+            elif current.strip() != revision.encode():
+                raise ValueError('unexpected retained Brand revision')
         if proof and not verified():
             with tempfile.TemporaryDirectory(dir=proof.parent) as temp:
                 marker = Path(temp) / 'revision'
@@ -147,10 +156,16 @@ def resolve(root, revision):
     siblings = [root.parent / name for name in ('Brand', 'ImpossibleBrand')]
     sources = [repo for repo in siblings if (repo / '.git').exists() and canonical(repo) and available(repo)]
     cache = metadata / 'brand-history-v2.git' if metadata else None
-    if cache and cache.exists() and not cache.is_symlink() and canonical(cache) and available(cache):
+    if (
+        cache
+        and cache.exists()
+        and not cache.is_symlink()
+        and canonical(cache)
+        and git(cache, 'cat-file', '-t', revision, optional=True) == b'commit\n'
+    ):
         sources.append(cache)
     if verified() and sources:
-        return install(sources[0])
+        return remember(sources[0])
     remote = git(root, 'ls-remote', '--refs', REMOTE, 'refs/heads/main', optional=True)
     if not remote:
         raise ValueError('Brand git fetch failed: cannot verify canonical main')
@@ -171,7 +186,7 @@ def resolve(root, revision):
             raise ValueError('unexpected Brand history cache')
         depth = 1
         while True:
-            git(repo, 'fetch', '--quiet', '--no-tags', f'--depth={depth}', REMOTE, 'refs/heads/main:' + main)
+            git(repo, 'fetch', '--quiet', '--no-tags', f'--depth={depth}', REMOTE, 'refs/heads/main')
             if available(repo, tip):
                 if cache and repo != cache:
                     # Expose the initial history only once it is configured
