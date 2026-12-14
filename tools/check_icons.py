@@ -379,7 +379,29 @@ def opacity(value):
         return 1.0
 
 
-def app_rule(root, rows=None):
+def square_plate(parts, matrix):
+    """Find four opposed straight sides even when the corners approach a circle."""
+    horizontal, vertical = set(), set()
+    for kind, start, end in parts:
+        if kind != 'line':
+            continue
+        x, y = apply(matrix, start)
+        u, v = apply(matrix, end)
+        if x != u and y != v:  # A cut corner, as on a folded sheet.
+            return None
+        if y == v and x != u:
+            horizontal.add(y)
+        if x == u and y != v:
+            vertical.add(x)
+    if len(vertical) == len(horizontal) == 2:
+        left, right = sorted(vertical)
+        top, bottom = sorted(horizontal)
+        if math.isclose(right - left, bottom - top):
+            return left, top, right, bottom
+    return None
+
+
+def app_rule(root, rows=None, plates=()):
     """App diagnostics shared by the artist, pack and single-family checks."""
     if rows is None:
         if any(node.tag.rsplit('}', 1)[-1] in ('text', 'tspan', 'textPath') for node in root.iter()):
@@ -404,11 +426,13 @@ def app_rule(root, rows=None):
     width, height = right - left, bottom - top
     if abs(width - height) > 1:
         return None
-    if mask.histogram()[255] < width * height * .90:
+    outlined = any(all(abs(coord * size / 48 - pixel) <= 1
+                       for coord, pixel in zip(plate, bounds)) for plate in plates)
+    if not outlined and mask.histogram()[255] < width * height * .90:
         return None
     # A folded page has one cut corner. A plain plate has matching corners.
     corners = [mask.getpixel((x, y)) for x in (left, right - 1) for y in (top, bottom - 1)]
-    if corners.count(0) == 1:
+    if not outlined and corners.count(0) == 1:
         return None
     # A solid colour sample has no foreground subject. Still refuse an
     # empty plate spanning the live area or a rounded tile on its own.
@@ -505,6 +529,10 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                     walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True)
             elif subpaths and any(s["parts"] for s in subpaths) and (paint["fill"] or paint["stroke"]):
                 painted = True
+                if app and paint["fill"] and alpha * opacity(style.get("fill-opacity", 1)) > FAINT:
+                    for contour in subpaths:
+                        if plate := square_plate(contour["parts"], m):
+                            plates.append(plate)
                 if size:
                     problems.extend(edge_problems(subpaths, m, paint, size, name))
                 else:
@@ -521,6 +549,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
         for child in element:
             walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references)
 
+    plates = []
     extent = [math.inf, math.inf, -math.inf, -math.inf]
     walk(root, IDENTITY, {}, 1.0, False, 0)
     if size is None and extent[0] < math.inf:
@@ -541,7 +570,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
             pixels = (render(text, size or 256) if captures is None else
                       render(text, size or 256, captures=captures))
             painted = any(any(row[3::4]) for row in pixels)
-            if app and (problem := app_rule(root, pixels)):
+            if app and (problem := app_rule(root, pixels, plates)):
                 problems.append(f"{problem} in {name}")
             if raster and size:
                 problems.extend(raster(root, size, pixels))

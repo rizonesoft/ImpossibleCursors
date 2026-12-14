@@ -143,6 +143,10 @@ def test_historical_catalogue():
     '<rect x="12" y="12" width="24" height="24" rx="3" fill="#1450C8"/>',
 ])
 def test_smaller_backings(body):
+    assert_plate_refused(body)
+
+
+def assert_plate_refused(body):
     data = svg(body + '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
     files = {f'demo{suffix}.svg': data for suffix in ('', '.16', '.24')}
     artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
@@ -156,3 +160,16 @@ def test_square_behind_horizontal_mark():
     body = '<path d="M6 6H42V42H6Z" fill="#1B74E2"/><path d="M12 18H36V24H12Z" fill="#FFFFFF"/>'
     errors = check_icons.check_family('demo', lambda _: svg(body).decode(), app=True)
     assert len(errors) == 3 and all('app tile' in issue for issue in errors)
+
+
+@pytest.mark.parametrize('radius', [0, 3, 6, 9, 12, 15, 17.9])
+@pytest.mark.parametrize('kind', ['rect', 'path'])
+def test_plate_radius(radius, kind):
+    if radius and kind == 'path':
+        a, b = 6 + radius, 42 - radius
+        arc = f'A{radius} {radius} 0 0 1'
+        plate = (f'<path d="M{a} 6H{b}{arc} 42 {a}V{b}{arc} {b} 42H{a}{arc} 6 {b}V{a}{arc} {a} 6Z" '
+                 'fill="#1450C8"/>')
+    else:
+        plate = f'<rect x="6" y="6" width="36" height="36" rx="{radius}" fill="#1450C8"/>'
+    assert_plate_refused(plate)
