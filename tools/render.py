@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import secrets
 import select
 import shutil
 import signal
@@ -581,12 +582,13 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
             # Authorise only this transaction's inventory, even before a first preview exists.
             os.setxattr(stage, CURSOR_STAGE, preview_digest(stage, selected, stage.name.encode()))
             os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, selected, listing))
-            palette.save(stage / LIST, listing)
+            save_cursor(stage / LIST, listing)
             if out.exists():
                 os.setxattr(stage, CURSOR_PEER, cursor_pair(selected, out, stage))
         for path, data in updated.items():
             (stage / path).parent.mkdir(exist_ok=True)
-            palette.save(stage / path, data)
+            save = palette.save if retained is None else save_cursor
+            save(stage / path, data)
         if retained is None:
             palette.save(stage / LIST, listing)
             if selected != CANONICAL:
@@ -668,6 +670,22 @@ def cursor_inputs(theme):
     return pack.theme_drawings(ROOT, theme, names, spec)
 
 
+def save_cursor(path, data):
+    # Linux discards an unfinished write on close, even if the writer is killed.
+    parent = os.open(path.parent, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        fd = os.open('.', os.O_RDWR | os.O_TMPFILE, 0o600, dir_fd=parent)
+        with os.fdopen(fd, 'w+b') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fchmod(fd, 0o644)
+            os.fsync(fd)
+            os.link(f'/proc/self/fd/{fd}', path.name, dst_dir_fd=parent, follow_symlinks=True)
+    finally:
+        os.close(parent)
+
+
+CURSOR_CAPTURE = 'user.impossible-brand.cursor-capture'
 CURSOR_STAGE = 'user.impossible-brand.cursor-stage'
 CURSOR_PEER = 'user.impossible-brand.cursor-peer'
 
@@ -691,7 +709,10 @@ def capture_cursor_file(target, expected):
     revision = content if current.st_nlink > 1 else current.st_ctime_ns
     if revision != expected[-1]:
         raise ValueError(f'cursor file changed during cleanup: {target.resolve()}')
-    private = Path(tempfile.mkdtemp(dir=target.parent, prefix='.retire-'))
+    private = target.parent / ('.retire-' + secrets.token_hex(16))
+    # Journal the name before mkdir. Only a marked child may hold captured files.
+    os.setxattr(target.parent, CURSOR_CAPTURE, preview_digest(target.parent, private.name, b''))
+    private.mkdir(mode=0o700)
     try:
         os.setxattr(private, CURSOR_STAGE, cursor_pair(private.name, target.parent, private))
         captured = private / target.name
@@ -713,8 +734,14 @@ def capture_cursor_file(target, expected):
 def resume_captures(stage):
     # Interrupted between capture and removal. Restore without replacing a new save.
     for private in [*stage.glob('.retire-*'), *stage.glob('[0-9]*/.retire-*')]:
-        if (private.is_symlink() or not private.is_dir() or CURSOR_STAGE not in os.listxattr(private)
-                or os.getxattr(private, CURSOR_STAGE) != cursor_pair(private.name, private.parent, private)):
+        if private.is_symlink() or not private.is_dir():
+            continue
+        if CURSOR_STAGE not in os.listxattr(private):
+            if (CURSOR_CAPTURE in os.listxattr(private.parent)
+                    and os.getxattr(private.parent, CURSOR_CAPTURE) == preview_digest(private.parent, private.name, b'')):
+                private.rmdir()
+            continue
+        if os.getxattr(private, CURSOR_STAGE) != cursor_pair(private.name, private.parent, private):
             continue
         for entry in private.iterdir():
             rename_atomic(entry, private.parent / entry.name, RENAME_NOREPLACE)

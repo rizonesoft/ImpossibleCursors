@@ -255,7 +255,7 @@ def test_converter_failure(preview, small, monkeypatch):
     assert tree(preview) == before
 
 
-@pytest.mark.parametrize('operation', ['link', 'exchange', 'capture', 'cleanup'])
+@pytest.mark.parametrize('operation', ['link', 'exchange', 'mkdir', 'capture', 'cleanup'])
 def test_interrupted_publication(small, preview, operation):
     (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[51,81]}')
     script = """import os, render, sys
@@ -267,11 +267,19 @@ if operation == 'cleanup':
         if path.name == render.LIST:
             os._exit(77)
     render.Path.unlink = interrupt
+elif operation == 'mkdir':
+    original = os.mkdir
+    def interrupt(path, *args, **kwargs):
+        original(path, *args, **kwargs)
+        if render.Path(path).name.startswith('.retire-'):
+            os._exit(77)
+    os.mkdir = interrupt
 elif operation == 'link':
     original = os.link
     def interrupt(*args, **kwargs):
         original(*args, **kwargs)
-        os._exit(77)
+        if render.Path(args[0]).stat().st_nlink == 2:
+            os._exit(77)
     os.link = interrupt
 else:
     original = render.rename_atomic
@@ -307,7 +315,7 @@ def test_external_link_during_staging(preview, small, monkeypatch):
 
     def add_link(src, dst, **options):
         original(src, dst, **options)
-        if not held.exists():
+        if not held.exists() and render.Path(src).stat().st_nlink == 2:
             original(src, held)
 
     monkeypatch.setattr(render.os, 'link', add_link)
@@ -392,7 +400,7 @@ def test_failed_first_write(small, monkeypatch):
 
     import render
     monkeypatch.setattr(render, 'ROOT', small)
-    save = render.palette.save
+    save = render.save_cursor
     preview = small / 'build/cursors/extra'
 
     def fail(path, data):
@@ -400,7 +408,7 @@ def test_failed_first_write(small, monkeypatch):
             raise OSError(errno.ENOSPC, 'full')
         save(path, data)
 
-    monkeypatch.setattr(render.palette, 'save', fail)
+    monkeypatch.setattr(render, 'save_cursor', fail)
     with pytest.raises(OSError, match='full'):
         render.render_cursors('extra', shutil.which('rsvg-convert'))
     assert not preview.exists() and not list(preview.parent.glob('.renders-*'))
@@ -410,12 +418,12 @@ def test_failed_first_write(small, monkeypatch):
 
 def test_interrupted_first_write(small):
     script = """import os, render, sys
-save = render.palette.save
+save = render.save_cursor
 def interrupt(path, data):
     save(path, data)
     if path.suffix == '.png':
         os._exit(77)
-render.palette.save = interrupt
+render.save_cursor = interrupt
 sys.argv = ['render.py', '--kind', 'cursor', '--theme', 'extra']
 sys.exit(render.main())
 """
@@ -424,6 +432,26 @@ sys.exit(render.main())
     preview = small / 'build/cursors/extra'
     stage, = preview.parent.glob('.renders-*')
     assert not preview.exists() and len(list(stage.rglob('*.png'))) == 1
+    cli(small, '--theme', 'extra')
+    assert not list(preview.parent.glob('.renders-*'))
+    assert len(list(preview.rglob('*.png'))) == 130
+
+
+def test_exit_during_png_sync(small):
+    script = """import os, render, sys
+sync = os.fsync
+def interrupt(fd):
+    if os.path.isfile(f'/proc/self/fd/{fd}') and os.pread(fd, 4, 0) == bytes.fromhex('89504e47'):
+        os._exit(77)
+    sync(fd)
+os.fsync = interrupt
+sys.argv = ['render.py', '--kind', 'cursor', '--theme', 'extra']
+sys.exit(render.main())
+"""
+    code, out, err = run_tree([sys.executable, '-c', script], cwd=small / 'tools')
+    assert code == 77, (out, err)
+    preview = small / 'build/cursors/extra'
+    assert not preview.exists()
     cli(small, '--theme', 'extra')
     assert not list(preview.parent.glob('.renders-*'))
     assert len(list(preview.rglob('*.png'))) == 130
