@@ -26,9 +26,13 @@ MARK = '**Request inputs** '
 JOURNAL = 'build/request-collection.json'
 
 
+class CollectionError(ValueError):
+    pass
+
+
 def require(ok, message):
     if not ok:
-        raise ValueError(message)
+        raise CollectionError(message)
 
 
 def read_requests(root, entry):
@@ -48,8 +52,7 @@ def read_requests(root, entry):
             folder, url = target
         match = consumers.ORIGIN.fullmatch(url)
         require(
-            (match and entry['remote'].lower() == 'rizonesoft/' + match[1].lower())
-            or (Path(url).is_absolute() and probe.names_remote(url, entry['remote'])),
+            (match and entry['remote'].lower() == 'rizonesoft/' + match[1].lower()),
             'unverified origin',
         )
         probe.fetch_origin(folder, url)
@@ -72,7 +75,14 @@ def read_requests(root, entry):
         draft.check_requests(entries, path, committed=True)
         result = []
         for item in entries:
-            require(re.fullmatch(r'[a-z0-9]+(?:_[a-z0-9]+)*', item['name']), 'invalid asset name')
+            pattern = {
+                'icon': r'[a-z0-9]+(?:_[a-z0-9]+)*',
+                'identity': r'(?:[A-Za-z0-9][A-Za-z0-9_.-]*/)*[A-Za-z0-9][A-Za-z0-9_.-]*',
+            }
+            require(
+                re.fullmatch(pattern.get(item['kind'], r'[a-z0-9]+(?:[_-][a-z0-9]+)*'), item['name']),
+                'invalid asset name',
+            )
             evidence = {k: item.get(k) for k in ('what', 'metaphor', 'needed_by', 'draft_path', 'draft_sha256')}
             result.append(
                 (
@@ -82,7 +92,14 @@ def read_requests(root, entry):
             )
         return result
     except (ValueError, OSError, KeyError, TypeError, RecursionError, probe.NotMet, probe.Unreadable) as exc:
-        raise ValueError(f'{name}: failed reading committed requests ({type(exc).__name__})') from None
+        reason = 'invalid request document or record'
+        if isinstance(exc, CollectionError) or (
+            isinstance(exc, probe.NotMet) and str(exc).startswith('git fetch failed')
+        ):
+            reason = str(exc)
+        elif isinstance(exc, (probe.NotMet, probe.Unreadable, OSError)):
+            reason = 'cannot read consumer checkout or fetch main'
+        raise ValueError(f'{name}: failed reading committed requests ({reason})') from None
 
 
 def incoming(root):
@@ -238,7 +255,11 @@ def existing(root):
     return files, sections
 
 
-def update(root, requests, status, ledger):
+def known(meta, source):
+    return any((prior | {'revision': source['revision']}) == source for prior in meta['sources'])
+
+
+def update(root, requests, status, ledger, *, inspect_only=False):
     cap = todo.plan_config(root)['caps']['sections_per_file']
     files, sections = existing(root)
     messages = []
@@ -255,11 +276,13 @@ def update(root, requests, status, ledger):
         for source in requests.get(key, []):
             if not source['draft_path']:
                 messages.append(f'{name}: missing draft_path from {source["consumer"]}')
-            if not any((prior | {'revision': source['revision']}) == source for prior in meta['sources']):
+            if not known(meta, source):
                 meta['sources'].append(source)
         old = meta['rejections']
         require(reasons[: len(old)] == old, f'{name}: changed rejection history')
         meta['rejections'] = reasons
+        if inspect_only and literal(meta) != line:
+            return None
         if not row:
             ref = create(root, files, key, meta, cap)
             result = 'filed'
@@ -278,13 +301,18 @@ def update(root, requests, status, ledger):
                     if (root / todo.section_findings(root, ref)).exists():
                         now = datetime.now(UTC)
                         todo.replan(root, ref, now.date().isoformat(), now.strftime('%Y-%m-%dT%H:%MZ'))
+                    reopened = todo.graph(root)[ref]
+                    path = root / reopened.path
+                    body = re.sub(r'^- \[x\] ', '- [ ] ', reopened.body, flags=re.MULTILINE)
+                    path.write_text(path.read_text().replace(reopened.body, body, 1))
                     result = 'reopened'
                 path = root / row.path
                 text = path.read_text()
                 require(text.count(line) == 1, f'{ref}: ambiguous input record')
                 path.write_text(text.replace(line, literal(meta)))
         messages.append(f'{result} {ref} {kind} {name}' + (' already in the pack' if done else ''))
-    todo.projections(root, sync=True)
+    if not inspect_only:
+        todo.projections(root, sync=True)
     return messages
 
 
@@ -330,6 +358,9 @@ def publish(root, requests):
     ledger = score.ledger(reconcile.read(root, score.REJECTIONS))
     if not requests and not (root / DOMAIN).exists():
         return []
+    unchanged = update(root, requests, status, ledger, inspect_only=True)
+    if unchanged is not None:
+        return unchanged
     before = snapshot(root)
     with tempfile.TemporaryDirectory(prefix='brand-requests-') as directory:
         scratch = Path(directory)
@@ -365,13 +396,17 @@ def collect(root):
             apply(root, pending)
             print('Recovered pending request collection')
         requests = incoming(root)
+        contract = json.loads(reconcile.read(root, 'contract/os.json'))
+        for icon in contract['icons']:
+            if icon['provider'] == 'glyph' and requests.pop(('icon', icon['name']), None):
+                print(f'{icon["name"]}: OS glyph provider')
         messages = publish(root, requests)
         print('\n'.join(messages) or 'unchanged: no requests')
     finally:
         todo._release_todo_lock(dispatch, *lock)
 
 
-if __name__ == '__main__':
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['collect'])
     parser.parse_args()
@@ -379,3 +414,7 @@ if __name__ == '__main__':
         collect(ROOT)
     except (ValueError, KeyError, TypeError, OSError, probe.NotMet, RecursionError) as error:
         sys.exit(f'collection failed: {error}')
+
+
+if __name__ == '__main__':
+    sys.exit(probe.supervise(main, 900))

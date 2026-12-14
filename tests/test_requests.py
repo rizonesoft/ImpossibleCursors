@@ -55,7 +55,7 @@ def pack(root, *assets):
 
 
 @pytest.fixture
-def setup(world):
+def setup(world, monkeypatch):
     root = world['brand']
     for folder in ['tools', 'scripts/lib']:
         shutil.copytree(
@@ -90,6 +90,22 @@ def setup(world):
             'docs/reviews/.keep': '',
         },
     )
+    shutil.copytree(REPO / 'contract', root / 'contract')
+    # Keep the actual identity checks. Only the transport connects to local fixture remotes.
+    for entry in consumers:
+        checkout = world['os'] if entry['kind'] == 'os' else root.parent / entry['name']
+        git(checkout, 'remote', 'set-url', 'origin', 'https://github.com/' + entry['remote'] + '.git')
+    shim = world['tmp'] / 'git'
+    shim.write_text(f'''#!/bin/sh
+if [ "$3" = fetch ]; then
+    origin=$("{shutil.which('git')}" -C "$2" config remote.origin.url)
+    exec "{shutil.which('git')}" -C "$2" fetch --quiet "{world['os_bare'].parent}/${{origin##*/}}" "$6"
+fi
+exec "{shutil.which('git')}" "$@"
+''')
+    shim.chmod(0o755)
+    monkeypatch.setenv('PATH', str(shim.parent) + os.pathsep + os.environ['PATH'])
+    monkeypatch.setenv('GIT_ALLOW_PROTOCOL', 'file')
     return world
 
 
@@ -222,11 +238,33 @@ def test_reject(setup, prior):
     ledger.write_text(json.dumps({'printer': prior + ['new reason']}))
     assert 'reopened D07 T01 §1' in collect(root)
     assert 'new reason' in graph(root, 'resolve', 'D07 T01 §1')
+    assert '- [ ] Design' in (root / FIRST).read_text()
     assert not finding.exists()
     assert finding.with_name('D07-T01-s1-chain1.md').read_text() == 'Historical review'
     assert not (root / review).exists()
     (revoked,) = (root / 'docs/reviews').glob('d07-t01-s1.revoked-*.json')
     assert json.loads(revoked.read_text()) == {'prior': 'review'}
+    commit_files(root, {})
+    assert 'unchanged' in collect(root)
+    assert not git(root, 'status', '--porcelain')
+
+    # Supply the next historic fixture stamp on the same reopened section.
+    (root / 'docs/reviews/legacy-receipts.json').rename(root / 'first-adoption.json')
+    finding.write_text('Second review')
+    (root / review).write_text('{"prior":"second"}')
+    text = path.read_text().replace('[ ]', '[x]').replace('status: active', 'status: done')
+    sha = git(root, 'rev-parse', 'HEAD').strip()
+    path.write_text(
+        text.replace('## Verification', f'> **Verified:** {sha}\n> **Review:** `{review}`\n\n## Verification')
+    )
+    graph(root, 'adopt-stamps')
+    graph(root, 'plan', '--sync')
+    commit_files(root, {})
+    ledger.write_text(json.dumps({'printer': prior + ['new reason', 'later reason']}))
+    assert 'reopened D07 T01 §1' in collect(root)
+    assert 'later reason' in graph(root, 'resolve', 'D07 T01 §1')
+    assert finding.with_name('D07-T01-s1-chain2.md').read_text() == 'Second review'
+    assert len(list((root / 'docs/reviews').glob('d07-t01-s1.revoked-*.json'))) == 2
     commit_files(root, {})
     assert 'unchanged' in collect(root)
     assert not git(root, 'status', '--porcelain')
@@ -262,3 +300,86 @@ runpy.run_path('tools/requests.py',run_name='__main__')
     commit_files(root, {})
     collect(root)
     assert not git(root, 'status', '--porcelain')
+
+
+def test_impostor(setup):
+    root = setup['brand']
+    git(
+        root.parent / 'Print',
+        'remote',
+        'set-url',
+        'origin',
+        git(setup['Print'], 'remote', 'get-url', 'origin').strip(),
+    )
+    assert 'unverified origin' in collect(root, error=True)
+
+
+def test_native_names(setup):
+    root = setup['brand']
+    items = [('cursor', 'all-scroll'), ('wallpaper', 'silk-dark'), ('identity', 'png/os_logo_16.png')]
+    pack(root, *[(k, n, 'hand-authored') for k, n in items])
+    records = []
+    for kind, name in items:
+        item = req(name) | {'kind': kind}
+        del item['draft_path']
+        records.append(item)
+    publish(setup['Print'], *records)
+    assert collect(root).count('already in the pack') == 3
+    assert not (root / FIRST).exists()
+
+
+def test_glyph(setup):
+    publish(setup['Print'], req('add'), req())
+    assert 'glyph' in collect(setup['brand'])
+    assert 'icon add' not in (setup['brand'] / FIRST).read_text()
+
+
+def test_diagnostic(setup):
+    publish(setup['Print'], req('BadName'))
+    assert 'invalid request' in collect(setup['brand'], error=True)
+    commit_files(setup['Print'], {'brand.json': ' ' * 1048577})
+    git(setup['Print'], 'push', '-q', 'origin', 'main')
+    assert 'over 1 MiB' in collect(setup['brand'], error=True)
+
+
+def test_unchanged_no_clone(setup):
+    root = setup['brand']
+    publish(setup['Print'], req())
+    collect(root)
+    shim = setup['tmp'] / 'git'
+    shim.write_text(shim.read_text().replace('#!/bin/sh', '#!/bin/sh\nif [ "$3" = clone ]; then exit 1; fi'))
+    assert 'unchanged' in collect(root)
+
+
+def test_cancel(setup):
+    import signal
+
+    root = setup['brand']
+    pidfile = root / 'child'
+    code = """
+import os,runpy,signal,subprocess,sys
+from pathlib import Path
+sys.path.insert(0,'tools')
+import os_probe
+parent=os.getpid()
+def stalled(folder,url):
+    if folder.name!='Print':
+        return
+    child=subprocess.Popen(['sleep','8'],start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    Path('child').write_text(str(child.pid))
+    os.kill(parent,signal.SIGTERM)
+    child.wait()
+os_probe.fetch_origin=stalled
+sys.argv=['requests.py','collect']
+runpy.run_path('tools/requests.py',run_name='__main__')
+"""
+    try:
+        status, _, _ = run_tree([sys.executable, '-c', code], cwd=root, timeout=5)
+        assert status in (-signal.SIGTERM, 128 + signal.SIGTERM)
+        assert not Path('/proc', pidfile.read_text()).exists()
+    finally:
+        if pidfile.exists():
+            try:
+                os.killpg(int(pidfile.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass

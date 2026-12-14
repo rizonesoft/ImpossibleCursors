@@ -519,15 +519,7 @@ def main(argv=None):
         return fetch(getattr(args, "root", ROOT).resolve())
     clock = Clock(DEADLINE_SECONDS)
 
-    cancelled = None
-
-    def cancel(signum, frame):
-        nonlocal cancelled
-        cancelled = signum
-
     def probe():
-        for sig in signals:
-            signal.signal(sig, signal.SIG_DFL)
         result = {}
         try:
             root = getattr(args, "root", ROOT).resolve()  # even resolving the path runs under the watchdog
@@ -550,19 +542,34 @@ def main(argv=None):
         print(result["line"], flush=True)
         sys.exit(result["code"])
 
+    return supervise(probe, WATCHDOG_SECONDS)
+
+
+def supervise(action, deadline):
+    cancelled = None
+    signals = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+
+    def cancel(signum, frame):
+        nonlocal cancelled
+        cancelled = signum
+
+    def launch():
+        for sig in signals:
+            signal.signal(sig, signal.SIG_DFL)
+        action()
+
     # A thread can launch another git between cleanup and exit. Stop the launcher first.
     # Linux PR_SET_CHILD_SUBREAPER adopts even a git that has not returned from Popen.
     if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) != 0:
         print("cannot supervise probe children")
         return 1
     started = time.monotonic()
-    worker = multiprocessing.get_context("fork").Process(target=probe)
-    signals = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+    worker = multiprocessing.get_context("fork").Process(target=launch)
     previous = {sig: signal.signal(sig, cancel) for sig in signals}
     try:
         worker.start()
         while not cancelled and worker.is_alive():
-            remaining = WATCHDOG_SECONDS - (time.monotonic() - started)
+            remaining = deadline - (time.monotonic() - started)
             if remaining <= 0:
                 break
             worker.join(min(.05, remaining))
