@@ -527,7 +527,8 @@ def test_no_restore_before_publication(tmp_path):
     assert not (root / 'draft.svg').exists()
 
 
-def test_repointed_fork(history, tmp_path):
+@pytest.mark.parametrize('old_marker', [False, True])
+def test_repointed_fork(history, tmp_path, old_marker):
     from brand_run import REMOTE
 
     brand, _, target, _ = history
@@ -538,6 +539,8 @@ def test_repointed_fork(history, tmp_path):
     git(fork, 'remote', 'set-url', 'origin', REMOTE)
     assert git(fork, 'rev-parse', 'origin/main').strip() == head(fork)
     app = consumer(tmp_path / 'app', head(fork))
+    if old_marker:
+        (app / '.git' / ('brand-verified-' + head(fork))).write_bytes(head(fork).encode())
     remote = tmp_path / 'mirror'
     git(tmp_path, 'init', '-q', '-b', 'main', remote)
     git(remote, 'fetch', '-q', '--depth=1', brand, target)
@@ -1212,6 +1215,37 @@ def test_restored_history_cannot_verify_new_revision(tmp_path, history, monkeypa
     monkeypatch.setattr(brand_run, 'git', mirror)
     with pytest.raises(ValueError, match='main'):
         brand_run.resolve(app, target)
-    assert not (app / '.git' / ('brand-verified-' + target)).exists()
+    assert not list((app / '.git').glob('brand-verified-*'))
     assert not (app / 'build/brand' / target).exists()
     assert not (restored / 'refs/remotes/origin/main').exists()
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_first_fetch_retry(tmp_path, history, monkeypatch, legacy):
+    import brand_run
+
+    brand, _, target, _ = history
+    app = consumer(tmp_path / 'app', target)
+    if legacy:
+        git(app, 'init', '-q', '--bare', app / '.git/brand-history.git')
+    env = {
+        'GIT_CONFIG_COUNT': '1',
+        'GIT_CONFIG_KEY_0': f'url.{brand.as_uri()}.insteadOf',
+        'GIT_CONFIG_VALUE_0': brand_run.REMOTE,
+    }
+    if not legacy:
+        call = brand_run.git
+
+        def interrupt(repo, *args, **kwargs):
+            if args[0] == 'remote':
+                raise InterruptedError
+            return call(repo, *args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            for k, v in env.items():
+                patch.setenv(k, v)
+            patch.setattr(brand_run, 'git', interrupt)
+            with pytest.raises(InterruptedError):
+                brand_run.resolve(app, target)
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1', env=env)
+    invoke(app, 'draft', 'offline', '--needed-by', 'T1')

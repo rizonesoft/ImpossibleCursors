@@ -109,16 +109,18 @@ def resolve(root, revision):
     # proved against the canonical server, outside the untrusted build tree.
     directory = git(root, 'rev-parse', '--absolute-git-dir', optional=True)
     metadata = Path(os.fsdecode(directory.rstrip(b'\n'))) if directory else None
-    proof = metadata / ('brand-verified-' + revision) if metadata else None
+    # Version 1 allowed cache-local settings to select the remote.
+    proof = metadata / ('brand-verified-v2-' + revision) if metadata else None
+    record = f'{REMOTE} refs/heads/main {revision}\n'.encode()
 
     def verified():
-        return proof and not proof.is_symlink() and proof.is_file() and proof.read_bytes() == revision.encode()
+        return proof and not proof.is_symlink() and proof.is_file() and proof.read_bytes() == record
 
     def remember(repo):
         if proof and not verified():
             with tempfile.TemporaryDirectory(dir=proof.parent) as temp:
                 marker = Path(temp) / 'revision'
-                marker.write_bytes(revision.encode())
+                marker.write_bytes(record)
                 try:
                     os.link(marker, proof)
                 except FileExistsError:
@@ -144,7 +146,7 @@ def resolve(root, revision):
     # never supply a repository configuration, tracking ref or transport.
     siblings = [root.parent / name for name in ('Brand', 'ImpossibleBrand')]
     sources = [repo for repo in siblings if (repo / '.git').exists() and canonical(repo) and available(repo)]
-    cache = metadata / 'brand-history.git' if metadata else None
+    cache = metadata / 'brand-history-v2.git' if metadata else None
     if cache and cache.exists() and not cache.is_symlink() and canonical(cache) and available(cache):
         sources.append(cache)
     if verified() and sources:
@@ -157,7 +159,9 @@ def resolve(root, revision):
         if available(repo, tip):
             return remember(repo)
     with tempfile.TemporaryDirectory(dir=metadata) as scratch:
-        repo = cache or Path(scratch) / 'history'
+        if cache and cache.is_symlink():
+            raise ValueError('unsafe Brand history cache')
+        repo = cache if cache and cache.exists() else Path(scratch) / 'history'
         if repo.resolve() != repo:
             raise ValueError('unsafe Brand history cache')
         if not repo.exists():
@@ -169,6 +173,18 @@ def resolve(root, revision):
         while True:
             git(repo, 'fetch', '--quiet', '--no-tags', f'--depth={depth}', REMOTE, 'refs/heads/main:' + main)
             if available(repo, tip):
+                if cache and repo != cache:
+                    # Expose the initial history only once it is configured
+                    # and its first verified revision is present.
+                    try:
+                        os.rename(repo, cache)
+                    except OSError:
+                        if cache.is_symlink() or not cache.is_dir():
+                            raise
+                        # A parallel first fetch won. Use our verified staging
+                        # repository for this call, leaving that winner intact.
+                    else:
+                        repo = cache
                 return remember(repo)
             if not (repo / 'shallow').exists() or depth >= 1048576:
                 raise ValueError('expected Brand commit on main')
