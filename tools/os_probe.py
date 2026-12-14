@@ -478,7 +478,8 @@ def independent_note(token):
         modifier = (r"(?:\w+(?:-\w+)+|the|our|only|all|these|this|new|custom|original|app|application|desktop|window|"
                     r"startup|splash|system|visual|program|product|software|interface|ui|ux|icon|"
                     r"menu|screen|background|launch|branding|default|mobile|web|site|project|"
-                    r"silhouette|stencil|line|linework|outline|collage|cutout|cut|mosaic|isometric|"
+                    r"pixelated|dithered|antialiased|aliased|rasterized|rasterised|vectorized|vectorised|"
+                    r"blurred|sharpened|posterized|posterised|stylized|silhouette|stencil|line|linework|outline|collage|cutout|cut|mosaic|isometric|"
                     r"photographic|illustrative|painterly|retro|modern|vintage|cartoon|comic|"
                     r"embossed|debossed|engraved|etched|carved|sculpted|beveled|bevelled|polished|"
                     r"matte|glossy|metallic|frosted|textured|shaded|gradient|raised|inlaid|"
@@ -537,10 +538,11 @@ def independent_note(token):
 
 def local_step(clause):
     """Accept one local action with an optional scheduling phrase."""
+    pytest_command = r"(?:python3? -m )?pytest(?: (?:[\w./]+|-q+|-v+|--quiet|--verbose))*"
     # Recognize test discovery paths and verbosity flags. Unknown
     # options can change whether the consumer runs its checks.
     if re.search(r"(?:^|\s)-", clause) and not re.fullmatch(
-            r"(?:run|invoke|execute) (?:python3? -m )?pytest(?: (?:[\w./]+|-q|-v|--quiet|--verbose))*(?: before release)?",
+            rf"(?:run|invoke|execute) {pytest_command}(?: before release)?",
             clause):
         return False
     if re.search(r"\b(?:forks?|forked|forking|cross[- ]?(?:repo|repository)|(?:upstream|downstream)(?! (?:tests?|checks?|suites?)\b)|"
@@ -549,7 +551,7 @@ def local_step(clause):
     clause = re.sub(r" at (?:(?:half|quarter|a quarter|five|ten|twenty|\d+ minutes?) (?:past|to|after) )?"
                     r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight|midday|dawn|dusk|sunrise|sunset|breakfast|lunch|dinner|[a-z]+time|"
                     r"(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?: ?[ap]m)?)"
-                    r"(?: (?:[a-z]{2,5}|local time|[a-z]+ (?:standard |daylight )?time|utc[+-]\d{1,2}))?$", "", clause)
+                    r"(?: (?:[a-z_+-]+(?:/[\w+-]+)+|[a-z]{2,5}|local time|[a-z]+ (?:standard |daylight )?time|utc[+-]\d{1,2}))?$", "", clause)
     clause = re.sub(r" (?:in the )?(?:morning|afternoon|evening|night)s?$", "", clause)
     clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
                     r"two|three|four|five|six|seven|eight|nine|ten|\d+) )?)(?:monday|tuesday|wednesday|thursday|"
@@ -558,6 +560,8 @@ def local_step(clause):
     clause = re.sub(r" (?:before|after|on|at|during|prior to|following|for) (?:the |a |each |every )?"
                     r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit|build|change|deployment|startup)$",
                     "", clause)
+    if re.search(r"\b(?:zero|none|nil|null|no|0+(?:\.0+)?)\b", clause):
+        return False
     # Local options are distinct from instruments. Only settings of the
     # build or test process can carry a state in this grammar.
     clause = re.sub(r" with (?:warnings?|coverage|caching|cache|debugging|logging|tracing|"
@@ -598,7 +602,7 @@ def local_step(clause):
                     r"bitbucket|travis|circle|jenkins|teamcity|apple|microsoft|docker) [\w.+/-]+(?: [\w.+/-]+)?|gnu make|"
                     r"windows sdk|command prompt|docker compose|code signing tools)$", "", target)
     if verb in {"run", "invoke", "execute", "call", "launch", "use"} and re.fullmatch(
-            r"(?:[\w./+-]+|(?:python3? -m )?pytest(?: (?:[\w./]+|-q|-v|--quiet|--verbose))*)", target):
+            rf"(?:[\w./+-]+|{pytest_command})", target):
         return True
     # The head noun can establish the local object even for newly named
     # suites. Modifiers must belong to the noun phrase, not a second clause.

@@ -923,3 +923,23 @@ def test_technique_timezone_and_suite_names(note):
 def test_test_runner_verbosity(command):
     text = (NEW + '\nRun ' + command + '.').encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('quantity', ['zero', '0', '00', 'no', 'none', '0.0'])
+@pytest.mark.parametrize('target', ['tests', 'unit tests', 'checks'])
+def test_empty_test_selection(quantity, target):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun ' + quantity + ' ' + target + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Pixelated icons by Impossible Brand.',
+    'Dithered images by Impossible Brand.',
+    'Run the tests every Friday at 09:00 Europe/London.',
+    'Run the suite at 12:30 America/Argentina/Buenos_Aires.',
+    'Run pytest -vv.',
+    'Run pytest -qq.',
+])
+def test_effects_regional_clock_and_verbosity(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
