@@ -401,26 +401,35 @@ def square_plate(parts, matrix):
     return None
 
 
-def app_contours(element, subpaths, matrix):
-    for contour in subpaths:
-        points = [apply(matrix, p) for p in shape_points(element, [contour])]
-        if points:
-            xs, ys = zip(*points)
-            yield (min(xs), min(ys), max(xs), max(ys)), square_plate(contour["parts"], matrix)
+def rounded_plate(alpha, bounds):
+    """Compare the visible main silhouette to its inscribed disk after all clipping.
 
+    Estimate the diameter from central painted spans, including fractional
+    edge pixels. Each quadrant must extend beyond the equivalent circle.
+    """
+    left, top, right, bottom = bounds
+    x, y = (left + right) // 2, (top + bottom) // 2
+    if min(right - left, bottom - top) < 4:
+        return False
 
-def clipped_plates(shape, clips):
-    """Only count a square if the fill and each clip allow its straight sides."""
-    def permits(contour, plate):
-        bounds, square = contour
-        if square:
-            return True
-        return (bounds[0] < plate[0] and bounds[1] < plate[1]
-                and bounds[2] > plate[2] and bounds[3] > plate[3])
+    def area(box):
+        return sum(alpha.crop(box).tobytes()) / 255
 
-    for _, plate in itertools.chain((shape,), *clips):
-        if plate and permits(shape, plate) and all(any(permits(c, plate) for c in group) for group in clips):
-            yield plate
+    width = area((left, y - 1, right, y + 1)) / 2
+    height = area((x - 1, top, x + 1, bottom)) / 2
+    if width < right - left - 2 or height < bottom - top - 2:
+        return False
+    # A disk leaves (1 - pi/4) of its box empty, equally distributed
+    # between corners. Measure missing paint from the central spans on
+    # each side so a fractional centre does not favour one quadrant.
+    empty = (1 - math.pi / 4) * width * height / 4
+    for l, r in ((left, x), (x, right)):
+        dx = area((l, y - 1, r, y + 1)) / 2
+        for t, b in ((top, y), (y, bottom)):
+            dy = area((x - 1, t, x + 1, b)) / 2
+            if dx * dy - area((l, t, r, b)) >= empty - 1:
+                return False
+    return True
 
 
 def app_rule(root, rows=None, plates=()):
@@ -448,8 +457,13 @@ def app_rule(root, rows=None, plates=()):
     width, height = right - left, bottom - top
     if abs(width - height) > 1:
         return None
-    outlined = any(all(abs(coord * size / 48 - pixel) <= 1
-                       for coord, pixel in zip(plate, bounds)) for plate in plates)
+    # Native drawings have no clipping and can resolve even short straight
+    # sides in source units. Main drawings require the final silhouette.
+    if size in SMALL:
+        outlined = any(all(abs(coord * size / 48 - pixel) <= 1
+                           for coord, pixel in zip(plate, bounds)) for plate in plates)
+    else:
+        outlined = rounded_plate(alpha, bounds)
     if not outlined and mask.histogram()[255] < width * height * .90:
         return None
     # A folded page has one cut corner. A plain plate has matching corners.
@@ -492,7 +506,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
 
     allowed = SMALL_ELEMENTS if size else ELEMENTS
 
-    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False, clips=()):
+    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False):
         nonlocal painted
         tag = element.tag.replace(SVG, "")
         if not element.tag.startswith(SVG) or tag not in allowed or (tag == "svg" and depth):
@@ -522,18 +536,6 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
         alpha *= opacity(element.get("opacity", 1))
         # A symbol paints only as the root of a use instance. Nested definitions stay inert.
         in_defs = in_defs or (tag in CONTAINERS and not (instance and tag == "symbol")) or tag in ("title", "desc")
-        if app and not in_defs and (clip := element.get("clip-path")):
-            target = by_id.get(clip.removeprefix("url(#").removesuffix(")"))
-            if target is not None and target.tag == SVG + "clipPath":
-                try:
-                    clip_matrix = multiply(m, parse_transform(target.get("transform"), small=False))
-                    contours = []
-                    for child in target:
-                        matrix = multiply(clip_matrix, parse_transform(child.get("transform"), small=False))
-                        contours.extend(app_contours(child, outline(child) or [], matrix))
-                    clips = (*clips, contours)
-                except ValueError as error:
-                    problems.append(f"profile: {name}: {error}")
         if tag in SHAPES and not in_defs:
             try:
                 subpaths = outline(element)
@@ -560,17 +562,13 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                     except ValueError:
                         problems.append(f"profile: {name}: invalid use position")
                         return
-                    walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True, clips)
+                    walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True)
             elif subpaths and any(s["parts"] for s in subpaths) and (paint["fill"] or paint["stroke"]):
                 painted = True
-                if app and paint["fill"] and alpha * opacity(style.get("fill-opacity", 1)) > FAINT:
-                    if clips:
-                        for shape in app_contours(element, subpaths, m):
-                            plates.extend(clipped_plates(shape, clips))
-                    else:
-                        for contour in subpaths:
-                            if plate := square_plate(contour["parts"], m):
-                                plates.append(plate)
+                if app and size and paint["fill"] and alpha * opacity(style.get("fill-opacity", 1)) > FAINT:
+                    for contour in subpaths:
+                        if plate := square_plate(contour["parts"], m):
+                            plates.append(plate)
                 if size:
                     problems.extend(edge_problems(subpaths, m, paint, size, name))
                 else:
@@ -585,7 +583,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                             extent[0], extent[1] = min(extent[0], x - grow), min(extent[1], y - grow)
                             extent[2], extent[3] = max(extent[2], x + grow), max(extent[3], y + grow)
         for child in element:
-            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clips=clips)
+            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references)
 
     plates = []
     extent = [math.inf, math.inf, -math.inf, -math.inf]

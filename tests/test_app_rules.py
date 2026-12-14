@@ -209,3 +209,32 @@ def test_nonlimiting_clip(body, expected, inset):
     errors = check_icons.check_drawing(data.decode(), 'demo.svg', 'demo', None, [], app=True)[0]
     assert bool(errors) == expected
     assert not errors or 'app tile' in errors[0]
+
+
+@pytest.mark.parametrize('clip', [
+    '<rect x="0" y="6" width="48" height="36"/>',
+    '<rect x="6" y="0" width="36" height="48"/>',
+    '<path d="M0 6H48V42H0Z"/>',
+    '<rect x="0" y="0" width="48" height="48" rx="10"/>',
+])
+def test_equivalent_render(clip):
+    body = ('<rect x="6" y="6" width="36" height="36" rx="15" fill="#1450C8"/>'
+            '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+    data = svg(f'<defs><clipPath id="demo-mask">{clip}</clipPath></defs>'
+               f'<g clip-path="url(#demo-mask)">{body}</g>')
+    assert check_icons.render(data.decode(), 256) == check_icons.render(svg(body).decode(), 256)
+    files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert len(errors) == 1 and 'app tile' in errors[0] and 'demo.svg' in errors[0]
+
+
+@pytest.mark.parametrize('x', [4, 5.5, 6.1, 7])
+def test_subpixel_main_plate(x):
+    for radius, expected in ((17.5, False), (17.4, True)):
+        data = svg(f'<rect x="{x}" y="{x}" width="35" height="35" rx="{radius}" fill="#1450C8"/>'
+                   '<circle cx="24" cy="24" r="5" fill="#FFFFFF"/>')
+        errors = check_icons.check_drawing(data.decode(), 'demo.svg', 'demo', None, [], app=True)[0]
+        assert bool(errors) == expected
+        assert not errors or 'app tile' in errors[0]
