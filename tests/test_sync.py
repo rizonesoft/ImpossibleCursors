@@ -624,6 +624,13 @@ def test_cross_device(tmp_path):
         try:
             journal = Path(git(root, 'rev-parse', '--absolute-git-dir').strip()) / 'brand-sync.json'
             assert root.stat().st_dev != journal.parent.stat().st_dev
+            hook = app / '.git/hooks/pre-commit'
+            hook.write_text('#!/bin/sh\nexit 1\n')
+            hook.chmod(0o755)
+            with pytest.raises(ValueError, match='commit failed'):
+                sync.apply(root, journal, head(root), {'draft.svg': (b'original', None)})
+            assert not git(root, 'status', '--short') and (root / 'draft.svg').read_bytes() == b'original'
+            hook.unlink()
             sync.apply(root, journal, head(root), {'draft.svg': (b'original', None)})
             assert not (root / 'draft.svg').exists() and not git(root, 'status', '--short')
         finally:
@@ -770,3 +777,83 @@ def test_old_slot_diagnostic(tmp_path):
     with pytest.raises(ValueError) as raised, sync.displaced(app, journal, plan, 'draft.svg') as (_, slot):
         raise ValueError('conflict')
     assert 'slot ' + slot.name + ' ' in str(raised.value)
+
+
+@pytest.mark.parametrize('move', [False, True])
+def test_transfer_interruption(tmp_path, monkeypatch, move):
+    from pathlib import Path
+
+    import sync
+
+    root = consumer(tmp_path / 'consumer', '1' * 40)
+    name = 'art/icon.svg'
+    commit_files(root, {name: 'original', 'art/keep': 'present'})
+    parent = head(root)
+    journal = root / '.git/brand-sync.json'
+    hook = root / '.git/hooks/pre-commit'
+    hook.write_text('#!/bin/sh\ngit add -A -- art\n')
+    hook.chmod(0o755)
+    changes = {name: (b'original', None)}
+
+    def interrupted(*args):
+        raise InterruptedError
+
+    def terminate_after_removal(fn):
+        def run(src, *args, **kwargs):
+            result = fn(src, *args, **kwargs)
+            if Path(src).name.startswith('.brand-retired-'):
+                raise InterruptedError
+            return result
+
+        return run
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sync, 'finish', interrupted)
+        for method in ('rename', 'unlink'):
+            patch.setattr(os, method, terminate_after_removal(getattr(os, method)))
+        with pytest.raises(InterruptedError):
+            sync.apply(root, journal, parent, changes)
+    (private,) = journal.parent.glob('brand-retired-*')
+    assert private.read_bytes() == b'original'
+    if move:
+        (root / 'art').rename(root / 'renamed')
+        with pytest.raises(ValueError) as exc:
+            sync.finish(root, journal)
+        assert str(private) in str(exc.value)
+        (root / 'renamed').rename(root / 'art')
+    sync.finish(root, journal)
+    assert not git(root, 'status', '--short')
+    sync.apply(root, journal, parent, changes)
+    assert git(root, 'ls-tree', '-r', '--name-only', 'HEAD', 'art') == 'art/keep\n'
+    assert not git(root, 'status', '--short')
+
+
+def test_old_interrupted_transfer(tmp_path):
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    name = 'art/icon.svg'
+    commit_files(root, {name: 'original'})
+    journal = root / '.git/brand-sync.json'
+    plan = {
+        'parent': head(root),
+        'paths': {name: None},
+        'adjacent': True,
+        'private': True,
+        'parents': {name: sync.identity(root / 'art')},
+        'nonce': 'a' * 32,
+    }
+    journal.write_text(json.dumps(plan))
+    os.link(journal, journal.parent / 'index.lock')
+    os.link(journal, journal.with_suffix('.ready'))
+    slot = journal.parent / sync.slot_name(plan, name)
+    slot.write_bytes(b'original')
+    old = root / 'art/.reconcile-old/asset'
+    old.parent.mkdir()
+    (root / name).rename(old)
+    with pytest.raises(ValueError, match='reconcile-old'):
+        sync.finish(root, journal)
+    assert journal.exists() and old.read_bytes() == b'original'
+    old.rename(tmp_path / 'preserved')
+    sync.finish(root, journal)
+    assert not git(root, 'status', '--short')

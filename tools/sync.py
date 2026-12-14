@@ -1,5 +1,6 @@
 """Validate a pinned pack and retire proven consumer duplicates in a single commit."""
 
+import errno
 import fcntl
 import os
 import shutil
@@ -64,14 +65,40 @@ def displaced(root, journal, pending, name):
             yield target, slot
             render.verify_parent(path, target, root)
     except (ValueError, OSError) as exc:
+        private = journal.parent / slot_name(pending, name)
+        if pending.get('private') and private.exists():
+            leaf = str(private)
         raise ValueError(f'{name}: inspect recovery slot {leaf} and original directory: {exc}') from exc
+
+
+def release_slot(slot, expected):
+    # The unpredictable journal-owned name is already the quarantine.
+    # A second rename into an unrecorded temporary file would lose ownership.
+    if reconcile.read(slot.parent, slot.name) != expected:
+        raise ValueError(f'changed recovery file: {slot.name}')
+    slot.unlink()
+
+
+def restore_copy(private, target, data):
+    try:
+        os.link(private, target)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        # No named worktree temporary can escape into a staging hook.
+        fd = os.open(target.parent, os.O_TMPFILE | os.O_RDWR, 0o600)
+        with os.fdopen(fd, 'wb') as file:
+            file.write(data)
+            file.flush()
+            os.fchmod(fd, private.stat().st_mode & 0o777)
+            os.link(f'/proc/self/fd/{fd}', target.name, dst_dir_fd=int(target.parent.name))
 
 
 def secure_original(journal, pending, name, slot, old):
     # Persist the verified bytes outside the worktree before any hook can stage them.
     private = journal.parent / slot_name(pending, name)
     reconcile.publish(private, old, mode=slot.stat().st_mode & 0o777)
-    reconcile.publish(slot, None, old)
+    release_slot(slot, old)
 
 
 def recover_slot(root, journal, pending, name, before, published):
@@ -81,13 +108,19 @@ def recover_slot(root, journal, pending, name, before, published):
             reconcile.publish(private, None, before)
         return
     with displaced(root, journal, pending, name) as (target, slot):
+        if pending.get('private') and not pending.get('direct'):
+            for folder in target.parent.glob('.reconcile-*'):
+                if folder.is_dir() and not folder.is_symlink() and (folder / 'asset').is_file():
+                    raise ValueError(
+                        f'preserve older interrupted file {Path(name).parent / folder.name / "asset"} outside the checkout before retrying'
+                    )
         original = reconcile.read(slot.parent, slot.name)
         live = None if published else reconcile.read(target.parent, target.name)
         if pending.get('private') and private.exists():
             if reconcile.read(private.parent, private.name) != before:
                 raise ValueError(f'conflict: inspect {private}')
             if original is None and live is None:
-                reconcile.publish(target, before, mode=private.stat().st_mode & 0o777)
+                restore_copy(private, target, before)
             elif live is not None:
                 print(f'kept concurrent edit: {name}', file=sys.stderr)
             reconcile.publish(private, None, before)
@@ -113,7 +146,7 @@ def recover_slot(root, journal, pending, name, before, published):
         if not published and live is None:
             reconcile.rename_atomic(slot, target, reconcile.RENAME_NOREPLACE)
         elif original == before:
-            reconcile.publish(slot, None, before)
+            release_slot(slot, before)
             if not published:
                 print(f'kept concurrent edit: {name}', file=sys.stderr)
         else:
@@ -199,6 +232,7 @@ def apply(root, journal, base, changes):
     pending = {
         'adjacent': True,
         'private': True,
+        'direct': True,
         'parents': {name: identity((root / name).parent) for name in paths},
         'nonce': os.urandom(16).hex(),
         'parent': base,
