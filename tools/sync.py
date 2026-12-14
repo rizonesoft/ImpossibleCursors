@@ -2,7 +2,9 @@
 
 import fcntl
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import brand_run
@@ -19,7 +21,7 @@ PIN = 'brand.json'
 
 
 def blob(root, ref, name):
-    return brand_run.git(root, 'cat-file', 'blob', f'{ref}:{name}', optional=True)
+    return brand_run.git(root, 'cat-file', '--filters', f'{ref}:{name}', optional=True)
 
 
 def head(root):
@@ -45,7 +47,12 @@ def finish(root, journal):
     base = brand_run.commit(pending['parent'])
     planned = pending['paths']
     current = head(root)
-    if current == base:
+    ready = journal.with_suffix('.ready')
+    if not ready.exists():
+        pass  # The index was never locked and checked, or recovery already finished.
+    elif not ready.samefile(journal):
+        raise ValueError('unexpected sync recovery marker')
+    elif current == base:
         for name, digest in planned.items():
             before = blob(root, base, name)
             live = reconcile.read(root, name)
@@ -67,32 +74,75 @@ def finish(root, journal):
             or any(state(blob(root, current, p)) != d for p, d in planned.items())
         ):
             raise ValueError(f'unexpected sync commit, inspect {journal} and {current}')
+        # Merge the committed paths into the original index. The same merge
+        # also recovers a commit interrupted before index publication.
+        if brand_run.git(
+            root, '--literal-pathspecs', 'diff', '--cached', '--name-only', current, '--', *planned
+        ):
+            index = journal.parent / 'index'
+            if not journal.samefile(journal.parent / 'index.lock'):
+                raise ValueError('lost sync index lock')
+            with tempfile.TemporaryDirectory(dir=journal.parent) as temp:
+                copy = Path(temp) / 'index'
+                shutil.copy2(index, copy)
+                brand_run.git(root, 'read-tree', '-i', '-m', base, current, index=copy)
+                os.replace(copy, index)
+    ready.unlink(missing_ok=True)
+    lock = journal.parent / 'index.lock'
+    if lock.exists() and lock.samefile(journal):
+        lock.unlink()
     reconcile.publish(journal, None, raw)
+
+
+def checkout(root, name, data):
+    if data is None:
+        return None
+    oid = brand_run.git(root, 'hash-object', '-w', '--path=' + name, '--stdin', data=data).decode().strip()
+    return brand_run.git(root, 'cat-file', '--filters', '--path=' + name, oid)
 
 
 def apply(root, journal, base, changes):
     if not changes:
         return
     paths = list(changes)
-    if (
-        head(root) != base
-        or brand_run.git(root, '--literal-pathspecs', 'diff', '--cached', '--name-only', base, '--', *paths)
-        or brand_run.git(root, '--literal-pathspecs', 'diff', '--name-only', '--', *paths)
-    ):
-        raise ValueError('dirty or staged sync paths')
-    for name, (old, _) in changes.items():
-        if old != blob(root, base, name) or old != reconcile.read(root, name):
-            raise ValueError(f'uncommitted sync path: {name}')
+    changes = {name: (old, checkout(root, name, new)) for name, (old, new) in changes.items()}
     pending = {'parent': base, 'paths': {name: state(new) for name, (_, new) in changes.items()}}
-    reconcile.publish(journal, encode(pending))
+    raw = encode(pending)
+    reconcile.publish(journal, raw)
     try:
-        for name, (old, new) in changes.items():
-            replace(root, name, old, new)
-        if head(root) != base or any(reconcile.read(root, p) != v for p, (_, v) in changes.items()):
-            raise ValueError('consumer changed during sync')
-        brand_run.git(
-            root, '--literal-pathspecs', 'commit', '--only', '-m', 'Sync Brand ' + ROOT.name, '--', *paths
-        )
+        os.link(journal, journal.parent / 'index.lock')
+    except OSError:
+        reconcile.publish(journal, None, raw)
+        raise
+    try:
+        if (
+            head(root) != base
+            or brand_run.git(root, '--literal-pathspecs', 'diff', '--cached', '--name-only', base, '--', *paths)
+            or brand_run.git(root, '--literal-pathspecs', 'diff', '--name-only', '--', *paths)
+        ):
+            raise ValueError('dirty or staged sync paths')
+        for name, (old, _) in changes.items():
+            if old != blob(root, base, name) or old != reconcile.read(root, name):
+                raise ValueError(f'uncommitted sync path: {name}')
+        with tempfile.TemporaryDirectory(dir=journal.parent) as temp:
+            copy = Path(temp) / 'index'
+            shutil.copy2(journal.parent / 'index', copy)
+            os.link(journal, journal.with_suffix('.ready'))
+            for name, (old, new) in changes.items():
+                replace(root, name, old, new)
+            if head(root) != base or any(reconcile.read(root, p) != v for p, (_, v) in changes.items()):
+                raise ValueError('consumer changed during sync')
+            brand_run.git(
+                root,
+                '--literal-pathspecs',
+                'commit',
+                '--only',
+                '-m',
+                'Sync Brand ' + ROOT.name,
+                '--',
+                *paths,
+                index=copy,
+            )
     finally:
         finish(root, journal)
     if head(root) == base:
@@ -203,6 +253,8 @@ def run(args):
         brand_run.launch(sys.argv[1:])
     if reconcile.read(ROOT, 'tools/brand-revision') != f'{revision}\n'.encode():
         raise ValueError('wrong archive revision')
+    if args.command == 'check':
+        return process(root, args, revision, system)
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)

@@ -13,7 +13,7 @@ from pathlib import Path
 REMOTE = 'https://github.com/rizonesoft/ImpossibleBrand.git'
 
 
-def git(repo, *args, optional=False):
+def git(repo, *args, optional=False, index=None, data=None):
     env = {
         k: v
         for k, v in os.environ.items()
@@ -33,16 +33,25 @@ def git(repo, *args, optional=False):
         ]
     }
     env.update(GIT_NO_REPLACE_OBJECTS='1', GIT_NO_LAZY_FETCH='1', GIT_TERMINAL_PROMPT='0')
+    if index:
+        env['GIT_INDEX_FILE'] = str(index)
+    if 'commit' in args and '--only' in args:
+        import render
+
+        try:
+            return render.supervised(['git', '-C', str(repo), *args], b'', 120, env=env)
+        except (subprocess.TimeoutExpired, ValueError) as error:
+            raise ValueError('Brand git commit failed') from error
     proc = subprocess.Popen(
         ['git', '-C', repo, *args],
         env=env,
-        stdin=subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL if data is None else subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
     try:
-        data = proc.communicate(timeout=90)[0]
+        data = proc.communicate(input=data, timeout=90)[0]
     except BaseException as exc:
         if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGKILL)
@@ -94,26 +103,50 @@ def resolve(root, revision):
             api = runpy.run_path(str(module))
         return api['install'](root, revision, repo, git)
 
+    main = 'refs/remotes/origin/main'
+
+    def available(repo):
+        return (
+            git(repo, 'cat-file', '-t', revision, optional=True) == b'commit\n'
+            and git(repo, 'merge-base', '--is-ancestor', revision, main, optional=True) is not None
+        )
+
+    def canonical(repo):
+        url = git(repo, 'config', '--get', 'remote.origin.url', optional=True) or b''
+        return re.fullmatch(
+            rb'(https://github.com/|git@github.com:|ssh://git@github.com/)rizonesoft/ImpossibleBrand(\.git)?/?',
+            url.strip(),
+            re.IGNORECASE,
+        )
+
     for name in ('Brand', 'ImpossibleBrand'):
         repo = root.parent / name
-        if not (repo / '.git').exists() or git(repo, 'cat-file', '-t', revision, optional=True) != b'commit\n':
-            continue
-        main = 'refs/remotes/origin/main'
-        if git(repo, 'show-ref', '--verify', main, optional=True) is None:
-            main = 'refs/heads/main'
-        if git(repo, 'merge-base', '--is-ancestor', revision, main, optional=True) is not None:
+        if (repo / '.git').exists() and canonical(repo) and available(repo):
             return install(repo)
-    with tempfile.TemporaryDirectory() as tmp:
-        git(tmp, 'init', '-q', '--bare')
+    cache = root / 'build/brand-history.git'
+    if cache.resolve() != cache:
+        raise ValueError('unsafe Brand history cache')
+    if cache.exists():
+        if not canonical(cache):
+            raise ValueError('unexpected Brand history cache')
+        if available(cache):
+            return install(cache)
+    with tempfile.TemporaryDirectory(dir=root) as scratch:
+        repo = cache
+        if not cache.exists():
+            repo = Path(scratch) / 'history'
+            git(scratch, 'init', '-q', '--bare', str(repo))
+            git(repo, 'remote', 'add', 'origin', REMOTE)
         depth = 1
         while True:
-            git(tmp, 'fetch', '--quiet', '--no-tags', f'--depth={depth}', REMOTE, 'refs/heads/main')
-            if (
-                git(tmp, 'cat-file', '-t', revision, optional=True) == b'commit\n'
-                and git(tmp, 'merge-base', '--is-ancestor', revision, 'FETCH_HEAD', optional=True) is not None
-            ):
-                return install(tmp)
-            if not (Path(tmp) / 'shallow').exists() or depth >= 1048576:
+            git(repo, 'fetch', '--quiet', '--no-tags', f'--depth={depth}', REMOTE, 'refs/heads/main:' + main)
+            if available(repo):
+                if not cache.exists():
+                    cache.parent.mkdir(exist_ok=True)
+                    os.rename(repo, cache)
+                    repo = cache
+                return install(repo)
+            if not (repo / 'shallow').exists() or depth >= 1048576:
                 raise ValueError('expected Brand commit on main')
             depth *= 8
 

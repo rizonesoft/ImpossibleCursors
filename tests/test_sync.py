@@ -78,6 +78,8 @@ def history(tmp_path_factory):
     target = head(brand)
     commit_files(brand, {'pack/manifest.json': '{}'})
     broken = head(brand)
+    git(brand, 'remote', 'add', 'origin', 'https://github.com/rizonesoft/ImpossibleBrand.git')
+    git(brand, 'update-ref', 'refs/remotes/origin/main', broken)
     (brand / 'tools/icon_engine.py').write_text('raise RuntimeError("dirty")')
     return brand, first, target, broken
 
@@ -213,6 +215,7 @@ def test_transport(history, tmp_path):
         cache = program / 'build/brand' / revision
         assert (cache / 'tools/brand-revision').read_text().strip() == revision
         assert (cache / 'palette.json').read_text() == git(remote, 'show', revision + ':palette.json')
+        invoke(program, 'draft', 'offline', '--needed-by', 'T1')
     bad = consumer(tmp_path / 'side', side)
     (tmp_path / 'ImpossibleBrand').symlink_to(remote)
     invoke(bad, 'draft', 'printer', '--needed-by', 'T1', env=env, error='main')
@@ -279,7 +282,11 @@ def test_commit_boundary(tmp_path, stop):
     parent = head(app)
     if stop in ('refuse', 'edit'):
         hook = app / '.git/hooks/pre-commit'
-        hook.write_text('#!/bin/sh\n' + ('echo edit >draft.svg\n' if stop == 'edit' else '') + 'exit 1\n')
+        hook.write_text(
+            '#!/bin/sh\necho fix-the-art >&2\n'
+            + ('echo edit >draft.svg\n' if stop == 'edit' else '')
+            + 'exit 1\n'
+        )
         hook.chmod(0o755)
     script = """
 import os,sys
@@ -313,7 +320,7 @@ if sync.head(root)==sys.argv[3]:
 
     code, _, err = run(stop)
     if stop in ('refuse', 'edit'):
-        assert code and 'failed' in err and head(app) == parent
+        assert code and 'failed' in err and 'fix-the-art' in err and head(app) == parent
         assert (app / 'draft.svg').read_text() == ('edit\n' if stop == 'edit' else 'original')
         assert (app / 'brand.json').read_text() == git(app, 'show', 'HEAD:brand.json')
         hook.unlink()
@@ -397,3 +404,121 @@ def test_pin_save_during_check(app, history, monkeypatch):
     with pytest.raises(ValueError, match='changed'):
         sync.process(app, argparse.Namespace(command='check', requests=None), history[1], False)
     assert (app / 'brand.json').read_bytes() == b'changed'
+
+
+def test_fork(history, tmp_path):
+    brand, first, _, _ = history
+    fork = tmp_path / 'Brand'
+    git(tmp_path, 'clone', '-q', '--shared', brand, fork)
+    app = consumer(tmp_path / 'app', first)
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1', error='fetch failed')
+    assert not (app / 'brand-drafts').exists()
+
+
+def test_crlf(tmp_path):
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(
+        root,
+        {
+            '.gitattributes': '*.json text eol=crlf\n',
+            'brand.json': '{"commit":"' + '1' * 40 + '","requests":[]}\n',
+        },
+    )
+    git(tmp_path, 'clone', '-q', root, tmp_path / 'crlf')
+    root = tmp_path / 'crlf'
+    file = root / 'brand.json'
+    assert b'\r\n' in file.read_bytes()
+    assert not git(root, 'status', '--short')
+    original = file.read_bytes()
+    sync.apply(
+        root,
+        root / '.git/brand-sync.json',
+        head(root),
+        {'brand.json': (original, original.replace(b'1', b'2'))},
+    )
+    assert b'\r\n' in file.read_bytes() and not git(root, 'status', '--short')
+
+
+def test_stage_race(tmp_path, monkeypatch):
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    before = head(root)
+    pin = root / 'brand.json'
+    original = pin.read_bytes()
+    saved = sync.replace
+
+    def race(*args):
+        pin.write_bytes(b'staged only')
+        code, _, _ = run_tree(['git', 'add', 'brand.json'], cwd=root, env=os.environ | GIT_ENV)
+        pin.write_bytes(original)
+        assert code, 'a second Git client entered during publication'
+        saved(*args)
+
+    monkeypatch.setattr(sync, 'replace', race)
+    sync.apply(
+        root, root / '.git/brand-sync.json', before, {'brand.json': (original, original.replace(b'1', b'2'))}
+    )
+
+
+def test_archive_buffers(history, monkeypatch):
+    import tracemalloc
+
+    import brand_run
+    import pinned
+
+    repo, _, target, _ = history
+    tracemalloc.start()
+    try:
+        pinned.unpack(repo, target, brand_run.git)
+        assert tracemalloc.get_traced_memory()[1] < 24 * 1024 * 1024
+    finally:
+        tracemalloc.stop()
+
+
+def test_commit_hook(app, history):
+    hook = app / '.git/hooks/pre-commit'
+    hook.write_text('#!/bin/sh\ntimeout 60 python3 brand_run.py check || exit 1\necho checked >.git/checked\n')
+    hook.chmod(0o755)
+    invoke(app, 'sync', history[2])
+    assert (app / '.git/checked').is_file()
+
+
+def test_cancel_during_commit(app, history):
+    import time
+
+    before = head(app)
+    hook = app / '.git/hooks/pre-commit'
+    hook.write_text("""#!/bin/sh
+touch .git/started
+kill -KILL "$(cat .git/launcher)"
+sleep 1
+touch .git/escaped
+""")
+    hook.chmod(0o755)
+    code, _, err = run_tree(
+        ['sh', '-c', 'echo $$ >.git/launcher && exec python3 brand_run.py sync "$1"', 'sh', history[2]],
+        cwd=app,
+        env=os.environ | GIT_ENV | {'GIT_ALLOW_PROTOCOL': 'file'},
+        timeout=150,
+    )
+    assert code == -9 and (app / '.git/started').exists(), err
+    time.sleep(1.2)
+    assert not (app / '.git/escaped').exists() and head(app) == before
+    hook.unlink()
+    invoke(app, 'sync', history[2])
+    assert git(app, 'rev-parse', 'HEAD^').strip() == before
+    assert not git(app, 'status', '--short')
+
+
+def test_no_restore_before_publication(tmp_path):
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(root, {'draft.svg': 'original'})
+    (root / 'draft.svg').unlink()
+    with pytest.raises(ValueError, match='dirty'):
+        sync.apply(root, root / '.git/brand-sync.json', head(root), {'draft.svg': (b'original', None)})
+    assert not (root / 'draft.svg').exists()

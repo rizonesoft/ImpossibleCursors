@@ -69,7 +69,7 @@ def destination(path, theme):
     return path
 
 
-def supervised(command, source, timeout):
+def supervised(command, source, timeout, *, env=None):
     """A Linux group leader watches both the caller and the converter, even on SIGKILL."""
     with (tempfile.TemporaryFile() as stream, tempfile.TemporaryFile() as output,
           tempfile.TemporaryFile() as result):
@@ -84,7 +84,7 @@ def supervised(command, source, timeout):
         if leader == 0:
             try:
                 os.setsid()
-                child = subprocess.Popen(command, stdin=stream, stdout=output)
+                child = subprocess.Popen(command, stdin=stream, stdout=output, env=env)
                 poll = select.poll()
                 poll.register(parent, select.POLLIN)
                 done = os.pidfd_open(child.pid)
