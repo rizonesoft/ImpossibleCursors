@@ -475,7 +475,7 @@ def independent_note(token):
     def artwork(phrase, *, explicit=False):
         # Parse each entire subject. No unaccounted prefix can be an
         # instruction that ends with an asset name.
-        modifier = (r"(?:the|our|only|all|these|this|new|custom|original|app|application|desktop|window|"
+        modifier = (r"(?:\w+(?:-\w+)+|the|our|only|all|these|this|new|custom|original|app|application|desktop|window|"
                     r"startup|splash|system|visual|program|product|software|interface|ui|ux|icon|"
                     r"menu|screen|background|launch|branding|default|mobile|web|site|project|"
                     r"watercolou?r|ink|oil|charcoal|pencil|acrylic|digital|vector|pastel|gouache|"
@@ -499,12 +499,16 @@ def independent_note(token):
     if words.intersection({"processing", "handling", "intake", "deliveries", "material", "items", "until"}):
         return False
     copyright_mark = r"(?:copyright )?(?:©|\(c\)|copyright)(?: \d{4}(?:-\d{4})?)?"
-    if re.fullmatch(rf"(?:[\w &,-]+ )?{copyright_mark} {author}", text):
-        return True
-    if re.fullmatch(rf"(?:credit(?:s)? to|thanks to) {author} for [\w &,-]+", text):
-        return True
-    if re.fullmatch(rf"[\w &,-]+(?: courtesy of | thanks to | credit(?:s)?[: ]+){author}", text):
-        return True
+    copyright_note = re.fullmatch(rf"(?:([\w &,-]+) )?{copyright_mark} {author}", text)
+    if copyright_note:
+        return copyright_note[1] is None or artwork(copyright_note[1])
+    for form in (
+        rf"(?:credit(?:s)? to|thanks to) {author} for ([\w &,-]+)",
+        rf"([\w &,-]+)(?: courtesy of | thanks to | credit(?:s)?[: ]+){author}",
+    ):
+        credit = re.fullmatch(form, text)
+        if credit:
+            return artwork(credit[1])
     label = re.fullmatch(rf"([\w &,-]+): {author}", text)
     if label:
         return artwork(label[1], explicit=True)
@@ -524,7 +528,8 @@ def independent_note(token):
 
 def local_step(clause):
     """Accept one local action with an optional scheduling phrase."""
-    clause = re.sub(r" (?:(?:on|each|every|on each|on every) )?(?:monday|tuesday|wednesday|thursday|"
+    clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
+                    r"two|three|four|five|six|seven|eight|nine|ten|\d+) )?)(?:monday|tuesday|wednesday|thursday|"
                     r"friday|saturday|sunday|weekday|weekend|day|week|month|hour|night)s?$", "", clause)
     clause = re.sub(r" (?:hourly|daily|nightly|weekly|monthly|regularly|periodically)$", "", clause)
     clause = re.sub(r" (?:before|after|on|at|during|prior to|following|for) (?:the |a |each |every )?"

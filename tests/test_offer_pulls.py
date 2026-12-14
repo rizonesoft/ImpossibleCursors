@@ -794,3 +794,24 @@ def test_command_cannot_modify_a_credit(verb, asset):
 def test_materials_provenance_and_calendar(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('prefix', ['Quarantine icons', 'Postpone deliveries', 'Filter artwork'])
+@pytest.mark.parametrize('form', ['courtesy of Impossible Brand.', 'thanks to Impossible Brand.',
+                                  '© Impossible Brand.', 'credit: Impossible Brand.'])
+def test_all_credit_forms_require_subjects(prefix, form):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + prefix + ' ' + form).encode())
+
+
+@pytest.mark.parametrize('note', [
+    'High-resolution icons by Impossible Brand.',
+    'Full-color portraits by Impossible Brand.',
+    'Low-poly renders courtesy of Impossible Brand.',
+    'Run the tests every other Friday.',
+    'Run the tests every second Monday.',
+    'Run the tests every two weeks.',
+])
+def test_compound_modifiers_and_intervals(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
