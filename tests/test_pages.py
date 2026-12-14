@@ -50,7 +50,7 @@ def handoff(workflow):
     options = ["-e"] if shell is None else ["--noprofile", "--norc", "-eo", "pipefail"]
     assert wait["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert 0 < wait["timeout-minutes"] <= 2
-    return names, options, wait["run"]
+    return names, options, wait["run"], wait["timeout-minutes"] * 60
 
 
 def test_original_collision():
@@ -86,8 +86,8 @@ esac
 
 @pytest.mark.parametrize("mode", ["delayed", "missing", "duplicate", "refused"])
 def test_retry(tmp_path, mode):
-    names, options, script = handoff(yaml.safe_load(PAGES.read_bytes()))
-    for name, body in [("gh", GH), ("sleep", '#!/bin/bash\necho "$1" >> sleeps\n')]:
+    names, options, script, deadline = handoff(yaml.safe_load(PAGES.read_bytes()))
+    for name, body in [("gh", GH), ("sleep", '#!/bin/bash\necho "$*" >> sleeps\n')]:
         tool = tmp_path / name
         tool.write_text(body)
         tool.chmod(0o755)
@@ -123,3 +123,7 @@ def test_retry(tmp_path, mode):
         else:
             assert status != 0
             assert f"attempt {attempt}" in err
+            delays = [float(value) for value in (work / "sleeps").read_text().splitlines()]
+            assert count - 1 <= len(delays) <= count
+            assert all(delay > 0 for delay in delays)
+            assert sum(delays) < deadline
