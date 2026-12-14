@@ -15,7 +15,7 @@
     "identity/wordmark-dark-bg.png": "resources/brand/wordmark-dark-bg.png",
     "identity/wordmark-light-bg.png": "resources/brand/wordmark-light-bg.png"
   },
-  "local_only": ["CREDITS.md", "cursors/names.json", "cursors/mac", "cursors/windows-11"],
+  "local_only": ["CREDITS.md", "cursors/names.json", "cursors/themes.json", "cursors/mac", "cursors/windows-11"],
   "derived": {
     "resources/logo.svg": "resources/brand/logo.svg",
     "gh-pages/logo.svg": "resources/brand/logo.svg"

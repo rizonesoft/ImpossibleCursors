@@ -4,13 +4,15 @@ import csv
 import hashlib
 import io
 import json
-from pathlib import Path
 import struct
-from pack import publish
-from xcursor import scale
+from pathlib import Path
 from time import perf_counter
 
+from pack_inputs import CURSOR_ALIASES
 from PIL import Image, ImageChops, ImageDraw
+from xcursor import scale
+
+from pack import publish
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = (24, 32, 48, 64, 96)
@@ -48,7 +50,7 @@ def inspect(root, theme, destination):
     names = json.loads((base / 'names.json').read_bytes())
     # Fingerprint of the reviewed mapping at 7fb01f6, also usable from a source archive.
     mapping = hashlib.sha256((base / 'names.json').read_bytes()).hexdigest()
-    require(mapping == '790557d45e979b3b67bd310dd89e44e03b70a6f0fb7dab05fa0bd2eac1f50f05',
+    require(mapping == CURSOR_ALIASES,
             'cursor alias map changed')
     folder = base / theme
     info = json.loads((folder / 'src/hotspots.json').read_bytes())

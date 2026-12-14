@@ -137,6 +137,10 @@ def small(tmp_path):
         (root / f).parent.mkdir(exist_ok=True)
         shutil.copy(ROOT / f, root / f)
     (root / 'cursors/names.json').write_text('{"arrow":"wait"}')
+    registry = read(ROOT / 'cursors/themes.json')
+    registry['themes'].append({'name': 'extra', 'source': 'hand-authored', 'folder': 'cursors/extra/xcursor', 'licence': 'LICENSE'})
+    registry['names_sha256'] = hashlib.sha256((root / 'cursors/names.json').read_bytes()).hexdigest()
+    (root / 'cursors/themes.json').write_text(json.dumps(registry))
     (root / 'design').mkdir()
     approved = ['icons/apps/notepad.svg', 'icons/apps/notepad.16.svg', 'icons/apps/notepad.24.svg']
     (root / 'design/apps.json').write_text(json.dumps({'files': approved}))
@@ -192,7 +196,10 @@ def test_recovery(small, monkeypatch):
     run(small, sys.executable, 'tools/pack.py', 'check', ok=False)
     run(small, sys.executable, 'tools/pack.py', 'build')
     assert all(p.read_bytes() == content for p, content in expected.items())
-    assert read(small / 'pack/manifest.json')['defaults']['cursor_theme'] == 'extra'
+    manifest = read(small / 'pack/manifest.json')
+    assert manifest['defaults']['cursor_theme'] == 'extra'
+    assert {'name': 'extra', 'folder': 'cursors/extra/xcursor', 'licence': 'LICENSE', 'status': 'hand-authored'} in manifest['themes']
+    assert [a['source'] for a in manifest['assets'] if a.get('theme') == 'extra'] == ['cursors/extra/xcursor/arrow']
     run(small, sys.executable, 'tools/pack.py', 'check')
 
 
@@ -498,3 +505,18 @@ def test_displaced_progress_loop(tmp_path):
     shutil.copytree(ROOT / folder.parent / 'xcursor', tmp_path / folder.parent / 'xcursor')
     with pytest.raises(AssertionError, match='progress tip'):
         check_loop_art(tmp_path / folder.parent)
+
+
+def test_cursor_destination_collision(small):
+    path = small / 'cursors/themes.json'
+    registry = read(path)
+    next(t for t in registry['themes'] if t['name'] == 'mac')['folder'] = 'cursors'
+    path.write_text(json.dumps(registry))
+
+    def snapshot():
+        return {p.relative_to(small): p.read_bytes() for folder in ('cursors', 'pack')
+                for p in (small / folder).rglob('*') if p.is_file()}
+
+    before = snapshot()
+    assert b'mac' in run(small, sys.executable, 'tools/pack.py', 'build', ok=False)
+    assert before == snapshot()

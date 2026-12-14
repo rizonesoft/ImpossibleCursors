@@ -1,23 +1,41 @@
 """Check Brand sources and the shipped pack against the local OS pin."""
 import argparse
+import hashlib
+import json
 import runpy
 import subprocess
-import tempfile
 import sys
+import tempfile
 from pathlib import Path
 
 import palette
 import validate
+from pack_inputs import CURSOR_ALIASES
+from pack_inputs import INPUTS as PACK_INPUTS
 from validate import drawing
 
 import contract
-from pack_inputs import INPUTS as PACK_INPUTS
 
 INPUTS = (*PACK_INPUTS, "docs/icons.md", "parts", "tools/*.py", "tools/gallery.*", "site")
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS = (ValueError, OSError, TypeError, KeyError, AttributeError, contract.ContractError,
           subprocess.CalledProcessError, RecursionError)
+
+
+def cursor_names(root, spec):
+    """Check contract coverage independently of the generated manifest and registry."""
+    data = (root / 'cursors/names.json').read_bytes()
+    names = json.loads(data)
+    if not isinstance(names, dict):
+        raise TypeError('invalid cursors/names.json')
+    missing = {item['name'] for item in spec['cursors']['files']} - names.keys()
+    if missing:
+        raise ValueError(f'cursors/names.json: missing contract cursor names {sorted(missing)}')
+    # Reviewed at 7fb01f6, independently of the editable theme catalogue.
+    if hashlib.sha256(data).hexdigest() != CURSOR_ALIASES:
+        raise ValueError('cursors/names.json: cursor alias map changed')
+    return names
 
 
 def missing(spec, manifest):
@@ -49,6 +67,10 @@ def verify(root, snapshot, *, website=False, required=None):
 
     spec, pin = snapshot
     errors = []
+    try:
+        cursor_names(root, spec)
+    except ERRORS as error:
+        errors.append(f'cursors: {error}')
     try:
         if (root / 'palette.json').is_symlink():
             raise ValueError('linked palette.json')
@@ -147,14 +169,14 @@ def materialize(root, target):
 
 def staged(root=ROOT):
     try:
-        diff = subprocess.run(['git', '--no-replace-objects', 'diff', '--cached', '--quiet', '--no-renames', '--', *INPUTS], cwd=root)
+        diff = subprocess.run(['git', '--no-replace-objects', 'diff', '--cached', '--quiet', '--no-renames', '--', *INPUTS], cwd=root, check=False)
         if diff.returncode != 1:
             diff.check_returncode()
             return 0
         with tempfile.TemporaryDirectory(prefix='brand-index-') as folder:
             materialize(root, Path(folder))
             # Import the same rule modules the commit will contain.
-            return subprocess.run([sys.executable, '-B', 'tools/check.py'], cwd=folder).returncode
+            return subprocess.run([sys.executable, '-B', 'tools/check.py'], cwd=folder, check=False).returncode
     except ERRORS as error:
         print(f'staged snapshot: {error}', file=sys.stderr)
         return 1

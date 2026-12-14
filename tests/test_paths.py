@@ -80,7 +80,7 @@ def test_notice():
     from reconcile_paths import PathMap
     paths = PathMap.load(MAP)
     assert paths.to_os('CREDITS.md') is None
-    assert paths.local_only == {'CREDITS.md', 'cursors/mac', 'cursors/windows-11', 'cursors/names.json'}
+    assert paths.local_only == {'CREDITS.md', 'cursors/mac', 'cursors/windows-11', 'cursors/names.json', 'cursors/themes.json'}
     assert paths.protected == {'cursors/COPYING'}
     notice = paths.to_brand('resources/cursors/COPYING')
     assert notice == 'cursors/COPYING'
@@ -152,7 +152,7 @@ def test_new_pair_keeps_seed_coverage():
 def test_current_boundaries():
     from reconcile_paths import PathMap
     paths = PathMap.load(MAP)
-    for name in ('cursors/names.json', 'cursors/windows-11/new', 'cursors/mac/new'):
+    for name in ('cursors/names.json', 'cursors/themes.json', 'cursors/windows-11/new', 'cursors/mac/new'):
         assert paths.to_os(name) is None
         with pytest.raises(ValueError):
             paths.to_brand('resources/' + name)

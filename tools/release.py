@@ -22,9 +22,11 @@ def verify_archive(commit, main, required=None):
     # Only ancestors of the last subset commit may use the original schema 1 inventory.
     last_subset = 'af7c950bb7df5cd99cf09cdf842ed39026b303e9'
     last_uncategorized = '74103e422c41ce8cadf31d3ac74b7d345d52cb1f'
+    last_without_themes = '5f3abbb2455ade10351a0df68513113157485da1'
     descendants = git('rev-list', '--ancestry-path', f'{commit}..{main}').decode().splitlines()
     subset = commit == last_subset or last_subset in descendants
     before_categories = commit == last_uncategorized or last_uncategorized in descendants
+    before_themes = commit == last_without_themes or last_without_themes in descendants
     extra = [] if subset else ['icons', 'identity', 'contract', 'pack/identity.json',
                                'design/apps.json', 'design/system-icons.json']
     with tempfile.TemporaryDirectory() as directory:
@@ -35,7 +37,7 @@ def verify_archive(commit, main, required=None):
             if any(not (entry.isfile() or entry.isdir()) for entry in files):
                 raise ValueError('release assets must be regular files')
             files.extractall(directory, filter='data')
-        pack(Path(directory), subset=subset, before_categories=before_categories)
+        pack(Path(directory), subset=subset, before_categories=before_categories, before_themes=before_themes)
         if required:
             assets = read(Path(directory) / 'pack/manifest.json')['assets']
             if not any((a['kind'], a['name']) == required for a in assets):

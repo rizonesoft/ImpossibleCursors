@@ -8,12 +8,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import pack_inputs
 from icon_quality import hashes
 from PIL import Image
 from xcursor import FrameCache, encode, validate_os
 
 import contract
-import pack_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -140,7 +140,59 @@ def inventory(root, sizes, errors=None, *, before_categories=False, status=None)
                    requested_by=[], sizes=identity_sizes(path), **drawing(root, path))
 
 
-def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, before_categories=False, status=None):
+def cursor_entry(key):
+    if key == 'linux':
+        return {'name': key, 'folder': 'cursors', 'licence': 'cursors/COPYING', 'source': 'Adwaita'}
+    return {'name': key, 'folder': f'cursors/{key}/xcursor', 'licence': 'LICENSE', 'source': 'hand-authored'}
+
+
+def cursor_catalogue(root, *, before_themes=False):
+    """Validate every output destination before rendering or publishing any family."""
+    def unique(pairs):
+        values = dict(pairs)
+        if len(values) != len(pairs):
+            raise ValueError('duplicate field in cursors/themes.json')
+        return values
+
+    base = root / 'cursors'
+    required = {'mac', 'windows-11', 'linux'}
+    if before_themes:
+        registry = {'names_sha256': pack_inputs.CURSOR_ALIASES, 'themes': [cursor_entry(k) for k in required]}
+    else:
+        registry = json.loads((base / 'themes.json').read_bytes(), object_pairs_hook=unique)
+    if not isinstance(registry, dict) or set(registry) != {'names_sha256', 'themes'} or not isinstance(registry['themes'], list):
+        raise ValueError('invalid cursors/themes.json')
+    data = (base / 'names.json').read_bytes()
+    names = json.loads(data, object_pairs_hook=unique)
+    if not isinstance(names, dict) or not names or hashlib.sha256(data).hexdigest() != registry['names_sha256']:
+        raise ValueError('cursors/names.json: cursor alias map changed')
+    for alias, drawing in names.items():
+        name(alias)
+        name(drawing)
+    loose = {p.name for p in base.iterdir() if p.is_file() and p.name not in ('COPYING', 'names.json', 'themes.json')}
+    if names.keys() != loose:
+        raise ValueError(f'cursors/names.json and Linux cursor names disagree: {sorted(names.keys() ^ loose)}')
+    catalogue = {}
+    for row in registry['themes']:
+        if not isinstance(row, dict) or set(row) != {'name', 'folder', 'licence', 'source'}:
+            raise ValueError('invalid cursor theme entry')
+        key = name(row['name'])
+        if key in catalogue:
+            raise ValueError(f'duplicate cursor theme {key}')
+        if row != cursor_entry(key):
+            raise ValueError(f'cursor theme {key}: invalid folder, licence or source')
+        if not (root / row['licence']).read_bytes().strip():
+            raise ValueError(f'cursor theme {key}: empty licence')
+        catalogue[key] = row
+    folders = {p.name for p in base.iterdir() if p.is_dir()}
+    if required - catalogue.keys() or folders != catalogue.keys() - {'linux'}:
+        mismatch = (required - catalogue.keys()) | (folders ^ (catalogue.keys() - {'linux'}))
+        raise ValueError(f'missing or unregistered cursor themes: {sorted(mismatch)}')
+    return names, catalogue
+
+
+def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, before_categories=False, status=None,
+            before_themes=False):
     # Match git archive release verification before following any input path.
     for folder in pack_inputs.DIRECTORIES:
         for path in (root / folder, *(root / folder).rglob('*')):
@@ -158,22 +210,12 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
         assets.extend(inventory(root, spec['sizes'], errors, before_categories=before_categories, status=status))
     defaults = read(root / 'defaults.json')
     cursors = root / 'cursors'
-    names = read(cursors / 'names.json')
-    if not names or set(names) != {p.name for p in cursors.iterdir() if p.is_file()
-                                   and p.name not in ('COPYING', 'names.json')}:
-        raise ValueError('cursors/names.json and Linux cursor names disagree')
-    for alias, drawing in names.items():
-        name(alias)
-        name(drawing)
+    names, registered = cursor_catalogue(root, before_themes=before_themes)
     catalogue = read(root / 'design/wallpapers.json')
     pairs = catalogue['pairs']
     if set(catalogue['status']) != set(pairs):
         raise ValueError('wallpaper status must cover every pair')
-    folders = {p.name for p in cursors.iterdir() if p.is_dir()}
-    missing = {'windows-11', 'mac'} - folders
-    if missing or 'linux' in folders:
-        raise ValueError(f'expected loose linux and drawn themes, missing {sorted(missing)}')
-    for key, choices in [('wallpaper', pairs), ('cursor_theme', folders | {'linux'})]:
+    for key, choices in [('wallpaper', pairs), ('cursor_theme', registered)]:
         if name(defaults[key]) not in choices:
             raise ValueError(f'unknown {key}: {defaults[key]}')
     if len(set(pairs)) != len(pairs):
@@ -202,15 +244,11 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
             asset(path, 'wallpaper', path.read_bytes(), status, list(image.size))
         wallpapers.append(item)
 
-    for licence in (root / 'LICENSE', cursors / 'COPYING'):
-        if not licence.read_bytes().strip():
-            raise ValueError(f'empty {licence}')
-    for theme in sorted(folders | {'linux'}):
-        drawn = theme != 'linux'
-        folder = f'cursors/{name(theme)}/xcursor' if drawn else 'cursors'
+    for theme, entry in sorted(registered.items()):
+        drawn = entry['source'] == 'hand-authored'
+        folder = entry['folder']
         status = 'hand-authored'
-        themes.append({'name': theme, 'folder': folder, 'status': status,
-                       'licence': 'LICENSE' if drawn else 'cursors/COPYING'})
+        themes.append({'name': theme, 'folder': folder, 'status': status, 'licence': entry['licence']})
         if drawn:
             src = cursors / theme / 'src'
             info = read(src / 'hotspots.json')
@@ -251,19 +289,22 @@ def publish(path, data):
         raise OSError(f'{path}: write verification failed')
 
 
-def pack(root, build=False, *, subset=False, snapshot=None, before_categories=False):
+def pack(root, build=False, *, subset=False, snapshot=None, before_categories=False, before_themes=False):
+    if build and before_themes:
+        raise ValueError('historical themes are for archive verification only')
     if build:
         from render import render_lock
         with render_lock(root):
-            return _pack(root, build, subset, snapshot, before_categories)
-    return _pack(root, build, subset, snapshot, before_categories)
+            return _pack(root, build, subset, snapshot, before_categories, before_themes)
+    return _pack(root, build, subset, snapshot, before_categories, before_themes)
 
 
-def _pack(root, build, subset, snapshot, before_categories):
+def _pack(root, build, subset, snapshot, before_categories, before_themes):
     errors = []
     try:
         files = outputs(root, FrameCache(root, publish) if build else None, subset=subset,
-                        errors=None if build else errors, snapshot=snapshot, before_categories=before_categories)
+                        errors=None if build else errors, snapshot=snapshot, before_categories=before_categories,
+                        before_themes=before_themes)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
         if errors:
             raise ValueError('\n'.join([*errors, str(exc)])) from exc

@@ -41,7 +41,7 @@ def inventory(root):
     require(themes == [{'name': 'linux', 'licence': 'cursors/COPYING', 'folder': 'cursors', 'status': 'hand-authored'}],
             'linux theme or licence')
     names = set(json.loads((base / 'names.json').read_bytes()))
-    files = {p.name for p in base.iterdir() if p.name not in {'mac', 'windows-11', 'names.json'}}
+    files = {p.name for p in base.iterdir() if p.name not in {'mac', 'windows-11', 'names.json', 'themes.json'}}
     require(files == names | {'COPYING'}, f'cursors: {sorted(files ^ (names | {"COPYING"}))}')
     require(sha((base / 'COPYING').read_bytes()) == NOTICE, 'cursors/COPYING')
     credits = (root / 'CREDITS.md').read_text()
@@ -176,7 +176,7 @@ def guest_check(root):
     checkout = subprocess.check_output([sys.executable, root/'tools/os_probe.py', 'locate'], text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:
         tree = Path(tmp)
-        names = [p.name for p in (root/'cursors').iterdir() if p.is_file() and p.name != 'names.json']
+        names = [*json.loads((root/'cursors/names.json').read_bytes()), 'COPYING']
         for path in ['Makefile', *[f'resources/cursors/{n}' for n in names]]:
             file = tree / path
             file.parent.mkdir(exist_ok=True, parents=True)
