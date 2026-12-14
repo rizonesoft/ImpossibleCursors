@@ -440,6 +440,8 @@ def independent_note(token):
     if "brand" not in re.findall(r"[a-z]+", text):
         # Validate all clauses. A known local step establishes nothing
         # about a second operation or a condition attached to it.
+        if local_step(text):
+            return True
         clauses = re.split(r"(?:,\s*(?:then )?| (?:and|then|or|while|&|plus) )", text)
         return all(local_step(clause) for clause in clauses)
     words = set(re.findall(r"[a-z]+", text))
@@ -464,7 +466,9 @@ def independent_note(token):
     def artwork(phrase):
         # Compact titles can name a new medium. Longer descriptions
         # need an identifiable creative object.
-        if re.fullmatch(r"[\w-]+", phrase):
+        if re.fullmatch(r"(?:(?:the|our|only|new|custom|original|app|application|desktop|window|"
+                        r"startup|splash|system|visual|program|product|software|interface|ui|ux|"
+                        r"menu|screen|background|launch|branding|default|mobile|web|site|project) )*[\w-]+", phrase):
             return True
         return all(re.search(
             r"(?:^| )(?:icons?|art(?:work)?s?|assets?|logos?|cursors?|banners?|wallpapers?|"
@@ -501,19 +505,38 @@ def local_step(clause):
     clause = re.sub(r" (?:before|after|prior to|following) (?:the |a )?"
                     r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit)$",
                     "", clause)
-    if re.search(r"\b(?:external|incoming|requests?|prs?|pull|offers?|withdraw\w*|processing|"
-                 r"permissions?|polic\w*|instructions?|rules?|above|preceding|previous|everything|"
-                 r"anything|them|those|except|never|not|only|ignore|accept\w*|merg\w*|review\w*|"
-                 r"branch\w*|without|pending|hold|but|unless|defer\w*|pause\w*|suspend\w*)\b", clause):
-        return False
-    return bool(re.fullmatch(
+    action = re.fullmatch(
         r"(?:(?:please|always|first|finally) )?(?:re)?"
-        r"(?:run|invoke|execute|use|call|launch|start|build|compile|test|lint|format|configure|"
+        r"(run|invoke|execute|use|call|launch|start|build|compile|test|lint|format|configure|"
         r"repeat|retry|keep running|continue running|rerun|attempt|"
         r"generate|export|package|sign|assemble|install|deploy|publish|archive|verify|check|"
         r"validate|scan|prepare|fetch|download|link|bundle|create|copy|clean|restore|typecheck|"
         r"cache|update|refresh|produce|write|save|record|report|collect|upload|bootstrap|perform)"
-        r"(?: [^:;!?]+)?", clause))
+        r"(?: (.+))?", clause)
+    if not action:
+        return False
+    verb, target = action.groups()
+    if not target:
+        return verb in {"build", "compile", "test", "lint", "clean", "package", "deploy"}
+
+    # Scope qualifiers, instruments and completion conditions to the object.
+    # Nothing after an arbitrary action is implicitly a local task.
+    target = re.sub(r" (?:before|after|during) (?:the )?(?:testing|archiving|compilation|"
+                    r"configuration|building|signing|deployment|packaging|installation)$", "", target)
+    target = re.sub(r" until (?:(?:they|it|all|the tests) )?(?:pass|passes|successful|succeeds?|green)$",
+                    "", target)
+    target = re.sub(r" (?:using|with|via|through|in) [\w.+/-]+(?: [\w.+/-]+){0,2}$", "", target)
+    if verb in {"run", "invoke", "execute", "call", "launch", "use"} and re.fullmatch(
+            r"[\w./+-]+(?: -[\w-]+(?: [\w./+-]+)*)?", target):
+        return True
+    qualifier = (r"(?:unit|integration|smoke|functional|acceptance|regression|system|release|"
+                 r"end-to-end|e2e|local|remote|static|full|all|automated|manual|fast|slow|"
+                 r"debug|production|native|python|project|build|test|ci|code|source|generated)")
+    artifact = (r"(?:tests?|suites?|checks?|files?|program|project|solution|app|application|"
+                r"installer|binaries|binary|executable|package|archive|build|compilation|"
+                r"generator|configuration|artifacts?|dependencies|scripts?|sources?|assets?|"
+                r"documentation|docs|coverage|report|results?|code|bundle|samples?|examples?)")
+    return bool(re.fullmatch(rf"(?:(?:the|a|our) )?(?:{qualifier}(?:, (?:and )?| and | or | ))*{artifact}", target))
 
 
 def pull_rule(text):

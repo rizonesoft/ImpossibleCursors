@@ -688,3 +688,25 @@ def test_every_clause_must_be_independent(join, first):
 def test_short_credits_and_local_steps(note):
     text = (NEW + '\n' + note).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('verb', ['Use', 'Start', 'Create', 'Install', 'Run'])
+@pytest.mark.parametrize('decision', ['a moratorium on all outside contributions',
+                                     'a temporary embargo on deliveries', 'a lockdown of incoming changes'])
+def test_local_action_requires_local_object(verb, decision):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + verb + ' ' + decision + '.').encode())
+
+
+@pytest.mark.parametrize('extra', [
+    'Desktop lettering by Impossible Brand.',
+    'Window lettering by Impossible Brand.',
+    'Application soundscape by Impossible Brand.',
+    'Run unit and integration tests.',
+    'Run unit, integration and smoke tests.',
+    'Execute the local and remote checks.',
+    'Build and test the program.',
+])
+def test_qualified_subjects(extra):
+    text = (NEW + '\n' + extra).encode()
+    assert offers.edit(text) == text
