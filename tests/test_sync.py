@@ -938,3 +938,76 @@ def test_restored_edit(tmp_path, monkeypatch, legacy):
     sync.finish(root, journal)
     assert not journal.exists() and not (journal.parent / 'index.lock').exists()
     assert live.read_bytes() == b'independent' and not private.exists()
+
+
+@pytest.mark.parametrize('refuse', [False, True])
+def test_no_anonymous_files(tmp_path, monkeypatch, refuse):
+    import errno
+
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(root, {'draft.svg': 'original'})
+    pin = (root / 'brand.json').read_bytes()
+    updated = pin.replace(b'1', b'2')
+    changes = {'draft.svg': (b'original', None), 'brand.json': (pin, updated)}
+    journal = root / '.git/brand-sync.json'
+    original = os.open
+
+    def limited(path, flags, *args, **kwargs):
+        if flags & os.O_TMPFILE == os.O_TMPFILE:
+            raise OSError(errno.EOPNOTSUPP, 'unsupported temporary file')
+        return original(path, flags, *args, **kwargs)
+
+    if refuse:
+        hook = root / '.git/hooks/pre-commit'
+        hook.write_text('#!/bin/sh\nexit 1\n')
+        hook.chmod(0o755)
+    with monkeypatch.context() as patch:
+        patch.setattr(os, 'open', limited)
+        if refuse:
+            with pytest.raises(ValueError, match='commit failed'):
+                sync.apply(root, journal, head(root), changes)
+        else:
+            sync.apply(root, journal, head(root), changes)
+    assert not journal.exists() and not (journal.parent / 'index.lock').exists()
+    assert not git(root, 'status', '--short') and (root / 'draft.svg').exists() == refuse
+    assert (root / 'brand.json').read_bytes() == (pin if refuse else updated)
+    git(root, 'add', 'brand.json')
+
+
+@pytest.mark.parametrize('during', ['publish', 'restore'])
+def test_interrupted_preparation(tmp_path, monkeypatch, during):
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(root, {'art/draft.svg': 'original', 'art/requests.json': 'before'})
+    journal = root / '.git/brand-sync.json'
+    changes = {'art/draft.svg': (b'original', None), 'art/requests.json': (b'before', b'after')}
+    hook = root / '.git/hooks/pre-commit'
+    hook.write_text('#!/bin/sh\nexit 1\n')
+    hook.chmod(0o755)
+    place = sync.place
+
+    def interrupt(target, data, mode, preparation):
+        if data == (b'after' if during == 'publish' else b'original'):
+            preparation.write_bytes(data[:2])
+            raise RuntimeError('interrupted')
+        place(target, data, mode, preparation)
+
+    def stop(*args):
+        raise RuntimeError('interrupted')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sync, 'place', interrupt)
+        if during == 'publish':
+            patch.setattr(sync, 'finish', stop)
+        with pytest.raises(RuntimeError, match='interrupted'):
+            sync.apply(root, journal, head(root), changes)
+    sync.finish(root, journal)
+    (partial,) = journal.parent.glob('brand-partial-*')
+    assert partial.read_bytes() == (b'af' if during == 'publish' else b'or')
+    assert not git(root, 'status', '--short')
+    hook.write_text('#!/bin/sh\ngit add -A -- art\n')
+    sync.apply(root, journal, head(root), changes)
+    assert git(root, 'ls-tree', '-r', '--name-only', 'HEAD', 'art') == 'art/requests.json\n'

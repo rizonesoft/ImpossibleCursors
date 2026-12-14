@@ -29,21 +29,37 @@ def head(root):
     return brand_run.git(root, 'rev-parse', '--verify', 'HEAD').decode().strip()
 
 
-def place(target, data, mode):
-    # Anonymous preparation followed by one exclusive link. No unrecorded
-    # worktree name exists, even if interrupted during a short write.
-    fd = os.open(target.parent, os.O_TMPFILE | os.O_RDWR, 0o600)
-    with os.fdopen(fd, 'wb') as file:
+def place(target, data, mode, preparation):
+    # The journal identifies the preparation name even before the first write.
+    with preparation.open('xb') as file:
+        os.fchmod(file.fileno(), 0o600)
         file.write(data)
         file.flush()
-        os.fchmod(fd, mode)
-        os.link(f'/proc/self/fd/{fd}', target.name, dst_dir_fd=int(target.parent.name))
+        os.fchmod(file.fileno(), mode)
+    reconcile.rename_atomic(preparation, target, reconcile.RENAME_NOREPLACE)
+
+
+def recover_preparation(journal, preparation):
+    # A short write is neither the original nor a completed exchange. Keep
+    # its bytes outside the worktree before making the name reusable.
+    part = reconcile.read(preparation.parent, preparation.name)
+    if part is None:
+        return
+    preserved = journal.parent / (
+        'brand-partial-' + render.digest(preparation.name.encode()) + '-' + render.digest(part)
+    )
+    if not preserved.exists():
+        reconcile.publish(preserved, part, mode=0o600)
+    if reconcile.read(preserved.parent, preserved.name) != part:
+        raise ValueError(f'conflicting partial recovery copy {preserved}')
+    print(f'interrupted preparation preserved at {preserved}', file=sys.stderr)
+    release_slot(preparation, part)
 
 
 def replace(root, name, previous, new, pending):
     # Publication and rollback share the same journal-owned exchange slot.
     with exchange(root, name, pending) as (target, slot):
-        place(slot, new, target.stat().st_mode & 0o777)
+        place(slot, new, target.stat().st_mode & 0o777, slot.with_suffix('.prepare'))
         reconcile.rename_atomic(slot, target, reconcile.RENAME_EXCHANGE)
         displaced_data = reconcile.read(slot.parent, slot.name)
         if displaced_data != previous:
@@ -67,8 +83,9 @@ def exchange(root, name, pending):
         render.verify_parent(path, target, root)
 
 
-def settle_exchange(root, name, pending, before, digest):
+def settle_exchange(root, journal, name, pending, before, digest):
     with exchange(root, name, pending) as (target, slot):
+        recover_preparation(journal, slot.with_suffix('.prepare'))
         saved = reconcile.read(slot.parent, slot.name)
         live = reconcile.read(target.parent, target.name)
         if saved is not None:
@@ -129,7 +146,7 @@ def release_slot(slot, expected):
 
 def restore_copy(private, target, data):
     # A restored file must never alias the private copy, even during cleanup.
-    place(target, data, private.stat().st_mode & 0o777)
+    place(target, data, private.stat().st_mode & 0o777, target.with_name('.' + private.name + '.prepare'))
 
 
 def secure_original(journal, pending, name, slot, old):
@@ -146,6 +163,8 @@ def recover_slot(root, journal, pending, name, before, published):
             reconcile.publish(private, None, before)
         return
     with displaced(root, journal, pending, name) as (target, slot):
+        if pending.get('private'):
+            recover_preparation(journal, target.with_name('.' + private.name + '.prepare'))
         original = reconcile.read(slot.parent, slot.name)
         live = None if published else reconcile.read(target.parent, target.name)
         if pending.get('private') and private.exists():
@@ -222,7 +241,7 @@ def finish(root, journal):
                 if reconcile.read(root, name) is None:
                     print(f'legacy sync: inspect missing {name} against {base}', file=sys.stderr)
             else:
-                settle_exchange(root, name, pending, before, digest)
+                settle_exchange(root, journal, name, pending, before, digest)
     else:
         changed = (
             brand_run.git(root, 'diff-tree', '-r', '--no-renames', '--name-only', '-z', base, current)
