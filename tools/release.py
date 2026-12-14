@@ -1,5 +1,6 @@
 """Announce a verified Brand tag to Impossible OS."""
 import argparse
+import ast
 import hashlib
 import os
 import re
@@ -16,6 +17,22 @@ ORIGIN = re.compile(r'(?:https://github[.]com/|git@github[.]com:|ssh://git@githu
 
 def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT, env={**os.environ, 'GIT_NO_REPLACE_OBJECTS': '1'})
+
+
+def archived_aliases(commit):
+    """Read the independent literal pinned by this revision, without executing its code."""
+    data = git('cat-file', 'blob', f'{commit}:tools/pack_inputs.py')
+    try:
+        tree = ast.parse(data)
+    except (SyntaxError, ValueError) as error:
+        raise ValueError('invalid archived cursor approval') from error
+    values = [node.value for node in tree.body if isinstance(node, ast.Assign)
+              and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+              and node.targets[0].id == 'CURSOR_ALIASES']
+    if (len(values) != 1 or not isinstance(values[0], ast.Constant)
+            or not isinstance(values[0].value, str) or not re.fullmatch('[0-9a-f]{64}', values[0].value)):
+        raise ValueError('expected one archived cursor approval in tools/pack_inputs.py')
+    return values[0].value
 
 
 def verify_archive(commit, main, required=None):
@@ -37,7 +54,8 @@ def verify_archive(commit, main, required=None):
             if any(not (entry.isfile() or entry.isdir()) for entry in files):
                 raise ValueError('release assets must be regular files')
             files.extractall(directory, filter='data')
-        pack(Path(directory), subset=subset, before_categories=before_categories, before_themes=before_themes)
+        pack(Path(directory), subset=subset, before_categories=before_categories, before_themes=before_themes,
+             archive_aliases=None if before_themes else archived_aliases(commit))
         if required:
             assets = read(Path(directory) / 'pack/manifest.json')['assets']
             if not any((a['kind'], a['name']) == required for a in assets):

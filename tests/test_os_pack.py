@@ -526,3 +526,47 @@ def test_cursor_destination_collision(small):
     before = snapshot()
     assert b'mac' in run(small, sys.executable, 'tools/pack.py', 'build', ok=False)
     assert before == snapshot()
+
+
+def test_two_cursor_approvals(small, monkeypatch):
+    import pack_inputs
+    import release
+    from gitfixtures import git
+
+    monkeypatch.setattr(release, 'ROOT', small)
+    git(small, 'init', '-b', 'main')
+    names = small / 'cursors/names.json'
+    registry = small / 'cursors/themes.json'
+
+    def save(reason):
+        git(small, 'add', 'tools/pack_inputs.py', 'contract', 'design', 'icons', 'cursors', 'pack', 'identity',
+            'LICENSE', 'wallpapers', 'defaults.json')
+        git(small, 'commit', '-m', reason)
+        return git(small, 'rev-parse', 'HEAD').strip()
+
+    def remap(mapping):
+        names.write_text(json.dumps(mapping, sort_keys=True, indent=2) + '\n')
+        digest = hashlib.sha256(names.read_bytes()).hexdigest()
+        registry.write_text(json.dumps({**read(registry), 'names_sha256': digest}))
+        return digest
+
+    old = save('First approval')
+    approved = read(names)
+    pins = small / 'tools/pack_inputs.py'
+    for index in (1, 2):
+        if index == 2:
+            # A second approval with different bytes, preserving the same OS directions.
+            approved['all-scroll'] = 'grab'
+            original = pack_inputs.CURSOR_ALIASES
+            digest = remap(approved)
+            pins.write_text(pins.read_text().replace(original, digest))
+            monkeypatch.setattr(pack_inputs, 'CURSOR_ALIASES', digest)
+            run(small, sys.executable, 'tools/pack.py', 'build')
+            second = save('Second approval')
+            release.verify_archive(old, second)
+            release.verify_archive(second, second)
+        swapped = dict(approved, bd_double_arrow='nesw-resize', fd_double_arrow='nwse-resize')
+        remap(swapped)
+        bad = save(f'Wrong diagonals {index}')
+        with pytest.raises(ValueError, match='alias map'):
+            release.verify_archive(bad, bad)

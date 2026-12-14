@@ -183,3 +183,32 @@ def test_adwaita_with_fourth_theme(tmp_path):
     (base / 'unknown').mkdir()
     with pytest.raises(ValueError, match='unknown'):
         adwaita_quality.inventory(tmp_path)
+
+
+def test_native_extremes():
+    from PIL import Image, ImageChops
+
+    for theme, expected in [('windows-11', 710), ('mac', 710), ('linux', 1520)]:
+        base = ROOT / 'cursors' / theme
+        if theme == 'linux':
+            groups = {names[0]: adwaita_quality.frames(names[0], data)
+                      for names, data in adwaita_quality.inventory(ROOT)}
+        else:
+            info = pack.read(base / 'src/hotspots.json')
+            aliases = {v: k for k, v in pack.read(ROOT / 'cursors/names.json').items()}
+            groups = {key: cursor_quality.frames((base / 'xcursor' / aliases[key]).read_bytes(), key,
+                                                 point, key in info['pixel_centres'])
+                      for key, point in info['hotspots'].items()}
+        views = 0
+        for name, frames in groups.items():
+            for size, index, _, _, _, image in frames:
+                for level in (0, 255):
+                    ground = Image.new('RGB', (size, size), (level,) * 3)
+                    if theme == 'linux':
+                        flat = adwaita_quality.blend(image, level, False)
+                    else:
+                        flat = Image.composite(image.convert('RGB'), ground, image.getchannel('A'))
+                    assert ImageChops.difference(flat, ground).convert('L').getbbox(), (theme, name, size, index, level)
+                    views += 1
+        assert views == expected
+        print(theme, views, 'native frame views on pure black and pure white')
