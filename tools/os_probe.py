@@ -428,6 +428,42 @@ def generator_identity(source):
     return hashlib.sha256(ast.unparse(ast.parse(source)).encode()).hexdigest()
 
 
+def independent_note(token):
+    """Recognize a single asset attribution or local build instruction."""
+    if not token.map or any(c.type not in (
+            "text", "strong_open", "strong_close", "em_open", "em_close",
+            "link_open", "link_close", "code_inline") for c in token.children):
+        return False
+    text = " ".join("".join(c.content for c in token.children).casefold().split()).rstrip(".!")
+    if re.search(r"[.!?;](?:\s|$)", text):
+        return False
+    words = set(re.findall(r"[a-z]+", text))
+    # An attribution or build note that also references policy is ambiguous.
+    if words.intersection({
+        "request", "requests", "prs", "pr", "pull", "offers", "offer", "proposals", "submission",
+        "permission", "policy", "instructions", "instruction", "rules", "rule", "above", "preceding",
+        "previous", "everything", "anything", "them", "those", "these", "except", "never", "not",
+        "ignore", "reject", "decline", "disable", "withdraw", "refuse", "revoke", "suspend",
+        "accept", "merge", "review", "branches", "branch", "forbidden", "prohibited",
+    }):
+        return False
+    if "brand" in words:
+        # Identify the credited parties and subject, independent of how the
+        # attribution is phrased or the order and number of assets.
+        return bool(words.intersection({
+            "art", "artwork", "assets", "asset", "icon", "icons", "logo", "logos", "wallpaper",
+            "wallpapers", "cursors", "cursor", "illustration", "illustrations", "banner", "banners",
+        }))
+    if not re.match(r"(?:run|execute|use|build|compile|test|check|verify|install|format|lint|maintain|"
+                    r"before|after|during|always|please|ensure|all|the|pytest|cmake|python3?|make|ruff|"
+                    r"tests|unit|integration|coverage|continuous|ci|local|typecheck)\b", text):
+        return False
+    return bool(words.intersection({
+        "test", "tests", "pytest", "lint", "linting", "ruff", "cmake", "build", "compile",
+        "formatter", "format", "unittest", "typecheck", "mypy", "make", "ninja", "coverage",
+    }))
+
+
 def pull_rule(text):
     """The reviewed invitation must be an operative top-level Markdown list item."""
     from markdown_it import MarkdownIt
@@ -440,31 +476,25 @@ def pull_rule(text):
     tokens = MarkdownIt("commonmark").parse(text)
     # A withdrawal can refer indirectly to any earlier instruction. Check
     # the complete context instead of inferring consent from keywords.
-    asset = (r"(?:(?:only|the|these|all|our|app|system|application|default|desktop|program) )*"
-             r"(?:icons?|artwork|art|wallpapers?|cursors?|banners?|logos?|assets?)")
-    assets = rf"{asset}(?:(?:, (?:and )?| and | & ){asset})*"
-    author = r"(?:impossible )?brand"
-    credit = re.compile(rf"(?:{assets} (?:(?:are |is )?(?:supplied |provided |drawn |designed )?by |from )"
-                        rf"{author}|{author} (?:supplies|provides|designed|drew) {assets})[.!]?")
-    credits = set()
+    # First check the exact context, then account for independent additions.
+    # Keep all lines from the original scaffolds, including their build steps.
+    notes = set()
     for token in tokens:
-        if token.type != "inline" or not token.map or token.map[0] == i:
-            continue
-        if all(c.type in ("text", "strong_open", "strong_close", "em_open", "em_close")
-               for c in token.children):
-            visible = "".join(child.content for child in token.children).casefold()
-            if credit.fullmatch(" ".join(visible.split())):
-                credits.update(range(*token.map))
-    context = ["PULLS" if n == i else raw.strip() for n, raw in enumerate(text.splitlines())
-               if raw.strip() and n not in credits]
-    if hashlib.sha256("\n".join(context).encode()).hexdigest() not in PROMPT_CONTEXTS:
-        # A short scaffold may just have a title and a closing marker.
+        if token.type == "inline" and token.map and token.map[0] != i and independent_note(token):
+            notes.update(range(*token.map))
+    def reviewed(excluded):
+        context = ["PULLS" if n == i else raw.strip() for n, raw in enumerate(text.splitlines())
+                   if raw.strip() and n not in excluded]
+        if hashlib.sha256("\n".join(context).encode()).hexdigest() in PROMPT_CONTEXTS:
+            return True
         if context and context[0].casefold() in ("# run", "# new", "# fixture", "# unattended run"):
             context.pop(0)
         if context and context[-1] in ("- End", "- Keep this too."):
             context.pop()
-        if context != ["PULLS"] and hashlib.sha256("\n".join(context).encode()).hexdigest() not in PROMPT_CONTEXTS:
-            raise ValueError("unverified surrounding instructions require inspection")
+        return context == ["PULLS"] or hashlib.sha256("\n".join(context).encode()).hexdigest() in PROMPT_CONTEXTS
+
+    if not reviewed(set()) and not reviewed(notes):
+        raise ValueError("unverified surrounding instructions require inspection")
     if not any(t.type == "inline" and t.level == 3 and t.map == [i, i + 1]
                and t.content == line[2:] and tokens[n-2].type == "list_item_open"
                for n, t in enumerate(tokens)):

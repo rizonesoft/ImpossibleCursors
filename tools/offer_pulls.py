@@ -250,6 +250,10 @@ def offer(root, entry, publish):
         except (ValueError, SyntaxError):
             if not pr or pr['state'] == 'OPEN':
                 raise
+            if pr['state'] == 'MERGED':
+                prompt = source(folder, base, probe.PROMPT)
+                if probe.BOTH.encode() in prompt or probe.BOTH_BRANCHES.encode() in prompt:
+                    return 'unverified ' + pr['url']
             expected = None
         if expected == {}:
             return 'accepted ' + base
