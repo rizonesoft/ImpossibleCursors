@@ -585,3 +585,21 @@ def test_shadow_order(paint, shade, order, cx, cy, radius):
     engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist_errors, engine_errors):
         assert any('demo.svg' in error and 'app tile' in error for error in errors)
+
+
+@pytest.mark.parametrize('paint', ['.25', '1'])
+@pytest.mark.parametrize('mark', [
+    '<path d="M24 18V30" stroke="#FFFFFF" fill="none" stroke-width="2"/><path d="M18 24H30" stroke="#FFFFFF" fill="none" stroke-width="2"/>',
+    '<path d="M24 18V30 M18 24H30" stroke="#FFFFFF" fill="none" stroke-width="2"/>',
+    '<path d="M21 18V30 M27 18V30 M18 21H30 M18 27H30" stroke="#FFFFFF" fill="none" stroke-width="2"/>',
+    ''.join(f'<circle cx="{x}" cy="{y}" r="1"/>' for x in (20, 28) for y in (20, 24, 28)),
+])
+def test_detached_marks_on_shadowed_plate(mark, paint):
+    plate = f'<rect x="15" y="15" width="18" height="18" rx="6" fill="#1450C8" opacity="{paint}"/>'
+    shadow = '<ellipse cx="24" cy="33" rx="20" ry="6" opacity=".35"/>'
+    for body in (plate + mark, plate + shadow + mark):
+        files = {'demo.svg': svg(body), 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+        artist = check_icons.check_family('demo', lambda key, files=files: files[key].decode(), app=True)
+        engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+        for errors in (artist, engine):
+            assert any('demo.svg' in error and 'app tile' in error for error in errors), errors

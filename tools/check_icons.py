@@ -522,29 +522,30 @@ def isolate_layers(root, layers, first, *, single=False):
 
 
 def panel_marks(box, foreground):
-    """Find inset marks, keeping a ruled grid or a matrix of cells integral."""
+    """Check the structure crossing the panel edge, independent of the glyph."""
     l, t, r, b = box
-    marks = []
+    shapes = []
     for _, _, points in foreground:
-        if not points or not all(l <= x <= r and t <= y <= b for x, y in points):
-            continue
-        xs, ys = zip(*points)
-        bounds = min(xs), min(ys), max(xs), max(ys)
-        if bounds != box:
-            marks.append(bounds)
-    # Separate rules spanning a face form a grid. Measure a compound
-    # glyph as one object so its counters cannot become independent marks.
-    for x, y, u, v in marks:
-        if (x == u and v - y > (b - t) / 2
-                and any(a < x < c and y < h == k < v and c - a > (r - l) / 2 for a, h, c, k in marks)):
-            return False
-    # An overlapping card can leave only the top row and right column.
-    cells = {(u, y) for _, fills, _ in foreground for x, y, u, v in fills
-             if l < x < u < r and t < y < v < b}
-    if any(sum(a == x for a, _ in cells) >= 3 and any(h == y and a != x for a, h in cells)
-           for x, y in cells):
+        if points:
+            xs, ys = zip(*points)
+            shapes.append((min(xs), min(ys), max(xs), max(ys)))
+    inset = any(l <= x <= u <= r and t <= y <= v <= b and (x, y, u, v) != box
+                for x, y, u, v in shapes)
+    if not inset:
         return False
-    return bool(marks)
+    # A bound sheet has a full-width header and separate tabs across its top.
+    if (any(x == l and u == r and y == t and t < v < b for x, y, u, v in shapes)
+            and len({x for x, y, u, v in shapes if l < x < u < r and y < t < v < b}) >= 2):
+        return False
+    # An overlapping card covers a corner and carries its own inset detail
+    # outside the first face. A shadow alone has no such foreground.
+    for i, (x, y, u, v) in enumerate(shapes):
+        if not ((x < l < u < r or l < x < r < u) and (y < t < v < b or t < y < b < v)):
+            continue
+        if any(x < a < c < u and y < h < k < v and (a < l or h < t or c > r or k > b)
+               for a, h, c, k in shapes[i + 1:]):
+            return False
+    return True
 
 
 def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
