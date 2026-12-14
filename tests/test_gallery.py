@@ -294,3 +294,31 @@ def test_contrast():
     points['contrast'] = {'status': 'pass', 'value': 1}
     verdict, _ = gallery.rubric({'points': points, 'rejections': []}, {}, '', 'generated')
     assert verdict == 'pending'
+
+
+def test_failure_before_finished(draft, browser):
+    from test_sheet import write_family
+
+    # Matching packed siblings fail distance while the distinct subject passes.
+    write_family(draft, 'twin', 'palette:logo.blue.dark')
+    prepare(draft, fail=None)
+    polish(draft)
+    write_family(draft, 'sample', 'palette:logo.blue.mid')
+    (draft / 'docs/icons.md').write_text(
+        (draft / 'docs/icons.md').read_text().replace('| sample | sample.svg | T1 | 2026-12-14 |\n', '')
+    )
+    fixtures(draft)
+    build(draft)
+    page, traffic = offline(browser, draft / 'site', 1440)
+    assert page.locator('article:visible').evaluate_all('cards => cards.map(c=>c.dataset.key)') == [
+        'other',
+        'twin',
+        'sample',
+    ]
+    assert page.locator('article:visible .verdict').all_text_contents() == [
+        'Needs review',
+        'Needs review',
+        'Finished',
+    ]
+    assert page.locator('h2:visible').all_text_contents() == ['Needs review · System 2', 'Finished · System 1']
+    assert not traffic
