@@ -463,7 +463,7 @@ def rounded_plate(alpha, bounds):
     return False
 
 
-def app_rule(root, rows=None, plates=()):
+def app_rule(root, rows=None, plates=(), layers=()):
     """App diagnostics shared by the artist, pack and single-family checks."""
     if rows is None:
         if any(node.tag.rsplit('}', 1)[-1] in ('text', 'tspan', 'textPath') for node in root.iter()):
@@ -477,17 +477,36 @@ def app_rule(root, rows=None, plates=()):
     if alpha.getextrema()[0]:
         return 'grid: app tile covers the entire canvas'
 
-    # Check the entire visible drawing and the art inside a possible
-    # shadow separately. A faint plate must survive the first check.
     problem = app_silhouette(image, alpha, plates)
-    if problem:
+    if problem or not layers:
         return problem
-    if not plates and size in SMALL:
+
+    # A drop shadow changes the composite bounds irrespective of its
+    # opacity. Check the foremost dominant square with the subject above
+    # it in paint order. Render at most one additional diagnostic image.
+    candidates = [(box[2] - box[0], index, box)
+                  for index, (_, boxes) in enumerate(layers[1:-1], 1) for box in boxes]
+    if not candidates:
         return None
-    solid = alpha.point(lambda value: value if value > 255 * FAINT else 0)
-    if solid.getbbox() != alpha.getbbox():
-        return app_silhouette(image, solid, plates)
-    return None
+    width, first, (x, y, right, bottom) = max(candidates)
+    # A square contained inside a larger frame belongs to that object.
+    # Keep the frame in the composite, as on a raised game board.
+    if any(l < x and t < y and r > right and b > bottom
+           for _, boxes in layers[:first] for l, t, r, b in boxes):
+        return None
+    bounds = alpha.getbbox()
+    if not bounds or width * size / 48 < max(bounds[2] - bounds[0], bounds[3] - bounds[1]) / 2:
+        return None
+    import copy
+    tree = copy.deepcopy(root)
+    earlier = {node for node, _ in layers[:first]}
+    for source, diagnostic in zip(root.iter(), tree.iter()):
+        if source in earlier:
+            diagnostic.set("opacity", "0")
+    isolated = render(ElementTree.tostring(tree, encoding="unicode"), size)
+    face = Image.frombytes('RGBA', (size, size), b''.join(isolated))
+    visible = [plate for plate in layers[first][1] if any(plate is item for item in plates)]
+    return app_silhouette(face, face.getchannel('A'), visible)
 
 
 def app_silhouette(image, alpha, plates):
@@ -547,7 +566,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
 
     allowed = SMALL_ELEMENTS if size else ELEMENTS
 
-    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False, clipped=False):
+    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False, clipped=False, use=None):
         nonlocal painted
         tag = element.tag.replace(SVG, "")
         if not element.tag.startswith(SVG) or tag not in allowed or (tag == "svg" and depth):
@@ -604,13 +623,20 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                     except ValueError:
                         problems.append(f"profile: {name}: invalid use position")
                         return
-                    walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True, clipped)
+                    walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True, clipped,
+                         element if use is None else use)
             elif subpaths and any(s["parts"] for s in subpaths) and (paint["fill"] or paint["stroke"]):
                 painted = True
-                if app and not clipped and paint["fill"]:
-                    for contour in subpaths:
-                        if plate := square_plate(contour["parts"], m):
-                            plates.append(plate)
+                if app:
+                    node = element if use is None else use
+                    if not layers or layers[-1][0] is not node:
+                        layers.append((node, []))
+                    if paint["fill"]:
+                        for contour in subpaths:
+                            if plate := square_plate(contour["parts"], m):
+                                layers[-1][1].append(plate)
+                                if not clipped:
+                                    plates.append(plate)
                 if size:
                     problems.extend(edge_problems(subpaths, m, paint, size, name))
                 else:
@@ -625,9 +651,9 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                             extent[0], extent[1] = min(extent[0], x - grow), min(extent[1], y - grow)
                             extent[2], extent[3] = max(extent[2], x + grow), max(extent[3], y + grow)
         for child in element:
-            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clipped=clipped)
+            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clipped=clipped, use=use)
 
-    plates = []
+    plates, layers = [], []
     extent = [math.inf, math.inf, -math.inf, -math.inf]
     walk(root, IDENTITY, {}, 1.0, False, 0)
     if size is None and extent[0] < math.inf:
@@ -648,7 +674,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
             pixels = (render(text, size or 256) if captures is None else
                       render(text, size or 256, captures=captures))
             painted = any(any(row[3::4]) for row in pixels)
-            if app and (problem := app_rule(root, pixels, plates)):
+            if app and (problem := app_rule(root, pixels, plates, layers)):
                 problems.append(f"{problem} in {name}")
             if raster and size:
                 problems.extend(raster(root, size, pixels))

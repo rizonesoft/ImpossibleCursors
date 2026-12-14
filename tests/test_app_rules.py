@@ -303,3 +303,28 @@ def test_plate_layers(rx, ry, dx, dy, clipped):
     engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist_errors, engine_errors):
         assert any('demo.svg' in error and 'app tile' in error for error in errors)
+
+
+@pytest.mark.parametrize('paint,shade', [('.25', '.15'), ('1', '.35'), ('.15', '.5'), ('.9', '.9'), ('1', '1')])
+@pytest.mark.parametrize('clipped', [True, False])
+@pytest.mark.parametrize('dx,dy', [(0, 2), (1, -2), (-2, 0)])
+def test_independent_layers(paint, shade, clipped, dx, dy):
+    shape = '<rect x="6" y="6" width="36" height="36" rx="15" ry="12"'
+    body = (f'<g opacity="{shade}" transform="translate({dx} {dy})">{shape} fill="#000000"/></g>'
+            f'<g opacity="{paint}">{shape} fill="#1450C8"/></g><circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+    if clipped:
+        body = ('<defs><clipPath id="demo-mask"><rect width="48" height="48"/></clipPath></defs>'
+                f'<g clip-path="url(#demo-mask)">{body}</g>')
+    files = {'demo.svg': svg(body), 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors)
+
+
+def test_spread_shadow():
+    data = svg('<rect x="4" y="8" width="40" height="40" rx="16" fill="#000000" opacity=".2"/>'
+               '<rect x="6" y="6" width="36" height="36" rx="15" fill="#1450C8" opacity=".25"/>'
+               '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+    errors = check_icons.check_drawing(data.decode(), 'demo.svg', 'demo', None, [], app=True)[0]
+    assert any('app tile' in error for error in errors)
