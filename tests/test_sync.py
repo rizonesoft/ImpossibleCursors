@@ -1770,7 +1770,10 @@ def test_sync_publication_order(tmp_path, monkeypatch):
     def publish(source, target, *args, **kwargs):
         if Path(target) == journal or Path(target).name.startswith('brand-retired-'):
             assert Path(source).stat().st_ino in synced
-        return link(source, target, *args, **kwargs)
+        result = link(source, target, *args, **kwargs)
+        if Path(target).parent == journal.parent:
+            synced.discard(journal.parent.stat().st_ino)
+        return result
 
     def move(source, target, flags):
         if source.name == 'draft.svg' or source.name.endswith('.prepare'):
@@ -1795,3 +1798,60 @@ def test_sync_publication_order(tmp_path, monkeypatch):
     monkeypatch.setattr(sync, 'release_slot', retire)
     sync.apply(root, journal, head(root), {'draft.svg': (b'original', None), 'brand.json': (old, new)})
     assert pin.read_bytes() == new and not journal.exists()
+
+
+def test_recover_incomplete_history(tmp_path, history):
+    from brand_run import REMOTE
+
+    source, _, revision, _ = history
+    app = consumer(tmp_path / 'app', revision)
+    online = {
+        'GIT_CONFIG_COUNT': '1',
+        'GIT_CONFIG_KEY_0': f'url.{source.as_uri()}.insteadOf',
+        'GIT_CONFIG_VALUE_0': REMOTE,
+    }
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1', env=online)
+    history = app / f'.git/brand-history-v3-{revision}.git'
+    ref = 'refs/brand-pins/' + revision
+    git(history, 'update-ref', '-d', ref)
+    (history / 'retain').write_text('independent')
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1', error='cannot verify canonical main')
+    assert (history / 'retain').read_text() == 'independent'
+    report = invoke(app, 'draft', 'printer', '--needed-by', 'T1', env=online)
+    (saved,) = history.parent.glob(history.name + '.damaged-*')
+    assert str(saved) in report
+    assert (saved / 'retain').read_text() == 'independent'
+    assert git(history, 'rev-parse', ref).strip() == revision
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1')
+
+
+def test_history_flush_before_publication(tmp_path, monkeypatch):
+    import brand_run
+
+    repo = tmp_path / 'private'
+    ref = repo / 'refs/brand-pins/pin'
+    ref.parent.mkdir(parents=True)
+    ref.write_bytes(b'fixture')
+    cache = tmp_path / 'published'
+    events = []
+    sync = os.fsync
+    move = brand_run.move_exclusive
+
+    def flush(fd):
+        sync(fd)
+        events.append(os.readlink(f'/proc/self/fd/{fd}'))
+
+    def publish(source, destination):
+        events.append('move')
+        move(source, destination)
+
+    monkeypatch.setattr(os, 'fsync', flush)
+    monkeypatch.setattr(brand_run, 'move_exclusive', publish)
+    parent = os.open(tmp_path, os.O_DIRECTORY)
+    token = brand_run.LOCK.set((parent,))
+    try:
+        brand_run.publish_history(repo, cache, None)
+    finally:
+        brand_run.LOCK.reset(token)
+        os.close(parent)
+    assert events == [str(ref), str(ref.parent), str(repo / 'refs'), str(repo), 'move', str(tmp_path)]

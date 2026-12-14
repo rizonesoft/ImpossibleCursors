@@ -359,6 +359,32 @@ def resolve(root, revision):
         os.close(fd)
 
 
+def publish_history(repo, cache, damaged):
+    # Flush fetched objects, refs and containing directories from leaves to
+    # root before exposing a cache that a later offline launch will trust.
+    def fail(error):
+        raise error
+
+    for _, _, files, directory in os.fwalk(repo, topdown=False, onerror=fail):
+        for name in files:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        os.fsync(directory)
+    parent = LOCK.get()[0]
+    if damaged is not None:
+        if cache.is_symlink() or not os.path.samestat(cache.lstat(), damaged):
+            raise ValueError('changed Brand history cache')
+        previous = cache.with_name(cache.name + '.damaged-' + os.urandom(16).hex())
+        move_exclusive(cache, previous)
+        os.fsync(parent)
+        print(f'Brand retained damaged history at {previous}', file=sys.stderr)
+    move_exclusive(repo, cache)
+    os.fsync(parent)
+
+
 def resolve_history(root, revision, metadata):
     def install(repo):
         # Bootstrap only from the requested object, never the sibling's files or the cache.
@@ -422,6 +448,7 @@ def resolve_history(root, revision, metadata):
     siblings = [root.parent / name for name in ('Brand', 'ImpossibleBrand')]
     sources = [repo for repo in siblings if (repo / '.git').exists() and canonical(repo) and available(repo)]
     cache = metadata / f'brand-history-v3-{revision}.git' if metadata else None
+    damaged = None
     ref = 'refs/brand-pins/' + revision
     if metadata:
         for history in (cache, metadata / 'brand-history-v2.git'):
@@ -430,13 +457,16 @@ def resolve_history(root, revision, metadata):
             if not history.exists():
                 continue
             if (
-                canonical(history)
+                git(history, 'rev-parse', '--is-bare-repository', optional=True) == b'true\n'
+                and canonical(history)
                 and git(history, 'rev-parse', '--verify', ref, optional=True) == revision.encode() + b'\n'
                 and git(history, 'cat-file', '-t', revision, optional=True) == b'commit\n'
             ):
                 sources.append(history)
             elif history == cache:
-                raise ValueError('unexpected Brand history cache')
+                if not cache.is_dir():
+                    raise ValueError('unexpected Brand history cache')
+                damaged = history.lstat()
     if verified() and sources:
         return install(sources[0])
     remote = git(root, 'ls-remote', '--refs', REMOTE, 'refs/heads/main', optional=True)
@@ -458,9 +488,9 @@ def resolve_history(root, revision, metadata):
         while True:
             git(repo, 'fetch', '--quiet', '--no-tags', f'--depth={depth}', REMOTE, 'refs/heads/main')
             if available(repo, tip):
-                if cache and not cache.exists():
+                if cache and (damaged is not None or not cache.exists()):
                     git(repo, 'update-ref', ref, revision, '0' * 40)
-                    os.rename(repo, cache)
+                    publish_history(repo, cache, damaged)
                     repo = cache
                 return remember(repo)
             if not (repo / 'shallow').exists() or depth >= 1048576:
