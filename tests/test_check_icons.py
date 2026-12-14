@@ -366,3 +366,81 @@ def test_referenced_paint_needs_visible_pixels(tmp_path, capsys):
             f'<defs><g id="demo-p">{shape}</g></defs><use href="#demo-p"/>'))
     passes(tmp_path, capsys, main=(
         '<defs><line id="demo-p" x1="6" y1="6" x2="42" y2="42"/></defs><use href="#demo-p" stroke="black"/>'))
+
+
+def test_group_instance_paint(tmp_path, capsys):
+    use = '<use href="#demo-part"/>'
+    refused(tmp_path, capsys, "empty: demo.svg", main='<defs><g id="demo-part"/></defs>' + use)
+    group = '<defs><g id="demo-part"><circle cx="24" cy="24" r="10"/></g></defs>'
+    passes(tmp_path, capsys, main=group + use)
+    # A nonempty raster alone cannot prove the instance geometry was traversed.
+    refused(tmp_path, capsys, "space: demo.svg", main=group + '<use href="#demo-part" x="12"/>')
+
+
+def rectangle(left):
+    return f'<path d="M{left} 6H36V24H{left}Z"/>'
+
+
+def test_measure_known_edges(tmp_path, capsys):
+    # Only the left edge can cut a pixel. From x=7 to x=36 the painted width is
+    # ten columns at 16 px and fifteen at 24 px. Moving to x=8 aligns at 24 only.
+    for left, expected in [(7, ("0.10", "0.07")), (8, ("0.10", "0.00"))]:
+        family(tmp_path, main=rectangle(left))
+        code, out = run(tmp_path, capsys, "--measure")
+        assert code == 0, out
+        assert [line.split() for line in out.splitlines()] == [
+            ["demo", str(size), "px", "drawn", "0.00", "main", "shrunk", value]
+            for size, value in zip((16, 24), expected, strict=True)
+        ]
+
+
+def test_measure_staged_only(tmp_path, capsys):
+    family(tmp_path, name="other")
+    repo(tmp_path)
+    family(tmp_path, main=rectangle(7))
+    git(tmp_path, "add", "icons/apps/demo.svg")
+    family(tmp_path, main=rectangle(9))
+    code, out = run(tmp_path, capsys, "--staged", "--measure")
+    assert code == 0, out
+    assert [line.split() for line in out.splitlines()] == [
+        ["demo", "16", "px", "drawn", "0.00", "main", "shrunk", "0.10"],
+        ["demo", "24", "px", "drawn", "0.00", "main", "shrunk", "0.07"],
+    ]
+    code, out = run(tmp_path, capsys, "--measure")
+    assert code == 0 and "other" in out
+    assert next(line for line in out.splitlines() if line.startswith("demo") and "16 px" in line).endswith("shrunk 0.00")
+
+
+def test_measure_errors(tmp_path, capsys, monkeypatch):
+    family(tmp_path, small16=rectangle(7))
+    code, out = run(tmp_path, capsys, "--measure")
+    assert code == 1 and "edge: demo.16.svg" in out
+    family(tmp_path)
+    render = check_icons.render
+
+    def fail_measure(text, size, **kwargs):
+        if size == 16 * check_icons.SCALE:
+            raise OSError("measurement unavailable")
+        return render(text, size, **kwargs)
+
+    monkeypatch.setattr(check_icons, "render", fail_measure)
+    code, out = run(tmp_path, capsys, "--measure")
+    assert code == 1 and "measure: icons/apps/demo at 16 px: measurement unavailable" in out
+    assert "16 px  drawn" not in out and "24 px  drawn" in out
+
+
+def test_measure_native_change_is_local(tmp_path, capsys):
+    # A sharp colour stop crosses one of ten columns without moving any geometric edge.
+    def split(offset):
+        return (f'<defs><linearGradient id="demo-16-stop"><stop offset="{offset}" stop-color="#000"/>'
+                f'<stop offset="{offset}" stop-color="#fff"/></linearGradient></defs>'
+                '<path d="M6 6H36V24H6Z" fill="url(#demo-16-stop)"/>')
+
+    for offset, share in [("0.5", "0.00"), ("0.45", "0.10")]:
+        family(tmp_path, main=rectangle(7), small16=split(offset))
+        code, out = run(tmp_path, capsys, "--measure")
+        assert code == 0, out
+        assert [line.split() for line in out.splitlines()] == [
+            ["demo", "16", "px", "drawn", share, "main", "shrunk", "0.10"],
+            ["demo", "24", "px", "drawn", "0.00", "main", "shrunk", "0.07"],
+        ]
