@@ -515,3 +515,28 @@ def test_oblique_clip(angle, paint, clip):
     engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist_errors, engine_errors):
         assert any('demo.svg' in error and 'app tile' in error for error in errors)
+
+
+@pytest.mark.parametrize('paint', ['.25', '1'])
+@pytest.mark.parametrize('attribute', ['href', 'xlink:href'])
+@pytest.mark.parametrize('offset', [0, 3])
+def test_clip_instance(paint, attribute, offset):
+    box = f'<rect x="{6 - offset}" y="6" width="36" height="36" rx="12" ry="15"/>'
+    use = f'<use xmlns:xlink="http://www.w3.org/1999/xlink" {attribute}="#demo-box" x="{offset}"/>'
+
+    def drawing(clip):
+        return svg('<defs>' + box.replace('<rect', '<rect id="demo-box"') +
+                   f'<clipPath id="demo-clip">{clip}</clipPath></defs>'
+                   '<rect x="8" y="9" width="36" height="35" rx="15" opacity=".15"/>'
+                   f'<g transform="rotate(10 24 24)" opacity="{paint}" clip-path="url(#demo-clip)">'
+                   '<rect width="48" height="48" fill="#1450C8"/></g>'
+                   '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+
+    data = drawing(use)
+    direct = drawing(box.replace('<rect', f'<rect transform="translate({offset} 0)"'))
+    assert check_icons.render(data.decode(), 256) == check_icons.render(direct.decode(), 256)
+    files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors)

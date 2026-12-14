@@ -667,6 +667,26 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
 
     allowed = SMALL_ELEMENTS if size else ELEMENTS
 
+    def instance_target(node, matrix, references):
+        href = node.get("href") or node.get(XLINK + "href") or "#"
+        target = by_id.get(href[1:])
+        if target is None or target in references:
+            return None
+        offset = (1, 0, 0, 1, float(node.get("x", 0)), float(node.get("y", 0)))
+        return target, multiply(matrix, offset), references | {target}
+
+    def clip_shapes(node, matrix, references=frozenset()):
+        matrix = multiply(matrix, parse_transform(node.get("transform"), small=False))
+        if node.tag == SVG + "use":
+            if placed := instance_target(node, matrix, references):
+                yield from clip_shapes(*placed)
+        elif node.tag in (SVG + "g", SVG + "symbol", SVG + "clipPath"):
+            for child in node:
+                yield from clip_shapes(child, matrix, references)
+        else:
+            for path in outline(node) or ():
+                yield path["parts"], matrix, shape_points(node, [path])
+
     def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False, clips=(), uses=()):
         nonlocal painted
         tag = element.tag.replace(SVG, "")
@@ -701,14 +721,10 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
             target = by_id.get(ref.removeprefix("url(#").removesuffix(")"))
             if target is not None and target.tag == SVG + "clipPath":
                 try:
-                    cm = multiply(m, parse_transform(target.get("transform"), small=False))
-                    for child in target:
-                        matrix = multiply(cm, parse_transform(child.get("transform"), small=False))
-                        for path in outline(child) or ():
-                            points = shape_points(child, [path])
-                            if plate := square_plate(path["parts"], matrix, points):
-                                clips = (*clips, plate)
-                                clipped_outlines[id(plate)] = [apply(matrix, pt) for pt in points]
+                    for parts, matrix, points in clip_shapes(target, m):
+                        if plate := square_plate(parts, matrix, points):
+                            clips = (*clips, plate)
+                            clipped_outlines[id(plate)] = [apply(matrix, pt) for pt in points]
                 except ValueError as error:
                     problems.append(f"profile: {name}: {error}")
             # A non-square clip also constrains the original contour.
@@ -732,15 +748,14 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                 "cap": style.get("stroke-linecap", "butt"),
             }
             if tag == "use":
-                target = by_id.get((element.get("href") or element.get(XLINK + "href") or "#")[1:])
-                if target is not None and target not in references:
-                    try:
-                        offset = (1, 0, 0, 1, float(element.get("x", 0)), float(element.get("y", 0)))
-                    except ValueError:
-                        problems.append(f"profile: {name}: invalid use position")
-                        return
-                    walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True, clips,
-                         (*uses, element))
+                try:
+                    placed = instance_target(element, m, references)
+                except ValueError:
+                    problems.append(f"profile: {name}: invalid use position")
+                    return
+                if placed:
+                    target, matrix, chain = placed
+                    walk(target, matrix, style, alpha, False, depth + 1, chain, True, clips, (*uses, element))
             elif subpaths and any(s["parts"] for s in subpaths) and (paint["fill"] or paint["stroke"]):
                 painted = True
                 if app:
