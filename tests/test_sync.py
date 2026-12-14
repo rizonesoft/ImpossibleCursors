@@ -1063,7 +1063,7 @@ def test_late_buffered_save(tmp_path, name, monkeypatch):
     assert not journal.exists() and git(root, 'status', '--short') == ' M ' + name + '\n'
 
 
-def test_no_lease_support(tmp_path, monkeypatch):
+def test_no_lease_or_safe_preservation(tmp_path, monkeypatch):
     import errno
 
     import sync
@@ -1075,8 +1075,55 @@ def test_no_lease_support(tmp_path, monkeypatch):
     def unsupported(*_):
         raise OSError(errno.EOPNOTSUPP, 'unsupported')
 
+    (journal.parent / 'brand-preserved').symlink_to(tmp_path)
     monkeypatch.setattr(sync.fcntl, 'fcntl', unsupported)
     with pytest.raises(ValueError, match='writer'):
         sync.apply(root, journal, head(root), {'draft.svg': (b'original', None)})
     assert not journal.exists() and not (journal.parent / 'index.lock').exists()
     assert not git(root, 'status', '--short')
+
+
+@pytest.mark.parametrize('mode', ['pin', 'draft', 'refused'])
+def test_unsupported_leases(tmp_path, monkeypatch, capsys, mode):
+    import errno
+    from contextlib import ExitStack
+
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(root, {'draft.svg': 'original'})
+    journal = root / '.git/brand-sync.json'
+    pin = (root / 'brand.json').read_bytes()
+    plan = {'brand.json': (pin, pin.replace(b'1', b'2'))}
+    if mode != 'pin':
+        plan['draft.svg'] = (b'original', None)
+    if mode == 'refused':
+        hook = root / '.git/hooks/pre-commit'
+        hook.write_text('#!/bin/sh\nexit 1\n')
+        hook.chmod(0o755)
+
+    def unsupported(*_):
+        raise OSError(errno.EOPNOTSUPP, 'unsupported')
+
+    with ExitStack() as stack:
+        if mode == 'draft':
+            writer = stack.enter_context((root / 'draft.svg').open('r+b'))
+            writer.write(b'lateedit')
+        with monkeypatch.context() as patch:
+            patch.setattr(sync.fcntl, 'fcntl', unsupported)
+            if mode == 'refused':
+                with pytest.raises(ValueError, match='commit failed'):
+                    sync.apply(root, journal, head(root), plan)
+            else:
+                sync.apply(root, journal, head(root), plan)
+    assert not git(root, 'status', '--short')
+    assert not (journal.parent / 'index.lock').exists() and not journal.exists()
+    assert (root / 'brand.json').read_bytes() == (pin if mode == 'refused' else plan['brand.json'][1])
+    assert (root / 'draft.svg').exists() == (mode != 'draft')
+    retained = list((journal.parent / 'brand-preserved').iterdir())
+    report = capsys.readouterr().err
+    assert all(str(path) in report for path in retained)
+    assert all(name in report for name in plan)
+    assert pin in [p.read_bytes() for p in retained]
+    if mode == 'draft':
+        assert b'lateedit' in [p.read_bytes() for p in retained]

@@ -1,5 +1,6 @@
 """Validate a pinned pack and retire proven consumer duplicates in a single commit."""
 
+import errno
 import fcntl
 import os
 import shutil
@@ -54,7 +55,7 @@ def recover_preparation(journal, preparation):
     if reconcile.read(preserved.parent, preserved.name) != part:
         raise ValueError(f'conflicting partial recovery copy {preserved}')
     print(f'interrupted preparation preserved at {preserved}', file=sys.stderr)
-    release_slot(preparation, part)
+    release_slot(preparation, part, preparation.name)
 
 
 def replace(root, name, previous, new, pending):
@@ -66,15 +67,15 @@ def replace(root, name, previous, new, pending):
         if displaced_data != previous:
             if reconcile.read(target.parent, target.name) == new:
                 reconcile.rename_atomic(slot, target, reconcile.RENAME_EXCHANGE)
-                release_slot(slot, new)
+                release_slot(slot, new, name)
             raise ValueError(f'concurrent edit: {name}')
         try:
-            release_slot(slot, previous)
+            release_slot(slot, previous, name)
         except WriterBusy:
             # Restore the writer's exact inode before rolling back the other files.
             if reconcile.read(target.parent, target.name) == new:
                 reconcile.rename_atomic(slot, target, reconcile.RENAME_EXCHANGE)
-                release_slot(slot, new)
+                release_slot(slot, new, name)
             raise
 
 
@@ -101,9 +102,9 @@ def settle_exchange(root, journal, name, pending, before, digest):
                 if state(live) != digest and live != before:
                     raise ValueError(f'conflict: preserve {name} and {slot.name}')
                 reconcile.rename_atomic(slot, target, reconcile.RENAME_EXCHANGE)
-                release_slot(slot, live)
+                release_slot(slot, live, name)
                 return
-            release_slot(slot, saved)
+            release_slot(slot, saved, name)
     if state(live) == digest:
         replace(root, name, live, before, pending)
     elif live != before:
@@ -158,6 +159,9 @@ def exclusive_read(path):
             try:
                 fcntl.fcntl(file, fcntl.F_SETLEASE, fcntl.F_RDLCK)
             except OSError as exc:
+                if exc.errno in (errno.EOPNOTSUPP, errno.ENOSYS, errno.EINVAL, errno.EPERM):
+                    yield None
+                    return
                 raise WriterBusy(f'cannot exclude an open writer for {path.name}: {exc.strerror}') from exc
             try:
                 yield file
@@ -167,9 +171,36 @@ def exclusive_read(path):
             signal.signal(signal.SIGIO, previous)
 
 
-def release_slot(slot, expected):
+def preservation_directory(path):
+    # Keep the actual inode so a delayed save always has a reachable name.
+    parent = path.parent.resolve(strict=True)
+    gitdir = Path(os.fsdecode(brand_run.git(parent, 'rev-parse', '--absolute-git-dir').rstrip(b'\n')))
+    directory = gitdir / 'brand-preserved'
+    if gitdir.stat().st_dev != parent.stat().st_dev:
+        root = Path(os.fsdecode(brand_run.git(parent, 'rev-parse', '--show-toplevel').rstrip(b'\n')))
+        directory = root / 'build/brand-preserved'
+    if directory.resolve() != directory:
+        raise ValueError(f'cannot preserve an open writer in linked directory {directory}')
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if directory.stat().st_dev != parent.stat().st_dev:
+        raise ValueError(f'cannot preserve an open writer across mounts: {directory}')
+    return directory
+
+
+def release_slot(slot, expected, name):
     # The slot is already displaced. Keep the inode leased until unlink.
     with exclusive_read(slot) as file:
+        if file is None:
+            retained = preservation_directory(slot) / (slot.name.lstrip('.') + '-' + os.urandom(8).hex())
+            if reconcile.read(slot.parent, slot.name) != expected:
+                raise ValueError(f'changed recovery file: {slot.name}')
+            print(
+                f'no read lease: preserving {name} for late writers at {retained}',
+                file=sys.stderr,
+                flush=True,
+            )
+            reconcile.rename_atomic(slot, retained, reconcile.RENAME_NOREPLACE)
+            return
         if (
             file.read() != expected
             or not os.path.samestat(os.fstat(file.fileno()), slot.lstat())
@@ -188,7 +219,7 @@ def secure_original(journal, pending, name, slot, old):
     # Persist the verified bytes outside the worktree before any hook can stage them.
     private = journal.parent / slot_name(pending, name)
     reconcile.publish(private, old, mode=slot.stat().st_mode & 0o777)
-    release_slot(slot, old)
+    release_slot(slot, old, name)
 
 
 def recover_slot(root, journal, pending, name, before, published):
@@ -236,7 +267,7 @@ def recover_slot(root, journal, pending, name, before, published):
         if not published and live is None:
             reconcile.rename_atomic(slot, target, reconcile.RENAME_NOREPLACE)
         elif original == before:
-            release_slot(slot, before)
+            release_slot(slot, before, name)
             if not published:
                 print(f'kept concurrent edit: {name}', file=sys.stderr)
         else:
@@ -323,12 +354,13 @@ def apply(root, journal, base, changes):
     if not changes:
         return
     paths = list(changes)
-    # Refuse unsupported mounts before creating a journal or an index lock.
+    # Establish a same-device home for unleased originals before mutation.
     for name in paths:
         path = draft.destination(root, Path(reconcile.checked(name)))
         if path.is_file():
-            with exclusive_read(path):
-                pass
+            with exclusive_read(path) as file:
+                if file is None:
+                    preservation_directory(path)
     changes = {name: (old, checkout(root, name, new)) for name, (old, new) in changes.items()}
     pending = {
         'adjacent': True,
