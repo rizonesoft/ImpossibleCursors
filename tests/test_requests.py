@@ -96,13 +96,17 @@ def setup(world, monkeypatch):
         git(checkout, 'remote', 'set-url', 'origin', 'https://github.com/' + entry['remote'] + '.git')
     shim = world['tmp'] / 'git'
     shim.write_text(f'''#!/bin/sh
-if [ "$3" = fetch ]; then
+if [ "$3" = fetch ] || [ "$3" = ls-remote ]; then
     origin=$("{shutil.which('git')}" -C "$2" config remote.origin.url)
     case "$origin" in
         */Print.git)
             [ "$("{shutil.which('git')}" -C "$2" config core.sshCommand)" = fixture-transport ] || exit 7 ;;
     esac
-    exec "{shutil.which('git')}" -C "$2" fetch --quiet "{world['os_bare'].parent}/${{origin##*/}}" "$6"
+    checkout=$2
+    action=$3
+    option=$4
+    shift 5
+    exec "{shutil.which('git')}" -C "$checkout" "$action" "$option" "{world['os_bare'].parent}/${{origin##*/}}" "$@"
 fi
 exec "{shutil.which('git')}" "$@"
 ''')
@@ -409,14 +413,28 @@ def test_cross_kind(setup):
     assert 'icon printer' in graph(root, 'resolve', 'D07 T01 §2')
 
 
-def test_pending_selection(setup):
+@pytest.mark.parametrize('conditional', [False, True])
+def test_pending_selection(setup, conditional):
     root = setup['brand']
+    checkout = root.parent / 'Print'
+    if conditional:
+        transport = setup['tmp'] / 'transport.config'
+        transport.write_text('[core]\n    sshCommand = fixture-transport\n')
+        git(checkout, 'config', '--unset', 'core.sshCommand')
+        git(checkout, 'config', f'includeIf.gitdir:{checkout}/.git.path', str(transport))
+        assert git(checkout, 'config', 'core.sshCommand').strip() == 'fixture-transport'
     publish(setup['Print'], req())
+
+    def snapshot():
+        return {file: file.read_bytes() for file in checkout.rglob('*') if file.is_file()}
+
+    files = snapshot()
     before = git(root.parent / 'Print', 'rev-parse', 'origin/main')
     message = command(root, 'tools/requests.py', 'collect', '--pending', error=True)
     assert 'defer claim' in message
     assert not (root / FIRST).exists() and not git(root, 'status', '--porcelain')
     assert git(root.parent / 'Print', 'rev-parse', 'origin/main') == before
+    assert snapshot() == files
     assert 'filed' in collect(root)
     commit_files(root, {})
     assert 'unchanged' in command(root, 'tools/requests.py', 'collect', '--pending')

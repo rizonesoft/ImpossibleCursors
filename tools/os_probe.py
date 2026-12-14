@@ -21,17 +21,17 @@ of 3 seconds and the time left, and every git call runs in its own process group
 timeout.
 """
 import argparse
+import ctypes
 import datetime
 import json
+import multiprocessing
 import os
 import re
 import signal
 import subprocess
 import sys
-import ctypes
-import multiprocessing
-import time
 import tempfile
+import time
 import tomllib
 from pathlib import Path, PurePosixPath
 
@@ -47,12 +47,10 @@ CALL_SECONDS = 3.0
 FETCH_SECONDS = 20.0
 # Forget the calling checkout and object store. Keep command-scoped Git configuration
 # intact because it also carries transport restrictions, remote settings and mirror rules.
-LOCAL_GIT_ENV = frozenset("""
-    GIT_ALTERNATE_OBJECT_DIRECTORIES
-    GIT_OBJECT_DIRECTORY GIT_DIR GIT_WORK_TREE GIT_IMPLICIT_WORK_TREE GIT_GRAFT_FILE
-    GIT_INDEX_FILE GIT_NO_REPLACE_OBJECTS GIT_REPLACE_REF_BASE GIT_PREFIX GIT_SHALLOW_FILE
-    GIT_COMMON_DIR GIT_QUARANTINE_PATH GIT_NAMESPACE
-""".split())
+LOCAL_GIT_ENV = frozenset(["GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_OBJECT_DIRECTORY", "GIT_DIR",
+    "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_COMMON_DIR",
+    "GIT_QUARANTINE_PATH", "GIT_NAMESPACE"])
 MAIN_REFSPEC = "+refs/heads/main:refs/remotes/origin/main"
 KINDS = ("os", "sdk", "program")
 SET_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -425,7 +423,7 @@ def probe_designs(root, name, clock):
     return f"met: design set {name} approved {approved}, {len(files)} files committed"
 
 
-def fetch_origin(checkout, url):
+def fetch_origin(checkout, url, scratch_store=None):
     """Prepend a pinned first origin URL for this process. Git retains origin's transport settings."""
     clock = Clock(FETCH_SECONDS)
     code, system = run_git(["var", "GIT_CONFIG_SYSTEM"], checkout, CALL_SECONDS, clock)
@@ -451,6 +449,20 @@ def fetch_origin(checkout, url):
                f"GIT_CONFIG_KEY_{index}": f"url.{url}.insteadOf", f"GIT_CONFIG_VALUE_{index}": alias,
                "GIT_CONFIG_COUNT": str(index + 1)}
         env["LC_ALL"] = "C"
+        if scratch_store:
+            # Keep the real gitdir for conditional includes. Resolve main once and fetch
+            # that exact object without updating FETCH_HEAD, tags or any tracking refs.
+            env.update(scratch_store)
+            status, output = run_git(["ls-remote", "--refs", "origin", "refs/heads/main"], checkout,
+                                     FETCH_SECONDS, clock, offline=False, extra_env=env)
+            match = re.fullmatch(rb"([0-9a-f]{40}(?:[0-9a-f]{24})?)\trefs/heads/main\n", output)
+            if status or not match:
+                raise NotMet("cannot resolve origin main")
+            revision = match[1].decode()
+            run_git(["fetch", "--quiet", "origin", revision, "--refmap=", "--no-write-fetch-head",
+                     "--no-tags", "--no-prune", "--no-recurse-submodules", "--no-auto-maintenance",
+                     "--no-write-commit-graph"], checkout, FETCH_SECONDS, clock, offline=False, extra_env=env)
+            return revision
         run_git(["fetch", "--quiet", "origin", MAIN_REFSPEC], checkout, FETCH_SECONDS,
                 clock, offline=False, extra_env=env)
 

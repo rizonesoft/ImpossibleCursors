@@ -55,39 +55,31 @@ def read_requests(root, entry, scratch):
             (match and entry['remote'].lower() == 'rizonesoft/' + match[1].lower()),
             'unverified origin',
         )
+        store = {}
         if scratch:
-            # Pending CI permits read-only preparation. Fetch into a disposable
-            # mirror sharing the existing object store, leaving consumer refs alone.
-            copy = scratch / name
-            code, _ = probe.run_git(
-                ['clone', '--shared', '--no-checkout', '--quiet', '--', str(folder), str(copy)], root, 30
+            # Keep checkout-dependent config active. Only fetched objects go to scratch.
+            code, location = probe.run_git(
+                ['rev-parse', '--path-format=absolute', '--git-path', 'objects'], folder, 3
             )
-            require(code == 0, 'cannot prepare scratch checkout')
-            code, _ = probe.run_git(['remote', 'set-url', 'origin', url], copy, 3)
-            require(code == 0, 'cannot bind scratch origin')
-            # Read transport settings in place. Never copy private config into scratch.
-            code, enabled = probe.run_git(['config', '--bool', '--get', 'extensions.worktreeConfig'], folder, 3)
-            require(code in (0, 1), 'cannot check worktree configuration')
-            filenames = ('config', 'config.worktree') if enabled.strip() == b'true' else ('config',)
-            for filename in filenames:
-                code, location = probe.run_git(
-                    ['rev-parse', '--path-format=absolute', '--git-path', filename], folder, 3
-                )
-                require(code == 0, 'cannot locate consumer configuration')
-                config = Path(location.removesuffix(b'\n').decode())
-                if config.is_file():
-                    code, _ = probe.run_git(['config', '--local', '--add', 'include.path', str(config)], copy, 3)
-                    require(code == 0, 'cannot include consumer configuration')
-            folder = copy
-        probe.fetch_origin(folder, url)
+            require(code == 0, 'cannot locate consumer objects')
+            objects = scratch / name
+            objects.mkdir()
+            store = {
+                'GIT_OBJECT_DIRECTORY': str(objects),
+                'GIT_ALTERNATE_OBJECT_DIRECTORIES': json.dumps(location.removesuffix(b'\n').decode(), ensure_ascii=False),
+            }
+            revision = probe.fetch_origin(folder, url, store)
+        else:
+            probe.fetch_origin(folder, url)
         clock = probe.Clock(10)
 
         def git(*args):
-            code, data = probe.run_git(list(args), folder, probe.CALL_SECONDS, clock)
+            code, data = probe.run_git(list(args), folder, probe.CALL_SECONDS, clock, extra_env=store)
             require(code == 0, 'cannot read fetched main')
             return data
 
-        revision = git('rev-parse', '--verify', 'refs/remotes/origin/main^{commit}').decode().strip()
+        if not scratch:
+            revision = git('rev-parse', '--verify', 'refs/remotes/origin/main^{commit}').decode().strip()
         blob = git('ls-tree', '-z', revision, '--', path)
         if not blob:
             return []
