@@ -24,6 +24,7 @@ import argparse
 import ast
 import ctypes
 import datetime
+import hashlib
 import io
 import json
 import multiprocessing
@@ -421,17 +422,21 @@ def pull_rule(text):
         raise ValueError("expected exactly one pull rule")
     i, line = candidates[0]
     tokens = MarkdownIt("commonmark").parse(text)
-    # Distinguish credits from additional decisions, whichever appears first.
-    subject = re.compile(r"\b(?:brand|pull[\s-]*requests?|prs?|offers?|proposals?|invitations?)\b")
-    decision = re.compile(r"\b(?:no|not|never|only|except|without|stop|until|don['’]t|"
-                          r"(?:declin|suspend|reject|revo[ck]|ignor|withdraw|refus|forbid|den[yi]|"
-                          r"accept|process|approv|allow|tak|disabl|block|paus|skip|exclud|cancel|"
-                          r"merg|review|opt[ -]?out)\w*)\b")
+    # Keep one authoritative paragraph. Additional references need inspection
+    # regardless of their verbs, except for standalone asset credits.
+    topic = re.compile(r"\b(?:brand|pull[\s-]*requests?|prs?|offers?|proposals?|invitations?|submissions?)\b")
+    assets = (r"(?:(?:only|the|these|all|our|app|system|application|default|desktop|program) )*"
+              r"(?:icons?|artwork|art|wallpapers?|cursors?|banners?|logos?|assets?)")
+    author = r"(?:impossible )?brand"
+    credit = re.compile(rf"(?:{assets} (?:(?:are |is )?(?:supplied |provided |drawn |designed )?by |from )"
+                        rf"{author}|{author} (?:supplies|provides|designed|drew) {assets})[.!]?")
     for token in tokens:
         if token.type != "inline" or token.map == [i, i + 1]:
             continue
-        paragraph = re.sub(r"[*_\x60~]", "", token.content.casefold())
-        if subject.search(paragraph) and decision.search(paragraph):
+        visible = "".join(" " if child.type in ("softbreak", "hardbreak") else child.content
+                          for child in token.children)
+        paragraph = " ".join(visible.casefold().split())
+        if topic.search(paragraph) and not credit.fullmatch(paragraph):
             raise ValueError("additional pull policy requires inspection")
     if not any(t.type == "inline" and t.level == 3 and t.map == [i, i + 1]
                and t.content == line[2:] and tokens[n-2].type == "list_item_open"
@@ -451,46 +456,32 @@ def sdk_pulls(source):
     (target,) = [node for node in ast.walk(tree) if isinstance(node, ast.Name)
                  and node.id == "PULLS" and isinstance(node.ctx, ast.Store)]
     (assignment,) = [node for node in tree.body if isinstance(node, ast.Assign) and node.targets == [target]]
-    (kits,) = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "kits"]
-    if any(isinstance(node, (ast.Return, ast.Raise, ast.Yield, ast.YieldFrom)) for node in ast.walk(kits)):
-        raise ValueError("cannot verify SDK prompt control flow")
-    # Inspect the entire prompt data flow. Any additional use, including a write
-    # through an alias, makes the final generated text unverified.
-    uses = [statement for statement in kits.body if any(
-        (isinstance(node, ast.Name) and node.id in ("prompt", "PULLS"))
-        or (isinstance(node, ast.Constant) and node.value == PROMPT)
-        for node in ast.walk(statement))]
-    if "prompt" not in {arg.arg for arg in kits.args.args}:
-        binding = uses.pop(0) if uses else None
-        if not binding or ast.unparse(binding) != f"prompt = root / {PROMPT!r}":
-            raise ValueError("unverified SDK prompt path")
-    if len(uses) != 1 or not isinstance(uses[0], ast.Expr):
-        raise ValueError("expected a single SDK prompt write")
-    call = uses[0].value
-    if (not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.func.id != "write"
-            or len(call.args) != 2 or call.keywords or ast.unparse(call.args[0]) != "prompt"
-            or not isinstance(call.args[1], ast.BinOp) or not isinstance(call.args[1].op, ast.Add)
-            or ast.unparse(call.args[1].right) != "PULLS"
-            or not isinstance(assignment.value, ast.Constant) or not isinstance(assignment.value.value, str)):
-        raise ValueError("expected kits to append PULLS to the generated prompt")
-    # Prove other writes are disjoint by their destinations, regardless of
-    # how an SDK maintainer spells the path of the generated prompt.
-    other_outputs = {"helio.conf", ".claude/settings.json", ".conclave/unattended.json", "AGENTS.md"}
-    for node in ast.walk(kits):
-        if not isinstance(node, ast.Call) or node is call:
-            continue
-        if isinstance(node.func, ast.Name) and node.func.id == "write":
-            path = node.args[0] if node.args else None
-            if (isinstance(path, ast.BinOp) and isinstance(path.op, ast.Div)
-                    and isinstance(path.left, ast.Name) and path.left.id == "root"
-                    and isinstance(path.right, ast.Constant) and path.right.value in other_outputs):
-                continue
-            raise ValueError("unverified SDK write destination")
-        if isinstance(node.func, ast.Attribute) and node.func.attr in (
-                "write_text", "write_bytes", "open", "unlink", "rename", "replace", "touch"):
-            raise ValueError("unverified SDK file operation")
-    return assignment.value.lineno, assignment.value.value
+    match assignment.value:
+        case ast.Constant(value=str() as literal):
+            pass
+        case _:
+            raise ValueError("expected a literal SDK prompt")
+    # A self-contained append recipe has no other statements or helper calls.
+    recipes = (
+        "def kits(prompt):\n    write(prompt, prompt.read_text() + PULLS)",
+        f"def kits(root):\n    prompt = root / {PROMPT!r}\n    write(prompt, prompt.read_text() + PULLS)",
+    )
+    if (len(tree.body) == 2 and tree.body[0] is assignment
+            and any(ast.dump(tree.body[1]) == ast.dump(ast.parse(recipe).body[0]) for recipe in recipes)):
+        return assignment.value.lineno, literal
 
+    # For a complete scaffold verify the whole generator exercised by the SDK
+    # smoke run (c93e08c), including helpers and the rest of the prompt.
+    line, opted_in = pull_rule(literal)
+    original = literal.replace(line, REVIEWED_RULE, 1) if opted_in else literal
+    segment = ast.get_source_segment(source, assignment)
+    if not segment or source.count(segment) != 1:
+        raise ValueError("ambiguous SDK prompt assignment")
+    canonical = source.replace(segment, "PULLS = " + repr(original), 1)
+    if hashlib.sha256(canonical.encode()).hexdigest() != (
+            "ccc198693e0c8dc4869d098358738c452106d52a28ec7367a9ef02853f5fe7b8"):
+        raise ValueError("unverified SDK generator, inspect and test new_app.py --kits")
+    return assignment.value.lineno, literal
 
 
 def prompt_blob(checkout, spec, clock):

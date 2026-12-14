@@ -454,3 +454,27 @@ def test_another_destination_spelling(later):
     assert offers.probe.sdk_pulls(source)[1] == NEW
     with pytest.raises(ValueError):
         offers.probe.sdk_pulls(source + '    ' + later + '\n')
+
+
+@pytest.mark.parametrize('subject', ['All Brand pull requests', 'Brand offers', 'PRs from Brand',
+                                     'Brand submissions', 'The above pull request policy'])
+@pytest.mark.parametrize('restriction', ['are now prohibited.', 'are on hold.', 'require manual clearance.'])
+def test_secondary_policy(subject, restriction):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + subject + ' ' + restriction).encode())
+
+
+@pytest.mark.parametrize('credit', ['Only the icons are supplied by Impossible Brand.',
+                                    'Impossible Brand supplies the icons.',
+                                    'Artwork by **Impossible Brand**.'])
+def test_independent_credit(credit):
+    text = (NEW + '\n' + credit).encode()
+    assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('effect', ['install_prompt(root)', 'finish(root)', 'export(root)', 'callback()'])
+def test_unverified_generator_effects(effect):
+    source = sdk_generator(NEW).replace('kits(prompt):', 'kits(root):\n    prompt = root / "docs/unattended-prompt.md"')
+    later = f'    {effect}\n\ndef install_prompt(root):\n    write(root / "docs" / "unattended-prompt.md", "Replaced")\n'
+    with pytest.raises(ValueError):
+        offers.probe.sdk_pulls(source + later)
