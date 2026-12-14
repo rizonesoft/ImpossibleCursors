@@ -302,16 +302,27 @@ def test_parser_before_dependencies(brand):
     assert targets(brand) == before
 
 
-@pytest.mark.parametrize('literal', ['-blurry', '--help'])
-def test_literal(brand, literal):
+def guide_command(guide, literal):
     import shlex
 
+    from markdown_it import MarkdownIt
+
+    section = guide.split('### How do I return a finished icon to draft?', 1)[1].split('\n##', 1)[0]
+    expected = ['python3', ENGINE, 'reject', KEY, '--', literal]
+    for token in MarkdownIt().parse(section):
+        for span in token.children or ():
+            if span.type == 'code_inline' and span.content.startswith('python3 '):
+                args = shlex.split(span.content)
+                if args == expected:
+                    return args
+    pytest.fail(f'missing literal rejection example for {literal}')
+
+
+@pytest.mark.parametrize('literal', ['-blurry', '--help'])
+def test_literal(brand, literal):
     parser_exit(brand, [KEY, '-blurry'], 2, 'required: reason')
     parser_exit(brand, [KEY, '--help'], 0, 'reason')
-    guide = (REPO / GUIDE).read_text()
-    example = f'python3 {ENGINE} reject {KEY} -- "{literal}"'
-    assert f'`{example}`' in guide
-    args = shlex.split(next(code for code in guide.split('`')[1::2] if code == example))
+    args = guide_command((REPO / GUIDE).read_text(), literal)
     code, out, err = run_tree(args, cwd=brand, timeout=120)
     assert code == 0 and 'rejection_1 pending' in out, (out, err)
     assert result(brand, LEDGER)[KEY] == [literal]
