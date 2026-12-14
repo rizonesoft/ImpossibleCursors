@@ -299,8 +299,7 @@ def outputs(spec, write_scores=False, validated=None, *, verify_site=False):
     records, paths = inventory()
     if verify_site:
         # Reject missing or duplicate cards before rendering and scoring the pack.
-        page_bytes = reconcile.read(ROOT, 'site/icons.html') or b''
-        keys = re.findall(rb'<article data-key="([^"]+)"', page_bytes)
+        keys = re.findall(rb'<article data-key="([^"]+)"', reconcile.read(ROOT, 'site/icons.html') or b'')
         if sorted(keys) != sorted(key.encode() for key in records):
             raise ValueError('stale icon gallery membership, run python3 tools/gallery.py')
     cards = []

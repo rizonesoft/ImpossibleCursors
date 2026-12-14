@@ -333,10 +333,34 @@ def test_stale_membership_before_scoring(monkeypatch):
     def unexpected(*args):
         pytest.fail('scoring started for an incomplete gallery')
     monkeypatch.setattr(gallery.score, 'batch', unexpected)
-    for replacement in (b'<removed data-key="app_mail"', b'<article data-key="app_chat"'):
-        stale = page.replace(b'<article data-key="app_mail"', replacement)
+    start = page.index(b'<article data-key="app_mail"')
+    stop = page.index(b'</article>', start) + len(b'</article>')
+    for stale in (page[:start] + page[stop:], page + page[start:stop]):
         def staged(root, path, stale=stale):
             return stale if str(path) == 'site/icons.html' else read(root, path)
         monkeypatch.setattr(gallery.reconcile, 'read', staged)
         with pytest.raises(ValueError, match='stale icon gallery'):
             gallery.verify(SPEC, {})
+
+
+def test_release_previous_page_before_scoring(monkeypatch):
+    import weakref
+
+    class Page(bytearray):
+        pass
+
+    read = gallery.reconcile.read
+    pages = []
+    def tracked(root, path):
+        data = read(root, path)
+        if str(path) == 'site/icons.html':
+            data = Page(data)
+            pages.append(weakref.ref(data))
+        return data
+    def scored(*args):
+        assert pages and all(ref() is None for ref in pages)
+        raise StopIteration
+    monkeypatch.setattr(gallery.reconcile, 'read', tracked)
+    monkeypatch.setattr(gallery.score, 'batch', scored)
+    with pytest.raises(StopIteration):
+        gallery.verify(SPEC, {})
