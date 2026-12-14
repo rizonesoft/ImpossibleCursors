@@ -33,12 +33,15 @@ def test_misrendered_native():
 
 def test_unavailable_measurement():
     import approved
-    points = {k: {'status': 'pass'} for k in gallery.polish.MECHANICAL}
-    points['distance'] = {'status': 'fail', 'measurements': {'peer': {'status': 'not measured'}}}
+    key = 'app_notepad'
+    points = json.loads(next(score.batch(SPEC, [key]))[1])['points']
+    peer = next(iter(points['distance']['measurements'].values()))
+    points['distance']['status'] = 'fail'
+    peer['status'] = 'not measured'
     with pytest.raises(ValueError, match='distance'):
-        approved.measured('app_demo', points)
-    points['distance']['measurements']['peer']['status'] = 'fail'
-    assert approved.measured('app_demo', points) == ['distance']
+        approved.measured(key, points)
+    peer['status'] = 'fail'
+    assert approved.measured(key, points) == ['distance']
 
 
 def test_approved_review(monkeypatch):
@@ -157,3 +160,67 @@ def test_shared_drawing_validation(monkeypatch):
     for key in ('app_notepad', 'app_wordpad'):
         gallery.sheet.sources(REPO, key, SPEC, validated=cache)
     assert len(calls) == len(set(calls)) > 0
+
+
+@pytest.mark.parametrize('section', ['contrast', 'distance'])
+@pytest.mark.parametrize('empty', [False, True])
+def test_missing_measurement(section, empty):
+    import approved
+    key = 'app_notepad'
+    points = json.loads(next(score.batch(SPEC, [key]))[1])['points']
+    assert approved.measured(key, points) == []
+    values = points[section]['measurements']
+    if empty:
+        values.clear()
+    else:
+        values.pop(next(iter(values)))
+    with pytest.raises(ValueError, match=section):
+        approved.measured(key, points)
+
+
+def test_read_back_card():
+    import approved
+    key = 'app_notepad'
+    page = (REPO / 'site/icons.html').read_text()
+    judged = json.loads((REPO / 'icons/approved/app_notepad.json').read_bytes())['judged']
+    approved.check_card(page, key, judged, [])
+    from html import escape
+    for point in judged.values():
+        reason = escape(point['reason'])
+        damaged = page.replace(reason, '', 1)
+        with pytest.raises(ValueError, match=key):
+            approved.check_card(damaged, key, judged, [])
+    with pytest.raises(ValueError, match=key):
+        approved.check_card(page.replace('data-verdict="finished"', 'data-verdict="pending"'), key, judged, [])
+
+
+def test_long_note():
+    import approved
+    with pytest.raises(ValueError, match='120'):
+        approved.check_notes('| ' + 'x' * 116 + ' [failed: grid] |', ['grid'])
+
+
+def test_recorded_peers(monkeypatch):
+    key = 'app_notepad'
+    report = json.loads(next(score.batch(SPEC, [key]))[1])
+    raw = json.loads((REPO / 'icons/approved/app_notepad.json').read_bytes())
+    original = gallery.reconcile.read
+    def read(root, path):
+        if str(path) == 'icons/approved/app_notepad.json':
+            return json.dumps(raw).encode()
+        return original(root, path)
+    monkeypatch.setattr(gallery.reconcile, 'read', read)
+    raw['closest'] = {'light': 'app_calendar', 'dark': 'app_calendar'}
+    assert gallery.judgement(key, report, SPEC)[0]
+    raw['closest']['dark'] = 'app_solitaire'
+    assert not gallery.judgement(key, report, SPEC)[0]
+
+
+def test_long_failure_list():
+    import approved
+    row = '| Sound Recorder | SoundRecorder | app_soundrecorder | icons/apps/soundrecorder.svg | Microphone with red light |'
+    extra = '| + | app_soundrecorder | | | [failed: optical_size,recognition] |'
+    failed = ['optical_size', 'recognition']
+    approved.check_notes(row, failed, [extra])
+    with pytest.raises(ValueError, match='recognition'):
+        approved.check_notes(row, failed, [extra.replace('app_soundrecorder', 'app_music')])

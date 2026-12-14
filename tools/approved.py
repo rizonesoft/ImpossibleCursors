@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from xml.etree import ElementTree
 
 import gallery
 import icon_engine as engine
@@ -38,6 +39,12 @@ def export(name, size, drawings, png, fingerprint):
 
 
 def measured(key, points):
+    peers = set(engine.ownership(ROOT)) - {key}
+    for name, subjects in (('contrast', (16, 20, 24, 32, 48)), ('distance', peers)):
+        required = {f'{ground}/{subject}' for ground in ('light', 'dark') for subject in subjects}
+        actual = points[name].get('measurements', {})
+        if not required or set(actual) != required:
+            raise ValueError(f'{key}: {name} measurement mismatch {sorted(required ^ set(actual))[:3]}')
     failed = []
     for name in polish.MECHANICAL:
         point = points[name]
@@ -56,9 +63,49 @@ def committed(ref, path):
     return data
 
 
-def check_notes(row, failed):
-    marker = re.search(r'\[failed: ([a-z0-9_,]+)\] *\|$', row)
-    recorded = marker[1].split(',') if marker else []
+def check_card(page, key, judged, failed):
+    """Read the rendered decision list without invoking the gallery formatter."""
+    prefix = f'<article data-key="{key}"'
+    if page.count(prefix) != 1:
+        raise ValueError(f'{key}: expected one gallery article')
+    card = page.split(prefix)[1].split('</article>', 1)[0]
+    verdict = 'needs-review' if failed else 'finished'
+    if (card.count('data-verdict=') != 1 or f'data-verdict="{verdict}"' not in card
+            or card.count('<ol>') != 1 or card.count('</ol>') != 1):
+        raise ValueError(f'{key}: incorrect gallery verdict or score list')
+    try:
+        items = ElementTree.fromstring('<ol>' + card.split('<ol>')[1].split('</ol>')[0] + '</ol>')
+    except ElementTree.ParseError as error:
+        raise ValueError(f'{key}: invalid score list') from error
+    for name in score.JUDGED:
+        point = judged[name]
+        title = name.replace('_', ' ').capitalize()
+        rows = [item for item in items.findall('li') if item.findtext('b') == title]
+        result = 'Pass' if point['status'] == 'pass' else 'Needs review'
+        if (len(rows) != 1 or rows[0].findtext('span') != point['reason']
+                or rows[0].findtext('strong') != result or rows[0].find('strong').get('class') != point['status']):
+            raise ValueError(f'{key}: missing or stale {name} decision')
+
+
+    return card
+
+
+def check_notes(row, failed, following=()):
+    if len(row) > 120:
+        raise ValueError('catalogue row exceeds 120 characters')
+    key = row.split('|')[3].strip()
+    notes = [row]
+    for line in following:
+        if not line.startswith(f'| + | {key} |'):
+            break
+        if len(line) > 120:
+            raise ValueError('catalogue continuation exceeds 120 characters')
+        notes.append(line)
+    recorded = []
+    for line in notes:
+        marker = re.search(r'\[failed: ([a-z0-9_,]+)\] *\|$', line)
+        if marker:
+            recorded.extend(marker[1].split(','))
     if sorted(recorded) != sorted(failed):
         raise ValueError(f'{row}: expected failed points {failed}')
 
@@ -108,10 +155,10 @@ def verify(base, names, spec):
             raise ValueError(f'{key}: current visual review required')
         failed.extend(k for k, v in judged.items() if v['status'] == 'fail')
         row, = [line for line in guide if f'| {key} | {entry["source"]} |' in line]
-        check_notes(row, failed)
+        check_notes(row, failed, guide[guide.index(row) + 1:])
+        card = check_card(page, key, judged, failed)
         verdict, detail = gallery.rubric(report, judged, note, entry['status'])
-        card = page.split(f'<article data-key="{key}"', 1)[-1].split('</article>', 1)[0]
-        if page.count(f'<article data-key="{key}"') != 1 or detail not in card or f'data-verdict="{verdict}"' not in card:
+        if detail not in card:
             raise ValueError(f'{key}: missing or stale gallery review')
         results.append(f'{key}: hand-authored, 3 approved SVGs, {len(render.SIZES)} PNGs, {len(judged)} judgements, {verdict}')
     if snapshot() != start:

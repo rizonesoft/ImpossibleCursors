@@ -95,7 +95,7 @@ def approved_review(key, report, spec, cache):
     raw = reconcile.read(ROOT, path)
     if raw is None or engine.ownership(ROOT).get(key, {}).get('status') != 'hand-authored':
         return {}, ''
-    item = engine.mapping(engine.parse(raw, path), ('name', 'sources', 'sheet_pixels', 'judged'))
+    item = engine.mapping(engine.parse(raw, path), ('name', 'sources', 'sheet_pixels', 'judged', 'closest'))
     if item['name'] != key or not polish.digest(item['sheet_pixels']):
         raise ValueError(f'{path}: invalid evidence')
     judged = engine.mapping(item['judged'], score.JUDGED)
@@ -114,8 +114,8 @@ def approved_review(key, report, spec, cache):
     if cache is None:
         cache = {}
     views = sheet.sources(ROOT, key, spec, validated=cache.setdefault('validated', {}))
-    pixels, _ = sheet.layout(key, spec, views, cache=cache.setdefault('pictures', {}))
-    if (item['sources'] != {p: report['inputs'][p] for p in sources}
+    pixels, closest = sheet.layout(key, spec, views, cache=cache.setdefault('pictures', {}))
+    if (item.get('closest') != closest or item['sources'] != {p: report['inputs'][p] for p in sources}
             or item['sheet_pixels'] != render.digest(pixels)):
         return {}, 'Approved artwork or comparison sheet has changed. Review again.'
     return judged, 'Approved artwork reviewed at actual sizes on light and dark backgrounds.'
