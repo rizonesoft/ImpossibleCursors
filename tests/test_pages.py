@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import shlex
 import shutil
 import sys
 
@@ -110,7 +111,12 @@ def sleep_seconds(args):
 @pytest.mark.parametrize("mode", ["delayed", "missing", "duplicate", "refused"])
 def test_retry(tmp_path, mode):
     names, options, script, deadline = handoff(yaml.safe_load(PAGES.read_bytes()))
-    for name, body in [("gh", GH), ("sleep", f"#!{sys.executable} -I\n{SLEEP}")]:
+    sleep = f"""#!/bin/bash
+exec {shlex.quote(sys.executable)} -I - "$@" <<'PYTHON'
+{SLEEP}
+PYTHON
+"""
+    for name, body in [("gh", GH), ("sleep", sleep)]:
         tool = tmp_path / name
         tool.write_text(body)
         tool.chmod(0o755)
