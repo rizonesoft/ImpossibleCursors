@@ -21,7 +21,7 @@ COLUMNS = (64, 64, 64, 72, 80, 96, 104, 128, 160, 288)
 TIMEOUT = 15
 
 
-def sources(root, key, spec, *, validated=None, paired=False):
+def sources(root, key, spec, *, validated=None):
     files = engine.inputs()
     files[engine.LEDGER] = reconcile.read(root, engine.LEDGER)
     roles = engine.parse(files['palette.json'], 'palette.json')['roles']
@@ -57,7 +57,7 @@ def sources(root, key, spec, *, validated=None, paired=False):
         source = paths[name]
         if source == draft:
             continue
-        sizes = (16, 24, None) if name == key or name in neighbours else (16, 24) if paired else (16,)
+        sizes = (16, 24, None) if name == key or name in neighbours else (16,)
         for size in sizes:
             path = source.with_suffix(f'.{size}.svg') if size else source
             data = read(path) if size else mains[str(path.relative_to('icons'))]
@@ -76,7 +76,22 @@ def sources(root, key, spec, *, validated=None, paired=False):
     return files, paths, roles, finished, neighbours
 
 
-def layout(key, spec, inputs, *, subject_pixels=None, cache=None, paired=False):
+def include_peer(root, spec, inputs, name):
+    """Capture just the selected native drawing in the sheet input snapshot."""
+    files, paths, roles, _, _ = inputs
+    path = paths[name].with_suffix('.24.svg')
+    if str(path) in files:
+        return
+    data = reconcile.read(root, str(path))
+    if data is None:
+        raise ValueError(f'missing: {path}')
+    problems = list(validate.drawing(path, data, spec, palette.theme_lookup(roles=roles)))
+    if problems:
+        raise ValueError('\n'.join(problems))
+    files[str(path)] = data
+
+
+def layout(key, spec, inputs, *, subject_pixels=None, cache=None, paired_root=None):
     files, paths, roles, finished, neighbours = inputs
     converter = shutil.which('rsvg-convert')
     if not converter:
@@ -143,14 +158,15 @@ def layout(key, spec, inputs, *, subject_pixels=None, cache=None, paired=False):
         label(46, 411, 'Subject')
         if not neighbours:
             label(322, 368, 'No finished neighbours')
-        label(727, 316, 'Closest  /  16 + 24 px' if paired else 'Closest  /  16 px')
+        label(727, 316, 'Closest  /  16 + 24 px' if paired_root is not None else 'Closest  /  16 px')
         if finished:
             subject = small(key)
             match = min(finished, key=lambda name: score.different(subject, small(name)))
             closest[theme] = match
             place(key, 16, 703, 368)
             place(match, 16, 751, 368)
-            if paired:
+            if paired_root is not None:
+                include_peer(paired_root, spec, inputs, match)
                 place(key, 24, 703, 400)
                 place(match, 24, 751, 400)
         else:
@@ -175,12 +191,12 @@ def encode(executable, pixels):
     return data
 
 
-def compute(key, spec, inputs, *, subject_pixels=None, paired=False):
+def compute(key, spec, inputs, *, subject_pixels=None, paired_root=None):
     executable = shutil.which('magick') or shutil.which('convert')
     if not executable:
         raise ValueError('Install ImageMagick (magick or convert) to render a sheet')
     try:
-        pixels, closest = layout(key, spec, inputs, subject_pixels=subject_pixels, paired=paired)
+        pixels, closest = layout(key, spec, inputs, subject_pixels=subject_pixels, paired_root=paired_root)
         return encode(executable, pixels), closest
     except subprocess.TimeoutExpired as error:
         raise ValueError(f'sheet: {error}') from error
@@ -196,9 +212,13 @@ def run(key):
         with contract.pinned(root) as (spec, _pin):
             previous = reconcile.read(root, target)
             paired = key.startswith('app_') and engine.ownership(root).get(key, {}).get('status') == 'hand-authored'
-            inputs = sources(root, key, spec, paired=paired)
-            data, closest = compute(key, spec, inputs, paired=paired)
-            if sources(root, key, spec, paired=paired) != inputs:
+            inputs = sources(root, key, spec)
+            data, closest = compute(key, spec, inputs, paired_root=root if paired else None)
+            current = sources(root, key, spec)
+            if paired:
+                for match in closest.values():
+                    include_peer(root, spec, current, match)
+            if current != inputs:
                 raise ValueError('sheet inputs changed, retry')
             engine.publish(target, previous, data)
     print(f'{target}  neighbours: {", ".join(inputs[-1]) or "none"}  closest: {closest}')

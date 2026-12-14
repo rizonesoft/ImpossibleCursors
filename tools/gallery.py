@@ -123,8 +123,8 @@ def approved_review(key, report, spec, cache):
         return {}, 'App drawing approval is missing or invalid.'
     if cache is None:
         cache = {}
-    views = sheet.sources(ROOT, key, spec, validated=cache.setdefault('validated', {}), paired=True)
-    pixels, closest = sheet.layout(key, spec, views, cache=cache.setdefault('pictures', {}), paired=True)
+    views = sheet.sources(ROOT, key, spec, validated=cache.setdefault('validated', {}))
+    pixels, closest = sheet.layout(key, spec, views, cache=cache.setdefault('pictures', {}), paired_root=ROOT)
     if (item.get('closest') != closest or item['sources'] != {p: report['inputs'][p] for p in sources}
             or item['sheet_pixels'] != render.digest(pixels)):
         return {}, 'Approved artwork or comparison sheet has changed. Review again.'

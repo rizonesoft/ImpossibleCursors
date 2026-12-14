@@ -422,3 +422,21 @@ def test_continuation_placement():
         approved.check_notes(row, ['stroke', 'legibility'], [note])
     with pytest.raises(ValueError, match='app_chat'):
         approved.check_notes(row, [], [note.replace('app_chat', 'app_calendar')])
+
+
+def test_only_compared_peers_at_24(monkeypatch):
+    key = 'app_imprint'
+    report = json.loads(next(score.batch(SPEC, [key]))[1])
+    _, paths = gallery.inventory()
+    _, _, _, _, neighbours = gallery.sheet.sources(REPO, key, SPEC)
+    peers = json.loads(gallery.read('icons/approved/app_imprint.json'))['closest']
+    expected = {str(paths[name].with_suffix('.24.svg')) for name in [key, *neighbours, *peers.values()]}
+    read = gallery.reconcile.read
+    seen = []
+    def track(root, path):
+        if str(path).endswith('.24.svg'):
+            seen.append(str(path))
+        return read(root, path)
+    monkeypatch.setattr(gallery.reconcile, 'read', track)
+    assert gallery.judgement(key, report, SPEC)[0]
+    assert sorted(seen) == sorted(expected)

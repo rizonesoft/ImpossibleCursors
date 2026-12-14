@@ -72,10 +72,7 @@ def test_published_artifact(tmp_path, browser):
     labels = {row.split('|')[3].strip(): row.split('|')[1].strip()
               for row in rows.splitlines() if row.startswith('| ') and '| icons/apps/' in row}
     assert set(labels) == {k for k, item in expected.items() if item['source'].startswith('icons/apps/')}
-    titles = page.locator('article[data-key^=app_] h3').evaluate_all(
-        'els=>Object.fromEntries(els.map(e=>[e.closest("article").dataset.key,e.innerText]))'
-    )
-    assert titles == labels
+    check_titles(page, labels)
     for key, label in {'app_ftp': 'FTP', 'app_ssh': 'SSH', 'app_newsreader': 'News Reader',
                        'app_remotedesktop': 'Remote Desktop', 'app_stillframe': 'Screenshot'}.items():
         assert page.locator(f'article[data-key="{key}"] h3').inner_text() == label
@@ -372,3 +369,35 @@ def test_release_previous_page_before_scoring(monkeypatch):
     monkeypatch.setattr(gallery.score, 'batch', scored)
     with pytest.raises(StopIteration):
         gallery.verify(SPEC, {})
+
+
+def check_titles(page, labels):
+    titles = page.locator('article').evaluate_all("""(cards, labels) => {
+        const result = {};
+        for (const card of cards) {
+            const key = card.dataset.key;
+            if (!Object.hasOwn(labels, key)) continue;
+            const headings = card.querySelectorAll('h3');
+            if (headings.length !== 1 || Object.hasOwn(result, key)) return null;
+            const heading = headings[0];
+            if (!heading.checkVisibility({opacityProperty:true, visibilityProperty:true})
+                || !heading.offsetWidth || !heading.offsetHeight) return null;
+            result[key] = heading.innerText;
+        }
+        return result;
+    }""", labels)
+    assert titles == labels
+
+
+def test_preview_and_hidden_titles(browser):
+    page = browser.new_page(offline=True)
+    page.set_content('<article data-key="app_imprint"><h3>Image Writer</h3></article>'
+                     '<article data-key="app_example"><h3>Preview</h3></article>')
+    labels = {'app_imprint': 'Image Writer'}
+    check_titles(page, labels)
+    card = page.locator('[data-key=app_imprint]')
+    for html in ['<h3 hidden>Image Writer</h3>', '<h3 style="opacity:0">Image Writer</h3>',
+                 '<h3>Imprint</h3>', '<h3>Image Writer</h3><h3>Image Writer</h3>']:
+        card.evaluate('(e, html) => e.innerHTML = html', html)
+        with pytest.raises(AssertionError):
+            check_titles(page, labels)
