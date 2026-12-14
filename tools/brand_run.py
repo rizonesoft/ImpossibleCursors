@@ -130,15 +130,6 @@ def resolve_history(root, revision, metadata):
         return proof and not proof.is_symlink() and proof.is_file() and proof.read_bytes() == record
 
     def remember(repo):
-        if repo == cache:
-            # A later shallow fetch can sever main ancestry. Retain each
-            # proved object independently of FETCH_HEAD and shallow edges.
-            ref = 'refs/brand-pins/' + revision
-            current = git(repo, 'rev-parse', '--verify', ref, optional=True)
-            if current is None:
-                git(repo, 'update-ref', ref, revision, '0' * 40)
-            elif current.strip() != revision.encode():
-                raise ValueError('unexpected retained Brand revision')
         if proof and not verified():
             with tempfile.TemporaryDirectory(dir=proof.parent) as temp:
                 marker = Path(temp) / 'revision'
@@ -168,15 +159,22 @@ def resolve_history(root, revision, metadata):
     # never supply a repository configuration, tracking ref or transport.
     siblings = [root.parent / name for name in ('Brand', 'ImpossibleBrand')]
     sources = [repo for repo in siblings if (repo / '.git').exists() and canonical(repo) and available(repo)]
-    cache = metadata / 'brand-history-v2.git' if metadata else None
-    if (
-        cache
-        and cache.exists()
-        and not cache.is_symlink()
-        and canonical(cache)
-        and git(cache, 'cat-file', '-t', revision, optional=True) == b'commit\n'
-    ):
-        sources.append(cache)
+    cache = metadata / f'brand-history-v3-{revision}.git' if metadata else None
+    ref = 'refs/brand-pins/' + revision
+    if metadata:
+        for history in (cache, metadata / 'brand-history-v2.git'):
+            if history.is_symlink():
+                raise ValueError('unsafe Brand history cache')
+            if not history.exists():
+                continue
+            if (
+                canonical(history)
+                and git(history, 'rev-parse', '--verify', ref, optional=True) == revision.encode() + b'\n'
+                and git(history, 'cat-file', '-t', revision, optional=True) == b'commit\n'
+            ):
+                sources.append(history)
+            elif history == cache:
+                raise ValueError('unexpected Brand history cache')
     if verified() and sources:
         return remember(sources[0])
     remote = git(root, 'ls-remote', '--refs', REMOTE, 'refs/heads/main', optional=True)
@@ -187,23 +185,19 @@ def resolve_history(root, revision, metadata):
         if available(repo, tip):
             return remember(repo)
     with tempfile.TemporaryDirectory(dir=metadata) as scratch:
-        if cache and cache.is_symlink():
-            raise ValueError('unsafe Brand history cache')
-        repo = cache if cache and cache.exists() else Path(scratch) / 'history'
-        if repo.resolve() != repo:
-            raise ValueError('unsafe Brand history cache')
-        if not repo.exists():
-            git(scratch, 'init', '-q', '--bare', str(repo))
-            git(repo, 'remote', 'add', 'origin', REMOTE)
+        # Never run a fetch or ref update in a published history. A killed
+        # Git process can strand any of its locks in this private attempt.
+        repo = Path(scratch) / 'history'
+        git(scratch, 'init', '-q', '--bare', str(repo))
+        git(repo, 'remote', 'add', 'origin', REMOTE)
         if not canonical(repo):
             raise ValueError('unexpected Brand history cache')
         depth = 1
         while True:
             git(repo, 'fetch', '--quiet', '--no-tags', f'--depth={depth}', REMOTE, 'refs/heads/main')
             if available(repo, tip):
-                if cache and repo != cache:
-                    # Expose the initial history only once it is configured
-                    # and its first verified revision is present.
+                if cache and not cache.exists():
+                    git(repo, 'update-ref', ref, revision, '0' * 40)
                     os.rename(repo, cache)
                     repo = cache
                 return remember(repo)

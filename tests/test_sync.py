@@ -1274,8 +1274,8 @@ def test_offline_prior_pin(tmp_path, history):
     assert 'earlier engine' not in invoke(app, 'draft', 'printer', '--needed-by', 'T1')
     git(app, 'switch', '--detach', prior)
     assert 'earlier engine' in invoke(app, 'draft', 'printer', '--needed-by', 'T1')
-    cache = app / '.git/brand-history-v2.git'
     for revision in (first, target):
+        cache = app / f'.git/brand-history-v3-{revision}.git'
         assert git(cache, 'rev-parse', 'refs/brand-pins/' + revision).strip() == revision
 
 
@@ -1316,9 +1316,49 @@ def test_parallel_first_fetch(tmp_path, history, monkeypatch):
     for pack, revision in zip(packs, (target, first), strict=True):
         assert (pack / 'tools/brand-revision').read_text().strip() == revision
         assert (
-            git(app / '.git/brand-history-v2.git', 'rev-parse', 'refs/brand-pins/' + revision).strip()
+            git(app / f'.git/brand-history-v3-{revision}.git', 'rev-parse', 'refs/brand-pins/' + revision).strip()
             == revision
         )
         commit_files(app, {'note': revision, 'brand.json': json.dumps({'commit': revision, 'requests': []})})
         out = invoke(app, 'draft', 'printer', '--needed-by', 'T1')
         assert ('earlier engine' in out) == (revision == first)
+
+
+@pytest.mark.parametrize('lock', ['shallow.lock', 'refs/brand-pins/{revision}.lock'])
+def test_interrupted_upgrade_retry(tmp_path, history, monkeypatch, lock):
+    import brand_run
+
+    source, first, target, _ = history
+    remote = tmp_path / 'remote'
+    git(tmp_path, 'init', '-q', '-b', 'main', remote)
+    git(remote, 'fetch', '-q', '--depth=2', source, target)
+    git(remote, 'update-ref', 'refs/heads/main', first)
+    app = consumer(tmp_path / 'app', first)
+    monkeypatch.setenv('GIT_ALLOW_PROTOCOL', 'file')
+    monkeypatch.setenv('GIT_CONFIG_COUNT', '1')
+    monkeypatch.setenv('GIT_CONFIG_KEY_0', f'url.{remote.as_uri()}.insteadOf')
+    monkeypatch.setenv('GIT_CONFIG_VALUE_0', brand_run.REMOTE)
+    brand_run.resolve(app, first)
+    if lock == 'shallow.lock':
+        prior = app / f'.git/brand-history-v3-{first}.git'
+        prior.rename(app / '.git/brand-history-v2.git')
+    git(remote, 'update-ref', 'refs/heads/main', target)
+    call = brand_run.git
+
+    def interrupt(repo, *args, **kwargs):
+        if args[0] == ('fetch' if lock == 'shallow.lock' else 'update-ref'):
+            path = repo / lock.format(revision=target)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+            raise InterruptedError
+        return call(repo, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(brand_run, 'git', interrupt)
+        with pytest.raises(InterruptedError):
+            brand_run.resolve(app, target)
+    brand_run.resolve(app, target)
+    monkeypatch.setenv('GIT_ALLOW_PROTOCOL', '')
+    for revision in (target, first):
+        pack = brand_run.resolve(app, revision)
+        assert (pack / 'tools/brand-revision').read_text().strip() == revision
