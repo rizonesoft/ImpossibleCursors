@@ -515,9 +515,9 @@ def app_rule(root, rows=None, plates=(), layers=()):
         return problem
 
     # A drop shadow changes the composite bounds irrespective of its
-    # opacity. Check the foremost dominant square with the subject above
+    # opacity. Check the foremost dominant fill with the subject above
     # it in paint order. Render at most one additional diagnostic image.
-    candidates = [(box[2] - box[0], index, box)
+    candidates = [(min(box[2] - box[0], box[3] - box[1]), index, box)
                   for index, (_, boxes) in enumerate(layers[1:-1], 1) for box in boxes]
     if not candidates:
         return None
@@ -657,12 +657,19 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                 painted = True
                 if app:
                     layers.append(((*uses, element), []))
-                    if paint["fill"]:
+                    if paint["fill"] and clipped:
+                        # A clip can form the whole panel from any source.
+                        # Use the fill extent only to choose a layer to
+                        # render. Its visible contour decides the verdict.
+                        points = [apply(m, point) for point in shape_points(element, subpaths)]
+                        if points:
+                            xs, ys = zip(*points)
+                            layers[-1][1].append((min(xs), min(ys), max(xs), max(ys)))
+                    elif paint["fill"]:
                         for contour in subpaths:
                             if plate := square_plate(contour["parts"], m):
                                 layers[-1][1].append(plate)
-                                if not clipped:
-                                    plates.append(plate)
+                                plates.append(plate)
                 if size:
                     problems.extend(edge_problems(subpaths, m, paint, size, name))
                 else:

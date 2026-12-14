@@ -356,3 +356,27 @@ def test_referenced_layers(paint, shade, kind):
     engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist_errors, engine_errors):
         assert any('demo.svg' in error and 'app tile' in error for error in errors)
+
+
+@pytest.mark.parametrize('paint,shade', [('.25', '.15'), ('1', '.35')])
+@pytest.mark.parametrize('body', [
+    '<rect x="4" y="6" width="40" height="36"/>',
+    '<path d="M4 6H44V42H4Z"/>',
+    '<ellipse cx="24" cy="24" rx="24" ry="22"/>',
+    '<use href="#demo-wide"/>',
+])
+def test_clip_defines_plate(body, paint, shade):
+    box = '<rect x="6" y="6" width="36" height="36" rx="15" ry="12"'
+    shadow = f'{box} fill="#000000" transform="translate(0 2)" opacity="{shade}"/>'
+    direct = f'{box} fill="#1450C8" opacity="{paint}"/>'
+    subject = '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>'
+    data = svg(f'<defs><clipPath id="demo-frame">{box}/></clipPath>'
+               '<rect id="demo-wide" x="4" y="6" width="40" height="36"/></defs>'
+               f'{shadow}<g clip-path="url(#demo-frame)" fill="#1450C8" opacity="{paint}">{body}</g>{subject}')
+    if paint == '1':
+        assert check_icons.render(data.decode(), 256) == check_icons.render(svg(shadow + direct + subject).decode(), 256)
+    files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors)
