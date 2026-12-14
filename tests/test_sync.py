@@ -1366,7 +1366,7 @@ def test_interrupted_upgrade_retry(tmp_path, history, monkeypatch, lock):
         assert (pack / 'tools/brand-revision').read_text().strip() == revision
 
 
-@pytest.mark.parametrize('cancel', ['SIGKILL', 'SIGINT'])
+@pytest.mark.parametrize('cancel', ['SIGKILL', 'SIGINT', 'job'])
 def test_cancel_upgrade(tmp_path, history, cancel):
     import signal
     import subprocess
@@ -1395,12 +1395,16 @@ def test_cancel_upgrade(tmp_path, history, cancel):
     commit_files(app, {'note': 'before upgrade'})
     git(remote, 'update-ref', 'refs/heads/main', target)
     metadata = app / '.git'
+    unrelated = metadata / 'brand-fetch-unrelated'
+    unrelated.mkdir()
+    (unrelated / 'notes').write_text('keep')
     before = set(metadata.iterdir())
     marker = tmp_path / 'fetching'
     wrapper = tmp_path / 'git'
     wrapper.write_text(
         f"""#!/bin/sh
 if [ "$3" = fetch ]; then
+    echo partial > "$2/incomplete-pack"
     sleep 30 &
     echo "$$ $!" > "{marker}.new"
     mv "{marker}.new" "{marker}"
@@ -1424,7 +1428,20 @@ exec "{shutil.which('git')}" "$@"
             time.sleep(0.02)
         pids = [int(pid) for pid in marker.read_text().split()]
         group = os.getpgid(pids[0])
-        os.killpg(proc.pid, getattr(signal, cancel))
+        if cancel == 'job':
+            os.kill(proc.pid, signal.SIGSTOP)
+            children = Path(f'/proc/{proc.pid}/task/{proc.pid}/children').read_text().split()
+            assert len(children) == 2
+            for child in children:
+                os.killpg(int(child), signal.SIGKILL)
+            os.killpg(group, signal.SIGKILL)
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait(timeout=5)
+            assert list(metadata.glob('*/history/incomplete-pack'))
+            invoke(app, 'draft', 'printer', '--needed-by', 'T1')
+            assert (unrelated / 'notes').read_text() == 'keep'
+        else:
+            os.killpg(proc.pid, getattr(signal, cancel))
         proc.wait(timeout=5)
         deadline = time.monotonic() + 5
         while True:
@@ -1449,3 +1466,17 @@ exec "{shutil.which('git')}" "$@"
                     pass
         proc.wait()
     invoke(app, 'sync', target, env=env)
+
+
+def test_preserve_replaced_history(tmp_path):
+    import brand_run
+
+    private = tmp_path / 'brand-fetch-previous'
+    history = private / 'history'
+    history.mkdir(parents=True)
+    (private / 'owner').write_bytes(brand_run.ownership(private))
+    history.rename(tmp_path / 'saved')
+    history.mkdir()
+    (history / 'other').write_text('keep')
+    brand_run.reclaim(private)
+    assert (history / 'other').read_text() == 'keep'

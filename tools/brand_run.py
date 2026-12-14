@@ -6,6 +6,7 @@ import os
 import re
 import runpy
 import select
+import shutil
 import signal
 import subprocess
 import sys
@@ -59,7 +60,7 @@ def git(repo, *args, optional=False, index=None, data=None):
             stdin=subprocess.PIPE,
             stdout=output,
             stderr=subprocess.DEVNULL,
-            pass_fds=(source, *LEASE.get()),
+            pass_fds=(source, *LEASE.get(), *LOCK.get()),
             start_new_session=True,
         ) as proc:
             proc.wait()
@@ -82,6 +83,7 @@ HELPER = [
     str(Path(__file__).resolve()),
 ]
 LEASE = ContextVar('attempt', default=())
+LOCK = ContextVar('metadata_lock', default=())
 
 
 def supervise(source, *command):
@@ -101,11 +103,44 @@ def supervise(source, *command):
     sys.exit(int(code != 0) if finished else 2)
 
 
+def ownership(path):
+    history = path / 'history'
+    return f'Brand fetch v1 {path.name} {path.lstat().st_ino} {history.lstat().st_ino}\n'.encode()
+
+
+def reclaim(path):
+    # Only the private history belongs to this attempt. Retain the owner
+    # record until the last large object is gone, even during another crash.
+    marker = path / 'owner'
+    if path.is_symlink() or not path.is_dir() or marker.is_symlink() or not marker.is_file():
+        return
+    history = path / 'history'
+    if history.is_symlink() or (history.exists() and not history.is_dir()):
+        return
+    if history.exists():
+        if marker.read_bytes() != ownership(path):
+            return
+        shutil.rmtree(history)
+    elif not re.fullmatch(
+        re.escape(f'Brand fetch v1 {path.name} {path.lstat().st_ino} '.encode()) + rb'[0-9]+\n',
+        marker.read_bytes(),
+    ):
+        return
+    marker.unlink()
+    if not any(path.iterdir()):
+        path.rmdir()
+
+
 def hold_directory(*location):
-    with tempfile.TemporaryDirectory(dir=location[0] if location else None) as path:
+    path = Path(tempfile.mkdtemp(prefix='brand-fetch-', dir=location[0] if location else None))
+    try:
+        (path / 'history').mkdir()
+        (path / 'owner').write_bytes(ownership(path))
         sys.stdout.buffer.write(os.fsencode(path) + b'\0')
         sys.stdout.flush()
         sys.stdin.buffer.read()
+    finally:
+        reclaim(path)
 
 
 @contextmanager
@@ -117,6 +152,7 @@ def attempt(metadata):
         [*HELPER, 'hold_directory', *location],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
+        pass_fds=LOCK.get(),
         start_new_session=True,
     ) as holder:
         token = LEASE.set((holder.stdin.fileno(),))
@@ -168,7 +204,15 @@ def resolve(root, revision):
     fd = os.open(metadata, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
-        return resolve_history(root, revision, metadata)
+        # The directory owner and supervisors inherit this same flock so
+        # recovery cannot race a cancelled launcher's live cleanup.
+        token = LOCK.set((fd,))
+        try:
+            for path in metadata.glob('brand-fetch-*'):
+                reclaim(path)
+            return resolve_history(root, revision, metadata)
+        finally:
+            LOCK.reset(token)
     finally:
         os.close(fd)
 
