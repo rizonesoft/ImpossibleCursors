@@ -480,7 +480,7 @@ def resolve_history(root, revision, metadata):
         # Never run a fetch or ref update in a published history. A killed
         # Git process can strand any of its locks in this private attempt.
         repo = Path(scratch) / 'history'
-        git(scratch, 'init', '-q', '--bare', str(repo))
+        git(scratch, 'init', '-q', '--bare', '--template=', '--object-format=sha1', str(repo))
         git(repo, 'remote', 'add', 'origin', REMOTE)
         if not canonical(repo):
             raise ValueError('unexpected Brand history cache')

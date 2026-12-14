@@ -1855,3 +1855,33 @@ def test_history_flush_before_publication(tmp_path, monkeypatch):
         brand_run.LOCK.reset(token)
         os.close(parent)
     assert events == [str(ref), str(ref.parent), str(repo / 'refs'), str(repo), 'move', str(tmp_path)]
+
+
+@pytest.mark.parametrize('setting', ['environment', 'configuration', 'object-format'])
+def test_private_history_init(tmp_path, history, setting):
+    from brand_run import REMOTE
+
+    source, _, revision, _ = history
+    app = consumer(tmp_path / 'app', revision)
+    template = tmp_path / 'template'
+    (template / 'hooks').mkdir(parents=True)
+    shared = tmp_path / 'shared'
+    shared.write_text('consumer hook')
+    (template / 'hooks/pre-commit').symlink_to(shared)
+    env = {
+        'GIT_CONFIG_COUNT': '1',
+        'GIT_CONFIG_KEY_0': f'url.{source.as_uri()}.insteadOf',
+        'GIT_CONFIG_VALUE_0': REMOTE,
+    }
+    if setting == 'environment':
+        env['GIT_TEMPLATE_DIR'] = str(template)
+    elif setting == 'configuration':
+        env.update(GIT_CONFIG_COUNT='2', GIT_CONFIG_KEY_1='init.templateDir', GIT_CONFIG_VALUE_1=str(template))
+    else:
+        env['GIT_DEFAULT_HASH'] = 'sha256'
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1', env=env)
+    cache = app / f'.git/brand-history-v3-{revision}.git'
+    assert not (cache / 'hooks/pre-commit').is_symlink()
+    assert git(cache, 'rev-parse', '--show-object-format').strip() == 'sha1'
+    assert (template / 'hooks/pre-commit').read_text() == 'consumer hook'
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1')
