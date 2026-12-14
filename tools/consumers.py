@@ -111,8 +111,11 @@ def refresh(root=ROOT):
     data = (json.dumps({'schema': 1, 'consumers': records}, indent=2) + '\n').encode()
     if probe.parse_consumers(data) != records:
         raise ValueError('registry did not round-trip')
+    # The checkout name locates a consumer. Its verified remote identifies it.
+    current = {item['remote'].lower(): item for item in records}
     for entry in known:
-        if entry not in records:
+        found = current.get(entry['remote'].lower())
+        if not found or (entry | {'name': found['name'], 'remote': found['remote']}) != found:
             raise ValueError(f'{entry["name"]}: missing or changed consumer')
     if data != old:
         reconcile.publish(root / FILE, data, old, durable=True)

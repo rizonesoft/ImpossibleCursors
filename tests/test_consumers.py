@@ -231,12 +231,27 @@ def test_case(brand):
     assert refresh(brand) == before
 
 
-def test_os_name(brand):
+@pytest.mark.parametrize('existing', [True, False])
+def test_os_name(brand, existing):
+    if existing:
+        for name in PROGRAMS:
+            sibling(brand, name)
+        assert json.loads(refresh(brand)) == expected(PROGRAMS)
+        commit_files(brand, {})
     path = brand.parent / 'impossible-os'
     (brand.parent / 'OS').rename(path)
     (brand / '.conclave').mkdir()
     (brand / '.conclave/local.toml').write_text(f'[paths]\nimpossible_os = "{path}"\n')
-    (entry,) = [row for row in json.loads(refresh(brand))['consumers'] if row['kind'] == 'os']
+    data = refresh(brand)
+    entries = json.loads(data)['consumers']
+    wanted = expected(PROGRAMS if existing else [])['consumers']
+    wanted.remove(record('OS', 'os'))
+    wanted.append(record('impossible-os', 'os'))
+    assert entries == sorted(wanted, key=lambda row: row['name'])
+    assert refresh(brand) == data
+    path.rename(brand.parent.parent / 'absent')
+    assert refresh(brand, 'impossible_os') == data
+    (entry,) = [row for row in entries if row['kind'] == 'os']
     assert entry == record('impossible-os', 'os')
 
 
