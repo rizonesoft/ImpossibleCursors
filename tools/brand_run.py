@@ -1,5 +1,6 @@
 """Copy this file beside brand.json. Only run consumer commands from committed Brand code."""
 
+import fcntl
 import json
 import os
 import re
@@ -93,7 +94,21 @@ def commit(value):
 
 def resolve(root, revision):
     commit(revision)
+    directory = git(root, 'rev-parse', '--absolute-git-dir', optional=True)
+    metadata = Path(os.fsdecode(directory.rstrip(b'\n'))) if directory else None
+    if metadata is None:
+        return resolve_history(root, revision, None)
+    # The history repository and its proof records publish as one operation.
+    # The separate worktree lock remains available to an invoking commit hook.
+    fd = os.open(metadata, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        return resolve_history(root, revision, metadata)
+    finally:
+        os.close(fd)
 
+
+def resolve_history(root, revision, metadata):
     def install(repo):
         # Bootstrap only from the requested object, never the sibling's files or the cache.
         code = git(repo, 'cat-file', 'blob', revision + ':tools/pinned.py')
@@ -107,8 +122,6 @@ def resolve(root, revision):
 
     # A remote URL change does not clear tracking refs. Remember only revisions
     # proved against the canonical server, outside the untrusted build tree.
-    directory = git(root, 'rev-parse', '--absolute-git-dir', optional=True)
-    metadata = Path(os.fsdecode(directory.rstrip(b'\n'))) if directory else None
     # Version 1 allowed cache-local settings to select the remote.
     proof = metadata / ('brand-verified-v2-' + revision) if metadata else None
     record = f'{REMOTE} refs/heads/main {revision}\n'.encode()
@@ -191,15 +204,8 @@ def resolve(root, revision):
                 if cache and repo != cache:
                     # Expose the initial history only once it is configured
                     # and its first verified revision is present.
-                    try:
-                        os.rename(repo, cache)
-                    except OSError:
-                        if cache.is_symlink() or not cache.is_dir():
-                            raise
-                        # A parallel first fetch won. Use our verified staging
-                        # repository for this call, leaving that winner intact.
-                    else:
-                        repo = cache
+                    os.rename(repo, cache)
+                    repo = cache
                 return remember(repo)
             if not (repo / 'shallow').exists() or depth >= 1048576:
                 raise ValueError('expected Brand commit on main')

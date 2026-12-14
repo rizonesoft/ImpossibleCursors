@@ -1277,3 +1277,48 @@ def test_offline_prior_pin(tmp_path, history):
     cache = app / '.git/brand-history-v2.git'
     for revision in (first, target):
         assert git(cache, 'rev-parse', 'refs/brand-pins/' + revision).strip() == revision
+
+
+def test_parallel_first_fetch(tmp_path, history, monkeypatch):
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    import brand_run
+
+    source, first, target, _ = history
+    remote = tmp_path / 'remote'
+    git(tmp_path, 'init', '-q', '-b', 'main', remote)
+    git(remote, 'fetch', '-q', '--depth=2', source, target)
+    git(remote, 'update-ref', 'refs/heads/main', target)
+    app = consumer(tmp_path / 'app', target)
+    git_call = brand_run.git
+
+    def delayed(repo, *args, **kwargs):
+        if args[0] == 'fetch':
+            time.sleep(0.6)
+        return git_call(repo, *args, **kwargs)
+
+    start = Barrier(2)
+
+    def resolve(revision):
+        start.wait(timeout=10)
+        return brand_run.resolve(app, revision)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(brand_run, 'git', delayed)
+        patch.setenv('GIT_ALLOW_PROTOCOL', 'file')
+        patch.setenv('GIT_CONFIG_COUNT', '1')
+        patch.setenv('GIT_CONFIG_KEY_0', f'url.{remote.as_uri()}.insteadOf')
+        patch.setenv('GIT_CONFIG_VALUE_0', brand_run.REMOTE)
+        with ThreadPoolExecutor(2) as pool:
+            packs = list(pool.map(resolve, (target, first)))
+    for pack, revision in zip(packs, (target, first), strict=True):
+        assert (pack / 'tools/brand-revision').read_text().strip() == revision
+        assert (
+            git(app / '.git/brand-history-v2.git', 'rev-parse', 'refs/brand-pins/' + revision).strip()
+            == revision
+        )
+        commit_files(app, {'note': revision, 'brand.json': json.dumps({'commit': revision, 'requests': []})})
+        out = invoke(app, 'draft', 'printer', '--needed-by', 'T1')
+        assert ('earlier engine' in out) == (revision == first)
