@@ -597,7 +597,7 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
             continue
         foreground = layers[first + 1:]
         contours = list(path_contours(layers[first][0][-1]))
-        if not contours and all(not fills and shape == geometry for _, fills, shape in foreground):
+        if foreground and not contours and all(not fills and shape == geometry for _, fills, shape in foreground):
             continue
         # Keep the visible outer rim of a card in front of another object.
         if first and any(modeled_frame(image, tuple(round(v * size / 48) for v in box))
@@ -614,19 +614,26 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
             continue
         delta = ImageChops.difference(surface, face)
         coverage = surface.getchannel('A')
+        if not foreground and (extent := coverage.getbbox()):
+            # A detail embedded in an opaque object has no exposed outline.
+            left, top, right, bottom = extent
+            surround = alpha.crop((left - 1, top - 1, right + 1, bottom + 1))
+            if surround.getextrema()[0] == 255:
+                continue
+            if problem := app_silhouette(image, coverage, visible, clipped_outlines):
+                return problem
         for contour in itertools.chain([None], contours):
             panel = coverage
             if contour is not None:
                 # Intersect with the actual fill to retain holes and clipping.
                 individual = diagnostic(first, True, contour).getchannel('A')
                 panel = ImageChops.darker(individual, coverage)
-                # Paint from either side can show through a compound cutout.
-                # A detached contour can also occupy the final paint layer.
-                if panel.getbbox() and panel.getbbox() == individual.getbbox():
-                    opening = ImageChops.subtract(individual, coverage)
-                    if (ImageChops.darker(opening, alpha).getbbox()
-                            and (problem := app_silhouette(image, panel, visible, clipped_outlines))):
-                        return problem
+                # A detached panel has the same silhouette obligations as a
+                # standalone drawing. Use the final colours, including paint
+                # visible through translucent fills and clipped openings.
+                if (panel.getbbox() and panel.getbbox() == individual.getbbox()
+                        and (problem := app_silhouette(image, panel, visible, clipped_outlines))):
+                    return problem
             solid = panel.point(lambda a: 255 if a else 0)
             if not ImageChops.subtract(face.getchannel('A'), solid).getbbox():
                 continue
