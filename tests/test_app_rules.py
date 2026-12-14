@@ -400,3 +400,20 @@ def test_clip_defines_shadow(paint, shade, clip_face, prefix):
     engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist_errors, engine_errors):
         assert any('demo.svg' in error and 'app tile' in error for error in errors)
+
+
+@pytest.mark.parametrize('paint,shade', [('.25', '.15'), ('1', '.35'), ('.7', '.8'), ('1', '1')])
+@pytest.mark.parametrize('shadow', [
+    '<rect x="4" y="5" width="40" height="39" rx="17" ry="14"/>',
+    '<rect x="4" y="4" width="40" height="40" rx="17" ry="14"/>',
+    '<ellipse cx="24" cy="24" rx="20" ry="19"/>',
+])
+def test_surrounding_shadow(paint, shade, shadow):
+    data = svg(f'<g opacity="{shade}" fill="#000000">{shadow}</g>'
+               f'<rect x="6" y="6" width="36" height="36" rx="15" ry="12" fill="#1450C8" opacity="{paint}"/>'
+               '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+    files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors)

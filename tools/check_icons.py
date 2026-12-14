@@ -496,7 +496,7 @@ def isolate_layers(root, layers, first):
     return tree
 
 
-def app_rule(root, rows=None, plates=(), layers=()):
+def app_rule(root, rows=None, plates=(), layers=(), rims=()):
     """App diagnostics shared by the artist, pack and single-family checks."""
     if rows is None:
         if any(node.tag.rsplit('}', 1)[-1] in ('text', 'tspan', 'textPath') for node in root.iter()):
@@ -527,17 +527,29 @@ def app_rule(root, rows=None, plates=(), layers=()):
                          for l, t, r, b in layers[i][1])), None)
     if first is None:
         return None
+    # Native drawings can build a one-pixel outline from two concentric
+    # fills. Keep both layers so the normal rim check sees that outline.
+    if size in SMALL and any(
+        (x - l, y - t, r - u, b - v) == (48 / size,) * 4
+        for x, y, u, v in layers[first][1] for l, t, r, b in layers[first - 1][1]
+    ):
+        first -= 1
+        if not first:
+            return None
     tree = isolate_layers(root, layers, first)
     isolated = render(ElementTree.tostring(tree, encoding="unicode"), size)
     face = Image.frombytes('RGBA', (size, size), b''.join(isolated))
-    # Frame ownership depends on visible paint after clipping. A shadow
-    # displaced along one axis does not enclose the face on all four sides.
+    # A spread shadow can enclose all four sides. Require a separate
+    # stroked frame between the outer paint and the inset game board.
     inner = face.getchannel('A').getbbox()
     if not inner:
         return None
     x, y, r, b = inner
-    if left < x and top < y and right > r and bottom > b:
-        return None
+    for index, rim in rims:
+        x0, y0, x1, y1 = (v * size / 48 for v in rim)
+        if (index < first and left <= x0 < x and top <= y0 < y
+                and r < x1 <= right and b < y1 <= bottom):
+            return None
     visible = [plate for plate in layers[first][1] if any(plate is item for item in plates)]
     return app_silhouette(face, face.getchannel('A'), visible)
 
@@ -662,6 +674,10 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                 painted = True
                 if app:
                     layers.append(((*uses, element), []))
+                    if paint["stroke"] and not paint["fill"] and not clipped:
+                        for contour in subpaths:
+                            if frame := square_plate(contour["parts"], m):
+                                rims.append((len(layers) - 1, frame))
                     if paint["fill"] and clipped:
                         # A clip can form the whole panel from any source.
                         # Use the fill extent only to choose a layer to
@@ -691,7 +707,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
         for child in element:
             walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clipped=clipped, uses=uses)
 
-    plates, layers = [], []
+    plates, layers, rims = [], [], []
     extent = [math.inf, math.inf, -math.inf, -math.inf]
     walk(root, IDENTITY, {}, 1.0, False, 0)
     if size is None and extent[0] < math.inf:
@@ -712,7 +728,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
             pixels = (render(text, size or 256) if captures is None else
                       render(text, size or 256, captures=captures))
             painted = any(any(row[3::4]) for row in pixels)
-            if app and (problem := app_rule(root, pixels, plates, layers)):
+            if app and (problem := app_rule(root, pixels, plates, layers, rims)):
                 problems.append(f"{problem} in {name}")
             if raster and size:
                 problems.extend(raster(root, size, pixels))
