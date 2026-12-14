@@ -1,0 +1,399 @@
+"""Exercise the standalone copy in disposable Git consumers."""
+
+import hashlib
+import json
+import os
+import shutil
+import sys
+
+import pytest
+from gitfixtures import GIT_ENV, REPO, commit_files, git, run_tree
+
+
+def head(root):
+    return git(root, 'rev-parse', 'HEAD').strip()
+
+
+def invoke(root, *args, error=None, env=None):
+    code, out, err = run_tree(
+        [sys.executable, 'brand_run.py', *args],
+        cwd=root,
+        env=os.environ | GIT_ENV | {'GIT_ALLOW_PROTOCOL': 'file'} | (env or {}),
+        timeout=150,
+    )
+    assert 'Traceback' not in err, err
+    assert code == 0 if error is None else code and error in out + err, (out, err)
+    return out + err
+
+
+def consumer(root, revision):
+    root.mkdir()
+    git(root, 'init', '-q', '-b', 'main')
+    shutil.copy2(REPO / 'tools/brand_run.py', root)
+    commit_files(
+        root, {'.gitignore': '/build/\n', 'brand.json': json.dumps({'commit': revision, 'requests': []})}
+    )
+    return root
+
+
+def test_invalid_pin(tmp_path):
+    program = consumer(tmp_path / 'app', 'main')
+    invoke(program, 'check', error='commit')
+    assert not (program / 'build').exists()
+
+
+OLD = '8cdc4dcc2787ba8e1f81f78ed172bed177a665ea'
+
+
+@pytest.fixture(scope='module')
+def history(tmp_path_factory):
+    base = tmp_path_factory.mktemp('history')
+    brand = base / 'Brand'
+    git(base, 'clone', '-q', '--shared', '--no-checkout', str(REPO), str(brand))
+    git(brand, 'read-tree', OLD)
+    git(brand, 'checkout-index', '--all')
+    git(brand, 'update-ref', 'refs/heads/main', OLD)
+    git(brand, 'remote', 'remove', 'origin')
+    for name in ('tools', 'parts', 'icons', 'pack', 'contract', 'design', 'identity', 'cursors', 'wallpapers'):
+        shutil.copytree(
+            REPO / name, brand / name, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__')
+        )
+    for name in ('docs/icons.md', 'defaults.json', '.gitattributes'):
+        shutil.copy2(REPO / name, brand / name)
+    engine = (REPO / 'tools/icon_engine.py').read_text()
+    (brand / 'tools/icon_engine.py').write_text(
+        engine + "\nif __name__ == '__main__':\n    print('earlier engine')\n"
+    )
+    status = (REPO / 'icons/status.json').read_text()
+    roles = (REPO / 'palette.json').read_text()
+    earlier = json.loads(status)
+    for name in ('folder_closed', 'computer', 'network'):
+        del earlier[name]
+    commit_files(
+        brand, {'icons/status.json': json.dumps(earlier), 'palette.json': roles.replace('#FFE79A', '#FBE799')}
+    )
+    first = head(brand)
+    (brand / 'tools/icon_engine.py').write_text(engine)
+    commit_files(brand, {'icons/status.json': status, 'palette.json': roles})
+    target = head(brand)
+    commit_files(brand, {'pack/manifest.json': '{}'})
+    broken = head(brand)
+    (brand / 'tools/icon_engine.py').write_text('raise RuntimeError("dirty")')
+    return brand, first, target, broken
+
+
+@pytest.fixture
+def app(history, tmp_path):
+    brand, first, _, _ = history
+    (tmp_path / 'Brand').symlink_to(brand)
+    return consumer(tmp_path / 'program', first)
+
+
+def test_bootstrap(app, history):
+    _, _, target, _ = history
+    commit_files(app, {'brand.json': json.dumps({'commit': OLD, 'requests': []})})
+    before = head(app)
+    invoke(app, 'sync', target)
+    assert git(app, 'rev-parse', 'HEAD^').strip() == before
+    assert json.loads(git(app, 'show', 'HEAD:brand.json')) == {'commit': target, 'requests': []}
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1')
+    assert (app / 'build/brand' / target / 'icons/src/folder_closed.svg').is_file()
+    assert not (app / 'build/brand' / OLD).exists()
+
+
+def test_archive_commands(app, history):
+    _, first, _, _ = history
+    invoke(app, 'draft', 'alias', '--needed-by', 'T1')
+    cache = app / 'build/brand' / first
+    before = snapshot(cache)
+    invoke(app, 'build', error='expected')
+    code, out, err = run_tree([sys.executable, '-B', str(cache / 'tools/icon_engine.py'), 'build'], cwd=app)
+    assert code and 'Impossible Brand' in err, (code, out, err)
+    assert before == snapshot(cache)
+
+
+def snapshot(root):
+    return {
+        p.relative_to(root): (
+            p.stat().st_mtime_ns,
+            hashlib.sha256(p.read_bytes()).digest() if p.is_file() else None,
+        )
+        for p in root.rglob('*')
+        if '.git' not in p.parts
+    }
+
+
+def test_retirement(app, history):
+    _, first, target, _ = history
+    requests = 'design/requests.json'
+    custom = ('--requests', requests)
+    for name in ('folder_closed', 'computer', 'alias', 'network'):
+        invoke(app, 'draft', name, '--needed-by', 'T1', '--category', 'files', '--into', 'art', *custom)
+    edited = app / 'art/computer.svg'
+    edited.write_bytes(edited.read_bytes() + b'<!-- independent -->')
+    png = app / 'art/16/folder_closed.png'
+    png.write_bytes(b'independent')
+    doc = json.loads((app / requests).read_bytes())
+    doc['requests'][-1].pop('png_sha256')
+    commit_files(app, {requests: json.dumps(doc), 'note': 'unchanged'})
+    (app / 'note').write_text('staged')
+    git(app, 'add', 'note')
+    (app / 'note').write_text('working')
+    cache = app / 'build/brand' / first
+    invoke(app, 'draft', 'extra', '--needed-by', 'T1', '--into', 'art', *custom)
+    # File the extra draft separately, preserving the staged note.
+    git(app, 'add', 'art', requests)
+    git(app, 'commit', '-qm', 'extra', '--only', '--', 'art', requests)
+    before = head(app)
+    output = invoke(app, 'sync', target, *custom)
+    assert all(
+        path in output for path in ('art/computer.svg', 'art/16/folder_closed.png', 'art/24/network.png')
+    )
+    assert git(app, 'rev-parse', 'HEAD^').strip() == before
+    assert git(app, 'show', 'HEAD:note') == 'unchanged' and git(app, 'show', ':note') == 'staged'
+    assert (app / 'note').read_text() == 'working'
+    assert git(app, 'status', '--short') == 'MM note\n'
+    assert json.loads(git(app, 'show', 'HEAD:brand.json')) == {'commit': target, 'requests': []}
+    assert [e['name'] for e in json.loads(git(app, 'show', 'HEAD:' + requests))['requests']] == [
+        'computer',
+        'alias',
+        'extra',
+    ]
+    assert edited.read_bytes().endswith(b'<!-- independent -->') and png.read_bytes() == b'independent'
+    assert (app / 'art/alias.svg').exists() and len(list((app / 'art').glob('*/network.png'))) == 9
+    removed = {'art/folder_closed.svg', 'art/network.svg'} | {
+        f'art/{s}/folder_closed.png' for s in [24, 32, 48, 64, 72, 96, 128, 256]
+    }
+    assert set(git(app, 'diff', '--name-only', before, 'HEAD').splitlines()) == removed | {
+        'brand.json',
+        requests,
+    }
+    assert all(not (app / name).exists() for name in removed)
+    installed = app / 'build/brand' / target
+    assert (cache / 'palette.json').read_bytes() != (installed / 'palette.json').read_bytes()
+    saved = snapshot(installed)
+    tip = head(app)
+    assert 'computer.svg' in invoke(app, 'check', *custom)
+    assert 'already current' in invoke(app, 'sync', target, *custom)
+    assert tip == head(app) and saved == snapshot(installed)
+
+
+def test_stale(app, history):
+    _, _, target, _ = history
+    invoke(app, 'draft', 'folder_closed', '--needed-by', 'T1')
+    doc = json.loads((app / 'brand.json').read_bytes())
+    doc['commit'] = target
+    commit_files(app, {'brand.json': json.dumps(doc)})
+    invoke(app, 'check', error='stale draft: brand-drafts/folder_closed.svg')
+    invoke(app, 'sync', target)
+    assert not (app / 'brand-drafts/folder_closed.svg').exists()
+    invoke(app, 'check')
+
+
+def test_transport(history, tmp_path):
+    from brand_run import REMOTE
+
+    source, first, target, _ = history
+    remote = tmp_path / 'remote'
+    git(tmp_path, 'init', '-q', '-b', 'main', str(remote))
+    # Two main commits plus a valid commit on an unpublished branch.
+    git(remote, 'fetch', '-q', '--depth=2', source, target)
+    git(remote, 'update-ref', 'refs/heads/main', target)
+    side = git(remote, 'commit-tree', target + '^{tree}', '-p', target, '-m', 'side').strip()
+    git(remote, 'update-ref', 'refs/heads/topic', side)
+    env = {
+        'GIT_CONFIG_COUNT': '1',
+        'GIT_CONFIG_KEY_0': f'url.{remote.as_uri()}.insteadOf',
+        'GIT_CONFIG_VALUE_0': REMOTE,
+    }
+    for revision in (first, target):
+        program = consumer(tmp_path / revision, revision)
+        output = invoke(program, 'draft', 'printer', '--needed-by', 'T1', env=env)
+        assert ('earlier engine' in output) == (revision == first)
+        cache = program / 'build/brand' / revision
+        assert (cache / 'tools/brand-revision').read_text().strip() == revision
+        assert (cache / 'palette.json').read_text() == git(remote, 'show', revision + ':palette.json')
+    bad = consumer(tmp_path / 'side', side)
+    (tmp_path / 'ImpossibleBrand').symlink_to(remote)
+    invoke(bad, 'draft', 'printer', '--needed-by', 'T1', env=env, error='main')
+    assert not (bad / 'build').exists()
+
+
+def test_os(tmp_path, history):
+    brand, _, target, _ = history
+    (tmp_path / 'ImpossibleBrand').symlink_to(brand)
+    app = consumer(tmp_path / 'os', target)
+    (app / 'brand.json').unlink()
+    commit_files(
+        app, {'todo/imports.json': json.dumps({'sources': {'art': {'kind': 'brand', 'commit': target}}})}
+    )
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1', '--into', 'resources/brand-drafts')
+    (entry,) = json.loads((app / 'docs/design/brand-requests.json').read_text())['requests']
+    assert entry['draft_path'] == 'resources/brand-drafts/printer.svg'
+    before = head(app), snapshot(app), git(app, 'status', '--short')
+    invoke(app, 'sync', target, error='OS importer')
+    assert before == (head(app), snapshot(app), git(app, 'status', '--short'))
+
+
+@pytest.mark.parametrize('tamper', ['extra', 'changed', 'missing', 'linked', 'build'])
+def test_cache(app, history, tamper):
+    _, first, _, _ = history
+    cache = app / 'build/brand' / first
+    if tamper == 'build':
+        (app / 'build').symlink_to(app.parent)
+    else:
+        invoke(app, 'draft', 'printer', '--needed-by', 'T1')
+        path = cache / 'tools/icon_engine.py'
+        if tamper == 'extra':
+            (cache / 'extra').touch()
+        elif tamper == 'changed':
+            path.chmod(0o644)
+            path.write_text('raise SystemExit(0)')
+        else:
+            path.unlink()
+            if tamper == 'linked':
+                path.symlink_to(REPO / 'tools/icon_engine.py')
+    before = snapshot(app)
+    invoke(app, 'draft', 'other', '--needed-by', 'T1', error='cache')
+    assert before == snapshot(app)
+
+
+def test_broken(app, history):
+    before = head(app), (app / 'brand.json').read_bytes()
+    invoke(app, 'sync', history[-1], error='invalid Brand pack')
+    assert before == (head(app), (app / 'brand.json').read_bytes())
+    assert not git(app, 'status', '--short')
+
+
+def test_dirty(app, history):
+    (app / 'brand.json').write_text((app / 'brand.json').read_text() + '\n')
+    for _ in range(2):
+        invoke(app, 'sync', history[2], error='dirty brand.json')
+        git(app, 'add', 'brand.json')
+
+
+@pytest.mark.parametrize('stop', ['refuse', 'before', 'after', 'edit'])
+def test_commit_boundary(tmp_path, stop):
+    app = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(app, {'draft.svg': 'original'})
+    parent = head(app)
+    if stop in ('refuse', 'edit'):
+        hook = app / '.git/hooks/pre-commit'
+        hook.write_text('#!/bin/sh\n' + ('echo edit >draft.svg\n' if stop == 'edit' else '') + 'exit 1\n')
+        hook.chmod(0o755)
+    script = """
+import os,sys
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+import sync
+root=Path.cwd()
+journal=root/'.git/brand-sync.json'
+git=sync.brand_run.git
+def interrupt(repo,*args,**kw):
+    if 'commit' in args:
+        if sys.argv[2]=='before':
+            os._exit(71)
+        if sys.argv[2]=='after':
+            git(repo,*args,**kw)
+            os._exit(72)
+    return git(repo,*args,**kw)
+sync.brand_run.git=interrupt
+sync.finish(root,journal)
+if sync.head(root)==sys.argv[3]:
+    pin=(root/'brand.json').read_bytes()
+    sync.apply(root,journal,sys.argv[3],{'draft.svg':(b'original',None),'brand.json':(pin,pin.replace(b'1'*40,b'2'*40))})
+"""
+
+    def run(mode):
+        return run_tree(
+            [sys.executable, '-B', '-c', script, str(REPO / 'tools'), mode, parent],
+            cwd=app,
+            env=os.environ | GIT_ENV,
+        )
+
+    code, _, err = run(stop)
+    if stop in ('refuse', 'edit'):
+        assert code and 'failed' in err and head(app) == parent
+        assert (app / 'draft.svg').read_text() == ('edit\n' if stop == 'edit' else 'original')
+        assert (app / 'brand.json').read_text() == git(app, 'show', 'HEAD:brand.json')
+        hook.unlink()
+        if stop == 'edit':
+            assert git(app, 'status', '--short') == ' M draft.svg\n'
+            return
+    else:
+        assert code == {'before': 71, 'after': 72}[stop], err
+    code, _, err = run('retry')
+    assert code == 0, err
+    assert not (app / '.git/brand-sync.json').exists()
+    assert git(app, 'rev-parse', 'HEAD^').strip() == parent
+    assert not git(app, 'status', '--short') and not (app / 'draft.svg').exists()
+    assert json.loads(git(app, 'show', 'HEAD:brand.json'))['commit'] == '2' * 40
+
+
+def test_unproven_path(tmp_path, monkeypatch):
+    import sync
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'brand-drafts').mkdir()
+    (tmp_path / 'brand-drafts/computer.svg').write_bytes(b'local')
+    entry = {'kind': 'icon', 'name': 'computer', 'draft_sha256': hashlib.sha256(b'local').hexdigest()}
+    with pytest.raises(ValueError, match='draft_path'):
+        sync.retire(tmp_path, [entry], {'computer'}, None)
+
+
+def test_unsafe_archive(tmp_path):
+    import pinned
+
+    git(tmp_path, 'init', '-q', '-b', 'main')
+    (tmp_path / 'engine').symlink_to('/tmp')
+    commit_files(tmp_path, {'readme': 'fixture'})
+    import brand_run
+
+    with pytest.raises(ValueError, match='unsafe'):
+        pinned.unpack(tmp_path, head(tmp_path), brand_run.git)
+
+
+def test_digest(tmp_path):
+    import sync
+
+    svg = tmp_path / 'computer.svg'
+    svg.write_bytes(b'independent')
+    entry = {
+        'name': 'computer',
+        'kind': 'icon',
+        'draft_path': svg.name,
+        'draft_sha256': hashlib.sha256(b'filed').hexdigest(),
+    }
+    assert sync.retire(tmp_path, [entry], {'computer'}, None) == ([entry], {})
+
+
+def test_interrupted_contract(app, history, monkeypatch):
+    import argparse
+
+    import pinned
+    import sync
+
+    root = pinned.resolve(app, history[2])
+    (root / 'contract.tmp').mkdir()
+    monkeypatch.setattr(sync, 'ROOT', root)
+    monkeypatch.setattr(sync.check, 'verify', lambda *_: pytest.fail('ambiguous contract passed to checker'))
+    with pytest.raises(ValueError, match='contract'):
+        sync.process(app, argparse.Namespace(command='sync', requests=None), history[2], False)
+
+
+def test_pin_save_during_check(app, history, monkeypatch):
+    import argparse
+
+    import pinned
+    import sync
+
+    root = pinned.resolve(app, history[1])
+    monkeypatch.setattr(sync, 'ROOT', root)
+
+    def edit(*_):
+        (app / 'brand.json').write_bytes(b'changed')
+
+    monkeypatch.setattr(sync.check, 'verify', edit)
+    with pytest.raises(ValueError, match='changed'):
+        sync.process(app, argparse.Namespace(command='check', requests=None), history[1], False)
+    assert (app / 'brand.json').read_bytes() == b'changed'

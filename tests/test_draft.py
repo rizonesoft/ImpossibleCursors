@@ -92,7 +92,9 @@ def test_printer(archives, program):
     entry = request(program, 'printer')
     assert entry == dict(name='printer', kind='icon', what='printer', metaphor='document,badge',
                          needed_by='T1', draft_sha256=hashlib.sha256(raw).hexdigest(),
-                         draft_path='brand-drafts/printer.svg')
+                         draft_path='brand-drafts/printer.svg',
+                         png_sha256={str(n): hashlib.sha256((program / f'brand-drafts/{n}/printer.png').read_bytes()).hexdigest()
+                                     for n in render.SIZES})
     assert json.loads((program / 'brand.json').read_bytes()) == dict(commit=revision, note='keep', requests=[entry])
     svg = program / entry['draft_path']
     assert svg.read_bytes() == raw

@@ -24,6 +24,11 @@ def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('build')
+    for action in ('check', 'sync'):
+        consumer = commands.add_parser(action)
+        if action == 'sync':
+            consumer.add_argument('commit')
+        consumer.add_argument('--requests', type=Path)
     rejection = commands.add_parser('reject')
     rejection.add_argument('name')
     rejection.add_argument('reason')
@@ -43,6 +48,10 @@ def arguments():
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
     args = arguments()
+    if args.command not in ('draft', 'check', 'sync', 'part', 'reject'):
+        marker = Path(__file__).with_name('brand-revision')
+        if marker.exists() and marker.read_bytes() != b'$Format:%H$\n':
+            sys.exit('icon_engine: run author commands in Impossible Brand')
 
 import contract
 import palette
@@ -352,6 +361,9 @@ if __name__ == '__main__':
         if args.command == 'part':
             import part_new
             part_new.create(args.name, args.needed_by)
+        elif args.command in ('check', 'sync'):
+            import sync
+            sync.run(args)
         elif args.command == 'draft':
             import draft
             draft.run(args)

@@ -19,7 +19,8 @@ def destination(root, relative):
     path = render.checked(root / relative, root)
     parts = path.relative_to(root).parts
     if (not parts or 'icons' in parts or path.is_relative_to(ROOT)
-            or parts[0] in ('pack', 'parts', 'contract') or ROOT.is_relative_to(path)):
+            or any(p.lower() == '.git' for p in parts)
+            or parts[0] in ('build', 'pack', 'parts', 'contract') or ROOT.is_relative_to(path)):
         raise ValueError(f'unsafe destination: {path}')
     return path
 
@@ -121,6 +122,11 @@ def check_requests(entries, filename):
                 or not re.fullmatch('[0-9a-f]{64}', item['draft_sha256'])
                 or item['name'] in seen):
             raise ValueError(f'{filename}: invalid or duplicate requests')
+        if 'png_sha256' in item:
+            hashes = item['png_sha256']
+            if (not isinstance(hashes, dict) or set(hashes) != set(map(str, render.SIZES))
+                    or not all(isinstance(h, str) and re.fullmatch('[0-9a-f]{64}', h) for h in hashes.values())):
+                raise ValueError(f'{filename}: invalid requests PNG digests')
         if 'draft_path' in item:
             path = item['draft_path']
             try:
@@ -177,7 +183,7 @@ def file_request(root, args):
     entry = dict(name=name, kind='icon', what=what, metaphor=metaphor, needed_by=args.needed_by.strip(),
                  draft_sha256=render.digest(raw), draft_path=drawing.relative_to(root).as_posix())
     matches = [r for r in entries if r['name'] == name]
-    if matches and matches != [entry]:
+    if matches and {k: v for k, v in matches[0].items() if k != "png_sha256"} != entry:
         raise ValueError(f'conflict: existing request for {name}')
     resolved = palette.transform(raw, lookup, tokens=spec['tokens'], token_theme='light')
     outputs = {drawing: raw}
@@ -188,6 +194,10 @@ def file_request(root, args):
             outputs[folder / str(size) / (name + '.png')] = png
         except subprocess.TimeoutExpired as exc:
             raise ValueError(f'{name}: rsvg-convert timed out at {size}px') from exc
+    entry['png_sha256'] = {path.parent.name: render.digest(data)
+                           for path, data in outputs.items() if path.suffix == '.png'}
+    if matches and 'png_sha256' in matches[0] and matches != [entry]:
+        raise ValueError(f'conflict: changed renders for {name}')
     # Install only absent files. A killed command can reuse exactly matching files on retry.
     missing = []
     for path, data in outputs.items():
