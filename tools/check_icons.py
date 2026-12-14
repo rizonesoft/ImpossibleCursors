@@ -496,7 +496,7 @@ def isolate_layers(root, layers, first):
     return tree
 
 
-def app_rule(root, rows=None, plates=(), layers=(), rims=()):
+def app_rule(root, rows=None, plates=(), layers=()):
     """App diagnostics shared by the artist, pack and single-family checks."""
     if rows is None:
         if any(node.tag.rsplit('}', 1)[-1] in ('text', 'tspan', 'textPath') for node in root.iter()):
@@ -527,31 +527,45 @@ def app_rule(root, rows=None, plates=(), layers=(), rims=()):
                          for l, t, r, b in layers[i][1])), None)
     if first is None:
         return None
-    # Native drawings can build a one-pixel outline from two concentric
-    # fills. Keep both layers so the normal rim check sees that outline.
-    if size in SMALL and any(
-        (x - l, y - t, r - u, b - v) == (48 / size,) * 4
-        for x, y, u, v in layers[first][1] for l, t, r, b in layers[first - 1][1]
-    ):
-        first -= 1
-        if not first:
+    if modeled_frame(image, bounds):
+        return None
+    # A card can be in front of another object. Inspect its own visible
+    # rim at the outer bounds of the adjacent fill.
+    for box in layers[first - 1][1]:
+        outer = tuple(round(v * size / 48) for v in box)
+        if modeled_frame(image, outer):
             return None
     tree = isolate_layers(root, layers, first)
     isolated = render(ElementTree.tostring(tree, encoding="unicode"), size)
     face = Image.frombytes('RGBA', (size, size), b''.join(isolated))
-    # A spread shadow can enclose all four sides. Require a separate
-    # stroked frame between the outer paint and the inset game board.
-    inner = face.getchannel('A').getbbox()
-    if not inner:
-        return None
-    x, y, r, b = inner
-    for index, rim in rims:
-        x0, y0, x1, y1 = (v * size / 48 for v in rim)
-        if (index < first and left <= x0 < x and top <= y0 < y
-                and r < x1 <= right and b < y1 <= bottom):
-            return None
     visible = [plate for plate in layers[first][1] if any(plate is item for item in plates)]
     return app_silhouette(face, face.getchannel('A'), visible)
+
+
+def modeled_frame(image, bounds):
+    """Distinguish an opaque, top-lit rim from a flat or transparent surround."""
+    left, top, right, bottom = bounds
+    size = image.width
+    step = max(1, round(size / 48))
+    if not (0 <= left < right <= size and 0 <= top < bottom <= size):
+        return False
+    if min(right - left, bottom - top) <= 2 * step or bounds == (0, 0, size, size):
+        return False
+    y = (top + bottom) // 2
+    for x, dx in ((left, step), (right - 1, -step)):
+        levels = []
+        for row in (y - step, y, y + step):
+            # A subpixel stroke can extend beyond the opaque surface.
+            direction = 1 if dx > 0 else -1
+            edge = next((pixel for i in range(step)
+                         if (pixel := image.getpixel((x + direction * i, row)))[3] == 255), None)
+            face = image.getpixel((x + dx, row))
+            if edge is None or face[3] != 255 or max(abs(a - b) for a, b in zip(edge, face)) < 32:
+                return False
+            levels.append(sum(face[:3]))
+        if not levels[0] > levels[1] > levels[2]:
+            return False
+    return True
 
 
 def app_silhouette(image, alpha, plates):
@@ -571,6 +585,13 @@ def app_silhouette(image, alpha, plates):
         outlined = rounded_plate(alpha, bounds)
     if not outlined and (abs(width - height) > 1 or sum(alpha.tobytes()) < 255 * width * height * .90):
         return None
+    # A closed stroke around a shorter object leaves an interior gap.
+    # Composite coverage alone cannot establish a filled plate there.
+    if not outlined:
+        x, y = (left + right) // 2, (top + bottom) // 2
+        if (not alpha.crop((left, y, right, y + 1)).getextrema()[0]
+                or not alpha.crop((x, top, x + 1, bottom)).getextrema()[0]):
+            return None
     # A folded page has one cut corner. A plain plate has matching corners.
     corners = [alpha.getpixel((x, y)) for x in (left, right - 1) for y in (top, bottom - 1)]
     if corners.count(0) == 1:
@@ -581,14 +602,8 @@ def app_silhouette(image, alpha, plates):
         colors = image.crop(bounds).convert('RGB').getextrema()
         if all(hi - lo < 3 for lo, hi in colors):
             return None
-    inset = max(1, round(size / 48))
-    if bounds != (0, 0, size, size) and width > 2 * inset:
-        y = (top + bottom) // 2
-        def rim(x, step):
-            edge, face = image.getpixel((x, y)), image.getpixel((x + step, y))
-            return max(abs(a - b) for a, b in zip(edge[:3], face[:3])) >= 32
-        if rim(left, inset) and rim(right - 1, -inset):
-            return None
+    if modeled_frame(image, bounds):
+        return None
     return 'grid: app tile behind the subject, draw a free-standing object'
 
 
@@ -674,10 +689,6 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                 painted = True
                 if app:
                     layers.append(((*uses, element), []))
-                    if paint["stroke"] and not paint["fill"] and not clipped:
-                        for contour in subpaths:
-                            if frame := square_plate(contour["parts"], m):
-                                rims.append((len(layers) - 1, frame))
                     if paint["fill"] and clipped:
                         # A clip can form the whole panel from any source.
                         # Use the fill extent only to choose a layer to
@@ -707,7 +718,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
         for child in element:
             walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clipped=clipped, uses=uses)
 
-    plates, layers, rims = [], [], []
+    plates, layers = [], []
     extent = [math.inf, math.inf, -math.inf, -math.inf]
     walk(root, IDENTITY, {}, 1.0, False, 0)
     if size is None and extent[0] < math.inf:
@@ -728,7 +739,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
             pixels = (render(text, size or 256) if captures is None else
                       render(text, size or 256, captures=captures))
             painted = any(any(row[3::4]) for row in pixels)
-            if app and (problem := app_rule(root, pixels, plates, layers, rims)):
+            if app and (problem := app_rule(root, pixels, plates, layers)):
                 problems.append(f"{problem} in {name}")
             if raster and size:
                 problems.extend(raster(root, size, pixels))

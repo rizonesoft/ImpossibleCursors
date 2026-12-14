@@ -417,3 +417,28 @@ def test_surrounding_shadow(paint, shade, shadow):
     engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist_errors, engine_errors):
         assert any('demo.svg' in error and 'app tile' in error for error in errors)
+
+
+@pytest.mark.parametrize('size', [16, 24, 256])
+@pytest.mark.parametrize('paint,shade', [('.25', '.15'), ('1', '.35'), ('1', '.9'), ('1', '1')])
+@pytest.mark.parametrize('stroke', [True, False])
+def test_shadow_is_not_a_frame(size, paint, shade, stroke):
+    pixel = 48 / size if size != 256 else 2
+    x, w = 6 - pixel, 36 + 2 * pixel
+    back = f'<rect x="{x:g}" y="{x:g}" width="{w:g}" height="{w:g}" rx="17" ry="14" fill="#000" opacity="{shade}"/>'
+    if size == 256:
+        back = f'<rect x="4" y="5" width="40" height="39" rx="17" ry="14" fill="#000" opacity="{shade}"/>'
+    if stroke:
+        offset = 6 - pixel / 2
+        y = 5.5 if size == 256 else offset
+        back += (f'<rect x="{offset:g}" y="{y:g}" width="{36 + pixel:g}" height="{36 + pixel:g}" '
+                 f'rx="16" ry="13" fill="none" stroke="#000" stroke-width="{1 if size == 256 else pixel}" opacity="{shade}"/>')
+    data = svg(back + f'<rect x="6" y="6" width="36" height="36" rx="15" ry="12" fill="#1450C8" opacity="{paint}"/>'
+               '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+    filename = 'demo.svg' if size == 256 else f'demo.{size}.svg'
+    files = {f'demo{suffix}.svg': svg(OBJECT) for suffix in ('', '.16', '.24')}
+    files[filename] = data
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any(filename in error and 'app tile' in error for error in errors)
