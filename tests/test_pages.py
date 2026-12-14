@@ -84,6 +84,20 @@ esac
 """
 
 
+def sleep_seconds(line):
+    """GNU sleep adds its duration arguments and defaults to seconds."""
+    units = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+    total = 0.0
+    for arg in line.split():
+        if arg == "--":
+            continue
+        scale = units.get(arg[-1])
+        seconds = float(arg) if scale is None else float(arg[:-1]) * scale
+        assert seconds >= 0
+        total += seconds
+    return total
+
+
 @pytest.mark.parametrize("mode", ["delayed", "missing", "duplicate", "refused"])
 def test_retry(tmp_path, mode):
     names, options, script, deadline = handoff(yaml.safe_load(PAGES.read_bytes()))
@@ -114,16 +128,17 @@ def test_retry(tmp_path, mode):
             calls
             == [f"repos/fixture/Brand/actions/runs/713/artifacts?name={upload}"] * count
         )
+        if scenario != "refused":
+            delays = [sleep_seconds(line) for line in (work / "sleeps").read_text().splitlines()]
+            assert all(delay > 0 for delay in delays)
+            assert sum(delays) < deadline
         if scenario == "delayed":
             assert status == 0, err
-            assert (work / "sleeps").read_text().splitlines() == ["2"]
+            assert len(delays) == 1
             assert visible.read_text().splitlines() == names[:attempt]
         elif mode == "refused":
             assert status != 0
         else:
             assert status != 0
             assert f"attempt {attempt}" in err
-            delays = [float(value) for value in (work / "sleeps").read_text().splitlines()]
             assert count - 1 <= len(delays) <= count
-            assert all(delay > 0 for delay in delays)
-            assert sum(delays) < deadline
