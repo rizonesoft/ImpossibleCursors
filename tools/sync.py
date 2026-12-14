@@ -31,6 +31,14 @@ def head(root):
     return brand_run.git(root, 'rev-parse', '--verify', 'HEAD').decode().strip()
 
 
+def persist(directory):
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def place(target, data, mode, preparation):
     # The journal identifies the preparation name even before the first write.
     with preparation.open('xb') as file:
@@ -38,7 +46,9 @@ def place(target, data, mode, preparation):
         file.write(data)
         file.flush()
         os.fchmod(file.fileno(), mode)
+        os.fsync(file.fileno())
     reconcile.rename_atomic(preparation, target, reconcile.RENAME_NOREPLACE)
+    persist(target.parent)
 
 
 def recover_preparation(journal, preparation):
@@ -51,7 +61,8 @@ def recover_preparation(journal, preparation):
         'brand-partial-' + render.digest(preparation.name.encode()) + '-' + render.digest(part)
     )
     if not preserved.exists():
-        reconcile.publish(preserved, part, mode=0o600)
+        reconcile.publish(preserved, part, mode=0o600, durable=True)
+        persist(preserved.parent)
     if reconcile.read(preserved.parent, preserved.name) != part:
         raise ValueError(f'conflicting partial recovery copy {preserved}')
     print(f'interrupted preparation preserved at {preserved}', file=sys.stderr)
@@ -63,6 +74,7 @@ def replace(root, name, previous, new, pending):
     with exchange(root, name, pending) as (target, slot):
         place(slot, new, target.stat().st_mode & 0o777, slot.with_suffix('.prepare'))
         reconcile.rename_atomic(slot, target, reconcile.RENAME_EXCHANGE)
+        persist(target.parent)
         displaced_data = reconcile.read(slot.parent, slot.name)
         if displaced_data != previous:
             if reconcile.read(target.parent, target.name) == new:
@@ -232,7 +244,8 @@ def restore_copy(private, target, data):
 def secure_original(journal, pending, name, slot, old):
     # Persist the verified bytes outside the worktree before any hook can stage them.
     private = journal.parent / slot_name(pending, name)
-    reconcile.publish(private, old, mode=slot.stat().st_mode & 0o777)
+    reconcile.publish(private, old, mode=slot.stat().st_mode & 0o777, durable=True)
+    persist(private.parent)
     release_slot(slot, old, name)
 
 
@@ -346,15 +359,25 @@ def finish(root, journal):
                 copy = Path(temp) / 'index'
                 shutil.copy2(index, copy)
                 brand_run.git(root, 'read-tree', '-i', '-m', base, current, index=copy)
+                with copy.open('rb') as merged:
+                    os.fsync(merged.fileno())
                 os.replace(copy, index)
+                persist(index.parent)
         for name, digest in planned.items():
             if digest is None and 'nonce' in pending:
                 recover_slot(root, journal, pending, name, blob(root, base, name), True)
+    for parent in {Path(reconcile.checked(name)).parent for name in planned}:
+        directory = root / parent
+        if directory.resolve() == directory and directory.is_dir():
+            persist(directory)
     ready.unlink(missing_ok=True)
+    persist(journal.parent)
     lock = journal.parent / 'index.lock'
     if lock.exists() and lock.samefile(journal):
         lock.unlink()
+    persist(journal.parent)
     reconcile.publish(journal, None, raw)
+    persist(journal.parent)
 
 
 def checkout(root, name, data):
@@ -388,7 +411,8 @@ def apply(root, journal, base, changes):
         'paths': {name: state(new) for name, (_, new) in changes.items()},
     }
     raw = encode(pending)
-    reconcile.publish(journal, raw)
+    reconcile.publish(journal, raw, durable=True)
+    persist(journal.parent)
     try:
         os.link(journal, journal.parent / 'index.lock')
     except OSError:
@@ -408,6 +432,7 @@ def apply(root, journal, base, changes):
             copy = Path(temp) / 'index'
             shutil.copy2(journal.parent / 'index', copy)
             os.link(journal, journal.with_suffix('.ready'))
+            persist(journal.parent)
             for name, (old, new) in changes.items():
                 if new is None:
                     with displaced(root, journal, pending, name) as (target, slot):
@@ -418,13 +443,17 @@ def apply(root, journal, base, changes):
                         if reconcile.read(slot.parent, slot.name) != old:
                             raise ValueError(f'concurrent edit: {name}')
                         secure_original(journal, pending, name, slot, old)
+                        persist(target.parent)
                 else:
                     replace(root, name, old, new, pending)
+                    persist((root / name).parent)
             if head(root) != base or any(reconcile.read(root, p) != v for p, (_, v) in changes.items()):
                 raise ValueError('consumer changed during sync')
             brand_run.git(
                 root,
                 '--literal-pathspecs',
+                '-c',
+                'core.fsync=all',
                 'commit',
                 '--only',
                 '-m',

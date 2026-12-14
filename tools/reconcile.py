@@ -60,7 +60,7 @@ def rename_atomic(first, second, flags):
         raise OSError(error, os.strerror(error), second)
 
 
-def publish(path, data, expected=None, mode=None, *, staging=None):
+def publish(path, data, expected=None, mode=None, *, staging=None, durable=False):
     """Never discard an unexpected occupant, including on concurrent saves."""
     path.parent.mkdir(parents=True, exist_ok=True)
     folder = Path(mkdtemp(dir=staging or path.parent, prefix='.reconcile-'))
@@ -72,6 +72,9 @@ def publish(path, data, expected=None, mode=None, *, staging=None):
                 if mode is None:
                     mode = 0o644 if expected is None else path.stat().st_mode & 0o777
                 tmp.chmod(mode)
+                if durable:
+                    with tmp.open("rb") as stream:
+                        os.fsync(stream.fileno())
             except OSError:
                 tmp.unlink(missing_ok=True)
                 raise

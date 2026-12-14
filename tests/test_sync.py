@@ -1744,3 +1744,54 @@ def test_reverify_damaged_record(app, history, damage):
     assert previous.read_bytes() == damage
     git(app, 'config', '--remove-section', key)
     invoke(app, 'draft', 'printer', '--needed-by', 'T1')
+
+
+def test_sync_publication_order(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    import sync
+
+    root = consumer(tmp_path / 'program', '1' * 40)
+    commit_files(root, {'draft.svg': 'original'})
+    journal = root / '.git/brand-sync.json'
+    pin = root / 'brand.json'
+    old = pin.read_bytes()
+    new = old.replace(b'1' * 40, b'2' * 40)
+    synced = set()
+    fsync = os.fsync
+    rename = sync.reconcile.rename_atomic
+    release = sync.release_slot
+    link = os.link
+
+    def record(fd):
+        fsync(fd)
+        synced.add(os.fstat(fd).st_ino)
+
+    def publish(source, target, *args, **kwargs):
+        if Path(target) == journal or Path(target).name.startswith('brand-retired-'):
+            assert Path(source).stat().st_ino in synced
+        return link(source, target, *args, **kwargs)
+
+    def move(source, target, flags):
+        if source.name == 'draft.svg' or source.name.endswith('.prepare'):
+            assert journal.stat().st_ino in synced and journal.parent.stat().st_ino in synced
+        if source.name.endswith('.prepare') or flags == sync.reconcile.RENAME_EXCHANGE:
+            assert source.stat().st_ino in synced
+        rename(source, target, flags)
+        if flags == sync.reconcile.RENAME_EXCHANGE:
+            synced.discard(root.stat().st_ino)
+
+    def retire(slot, data, name):
+        if name == 'brand.json':
+            assert root.stat().st_ino in synced
+        else:
+            (private,) = journal.parent.glob('brand-retired-*')
+            assert private.stat().st_ino in synced and journal.parent.stat().st_ino in synced
+        release(slot, data, name)
+
+    monkeypatch.setattr(os, 'fsync', record)
+    monkeypatch.setattr(os, 'link', publish)
+    monkeypatch.setattr(sync.reconcile, 'rename_atomic', move)
+    monkeypatch.setattr(sync, 'release_slot', retire)
+    sync.apply(root, journal, head(root), {'draft.svg': (b'original', None), 'brand.json': (old, new)})
+    assert pin.read_bytes() == new and not journal.exists()
