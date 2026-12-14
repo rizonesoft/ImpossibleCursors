@@ -510,7 +510,13 @@ def preserve_nested_previews(selected, out, stage, copied):
 
 
 def publish(selected, out, before, stale, updated, listing, verify_inputs, exports, *, retained=None):
-    stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
+    reserve_fd = None
+    if retained is None:
+        stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
+    else:
+        stage = out.parent / ('.renders-' + secrets.token_hex(16))
+        os.setxattr(out.parent, cursor_intent(selected), preview_digest(out.parent, stage.name, b''))
+        stage.mkdir(mode=0o700)
     discard = True
     preserve_original = False
     retirement = None
@@ -582,6 +588,8 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
             # Authorise only this transaction's inventory, even before a first preview exists.
             os.setxattr(stage, CURSOR_STAGE, preview_digest(stage, selected, stage.name.encode()))
             os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, selected, listing))
+            # Hold one inode for the first cleanup capture. A crash also releases it.
+            reserve_fd = os.open(stage, os.O_RDWR | os.O_TMPFILE, 0o600)
             save_cursor(stage / LIST, listing)
             if out.exists():
                 os.setxattr(stage, CURSOR_PEER, cursor_pair(selected, out, stage))
@@ -641,6 +649,8 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
             print(f'render: could not link all unrelated files. Check the originals at {stage.resolve()} '
                   'for later saves before cleanup.', file=sys.stderr)
     finally:
+        if reserve_fd is not None:
+            os.close(reserve_fd)
         if discard and stage.exists():
             try:
                 if retained is None:
@@ -775,10 +785,20 @@ def retire_cursor_stage(stage, held):
     stage.rmdir()
 
 
+def cursor_intent(selected):
+    return 'user.impossible-brand.cursor-intent-' + digest(os.fsencode(selected))
+
+
 def recover_cursor_links(selected, out):
     """Retire only a verified partial or exchanged sibling left by this publisher."""
     for stage in out.parent.glob('.renders-*'):
         if stage.is_symlink() or not stage.is_dir():
+            continue
+        intent = cursor_intent(selected)
+        if (intent in os.listxattr(out.parent)
+                and os.getxattr(out.parent, intent) == preview_digest(out.parent, stage.name, b'')
+                and not any(stage.iterdir())):
+            stage.rmdir()
             continue
         if (CURSOR_STAGE in os.listxattr(stage)
                 and os.getxattr(stage, CURSOR_STAGE) == preview_digest(stage, selected, stage.name.encode())):

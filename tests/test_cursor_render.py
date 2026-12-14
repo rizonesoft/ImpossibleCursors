@@ -455,3 +455,62 @@ sys.exit(render.main())
     cli(small, '--theme', 'extra')
     assert not list(preview.parent.glob('.renders-*'))
     assert len(list(preview.rglob('*.png'))) == 130
+
+
+def test_inode_exhaustion(small, monkeypatch):
+    import errno
+    import os
+
+    import render
+    monkeypatch.setattr(render, 'ROOT', small)
+    preview = small / 'build/cursors/extra'
+    allocate, mkdir, close = os.open, os.mkdir, os.close
+    full = False
+
+    def limited(path, flags, *args, **kwargs):
+        nonlocal full
+        if flags & os.O_TMPFILE == os.O_TMPFILE and list(preview.parent.glob('.renders-*/24/*.png')):
+            full = True
+            raise OSError(errno.ENOSPC, 'no inodes')
+        return allocate(path, flags, *args, **kwargs)
+
+    def release(fd):
+        nonlocal full
+        if full and os.fstat(fd).st_nlink == 0 and os.path.isfile(f'/proc/self/fd/{fd}'):
+            full = False
+        close(fd)
+
+    def create(path, *args, **kwargs):
+        if full:
+            raise OSError(errno.ENOSPC, 'no inodes for cleanup')
+        mkdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, 'open', limited)
+    monkeypatch.setattr(os, 'close', release)
+    monkeypatch.setattr(os, 'mkdir', create)
+    with pytest.raises(OSError, match='no inodes'):
+        render.render_cursors('extra', shutil.which('rsvg-convert'))
+    assert not preview.exists() and not list(preview.parent.glob('.renders-*'))
+    cli(small, '--theme', 'extra')
+
+
+def test_exit_before_stage_mark(small):
+    script = """import os, render, sys
+mkdir = os.mkdir
+def interrupt(path, *args, **kwargs):
+    mkdir(path, *args, **kwargs)
+    if render.Path(path).name.startswith('.renders-'):
+        os._exit(77)
+os.mkdir = interrupt
+sys.argv = ['render.py', '--kind', 'cursor', '--theme', 'extra']
+sys.exit(render.main())
+"""
+    code, out, err = run_tree([sys.executable, '-c', script], cwd=small / 'tools')
+    assert code == 77, (out, err)
+    parent = small / 'build/cursors'
+    stage, = parent.glob('.renders-*')
+    assert not any(stage.iterdir())
+    unrelated = parent / '.renders-unrelated'
+    unrelated.mkdir()
+    cli(small, '--theme', 'extra')
+    assert list(parent.glob('.renders-*')) == [unrelated]
