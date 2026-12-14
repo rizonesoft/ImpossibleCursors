@@ -1,7 +1,10 @@
 """Offline replay of the gallery artifact handoff across two attempts of one run."""
 
 import hashlib
+import json
+import re
 import shutil
+import sys
 
 import pytest
 import yaml
@@ -84,24 +87,30 @@ esac
 """
 
 
-def sleep_seconds(line):
+SLEEP = """import json, sys
+with open("sleeps", "a") as log:
+    print(json.dumps(sys.argv[1:]), file=log)
+"""
+
+
+def sleep_seconds(args):
     """GNU sleep adds its duration arguments and defaults to seconds."""
     units = {"s": 1, "m": 60, "h": 3600, "d": 86400}
     total = 0.0
-    for arg in line.split():
-        if arg == "--":
-            continue
-        scale = units.get(arg[-1])
-        seconds = float(arg) if scale is None else float(arg[:-1]) * scale
-        assert seconds >= 0
-        total += seconds
+    if args[:1] == ["--"]:
+        args = args[1:]
+    assert args
+    for arg in args:
+        duration = re.fullmatch(r"([+]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)(?:[eE][+-]?[0-9]+)?)([smhd]?)", arg)
+        assert duration, f"invalid sleep operand {arg!r}"
+        total += float(duration[1]) * units.get(duration[2], 1)
     return total
 
 
 @pytest.mark.parametrize("mode", ["delayed", "missing", "duplicate", "refused"])
 def test_retry(tmp_path, mode):
     names, options, script, deadline = handoff(yaml.safe_load(PAGES.read_bytes()))
-    for name, body in [("gh", GH), ("sleep", '#!/bin/bash\necho "$*" >> sleeps\n')]:
+    for name, body in [("gh", GH), ("sleep", f"#!{sys.executable} -I\n{SLEEP}")]:
         tool = tmp_path / name
         tool.write_text(body)
         tool.chmod(0o755)
@@ -129,7 +138,7 @@ def test_retry(tmp_path, mode):
             == [f"repos/fixture/Brand/actions/runs/713/artifacts?name={upload}"] * count
         )
         if scenario != "refused":
-            delays = [sleep_seconds(line) for line in (work / "sleeps").read_text().splitlines()]
+            delays = [sleep_seconds(json.loads(line)) for line in (work / "sleeps").read_text().splitlines()]
             assert all(delay > 0 for delay in delays)
             assert sum(delays) < deadline
         if scenario == "delayed":
