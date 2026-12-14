@@ -520,7 +520,7 @@ def isolate_layers(root, layers, first):
     return tree
 
 
-def app_rule(root, rows=None, plates=(), layers=()):
+def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
     """App diagnostics shared by the artist, pack and single-family checks."""
     if rows is None:
         if any(node.tag.rsplit('}', 1)[-1] in ('text', 'tspan', 'textPath') for node in root.iter()):
@@ -534,7 +534,7 @@ def app_rule(root, rows=None, plates=(), layers=()):
     if alpha.getextrema()[0]:
         return 'grid: app tile covers the entire canvas'
 
-    problem = app_silhouette(image, alpha, plates)
+    problem = app_silhouette(image, alpha, plates, clipped_outlines)
     if problem or not layers:
         return problem
 
@@ -559,7 +559,7 @@ def app_rule(root, rows=None, plates=(), layers=()):
         isolated = render(ElementTree.tostring(tree, encoding="unicode"), size)
         face = Image.frombytes('RGBA', (size, size), b''.join(isolated))
         visible = [plate for plate in boxes if any(plate is item for item in plates)]
-        if problem := app_silhouette(face, face.getchannel('A'), visible):
+        if problem := app_silhouette(face, face.getchannel('A'), visible, clipped_outlines):
             return problem
     return None
 
@@ -590,7 +590,17 @@ def modeled_frame(image, bounds):
     return True
 
 
-def app_silhouette(image, alpha, plates):
+def contour_visible(alpha, points):
+    """A clip can expose a square contour or cut it down to a disk."""
+    scale = alpha.width / 48
+    for x, y in points:
+        x, y = round(x * scale), round(y * scale)
+        if not alpha.crop((x - 1, y - 1, x + 1, y + 1)).getbbox():
+            return False
+    return True
+
+
+def app_silhouette(image, alpha, plates, clipped_outlines):
     size = image.width
     bounds = alpha.getbbox()
     if not bounds:
@@ -601,10 +611,15 @@ def app_silhouette(image, alpha, plates):
     # square with elliptical corners to unequal screen dimensions.
     if size in SMALL and abs(width - height) > 1:
         return None
-    # Unclipped sides are exact even for elliptical radii. Clipping
-    # can remove those sides so only the rendered outline counts there.
-    outlined = any(all(abs(coord * size / 48 - pixel) <= 1
-                       for coord, pixel in zip(plate, bounds)) for plate in plates)
+    # Source and clipping contours are both possible silhouettes. Match
+    # bounds, then require the clipped result to retain the proposed edge.
+    outlined = False
+    for plate in plates:
+        if all(abs(coord * size / 48 - pixel) <= 1 for coord, pixel in zip(plate, bounds)):
+            points = (clipped_outlines or {}).get(id(plate))
+            if not points or contour_visible(alpha, points):
+                outlined = True
+                break
     if not outlined and abs(width - height) > 2:
         return None
     if not outlined and size not in SMALL:
@@ -652,7 +667,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
 
     allowed = SMALL_ELEMENTS if size else ELEMENTS
 
-    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False, clipped=False, uses=()):
+    def walk(element, m, style, alpha, in_defs, depth, references=frozenset(), instance=False, clips=(), uses=()):
         nonlocal painted
         tag = element.tag.replace(SVG, "")
         if not element.tag.startswith(SVG) or tag not in allowed or (tag == "svg" and depth):
@@ -682,7 +697,22 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
         alpha *= opacity(element.get("opacity", 1))
         # A symbol paints only as the root of a use instance. Nested definitions stay inert.
         in_defs = in_defs or (tag in CONTAINERS and not (instance and tag == "symbol")) or tag in ("title", "desc")
-        clipped = clipped or bool(element.get("clip-path"))
+        if app and not in_defs and (ref := element.get("clip-path")):
+            target = by_id.get(ref.removeprefix("url(#").removesuffix(")"))
+            if target is not None and target.tag == SVG + "clipPath":
+                try:
+                    cm = multiply(m, parse_transform(target.get("transform"), small=False))
+                    for child in target:
+                        matrix = multiply(cm, parse_transform(child.get("transform"), small=False))
+                        for path in outline(child) or ():
+                            points = shape_points(child, [path])
+                            if plate := square_plate(path["parts"], matrix, points):
+                                clips = (*clips, plate)
+                                clipped_outlines[id(plate)] = [apply(matrix, pt) for pt in points]
+                except ValueError as error:
+                    problems.append(f"profile: {name}: {error}")
+            # A non-square clip also constrains the original contour.
+            clips = (*clips, None)
         if tag in SHAPES and not in_defs:
             try:
                 subpaths = outline(element)
@@ -709,15 +739,22 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                     except ValueError:
                         problems.append(f"profile: {name}: invalid use position")
                         return
-                    walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True, clipped,
+                    walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True, clips,
                          (*uses, element))
             elif subpaths and any(s["parts"] for s in subpaths) and (paint["fill"] or paint["stroke"]):
                 painted = True
                 if app:
                     layers.append(((*uses, element), []))
-                    if paint["fill"] and not clipped:
+                    if paint["fill"]:
+                        for candidate in clips:
+                            if candidate:
+                                layers[-1][1].append(candidate)
+                                plates.append(candidate)
                         for contour in subpaths:
-                            if plate := square_plate(contour["parts"], m, shape_points(element, [contour])):
+                            points = shape_points(element, [contour])
+                            if plate := square_plate(contour["parts"], m, points):
+                                if clips:
+                                    clipped_outlines[id(plate)] = [apply(m, pt) for pt in points]
                                 layers[-1][1].append(plate)
                                 plates.append(plate)
                     if paint["fill"] and not layers[-1][1]:
@@ -741,9 +778,9 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                             extent[0], extent[1] = min(extent[0], x - grow), min(extent[1], y - grow)
                             extent[2], extent[3] = max(extent[2], x + grow), max(extent[3], y + grow)
         for child in element:
-            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clipped=clipped, uses=uses)
+            walk(child, m, style, alpha, in_defs or tag in SHAPES, depth + 1, references, clips=clips, uses=uses)
 
-    plates, layers = [], []
+    plates, layers, clipped_outlines = [], [], {}
     extent = [math.inf, math.inf, -math.inf, -math.inf]
     walk(root, IDENTITY, {}, 1.0, False, 0)
     if size is None and extent[0] < math.inf:
@@ -764,7 +801,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
             pixels = (render(text, size or 256) if captures is None else
                       render(text, size or 256, captures=captures))
             painted = any(any(row[3::4]) for row in pixels)
-            if app and (problem := app_rule(root, pixels, plates, layers)):
+            if app and (problem := app_rule(root, pixels, plates, layers, clipped_outlines)):
                 problems.append(f"{problem} in {name}")
             if raster and size:
                 problems.extend(raster(root, size, pixels))

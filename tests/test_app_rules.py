@@ -495,3 +495,23 @@ def test_oblique_plate(angle, paint):
     engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist_errors, engine_errors):
         assert any('demo.svg' in error and 'app tile' in error for error in errors)
+
+
+@pytest.mark.parametrize('angle', [10, -30, 45, 132])
+@pytest.mark.parametrize('paint', ['.25', '1'])
+@pytest.mark.parametrize('clip', ['screen', 'local', 'contour'])
+def test_oblique_clip(angle, paint, clip):
+    box = '<rect x="6" y="6" width="36" height="36" rx="12" ry="15"/>'
+    full = '<rect width="48" height="48"/>'
+    path, shape = (box, full) if clip == 'contour' else (full, box)
+    attr = 'clip-path="url(#demo-clip)"'
+    group = f'<g transform="rotate({angle} 24 24)" fill="#1450C8" opacity="{paint}">'
+    panel = f'<g {attr}>{group}{shape}</g></g>' if clip == 'screen' else f'{group}<g {attr}>{shape}</g></g>'
+    data = svg(f'<defs><clipPath id="demo-clip">{path}</clipPath></defs>'
+               '<rect x="8" y="9" width="36" height="35" rx="15" opacity=".15"/>'
+               + panel + '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+    files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors)
