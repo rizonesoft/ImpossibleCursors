@@ -15,18 +15,6 @@ import validate
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def arguments(parser):
-    parser.add_argument('name')
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--metaphor')
-    mode.add_argument('--floor', action='store_true')
-    parser.add_argument('--category', choices=('system', 'files', 'media', 'tools'))
-    parser.add_argument('--into', type=Path, default=Path('brand-drafts'))
-    parser.add_argument('--requests', type=Path)
-    parser.add_argument('--needed-by', required=True)
-    parser.add_argument('--what')
-
-
 def destination(root, relative):
     path = render.checked(root / relative, root)
     parts = path.relative_to(root).parts

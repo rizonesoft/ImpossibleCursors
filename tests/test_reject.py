@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import part_new
 import pytest
 import score
-from gitfixtures import REPO, git
+from gitfixtures import REPO, git, run_tree
 from test_polish import GUIDE, polish, prepare
 from test_polish import draft as sample_draft
 from test_promote import PACK, STATUS, promote
@@ -46,7 +46,7 @@ def result(root, path):
 
 
 def targets(root, key=KEY):
-    files = (LEDGER, STATUS, GUIDE, PACK, f'build/icons/{key}.score.json')
+    files = (LEDGER, STATUS, GUIDE, PACK, f'build/icons/{key}.score.json', 'build/promotion.json')
     return {p: (root / p).read_bytes() if (root / p).exists() else None for p in files}
 
 
@@ -149,7 +149,8 @@ reject.run('app_nibble', 'Small numbers')
     assert before[LEDGER] is None
     command(brand, 'tools/interrupt.py', error='interrupted ledger')
     partial = targets(brand, APP)
-    assert {k for k in partial if partial[k] != before[k]} == {LEDGER}
+    assert {k for k in partial if partial[k] != before[k]} == {LEDGER, 'build/promotion.json'}
+    parser_exit(brand, [APP, '--'], 2, 'reason', key=APP)
     command(brand, ENGINE, 'score', APP, error='interrupted')
     assert targets(brand, APP) == partial
     reject(brand, 'Different', APP, 'interrupted')
@@ -262,3 +263,60 @@ def test_old_reference(brand):
     polish(brand, key=KEY)
     promote(brand, KEY)
     assert result(brand, STATUS)[KEY]['status'] == 'generated'
+
+
+def parser_exit(root, args, expected, text, *, key=KEY, env=None):
+    import sys
+
+    before = targets(root, key)
+    code, out, err = run_tree([sys.executable, '-B', ENGINE, 'reject', *args], cwd=root, env=env)
+    assert code == expected and 'Traceback' not in err, (code, out, err)
+    message = err if expected else out
+    assert text in message and 'usage:' in message and 'reject' in message, message
+    assert targets(root, key) == before
+
+
+def test_parser_before_dependencies(brand):
+    import os
+
+    env = dict(os.environ, PATH='')
+    parser_exit(brand, ['--help'], 0, 'reason', env=env)
+    parser_exit(brand, [KEY], 2, 'reason', env=env)
+    parser_exit(brand, [KEY, '--', 'a', 'b'], 2, 'unrecognized arguments', env=env)
+    before = targets(brand)
+    path = brand / 'bin'
+    path.mkdir()
+    (path / 'git').symlink_to(shutil.which('git'))
+    env['PATH'] = str(path)
+    parser_exit(brand, ['--help'], 0, 'reason', env=env)
+    parser_exit(brand, [KEY], 2, 'required: reason', env=env)
+    command(brand, ENGINE, 'reject', KEY, '--', '-blurry', error='rsvg-convert', env=env)
+    (brand / 'tools/PIL.py').write_text('raise ImportError("missing")')
+    parser_exit(brand, ['-h'], 0, 'reason')
+    parser_exit(brand, [KEY], 2, 'required: reason')
+    command(brand, ENGINE, 'reject', KEY, '--', '-blurry', error='Pillow')
+    (brand / 'tools/brand-revision').write_text('0' * 40 + '\n')
+    parser_exit(brand, ['--help'], 0, 'reason')
+    parser_exit(brand, [KEY], 2, 'required: reason')
+    command(brand, ENGINE, 'reject', KEY, '--', '-blurry', error='Impossible Brand')
+    assert targets(brand) == before
+
+
+@pytest.mark.parametrize('literal', ['-blurry', '--help'])
+def test_literal(brand, literal):
+    import shlex
+
+    parser_exit(brand, [KEY, '-blurry'], 2, 'required: reason')
+    parser_exit(brand, [KEY, '--help'], 0, 'reason')
+    guide = (REPO / GUIDE).read_text()
+    example = f'python3 {ENGINE} reject {KEY} -- "{literal}"'
+    assert f'`{example}`' in guide
+    args = shlex.split(next(code for code in guide.split('`')[1::2] if code == example))
+    code, out, err = run_tree(args, cwd=brand, timeout=120)
+    assert code == 0 and 'rejection_1 pending' in out, (out, err)
+    assert result(brand, LEDGER)[KEY] == [literal]
+    assert result(brand, f'build/icons/{KEY}.score.json')['points']['rejection_1'] == {
+        'status': 'pending',
+        'reason': literal,
+    }
+    assert not (brand / 'build/promotion.json').exists()

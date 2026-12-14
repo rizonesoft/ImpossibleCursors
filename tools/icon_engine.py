@@ -7,8 +7,42 @@ import runpy
 import shutil
 import sys
 
+
+def draft_arguments(parser):
+    parser.add_argument('name')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--metaphor')
+    mode.add_argument('--floor', action='store_true')
+    parser.add_argument('--category', choices=('system', 'files', 'media', 'tools'))
+    parser.add_argument('--into', type=Path, default=Path('brand-drafts'))
+    parser.add_argument('--requests', type=Path)
+    parser.add_argument('--needed-by', required=True)
+    parser.add_argument('--what')
+
+
+def arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('build')
+    rejection = commands.add_parser('reject')
+    rejection.add_argument('name')
+    rejection.add_argument('reason')
+    commands.add_parser('promote').add_argument('name')
+    commands.add_parser('polish').add_argument('name')
+    commands.add_parser('sheet').add_argument('name')
+    commands.add_parser('score').add_argument('name')
+    commands.add_parser('validate').add_argument('name')
+    draft_arguments(commands.add_parser('draft'))
+    part = commands.add_parser('part').add_subparsers(dest='action', required=True)
+    new = part.add_parser('new')
+    new.add_argument('name')
+    new.add_argument('--needed-by')
+    return parser.parse_args()
+
+
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
+    args = arguments()
 
 import contract
 import palette
@@ -16,12 +50,12 @@ import pack_inputs
 import reconcile
 import validate
 
-if __name__ == '__main__' and sys.argv[1:2] in (['reject'], ['promote'], ['polish'], ['sheet'], ['score'], ['validate'], ['draft'], ['part']):
+if __name__ == '__main__' and args.command != 'build':
     try:
-        if sys.argv[1:3] == ['part', 'new']:
+        if args.command == 'part':
             import part_new
             part_new.require_checkout()
-        if sys.argv[1:2] == ['reject']:
+        if args.command == 'reject':
             import part_new
             part_new.require_checkout('reject icons in Impossible Brand')
         validate.dependencies()
@@ -314,29 +348,12 @@ def validate_one(name):
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('build')
-    rejection = commands.add_parser('reject')
-    rejection.add_argument('name')
-    rejection.add_argument('reason')
-    commands.add_parser('promote').add_argument('name')
-    commands.add_parser('polish').add_argument('name')
-    commands.add_parser('sheet').add_argument('name')
-    commands.add_parser('score').add_argument('name')
-    commands.add_parser('validate').add_argument('name')
-    import draft
-    draft.arguments(commands.add_parser('draft'))
-    part = commands.add_parser('part').add_subparsers(dest='action', required=True)
-    new = part.add_parser('new')
-    new.add_argument('name')
-    new.add_argument('--needed-by')
-    args = parser.parse_args()
     try:
         if args.command == 'part':
             import part_new
             part_new.create(args.name, args.needed_by)
         elif args.command == 'draft':
+            import draft
             draft.run(args)
         elif args.command == 'reject':
             import reject
