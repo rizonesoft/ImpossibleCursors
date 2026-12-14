@@ -316,7 +316,11 @@ def test_main_art_stays_inside_the_live_area(tmp_path, capsys):
     refused(tmp_path, capsys, "space: demo.svg", main='<circle cx="24" cy="24" r="21" fill="#000"/>')
     refused(tmp_path, capsys, "space: demo.svg", main='<path d="M6 24C6 -10 42 -10 42 24Z" fill="#000"/>')  # peaks at y -1.5
     refused(tmp_path, capsys, "space: demo.svg", main='<path d="M6 24H40" stroke="#000" stroke-width="8" stroke-linecap="round"/>')
-    passes(tmp_path, capsys, main='<path d="M6 6H42V42H6Z" fill="#000"/><path d="M1 1H47V47H1Z" fill="#000" fill-opacity=".2"/>')
+    # A faint square is inside the live-area rule but fails the independent app plate rule.
+    square = '<path d="M6 6H42V42H6Z" fill="#000"/><path d="M1 1H47V47H1Z" fill="#000" fill-opacity=".2"/>'
+    assert not check_icons.check_drawing(svg(square), "demo.svg", "demo", None, [])[0]
+    refused(tmp_path, capsys, "app tile", main=square)
+    passes(tmp_path, capsys, main='<path d="M6 6H42V42H6Z" fill="#000"/><circle cx="24" cy="24" r="23" fill="#000" fill-opacity=".2"/>')
     passes(tmp_path, capsys, main='<circle cx="24" cy="24" r="20" fill="#000"/>')
 
 

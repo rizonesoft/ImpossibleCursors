@@ -240,7 +240,7 @@ def test_subpixel_main_plate(x):
         assert not errors or 'app tile' in errors[0]
 
 
-@pytest.mark.parametrize('opacity', ['.35', '.5', '.75', '.9', '1'])
+@pytest.mark.parametrize('opacity', ['.01', '.05', '.1', '.25', '.3', '.35', '.5', '.75', '.9', '1'])
 @pytest.mark.parametrize('kind', ['fill', 'group', 'clipped', 'path'])
 def test_translucent_plate(opacity, kind):
     plate = '<rect x="6" y="6" width="36" height="36" rx="15" fill="#1450C8"/>'

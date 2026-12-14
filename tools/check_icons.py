@@ -412,10 +412,9 @@ def rounded_plate(alpha, bounds):
         # against its own adjacent paint, never against the subject inside.
         def edge(samples):
             for i, value in enumerate(samples):
-                if value > 255 * FAINT:
-                    prev = samples[i - 1] if i else 0
-                    solid = max(samples[i:i + 3])
-                    return i + 1 - (value + prev) / solid
+                if value:
+                    boundary = samples[i:i + 3]
+                    return i + len(boundary) - sum(boundary) / max(boundary)
             return len(samples)
         return edge(line), len(line) - edge(line[::-1])
 
@@ -439,10 +438,20 @@ def rounded_plate(alpha, bounds):
         pair = 0 if row < y else 2
         for index, u in enumerate((lo - l, r - hi)):
             u = max(0, u)
-            corners[pair + index].append(u + v + math.sqrt(2 * u * v) if u > .05 else 0)
+            corners[pair + index].append((u, v))
     if not all(corners):
         return False
-    radii = [sum(values) / len(values) for values in corners]
+    # An overlapping shadow can share a bounding box without following
+    # a single arc. Check the fitted curve against every measured edge.
+    radii = []
+    for samples in corners:
+        estimates = sorted(u + v + math.sqrt(2 * u * v) for u, v in samples if u > .05)
+        fitted = estimates[len(estimates) // 2] if estimates else 0
+        for u, v in samples:
+            expected = fitted - math.sqrt(fitted**2 - max(0, fitted - v)**2)
+            if abs(u - expected) > 1:
+                return False
+        radii.append(fitted)
     return max(radii) < radius - .1 and max(radii) - min(radii) < 2
 
 
@@ -463,8 +472,9 @@ def app_rule(root, rows=None, plates=()):
     # Inspect the composite, including transformed paths, clipping and groups.
     # A plain square behind a subject is a backing plate. The depicted
     # frames of devices and game boards have a distinct modeled rim.
-    mask = alpha.point(lambda value: 255 if value > 255 * FAINT else 0)
-    bounds = mask.getbbox()
+    # FAINT is the live-area allowance for shadows. A translucent panel
+    # still has an outline, down to the last nonzero rendered alpha.
+    bounds = alpha.getbbox()
     if not bounds:
         return None
     left, top, right, bottom = bounds
@@ -478,10 +488,10 @@ def app_rule(root, rows=None, plates=()):
                            for coord, pixel in zip(plate, bounds)) for plate in plates)
     else:
         outlined = rounded_plate(alpha, bounds)
-    if not outlined and (abs(width - height) > 1 or mask.histogram()[255] < width * height * .90):
+    if not outlined and (abs(width - height) > 1 or sum(alpha.tobytes()) < 255 * width * height * .90):
         return None
     # A folded page has one cut corner. A plain plate has matching corners.
-    corners = [mask.getpixel((x, y)) for x in (left, right - 1) for y in (top, bottom - 1)]
+    corners = [alpha.getpixel((x, y)) for x in (left, right - 1) for y in (top, bottom - 1)]
     if corners.count(0) == 1:
         return None
     # A solid colour sample has no foreground subject. Still refuse an
@@ -579,7 +589,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                     walk(target, multiply(m, offset), style, alpha, False, depth + 1, references | {target}, True)
             elif subpaths and any(s["parts"] for s in subpaths) and (paint["fill"] or paint["stroke"]):
                 painted = True
-                if app and size and paint["fill"] and alpha * opacity(style.get("fill-opacity", 1)) > FAINT:
+                if app and size and paint["fill"]:
                     for contour in subpaths:
                         if plate := square_plate(contour["parts"], m):
                             plates.append(plate)
