@@ -49,50 +49,55 @@ def slot_name(pending, name):
     return 'brand-retired-' + pending['nonce'] + '-' + render.digest(name.encode())
 
 
-def verify_directories(root, pending, journal, published):
-    if not pending.get('adjacent'):
-        return
-    for name, digest in pending['paths'].items():
-        path = root / reconcile.checked(name)
-        parent = path.parent
-        expected = pending.get('parents', {}).get(name)
-        leaf = '.' + slot_name(pending, name) if digest is None else name
-        if not parent.is_dir() or parent.resolve() != parent or (expected and identity(parent) != expected):
-            raise ValueError(
-                f'changed directory {parent}: locate {leaf}, return the original directory and retry sync'
-            )
-        if not expected and digest is None and not (parent / leaf).exists():
-            # The old format cannot distinguish a move (even outside the
-            # checkout) from an unpublished or already settled retirement.
-            if not published and not path.is_file():
-                raise ValueError(
-                    f'legacy recovery: locate {leaf} and return its original directory to {parent}. '
-                    f'If never moved, recover {name} from {pending["parent"]} before retrying'
-                )
-            evidence = journal.with_name('brand-unconfirmed-' + render.digest(journal.read_bytes()) + '.json')
-            try:
-                os.link(journal, evidence)
-            except FileExistsError:
-                if not evidence.samefile(journal):
-                    raise ValueError(f'preserve conflicting recovery record: {evidence}') from None
-            print(
-                f'legacy recovery: inspect backups for {leaf} from {name}. Evidence retained at {evidence}',
-                file=sys.stderr,
-            )
-
-
 @contextmanager
 def displaced(root, journal, pending, name):
-    # The moved inode is the evidence that this operation removed the file.
-    path = draft.destination(root, Path(reconcile.checked(name)))
+    # Bind all slot decisions and both names to one open directory.
     leaf = slot_name(pending, name)
-    with render.anchored(path, root, create=False) as target:
-        expected = pending.get('parents', {}).get(name)
-        if expected and identity(target.parent) != expected:
-            raise ValueError(f'changed recovery directory for .{leaf}')
-        slot = target.with_name('.' + leaf) if pending.get('adjacent') else journal.parent / leaf
-        yield target, slot
-        render.verify_parent(path, target, root)
+    try:
+        path = draft.destination(root, Path(reconcile.checked(name)))
+        with render.anchored(path, root, create=False) as target:
+            expected = pending.get('parents', {}).get(name)
+            if expected and identity(target.parent) != expected:
+                raise ValueError('changed directory')
+            render.verify_parent(path, target, root)
+            slot = target.with_name('.' + leaf) if pending.get('adjacent') else journal.parent / leaf
+            yield target, slot
+            render.verify_parent(path, target, root)
+    except (ValueError, OSError) as exc:
+        raise ValueError(f'{name}: inspect recovery slot .{leaf} and original directory: {exc}') from exc
+
+
+def recover_slot(root, journal, pending, name, before, published):
+    with displaced(root, journal, pending, name) as (target, slot):
+        original = reconcile.read(slot.parent, slot.name)
+        live = reconcile.read(target.parent, target.name)
+        if original is None:
+            if pending.get('adjacent') and name not in pending.get('parents', {}):
+                if not published and live is None:
+                    raise ValueError(
+                        f'legacy recovery: return the original directory or recover {name} from {pending["parent"]}'
+                    )
+                evidence = journal.with_name(
+                    'brand-unconfirmed-' + render.digest(journal.read_bytes()) + '.json'
+                )
+                try:
+                    os.link(journal, evidence)
+                except FileExistsError:
+                    if not evidence.samefile(journal):
+                        raise ValueError(f'preserve conflicting recovery record: {evidence}') from None
+                print(
+                    f'legacy recovery: inspect backups for {slot.name} from {name}. Evidence retained at {evidence}',
+                    file=sys.stderr,
+                )
+            return
+        if not published and live is None:
+            reconcile.rename_atomic(slot, target, reconcile.RENAME_NOREPLACE)
+        elif original == before:
+            reconcile.publish(slot, None, before)
+            if not published:
+                print(f'kept concurrent edit: {name}', file=sys.stderr)
+        else:
+            raise ValueError(f'conflict: keep both {slot.name} and {name}')
 
 
 def finish(root, journal):
@@ -104,35 +109,22 @@ def finish(root, journal):
     planned = pending['paths']
     current = head(root)
     ready = journal.with_suffix('.ready')
-    active = ready.exists()
-    if active:
-        verify_directories(root, pending, journal, current != base)
-    if not active:
+    if not ready.exists():
         pass  # The index was never locked and checked, or recovery already finished.
     elif not ready.samefile(journal):
         raise ValueError('unexpected sync recovery marker')
     elif current == base:
         for name, digest in planned.items():
             before = blob(root, base, name)
-            live = reconcile.read(root, name)
             if before is None:
                 raise ValueError(f'missing original {name}')
+            if digest is None and 'nonce' in pending:
+                recover_slot(root, journal, pending, name, before, False)
+                continue
+            live = reconcile.read(root, name)
             if digest is None:
-                if 'nonce' not in pending:
-                    # Legacy transactions recorded intent only. Never guess who removed a file.
-                    if live is None:
-                        print(f'legacy sync: inspect missing {name} against {base}', file=sys.stderr)
-                    continue
-                with displaced(root, journal, pending, name) as (target, slot):
-                    if not slot.exists() and not slot.is_symlink():
-                        continue
-                    if live is None:
-                        reconcile.rename_atomic(slot, target, reconcile.RENAME_NOREPLACE)
-                    elif reconcile.read(slot.parent, slot.name) == before:
-                        reconcile.publish(slot, None, before)
-                        print(f'kept concurrent edit: {name}', file=sys.stderr)
-                    else:
-                        raise ValueError(f'conflict: keep both {slot} and {name}')
+                if live is None:
+                    print(f'legacy sync: inspect missing {name} against {base}', file=sys.stderr)
             elif state(live) == digest:
                 replace(root, name, live, before)
             elif live != before:
@@ -164,9 +156,7 @@ def finish(root, journal):
                 os.replace(copy, index)
         for name, digest in planned.items():
             if digest is None and 'nonce' in pending:
-                with displaced(root, journal, pending, name) as (_, slot):
-                    if slot.exists() or slot.is_symlink():
-                        reconcile.publish(slot, None, blob(root, base, name))
+                recover_slot(root, journal, pending, name, blob(root, base, name), True)
     ready.unlink(missing_ok=True)
     lock = journal.parent / 'index.lock'
     if lock.exists() and lock.samefile(journal):

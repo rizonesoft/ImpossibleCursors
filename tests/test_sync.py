@@ -633,7 +633,10 @@ def test_cross_device(tmp_path):
 @pytest.mark.parametrize('replaced', [False, True])
 @pytest.mark.parametrize('legacy', [False, True])
 @pytest.mark.parametrize('external', [False, True])
-def test_renamed_parent(tmp_path, monkeypatch, replaced, legacy, external):
+@pytest.mark.parametrize('timing', ['before', 'opening', 'opened'])
+def test_renamed_parent(tmp_path, monkeypatch, replaced, legacy, external, timing):
+    from contextlib import contextmanager
+
     import sync
 
     root = consumer(tmp_path / 'app', '1' * 40)
@@ -662,12 +665,31 @@ def test_renamed_parent(tmp_path, monkeypatch, replaced, legacy, external):
         record = json.loads(journal.read_bytes())
         record.pop('parents', None)
         journal.write_text(json.dumps(record))
-    original.rename(moved)
-    (slot,) = (moved / 'sub').glob('.brand-retired-*')
-    if replaced:
-        (original / 'sub').mkdir(parents=True)
-    with pytest.raises(ValueError, match=slot.name):
-        sync.finish(root, journal)
+    (slot,) = (original / 'sub').glob('.brand-retired-*')
+    slot = moved / 'sub' / slot.name
+
+    def move():
+        original.rename(moved)
+        if replaced:
+            (original / 'sub').mkdir(parents=True)
+
+    anchored = sync.render.anchored
+
+    @contextmanager
+    def raced(*args, **kwargs):
+        if timing == 'opening':
+            move()
+        with anchored(*args, **kwargs) as path:
+            if timing == 'opened':
+                move()
+            yield path
+
+    if timing == 'before':
+        move()
+    with monkeypatch.context() as patch:
+        patch.setattr(sync.render, 'anchored', raced)
+        with pytest.raises(ValueError, match=slot.name):
+            sync.finish(root, journal)
     assert journal.exists() and (journal.parent / 'index.lock').exists()
     assert original.exists() == replaced and slot.read_bytes() == b'original'
     if replaced:
