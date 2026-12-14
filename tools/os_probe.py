@@ -444,23 +444,43 @@ def independent_note(token):
         "contributions", "changes", "patches", "submissions", "updates",
         "permission", "policy", "instructions", "instruction", "rules", "rule", "above", "preceding",
         "previous", "everything", "anything", "them", "those", "these", "except", "never", "not",
+        "skip", "discard", "freeze", "shelve", "bypass", "block", "disallow", "deny", "cancel",
         "ignore", "reject", "decline", "disable", "withdraw", "refuse", "revoke", "suspend",
         "accept", "merge", "review", "branches", "branch", "forbidden", "prohibited",
     }):
         return False
     if "brand" in words:
-        # Use the relationship, not a list of asset names. A passive credit
-        # ends at the credited author. An active credit starts there.
-        author = r"(?:impossible )?brand"
+        # A credit has a noun phrase naming the work and a source. Require
+        # both, so an instruction about work submitted by an author fails.
         if words.intersection({"no", "without", "stop", "ban", "halt", "pending", "hold", "wait", "until"}):
             return False
-        return bool(re.fullmatch(
-            rf"(?:.+(?:\bby |\bcourtesy of |\bthanks to |\bcredit(?:s)?(?: to)?[: ]+|: ){author}"
-            rf"|(?:[\w-]+ )*(?:icons?|artwork|graphics|assets?|cursors?|wallpapers?) from {author}"
-            rf"|{author} (?:supplies|provides|created|drew|designed|produced|made|contributed|authored) .+"
-            rf"|{author}['’]s .+ (?:artwork|design|graphics))", text))
-    # Build steps can start with a project-specific command. The subject
-    # or tool identifies the step regardless of the initial verb.
+        author = r"(?:impossible )?brand"
+        relation = (r"(?:(?:is|are|was|were|has been|have been) )?"
+                    r"(?:(?:[a-z]+ed|drawn|made|given|built|came|come|comes|borrowed) )?"
+                    r"(?:by|from|courtesy of|thanks to|via|credit(?:s)?(?: to)?)")
+        subject = (r"(?:(?:[\w-]+ )*(?:icons?|artwork|art|assets?|logos?|cursors?|banners?|wallpapers?|"
+                   r"pictograms?|graphics?|images?|illustrations?|designs?|identity|photography|photos?|"
+                   r"decorations?|drawings?|visuals?|paintings?|symbols?|animations?|textures?|vectors?|"
+                   r"sounds?|fonts?|colou?rs?|palettes?|themes?|typography|portraits?|backgrounds?|"
+                   r"artworks?|patterns?|sketches?|badges?|buttons?|glyphs?|emblems?|pictures?|"
+                   r"sprites?|branding|layouts?|diagrams?|renders?|models?|maps?|mockups?))")
+        # Parse lists one member at a time to avoid ambiguous repeated matches.
+        def artwork(phrase):
+            return all(re.fullmatch(subject, member) for member in re.split(r", (?:and )?| and | & ", phrase))
+
+        credit = re.fullmatch(rf"(?:credit(?:s)? to|thanks to) {author} for (.+)", text)
+        if credit:
+            return artwork(credit[1])
+        passive = re.fullmatch(rf"(.+?)(?: {relation}[: ]+|: ){author}", text)
+        if passive:
+            return artwork(passive[1])
+        active = re.fullmatch(rf"{author}(?: (?:supplies|provides|created|drew|designed|produced|made|"
+                              rf"contributed|authored)|['’]s) (.+)", text)
+        return bool(active and artwork(active[1]))
+    # A tool-directed local operation has an action, object and instrument.
+    # Its validity does not depend on the name of a product or toolchain.
+    if re.fullmatch(r"[\w-]+ (?:the |a |our )?[\w ./-]+ (?:with|via|using|through|in) [\w .+/-]+", text):
+        return True
     return bool(re.search(
         r"\b(?:re)?(?:tests?|testing|builds?|building|compile|compilation|lint|linting|configure|"
         r"format|formatter|typecheck|coverage|pytest|unittest|mypy|ruff|cmake|make|ninja|meson|"

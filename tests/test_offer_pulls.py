@@ -590,3 +590,34 @@ def test_independent_notes_have_open_vocabulary(note):
 def test_decisions_are_not_attributions(text):
     with pytest.raises(ValueError):
         offers.edit((NEW + '\n' + text).encode())
+
+
+@pytest.mark.parametrize('action', ['Skip', 'Freeze', 'Discard', 'Bypass', 'Shelve'])
+@pytest.mark.parametrize('subject', ['all work submitted by', 'all material supplied by', 'anything sent by'])
+def test_imperative_is_not_a_credit(action, subject):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + action + ' ' + subject + ' Impossible Brand.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Desktop illustrations were commissioned from Impossible Brand.',
+    'Splash images are licensed from Impossible Brand.',
+    'Product photography was sourced from Impossible Brand.',
+    'The window decorations came from Impossible Brand.',
+    'Generate the project with Xcode.',
+    'Export the solution using Visual Studio.',
+    'Package the binaries with WiX.',
+    'Sign the executable with SignTool.',
+    'Assemble the installer using Inno Setup.',
+])
+def test_art_sources_and_tool_steps(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('note', ['Skip all icons by Impossible Brand.',
+                                  'Discard the artwork from Brand.',
+                                  'Freeze all illustrations by Brand.'])
+def test_art_directive_is_not_a_credit(note):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + note).encode())
