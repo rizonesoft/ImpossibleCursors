@@ -651,19 +651,14 @@ def test_renamed_parent(tmp_path, monkeypatch, replaced, legacy, external, timin
 
     with monkeypatch.context() as patch:
         patch.setattr(sync, 'finish', interrupt)
-        git_call = sync.brand_run.git
-
-        def stop_before_git(repo, *args, **kwargs):
-            if 'commit' in args:
-                raise InterruptedError
-            return git_call(repo, *args, **kwargs)
-
-        patch.setattr(sync.brand_run, 'git', stop_before_git)
+        # Interrupt at the adjacent rename, before migration to the private slot.
+        patch.setattr(sync, 'secure_original', interrupt)
         with pytest.raises(InterruptedError):
             sync.apply(root, journal, head(root), {name: (b'original', None)})
     if legacy:
         record = json.loads(journal.read_bytes())
         record.pop('parents', None)
+        record.pop('private', None)
         journal.write_text(json.dumps(record))
     (slot,) = (original / 'sub').glob('.brand-retired-*')
     slot = moved / 'sub' / slot.name
@@ -723,3 +718,55 @@ def test_legacy_unproven_slots(tmp_path, capsys, published):
     assert json.loads(evidence.read_bytes()) == plan
     assert not (journal.parent / 'index.lock').exists()
     assert not git(root, 'status', '--short')
+
+
+def test_hook_stages_asset_folder(tmp_path):
+    import sync
+
+    app = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(app, {'art/keep': 'present', 'art/draft.svg': 'original'})
+    hook = app / '.git/hooks/pre-commit'
+    hook.write_text('#!/bin/sh\ngit add -A -- art\n')
+    hook.chmod(0o755)
+    sync.apply(app, app / '.git/brand-sync.json', head(app), {'art/draft.svg': (b'original', None)})
+    assert git(app, 'ls-tree', '-r', '--name-only', 'HEAD', 'art') == 'art/keep\n'
+    assert not git(app, 'status', '--short')
+
+
+@pytest.mark.parametrize(('adjacent', 'private'), [(False, False), (True, False), (True, True)])
+def test_published_reuse(tmp_path, adjacent, private):
+    import sync
+
+    app = consumer(tmp_path / 'app', '1' * 40)
+    commit_files(app, {'draft.svg': 'original'})
+    journal = app / '.git/brand-sync.json'
+    plan = {'parent': head(app), 'paths': {'draft.svg': None}, 'adjacent': adjacent, 'nonce': 'a' * 32}
+    if private:
+        plan['private'] = True
+    slot = (
+        app / ('.' + sync.slot_name(plan, 'draft.svg'))
+        if adjacent and not private
+        else journal.parent / sync.slot_name(plan, 'draft.svg')
+    )
+    draft = app / 'draft.svg'
+    draft.rename(slot)
+    git(app, 'commit', '-qm', 'retire', '--only', '--', 'draft.svg')
+    draft.mkdir()
+    (draft / 'independent').write_bytes(b'new')
+    journal.write_text(json.dumps(plan))
+    os.link(journal, journal.with_suffix('.ready'))
+    os.link(journal, journal.parent / 'index.lock')
+    sync.finish(app, journal)
+    assert not slot.exists() and not journal.exists() and not (journal.parent / 'index.lock').exists()
+    assert (draft / 'independent').read_bytes() == b'new'
+
+
+def test_old_slot_diagnostic(tmp_path):
+    import sync
+
+    app = consumer(tmp_path / 'app', '1' * 40)
+    journal = app / '.git/brand-sync.json'
+    plan = {'nonce': 'b' * 32}
+    with pytest.raises(ValueError) as raised, sync.displaced(app, journal, plan, 'draft.svg') as (_, slot):
+        raise ValueError('conflict')
+    assert 'slot ' + slot.name + ' ' in str(raised.value)

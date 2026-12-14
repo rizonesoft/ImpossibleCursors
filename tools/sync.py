@@ -52,7 +52,7 @@ def slot_name(pending, name):
 @contextmanager
 def displaced(root, journal, pending, name):
     # Bind all slot decisions and both names to one open directory.
-    leaf = slot_name(pending, name)
+    leaf = ('.' if pending.get('adjacent') else '') + slot_name(pending, name)
     try:
         path = draft.destination(root, Path(reconcile.checked(name)))
         with render.anchored(path, root, create=False) as target:
@@ -60,17 +60,37 @@ def displaced(root, journal, pending, name):
             if expected and identity(target.parent) != expected:
                 raise ValueError('changed directory')
             render.verify_parent(path, target, root)
-            slot = target.with_name('.' + leaf) if pending.get('adjacent') else journal.parent / leaf
+            slot = target.with_name(leaf) if pending.get('adjacent') else journal.parent / leaf
             yield target, slot
             render.verify_parent(path, target, root)
     except (ValueError, OSError) as exc:
-        raise ValueError(f'{name}: inspect recovery slot .{leaf} and original directory: {exc}') from exc
+        raise ValueError(f'{name}: inspect recovery slot {leaf} and original directory: {exc}') from exc
+
+
+def secure_original(journal, pending, name, slot, old):
+    # Persist the verified bytes outside the worktree before any hook can stage them.
+    private = journal.parent / slot_name(pending, name)
+    reconcile.publish(private, old, mode=slot.stat().st_mode & 0o777)
+    reconcile.publish(slot, None, old)
 
 
 def recover_slot(root, journal, pending, name, before, published):
+    private = journal.parent / slot_name(pending, name)
+    if published and pending.get('private'):
+        if private.exists():
+            reconcile.publish(private, None, before)
+        return
     with displaced(root, journal, pending, name) as (target, slot):
         original = reconcile.read(slot.parent, slot.name)
-        live = reconcile.read(target.parent, target.name)
+        live = None if published else reconcile.read(target.parent, target.name)
+        if pending.get('private') and private.exists():
+            if reconcile.read(private.parent, private.name) != before:
+                raise ValueError(f'conflict: inspect {private}')
+            if original is None and live is None:
+                reconcile.publish(target, before, mode=private.stat().st_mode & 0o777)
+            elif live is not None:
+                print(f'kept concurrent edit: {name}', file=sys.stderr)
+            reconcile.publish(private, None, before)
         if original is None:
             if pending.get('adjacent') and name not in pending.get('parents', {}):
                 if not published and live is None:
@@ -178,6 +198,7 @@ def apply(root, journal, base, changes):
     changes = {name: (old, checkout(root, name, new)) for name, (old, new) in changes.items()}
     pending = {
         'adjacent': True,
+        'private': True,
         'parents': {name: identity((root / name).parent) for name in paths},
         'nonce': os.urandom(16).hex(),
         'parent': base,
@@ -213,6 +234,7 @@ def apply(root, journal, base, changes):
                             raise ValueError(f'cannot retire {name}: {error.strerror}') from error
                         if reconcile.read(slot.parent, slot.name) != old:
                             raise ValueError(f'concurrent edit: {name}')
+                        secure_original(journal, pending, name, slot, old)
                 else:
                     replace(root, name, old, new)
             if head(root) != base or any(reconcile.read(root, p) != v for p, (_, v) in changes.items()):
