@@ -442,3 +442,24 @@ def test_shadow_is_not_a_frame(size, paint, shade, stroke):
     engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist_errors, engine_errors):
         assert any(filename in error and 'app tile' in error for error in errors)
+
+
+@pytest.mark.parametrize('paint', ['.25', '1'])
+@pytest.mark.parametrize('depth', [1, 2, 4])
+@pytest.mark.parametrize('span', [24, 36, 48])
+def test_layer_stack(paint, depth, span):
+    origin = 24 - span // 2
+    nodes = []
+    for i in range(depth):
+        nodes.append(f'<clipPath id="demo-disc{i}"><circle cx="24" cy="24" r="{11 - i}"/></clipPath>')
+    fills = ''.join(f'<rect x="{origin}" y="{origin}" width="{span}" height="{span}" '
+                    f'clip-path="url(#demo-disc{i})" fill="#FFFFFF"/>' for i in range(depth))
+    data = svg('<defs>' + ''.join(nodes) + '</defs>'
+               '<rect x="8" y="9" width="36" height="35" rx="15" fill="#000" opacity=".15"/>'
+               f'<rect x="6" y="6" width="36" height="36" rx="15" ry="12" fill="#1450C8" opacity="{paint}"/>'
+               + fills + '<circle cx="24" cy="24" r="4" fill="#212121"/>')
+    files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors)

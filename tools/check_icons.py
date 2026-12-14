@@ -514,32 +514,30 @@ def app_rule(root, rows=None, plates=(), layers=()):
     if problem or not layers:
         return problem
 
-    # A drop shadow changes the composite bounds irrespective of its
-    # opacity. Check the foremost dominant fill with the subject above
-    # it in paint order. Render at most one additional diagnostic image.
+    # Check possible backing layers from back to front. A clipped
+    # foreground can have a larger source box than the actual plate.
+    # The complete image already tested the first layer. The last layer
+    # has no subject above it. Stop on the first confirmed plate.
     bounds = alpha.getbbox()
-    if not bounds:
+    if not bounds or modeled_frame(image, bounds):
         return None
     left, top, right, bottom = bounds
     half = max(right - left, bottom - top) / 2
-    first = next((i for i in range(len(layers) - 2, 0, -1)
-                  if any(min(r - l, b - t) * size / 48 >= half
-                         for l, t, r, b in layers[i][1])), None)
-    if first is None:
-        return None
-    if modeled_frame(image, bounds):
-        return None
-    # A card can be in front of another object. Inspect its own visible
-    # rim at the outer bounds of the adjacent fill.
-    for box in layers[first - 1][1]:
-        outer = tuple(round(v * size / 48) for v in box)
-        if modeled_frame(image, outer):
-            return None
-    tree = isolate_layers(root, layers, first)
-    isolated = render(ElementTree.tostring(tree, encoding="unicode"), size)
-    face = Image.frombytes('RGBA', (size, size), b''.join(isolated))
-    visible = [plate for plate in layers[first][1] if any(plate is item for item in plates)]
-    return app_silhouette(face, face.getchannel('A'), visible)
+    for first in range(1, len(layers) - 1):
+        boxes = layers[first][1]
+        if not any(min(r - l, b - t) * size / 48 >= half for l, t, r, b in boxes):
+            continue
+        # Keep the visible outer rim of a card in front of another object.
+        if any(modeled_frame(image, tuple(round(v * size / 48) for v in box))
+               for box in layers[first - 1][1]):
+            continue
+        tree = isolate_layers(root, layers, first)
+        isolated = render(ElementTree.tostring(tree, encoding="unicode"), size)
+        face = Image.frombytes('RGBA', (size, size), b''.join(isolated))
+        visible = [plate for plate in boxes if any(plate is item for item in plates)]
+        if problem := app_silhouette(face, face.getchannel('A'), visible):
+            return problem
+    return None
 
 
 def modeled_frame(image, bounds):
