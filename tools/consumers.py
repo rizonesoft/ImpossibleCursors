@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import os_probe as probe
+import sdk_manifest
 
 import reconcile
 
@@ -37,18 +38,16 @@ def committed_app(folder, clock):
         return False
     if not entry.startswith((b'100644 blob ', b'100755 blob ')):
         raise ValueError(f'{folder.name}: app.json must be an ordinary file')
+    oid = entry.split()[2].decode()
+    if int(git('cat-file', '-s', oid)) > 1024 * 1024:
+        raise ValueError(f'{folder.name}: app.json too large (1 MiB limit)')
     try:
-        app = json.loads(git('cat-file', 'blob', commit + ':app.json'), object_pairs_hook=reconcile.unique)
-        if (
-            isinstance(app, dict)
-            and app.get('name') == folder.name
-            and isinstance(app.get('label'), str)
-            and app['label'].strip()
-        ):
-            return True
-    except ValueError:
-        pass
-    raise ValueError(f'{folder.name}: invalid app.json name or label')
+        app, faults = sdk_manifest.validate_bytes(git('cat-file', 'blob', oid))
+    except (ValueError, RecursionError):
+        raise ValueError(f'{folder.name}: invalid app.json') from None
+    if faults or app['name'] != folder.name:
+        raise ValueError(f'{folder.name}: invalid app.json or mismatched checkout name')
+    return True
 
 
 def discover(root):
@@ -58,17 +57,22 @@ def discover(root):
         raise ValueError('OS: expected the rizonesoft GitHub origin')
     check_main(os_path, clock)
     records = [
-        {'name': 'OS', 'remote': probe.OS_REMOTE, 'kind': 'os', 'requests': 'docs/design/brand-requests.json'}
+        {
+            'name': os_path.name,
+            'remote': probe.OS_REMOTE,
+            'kind': 'os',
+            'requests': 'docs/design/brand-requests.json',
+        }
     ]
     remotes = {probe.OS_REMOTE}
     for folder in sorted(root.parent.iterdir()):
         if folder == root or folder == os_path or folder.is_symlink() or not (folder / '.git').is_dir():
             continue
         url = probe.origin_url(folder, clock)
-        match = ORIGIN.fullmatch(url or '')
+        if url is None:
+            continue
+        match = ORIGIN.fullmatch(url)
         if not match:
-            if committed_app(folder, clock):
-                raise ValueError(f'{folder.name}: expected a rizonesoft GitHub origin')
             continue
         remote = 'rizonesoft/' + match[1]
         if remote.lower() in remotes:
@@ -79,6 +83,8 @@ def discover(root):
             remote = SDK
         elif committed_app(folder, clock):
             kind = 'program'
+            if folder.name.lower() == match[1].lower():
+                remote = 'rizonesoft/' + folder.name
         else:
             continue
         records.append({'name': folder.name, 'remote': remote, 'kind': kind, 'requests': 'brand.json'})
@@ -99,6 +105,9 @@ def refresh(root=ROOT):
     if old is not None:
         known.extend(probe.parse_consumers(old))
     records = discover(root)
+    spellings = {entry['remote'].lower(): entry['remote'] for entry in reversed(known)}
+    for item in records:
+        item['remote'] = spellings.get(item['remote'].lower(), item['remote'])
     data = (json.dumps({'schema': 1, 'consumers': records}, indent=2) + '\n').encode()
     if probe.parse_consumers(data) != records:
         raise ValueError('registry did not round-trip')

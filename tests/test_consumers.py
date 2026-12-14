@@ -76,7 +76,11 @@ def sibling(brand, name, kind='program', prompt=RULE_BRAND, app=None):
     git(folder, 'remote', 'add', 'origin', 'https://github.com/' + record(name, kind)['remote'] + '.git')
     files = {'docs/unattended-prompt.md': prompt}
     if kind == 'program':
-        files['app.json'] = json.dumps({'name': name, 'label': name}) if app is None else app
+        files['app.json'] = (
+            json.dumps({'name': name, 'label': name, 'version': '0.0.0', 'tier': 1, 'opens': [], 'needs': []})
+            if app is None
+            else app
+        )
     commit_files(folder, files)
     git(folder, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
     return folder
@@ -87,7 +91,7 @@ def brand(tmp_path):
     root = tmp_path / 'repos/Brand'
     root.mkdir(parents=True)
     git(root, 'init', '-q', '-b', 'main')
-    for name in ('os_probe', 'consumers', 'reconcile', 'reconcile_paths'):
+    for name in ('os_probe', 'consumers', 'reconcile', 'reconcile_paths', 'sdk_manifest'):
         (root / 'tools').mkdir(exist_ok=True)
         shutil.copy2(REPO / f'tools/{name}.py', root / 'tools')
     commit_files(root, {'README.md': 'Brand'})
@@ -135,6 +139,10 @@ def test_membership(brand):
 
 def test_committed_inventory():
     data = json.loads((REPO / 'consumers.json').read_bytes())
+    assert list(data) == ['schema', 'consumers'] and data['schema'] == 1
+    names = [entry['name'] for entry in data['consumers']]
+    assert names == sorted(names) and len(names) == len({name.lower() for name in names})
+    assert len({entry['remote'].lower() for entry in data['consumers']}) == len(names)
     assert all(entry in data['consumers'] for entry in expected(PROGRAMS)['consumers'])
 
 
@@ -198,3 +206,46 @@ def test_linked_program(brand):
         assert refresh(brand) == before
     finally:
         git(app, 'worktree', 'remove', str(brand.parent / 'lane'))
+
+
+def test_missing_checkout_without_working_registry(brand):
+    sibling(brand, 'Browser')
+    refresh(brand)
+    commit_files(brand, {})
+    (brand / 'consumers.json').unlink()
+    (brand.parent / 'Browser').rename(brand.parent.parent / 'Browser')
+    code, _, err = run_tree([sys.executable, 'tools/consumers.py', 'refresh'], cwd=brand)
+    assert code == 1 and 'Browser' in err and not (brand / 'consumers.json').exists()
+
+
+def test_unrelated(brand):
+    before = refresh(brand)
+    git(brand, 'init', '-q', str(brand.parent / 'Scratch'))
+    assert refresh(brand) == before
+
+
+def test_case(brand):
+    app = sibling(brand, 'Browser')
+    before = refresh(brand)
+    git(app, 'remote', 'set-url', 'origin', 'git@github.com:rizonesoft/browser.git')
+    assert refresh(brand) == before
+
+
+def test_os_name(brand):
+    path = brand.parent / 'impossible-os'
+    (brand.parent / 'OS').rename(path)
+    (brand / '.conclave').mkdir()
+    (brand / '.conclave/local.toml').write_text(f'[paths]\nimpossible_os = "{path}"\n')
+    (entry,) = [row for row in json.loads(refresh(brand))['consumers'] if row['kind'] == 'os']
+    assert entry == record('impossible-os', 'os')
+
+
+@pytest.mark.parametrize(
+    'content,reason',
+    [(' ' * 1048577, 'too large'), ('{"name":"Broken","label":"Broken"}', 'invalid app.json')],
+    ids=['oversize', 'incomplete'],
+)
+def test_limits(brand, content, reason):
+    before = refresh(brand)
+    sibling(brand, 'Broken', app=content)
+    assert refresh(brand, reason) == before
