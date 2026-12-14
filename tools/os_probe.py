@@ -463,10 +463,10 @@ def independent_note(token):
     author = r"(?:impossible )?brand"
     # A copyright or explicit credit states its own purpose. Bare "by"
     # and "from" also occur in directives, so require a creative object.
-    def artwork(phrase):
+    def artwork(phrase, *, explicit=False):
         # Compact titles can name a new medium. Longer descriptions
         # need an identifiable creative object.
-        if re.fullmatch(r"(?:(?:the|our|only|new|custom|original|app|application|desktop|window|"
+        if not explicit and re.fullmatch(r"(?:(?:the|our|only|new|custom|original|app|application|desktop|window|"
                         r"startup|splash|system|visual|program|product|software|interface|ui|ux|"
                         r"menu|screen|background|launch|branding|default|mobile|web|site|project) )*[\w-]+", phrase):
             return True
@@ -474,7 +474,7 @@ def independent_note(token):
             r"(?:^| )(?:icons?|art(?:work)?s?|assets?|logos?|cursors?|banners?|wallpapers?|"
             r"pictograms?|graphics?|images?|illustrations?|designs?|identity|photography|photos?|"
             r"decorations?|drawings?|visuals?|paintings?|symbols?|animations?|textures?|vectors?|"
-            r"soundtracks?|sounds?|fonts?|colou?rs?|palettes?|themes?|typography|portraits?|backgrounds?|"
+            r"lettering|soundscapes?|storyboards?|soundtracks?|sounds?|fonts?|colou?rs?|palettes?|themes?|typography|portraits?|backgrounds?|"
             r"patterns?|sketches?|badges?|buttons?|glyphs?|emblems?|pictures?|screens?|"
             r"sprites?|branding|layouts?|diagrams?|renders?|models?|maps?|mockups?|sequences?|"
             r"flourishes|canvas|videos?|music|interface|ui|illustrated material)$", part)
@@ -488,8 +488,11 @@ def independent_note(token):
         return True
     if re.fullmatch(rf"(?:credit(?:s)? to|thanks to) {author} for [\w &,-]+", text):
         return True
-    if re.fullmatch(rf"[\w &,-]+(?: courtesy of | thanks to | credit(?:s)?[: ]+|: ){author}", text):
+    if re.fullmatch(rf"[\w &,-]+(?: courtesy of | thanks to | credit(?:s)?[: ]+){author}", text):
         return True
+    label = re.fullmatch(rf"([\w &,-]+): {author}", text)
+    if label:
+        return artwork(label[1], explicit=True)
     passive = re.fullmatch(
         rf"(.+?) (?:(?:is|are|was|were|has been|have been) )?"
         rf"(?:(?:[a-z]+ed|drawn|made|given|built|came|come|comes) )?(?:by|from|via) {author}", text)
@@ -528,6 +531,14 @@ def local_step(clause):
     target = re.sub(r" (?:using|with|via|through|in) [\w.+/-]+(?: [\w.+/-]+){0,2}$", "", target)
     if verb in {"run", "invoke", "execute", "call", "launch", "use"} and re.fullmatch(
             r"[\w./+-]+(?: -[\w-]+(?: [\w./+-]+)*)?", target):
+        return True
+    # The head noun can establish the local object even for newly named
+    # suites. Modifiers must belong to the noun phrase, not a second clause.
+    tests = re.fullmatch(r"([\w ,&-]+) (?:tests?|checks?|suites?)", target)
+    if tests and not re.search(
+            r"\b(?:to|from|for|before|after|while|until|unless|if|then|instead|without|of|on|"
+            r"all|no|not|incoming|outside|external|contributions?|requests?|pulls?|prs?|"
+            r"defer|suspend|pause|halt|disable|ignore|stop|reject|skip|block|review|merge)\b", tests[1]):
         return True
     qualifier = (r"(?:unit|integration|smoke|functional|acceptance|regression|system|release|"
                  r"end-to-end|e2e|local|remote|static|full|all|automated|manual|fast|slow|"

@@ -710,3 +710,24 @@ def test_local_action_requires_local_object(verb, decision):
 def test_qualified_subjects(extra):
     text = (NEW + '\n' + extra).encode()
     assert offers.edit(text) == text
+
+
+@pytest.mark.parametrize('label', ['Blocked contributors', 'Excluded organizations', 'Disallowed authors',
+                                   'Suspended sources', 'Prohibited submitters', 'Blacklisted projects'])
+def test_source_labels_do_not_grant_consent(label):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + label + ': Impossible Brand.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Hand-painted lettering by Impossible Brand.',
+    'Hand-lettered typography by Impossible Brand.',
+    'Custom stained-glass lettering by Impossible Brand.',
+    'Run the accessibility tests.',
+    'Run the internationalization tests.',
+    'Execute the keyboard navigation checks.',
+    'Run the color contrast and accessibility tests.',
+])
+def test_new_modifiers(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text
