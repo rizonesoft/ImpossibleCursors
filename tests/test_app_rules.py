@@ -108,7 +108,7 @@ def test_system_floor():
     assert any('app tile' in error and 'demo.svg' in error for error in errors)
 
 
-@pytest.mark.parametrize('program', ['iconeditor', 'minesweeper', 'sudoku', 'fonts', 'charactermap'])
+@pytest.mark.parametrize('program', ['iconeditor', 'minesweeper', 'sudoku', 'stickynotes', 'fonts', 'charactermap'])
 def test_approved_subjects(program):
     files = {file.name: file.read_bytes() for file in (REPO / 'icons/apps').glob(program + '.*svg')}
     assert not list(validate.family('apps', program, files, SPEC, LOOKUP))
@@ -119,9 +119,11 @@ def test_promotion_uses_app_key_and_file():
              '| Demo | Demo | app_demo | icons/apps/demo.svg | A clear object |']
     path = Path('icons/apps/demo.svg')
     assert promote.catalogue_position(lines, 'app_demo', path) == 4
-    for field in ['app_demo', 'Demo | app_demo', 'icons/apps/demo.svg']:
-        with pytest.raises(ValueError):
-            promote.catalogue_position(lines[:-1] + [lines[-1].replace(field, 'other')], 'app_demo', path)
+    for column in (2, 3, 4):
+        fields = lines[-1].split('|')
+        fields[column] = ' Other '
+        with pytest.raises(ValueError, match='inconsistent app catalogue'):
+            promote.catalogue_position(lines[:-1] + ['|'.join(fields)], 'app_demo', path)
 
 
 def test_historical_catalogue():
@@ -133,3 +135,24 @@ def test_historical_catalogue():
         promote.catalogue_position(lines + [HEADER], 'app_demo', path)
     with pytest.raises(ValueError):
         promote.catalogue_position(lines, 'app_other', path)
+
+
+@pytest.mark.parametrize('body', [
+    '<rect x="6" y="6" width="36" height="36" rx="6" fill="#1450C8"/>',
+    '<path d="M6 6H42V42H6Z" fill="#1450C8"/>',
+    '<rect x="12" y="12" width="24" height="24" rx="3" fill="#1450C8"/>',
+])
+def test_smaller_backings(body):
+    data = svg(body + '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+    files = {f'demo{suffix}.svg': data for suffix in ('', '.16', '.24')}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        for filename in files:
+            assert any('app tile' in error and filename in error for error in errors)
+
+
+def test_square_behind_horizontal_mark():
+    body = '<path d="M6 6H42V42H6Z" fill="#1B74E2"/><path d="M12 18H36V24H12Z" fill="#FFFFFF"/>'
+    errors = check_icons.check_family('demo', lambda _: svg(body).decode(), app=True)
+    assert len(errors) == 3 and all('app tile' in issue for issue in errors)

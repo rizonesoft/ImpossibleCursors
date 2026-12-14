@@ -22,44 +22,6 @@ def dependencies():
         raise ValueError('Install librsvg2-bin for rsvg-convert')
 
 
-def app_rule(root, rows=None):
-    """App diagnostics shared by the artist, pack and single-family checks."""
-    if rows is None:
-        if any(node.tag.rsplit('}', 1)[-1] in ('text', 'tspan', 'textPath') for node in root.iter()):
-            return 'profile: app text must be drawn as original shapes'
-        return None
-
-    from PIL import Image
-    size = len(rows)
-    image = Image.frombytes('RGBA', (size, size), b''.join(rows))
-    alpha = image.getchannel('A')
-    if alpha.getextrema()[0]:
-        return 'grid: app tile covers the entire canvas'
-
-    # Inspect the composite, including transformed paths, clipping and groups.
-    # A plain square filling the live area is a backing plate. The depicted
-    # frames of devices and game boards have a distinct modeled rim.
-    mask = alpha.point(lambda value: 255 if value > 255 * check_icons.FAINT else 0)
-    bounds = mask.getbbox()
-    if not bounds:
-        return None
-    left, top, right, bottom = bounds
-    width, height = right - left, bottom - top
-    if min(width, height) < round(40 * size / 48) or abs(width - height) > 1:
-        return None
-    if mask.histogram()[255] < width * height * .90:
-        return None
-    if bounds != (0, 0, size, size):
-        inset = max(1, round(size / 48))
-        y = (top + bottom) // 2
-        def rim(x, step):
-            edge, face = image.getpixel((x, y)), image.getpixel((x + step, y))
-            return max(abs(a - b) for a, b in zip(edge[:3], face[:3])) >= MIN_DELTA
-        if rim(left, inset) and rim(right - 1, -inset):
-            return None
-    return 'grid: app tile behind the subject, draw a free-standing object'
-
-
 def drawing(path, data, spec, lookup):
     icon = path.parts[0] == 'icons'
     literals = path.parent == Path('icons/apps')
@@ -74,7 +36,7 @@ def drawing(path, data, spec, lookup):
         yield f'profile: {error} in {path}'
         return
 
-    if icon and (literals or path.name.startswith('app_')) and (problem := app_rule(root)):
+    if icon and (literals or path.name.startswith('app_')) and (problem := check_icons.app_rule(root)):
         yield f'{problem} in {path}'
     stem = path.stem
     prefix = stem.replace('.', '-') + '-'
@@ -220,7 +182,7 @@ def family(folder, name, files, spec, lookup, *, native_check=native):
             others = [] if size else [name + '-16', name + '-24']
             problems, ids = check_icons.check_drawing(
                 svg.decode(), path.name, stem.replace('.', '-'), size, others,
-                app_check=app_rule if folder == 'apps' or name.startswith('app_') else None,
+                app=folder == 'apps' or name.startswith('app_'),
                 raster=lambda root, s, rows: native_check(root, s, rows, glyph))
             for error in problems:
                 yield f'{error} in {path}'

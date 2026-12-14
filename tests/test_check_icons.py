@@ -17,7 +17,7 @@ def svg(body, ident=None):
 
 
 # Every straight edge on a multiple of 6 units: a whole pixel at 16 px (3 units) and at 24 px (2 units).
-CRISP = '<path d="M6 6H42V42H6Z" fill="#1B74E2"/><path d="M12 18H36V24H12Z" fill="#FFFFFF"/>'
+CRISP = '<path d="M6 6H42V36H6Z" fill="#1B74E2"/><path d="M12 18H36V24H12Z" fill="#FFFFFF"/>'
 
 
 def family(tmp_path, name="demo", main=CRISP, small16=CRISP, small24=CRISP):

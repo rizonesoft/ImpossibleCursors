@@ -379,7 +379,55 @@ def opacity(value):
         return 1.0
 
 
-def check_drawing(text, name, owner, size, others, *, raster=None, captures=None, geometry_only=False, app_check=None):
+def app_rule(root, rows=None):
+    """App diagnostics shared by the artist, pack and single-family checks."""
+    if rows is None:
+        if any(node.tag.rsplit('}', 1)[-1] in ('text', 'tspan', 'textPath') for node in root.iter()):
+            return 'profile: app text must be drawn as original shapes'
+        return None
+
+    from PIL import Image
+    size = len(rows)
+    image = Image.frombytes('RGBA', (size, size), b''.join(rows))
+    alpha = image.getchannel('A')
+    if alpha.getextrema()[0]:
+        return 'grid: app tile covers the entire canvas'
+
+    # Inspect the composite, including transformed paths, clipping and groups.
+    # A plain square behind a subject is a backing plate. The depicted
+    # frames of devices and game boards have a distinct modeled rim.
+    mask = alpha.point(lambda value: 255 if value > 255 * FAINT else 0)
+    bounds = mask.getbbox()
+    if not bounds:
+        return None
+    left, top, right, bottom = bounds
+    width, height = right - left, bottom - top
+    if abs(width - height) > 1:
+        return None
+    if mask.histogram()[255] < width * height * .90:
+        return None
+    # A folded page has one cut corner. A plain plate has matching corners.
+    corners = [mask.getpixel((x, y)) for x in (left, right - 1) for y in (top, bottom - 1)]
+    if corners.count(0) == 1:
+        return None
+    # A solid colour sample has no foreground subject. Still refuse an
+    # empty plate spanning the live area or a rounded tile on its own.
+    if width < round(40 * size / 48) and alpha.crop(bounds).getextrema()[0]:
+        colors = image.crop(bounds).convert('RGB').getextrema()
+        if all(hi - lo < 3 for lo, hi in colors):
+            return None
+    inset = max(1, round(size / 48))
+    if bounds != (0, 0, size, size) and width > 2 * inset:
+        y = (top + bottom) // 2
+        def rim(x, step):
+            edge, face = image.getpixel((x, y)), image.getpixel((x + step, y))
+            return max(abs(a - b) for a, b in zip(edge[:3], face[:3])) >= 32
+        if rim(left, inset) and rim(right - 1, -inset):
+            return None
+    return 'grid: app tile behind the subject, draw a free-standing object'
+
+
+def check_drawing(text, name, owner, size, others, *, raster=None, captures=None, geometry_only=False, app=False):
     """Problems with one drawing. `owner` is its id prefix, `size` its pixel size (None for the main drawing),
     `others` the prefixes this drawing must not use (the small drawings' own)."""
     try:
@@ -389,7 +437,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
     if root.tag != SVG + "svg":
         return [f"profile: {name} has root {root.tag!r}, not an SVG <svg>"], set()
     problems, ids, painted = [], set(), False
-    if app_check and (problem := app_check(root)):
+    if app and (problem := app_rule(root)):
         problems.append(f"{problem} in {name}")
     if root.get("viewBox") != "0 0 48 48":
         problems.append(f"grid: {name} has viewBox {root.get('viewBox')!r}, not '0 0 48 48'")
@@ -487,13 +535,13 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
     if geometry_only:
         return problems, ids
     # Report a backing plate even when its extent also fails the grid.
-    if painted and (not problems or (app_check and all(
+    if painted and (not problems or (app and all(
             issue.startswith(("space:", "edge:")) for issue in problems))):
         try:
             pixels = (render(text, size or 256) if captures is None else
                       render(text, size or 256, captures=captures))
             painted = any(any(row[3::4]) for row in pixels)
-            if app_check and (problem := app_check(root, pixels)):
+            if app and (problem := app_rule(root, pixels)):
                 problems.append(f"{problem} in {name}")
             if raster and size:
                 problems.extend(raster(root, size, pixels))
@@ -504,7 +552,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
     return problems, ids
 
 
-def check_family(program, read, *, app_check=None):
+def check_family(program, read, *, app=False):
     """Problems with one program's three drawings; `read(filename)` gives a drawing's text or None."""
     problems, seen = [], {}
     drawings = [(f"{program}.svg", program, None, [f"{program}-16", f"{program}-24"])]
@@ -515,7 +563,7 @@ def check_family(program, read, *, app_check=None):
             what = "the main drawing" if size is None else f"the drawing for {size} px"
             problems.append(f"missing: {filename}, {what}")
             continue
-        found, ids = check_drawing(text, filename, owner, size, others, app_check=app_check)
+        found, ids = check_drawing(text, filename, owner, size, others, app=app)
         problems += found
         for ident in ids:
             if ident in seen:
@@ -668,9 +716,8 @@ def main(argv=None):
             if icon in present:  # otherwise the whole family was removed in this commit
                 drawings = {f: light(f"{where}/{f}", read(f))
                             for f in (f"{icon}.svg", f"{icon}.16.svg", f"{icon}.24.svg")}
-                from validate import app_rule
                 app = where == "icons/apps" or icon.startswith("app_")
-                problems += check_family(icon, drawings.get, app_check=app_rule if app else None)
+                problems += check_family(icon, drawings.get, app=app)
                 if args.measure and all(drawings.values()):
                     for size in SMALL:
                         try:
