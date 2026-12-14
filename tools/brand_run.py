@@ -152,6 +152,19 @@ def preserve_history(directory):
     os.fsync(directory)
 
 
+def return_attempt(slot, ordinary, preserved):
+    retained = slot
+    if slot != ordinary:
+        try:
+            move_exclusive(slot, ordinary)
+            retained = ordinary
+        except FileExistsError:
+            # A restore occupies the public name. Both attempts stay intact.
+            preserved = True
+    if preserved:
+        print(f'Brand retained late changes at {retained}', file=sys.stderr)
+
+
 def ownership(path, directory=None, history=None):
     outer = path.lstat() if directory is None else os.fstat(directory)
     inner = (path / 'history').lstat() if history is None else os.fstat(history)
@@ -212,9 +225,7 @@ def reclaim(path):
             except FileExistsError:
                 return
         if '.preserved' in os.listdir(directory):
-            if path != ordinary:
-                move_exclusive(path, ordinary)
-            print(f'Brand retained late changes at {ordinary}', file=sys.stderr)
+            return_attempt(path, ordinary, True)
             return
         if history is not None:
             if record != ownership(path, directory, history) or not same(history, 'history', directory):
@@ -250,9 +261,7 @@ def reclaim(path):
             slot.rmdir()
         finally:
             if os.path.lexists(slot):
-                if '.preserved' in os.listdir(directory):
-                    print(f'Brand retained late changes at {path}', file=sys.stderr)
-                move_exclusive(slot, path)
+                return_attempt(slot, ordinary, '.preserved' in os.listdir(directory))
 
 
 def hold_directory(*location):

@@ -1681,3 +1681,46 @@ def test_no_replay_without_owner(tmp_path):
     (entry / 'work').write_text('keep')
     brand_run.reclaim(unrelated)
     assert list(unrelated.iterdir()) == [entry]
+
+
+@pytest.mark.parametrize('stage', ['live', 'retry'])
+def test_retained_destination_occupied(app, monkeypatch, capsys, stage):
+    import brand_run
+
+    invoke(app, 'draft', 'printer', '--needed-by', 'T1')
+    git(app, 'config', '--remove-section', f'url.{(app.parent / "Brand").resolve().as_uri()}')
+    path = app / '.git/brand-fetch-abcdefgh'
+    history = path / 'history'
+    history.mkdir(parents=True)
+    (path / 'owner').write_bytes(brand_run.ownership(path))
+    if stage == 'live':
+        remove = os.rmdir
+        fd = os.open(history, os.O_DIRECTORY)
+
+        def restore(name, **kwargs):
+            if str(name).startswith('.retire-history-'):
+                path.mkdir()
+                (path / 'replacement').write_text('keep')
+                with os.fdopen(os.open('restored', os.O_WRONLY | os.O_CREAT, dir_fd=fd), 'w') as stream:
+                    stream.write('late')
+            remove(name, **kwargs)
+
+        try:
+            with monkeypatch.context() as patch:
+                patch.setattr(os, 'rmdir', restore)
+                brand_run.reclaim(path)
+        finally:
+            os.close(fd)
+        (slot,) = path.parent.glob(path.name + '.cleanup-*')
+        assert str(slot) in capsys.readouterr().err
+    else:
+        (history / 'restored').write_text('late')
+        (path / '.preserved').touch()
+        slot = path.rename(path.with_name(path.name + '.cleanup-' + 'a' * 32))
+        path.mkdir()
+        (path / 'replacement').write_text('keep')
+    for _ in range(2):
+        report = invoke(app, 'draft', 'printer', '--needed-by', 'T1')
+        assert str(slot) in report
+        assert (slot / 'history/restored').read_text() == 'late'
+        assert (path / 'replacement').read_text() == 'keep'
