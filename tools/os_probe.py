@@ -23,10 +23,12 @@ timeout.
 import argparse
 import ctypes
 import datetime
+import io
 import json
 import multiprocessing
 import os
 import re
+import selectors
 import signal
 import subprocess
 import sys
@@ -80,7 +82,8 @@ class Clock:
 def fetch_failure(stderr, code):
     """Recognize only actionable Git signals. Never reproduce transport text."""
     # Later disconnects can be consequences of a failed local command.
-    line = next((row for row in stderr.splitlines() if row and not row.lower().startswith(b"warning:")), b"")
+    line = next((row.rstrip(b"\r\n") for row in io.BytesIO(stderr)
+                 if row not in (b"\r\n", b"\n") and not row.lower().startswith(b"warning:")), b"")
     if line.startswith(b"fatal: '") and line.endswith(b"' does not appear to be a git repository"):
         return "git fetch failed: remote repository unavailable"
     if line.startswith(b"remote: Repository not found"):
@@ -102,13 +105,50 @@ def fetch_failure(stderr, code):
     return f"git fetch failed (exit {code})"
 
 
+def transport_output(proc, limit):
+    """Drain both pipes within one deadline, retaining one diagnostic and the exact main ref."""
+    end = time.monotonic() + limit
+    diagnostic = main = b""
+    partial = {proc.stdout: b"", proc.stderr: b""}
+    with selectors.DefaultSelector() as pipes:
+        for stream in partial:
+            pipes.register(stream, selectors.EVENT_READ)
+        while pipes.get_map():
+            remaining = end - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(proc.args, limit)
+            for event, _ in pipes.select(remaining):
+                stream = event.fileobj
+                chunk = os.read(event.fd, 16384)
+                if not chunk:
+                    pipes.unregister(stream)
+                if stream is proc.stderr:
+                    chunk = chunk.replace(b"\r", b"\n")
+                rows = (partial[stream] + chunk).split(b"\n")
+                if chunk:
+                    partial[stream] = rows.pop()[:8193]
+                for row in rows:
+                    if stream is proc.stderr:
+                        if not diagnostic and row and not row.lower().startswith(b"warning:"):
+                            diagnostic = row if len(row) <= 8192 else b"oversized diagnostic"
+                    elif row.partition(b"\t")[2] == b"refs/heads/main":
+                        main = b"ambiguous" if main else row + b"\n"
+    proc.wait(timeout=max(0, end - time.monotonic()))
+    return main, diagnostic
+
+
 def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):
-    """Run git in its own process group; on a timeout kill the whole group. Returns (returncode, stdout bytes).
+    """Run git in its own process group and kill the group on timeout. Return status and stdout bytes.
+    For transport calls only the exact main advertisement is retained, and failures raise NotMet.
     A commit id always means its own object (GIT_NO_REPLACE_OBJECTS: `git replace` never substitutes another), and
     offline calls may not fetch a missing object of a partial clone (GIT_NO_LAZY_FETCH)."""
+    transport = args[0] in ("fetch", "ls-remote")
     if clock is not None:
-        clock.check()
         limit = min(limit, clock.left())
+        if transport and limit <= 0:
+            raise NotMet("git fetch failed: timeout")
+        if not transport:
+            clock.check()
     env = {key: value for key, value in os.environ.items() if key not in LOCAL_GIT_ENV}
     env["GIT_NO_REPLACE_OBJECTS"] = "1"
     if extra_env:
@@ -125,15 +165,21 @@ def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):
                                 stderr=subprocess.PIPE, start_new_session=True, env=env)
     except OSError as error:
         raise NotMet(f"git could not start: {error}") from None
-    transport = args[0] in ("fetch", "ls-remote")
     try:
-        out, err = proc.communicate(timeout=limit)
+        out, err = transport_output(proc, limit) if transport else proc.communicate(timeout=limit)
     except subprocess.TimeoutExpired:
         kill_group(proc.pid)
-        proc.communicate()
+        proc.wait()
         if transport:
             raise NotMet("git fetch failed: timeout") from None
         raise NotMet(f"deadline: git {' '.join(args[:2])} in {cwd} took longer than {limit:.1f} s") from None
+    except BaseException:
+        kill_group(proc.pid)
+        proc.wait()
+        raise
+    finally:
+        proc.stdout.close()
+        proc.stderr.close()
     if proc.returncode and transport:
         raise NotMet(fetch_failure(err, proc.returncode))
     return proc.returncode, out

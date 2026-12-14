@@ -795,3 +795,31 @@ def test_trace_output_does_not_replace_fetch_failure(world, target):
     code, out = run_probe(world['brand'], 'fetch', env={'GIT_TRACE': '1', 'GIT_TRACE2': '1',
                                                         'GIT_CONFIG_GLOBAL': str(config)})
     assert code and 'Impossible OS: git fetch failed: remote repository unavailable' in out.splitlines()[-1]
+
+
+def test_transport_drain(tmp_path):
+    import tracemalloc
+
+    import os_probe
+
+    env = fake_git(tmp_path, f"""exec {sys.executable} - <<'EOF'
+import sys
+sys.stderr.write("warning: x\\n" * 500000)
+sys.stderr.write("ssh: Could not resolve hostname private.invalid")
+sys.exit(17)
+EOF
+""")
+    tracemalloc.start()
+    try:
+        with pytest.raises(os_probe.NotMet, match='git fetch failed: network error'):
+            os_probe.run_git(['ls-remote', 'origin'], tmp_path, 12, offline=False, extra_env=env)
+        assert tracemalloc.get_traced_memory()[1] < 2 * 1024 * 1024
+    finally:
+        tracemalloc.stop()
+
+
+def test_transport_expired_before_fetch(tmp_path):
+    import os_probe
+
+    with pytest.raises(os_probe.NotMet, match='git fetch failed: timeout'):
+        os_probe.run_git(['fetch', 'origin'], tmp_path, 20, os_probe.Clock(0), offline=False)

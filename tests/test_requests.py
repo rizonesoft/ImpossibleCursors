@@ -448,12 +448,19 @@ def test_transport_diagnostics(setup, failure, reason):
 import runpy,sys
 sys.path.insert(0,'tools')
 import os_probe
-os_probe.FETCH_SECONDS=2
+run=os_probe.run_git
+def timed(args,cwd,limit,*rest,**kwargs):
+    if cwd.name=='Print' and args[0]==action:
+        limit=min(limit,2)
+    return run(args,cwd,limit,*rest,**kwargs)
+os_probe.run_git=timed
+action=sys.argv.pop(1)
 runpy.run_path('tools/requests.py',run_name='__main__')
 """
-        before = [snapshot(path) for path in checkouts]
+        if pending:
+            before = [snapshot(path) for path in checkouts]
         args = ['collect', '--pending'] if pending else ['collect']
-        message = command(root, '-c', script, *args, error=True)
+        message = command(root, '-c', script, action if failure == 'stall' else '', *args, error=True)
         assert 'Print: failed reading committed requests (' + reason + ')' in message
         assert 'private.invalid' not in message
         if pending:
@@ -499,3 +506,13 @@ def test_archived_family():
     subset = 'af7c950bb7df5cd99cf09cdf842ed39026b303e9'
     assert 'missing requested icon folder_closed' in command(REPO, *cmd, subset, error=True)
     assert git(REPO, 'rev-parse', 'HEAD').strip() in command(REPO, *cmd, 'HEAD')
+
+
+def test_pending_exact_main(setup):
+    root = setup['brand']
+    shim = setup['tmp'] / 'git'
+    extra = 'printf "%040d\\trefs/heads/archive/refs/heads/main\\n" 1'
+    shim.write_text(shim.read_text().replace('*/Print.git)', f'*/Print.git)\nif [ "$3" = ls-remote ]; then {extra}; fi'))
+    assert 'unchanged' in command(root, 'tools/requests.py', 'collect', '--pending')
+    publish(setup['Print'], req())
+    assert 'defer claim' in command(root, 'tools/requests.py', 'collect', '--pending', error=True)
