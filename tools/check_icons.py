@@ -517,22 +517,27 @@ def app_rule(root, rows=None, plates=(), layers=()):
     # A drop shadow changes the composite bounds irrespective of its
     # opacity. Check the foremost dominant fill with the subject above
     # it in paint order. Render at most one additional diagnostic image.
-    candidates = [(min(box[2] - box[0], box[3] - box[1]), index, box)
-                  for index, (_, boxes) in enumerate(layers[1:-1], 1) for box in boxes]
-    if not candidates:
-        return None
-    width, first, (x, y, right, bottom) = max(candidates)
-    # A square contained inside a larger frame belongs to that object.
-    # Keep the frame in the composite, as on a raised game board.
-    if any(l < x and t < y and r > right and b > bottom
-           for _, boxes in layers[:first] for l, t, r, b in boxes):
-        return None
     bounds = alpha.getbbox()
-    if not bounds or width * size / 48 < max(bounds[2] - bounds[0], bounds[3] - bounds[1]) / 2:
+    if not bounds:
+        return None
+    left, top, right, bottom = bounds
+    half = max(right - left, bottom - top) / 2
+    first = next((i for i in range(len(layers) - 2, 0, -1)
+                  if any(min(r - l, b - t) * size / 48 >= half
+                         for l, t, r, b in layers[i][1])), None)
+    if first is None:
         return None
     tree = isolate_layers(root, layers, first)
     isolated = render(ElementTree.tostring(tree, encoding="unicode"), size)
     face = Image.frombytes('RGBA', (size, size), b''.join(isolated))
+    # Frame ownership depends on visible paint after clipping. A shadow
+    # displaced along one axis does not enclose the face on all four sides.
+    inner = face.getchannel('A').getbbox()
+    if not inner:
+        return None
+    x, y, r, b = inner
+    if left < x and top < y and right > r and bottom > b:
+        return None
     visible = [plate for plate in layers[first][1] if any(plate is item for item in plates)]
     return app_silhouette(face, face.getchannel('A'), visible)
 

@@ -380,3 +380,23 @@ def test_clip_defines_plate(body, paint, shade):
     engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
     for errors in (artist_errors, engine_errors):
         assert any('demo.svg' in error and 'app tile' in error for error in errors)
+
+
+@pytest.mark.parametrize('paint,shade', [('.25', '.15'), ('1', '.35')])
+@pytest.mark.parametrize('clip_face', [False, True])
+@pytest.mark.parametrize('prefix', ['', '<circle cx="24" cy="24" r="2" opacity=".1"/>'])
+def test_clip_defines_shadow(paint, shade, clip_face, prefix):
+    box = '<rect x="6" y="6" width="36" height="36" rx="15" ry="12"'
+    defs = f'<defs><clipPath id="demo-plate">{box}/></clipPath></defs>'
+    shade_body = (f'<g transform="translate(0 2)" opacity="{shade}" clip-path="url(#demo-plate)">'
+                  '<rect x="5" y="3" width="38" height="39" fill="#000000"/></g>')
+    body = f'{box} fill="#1450C8" opacity="{paint}"/>'
+    if clip_face:
+        body = (f'<g clip-path="url(#demo-plate)" opacity="{paint}">'
+                '<rect x="4" y="6" width="40" height="36" fill="#1450C8"/></g>')
+    data = svg(defs + prefix + shade_body + body + '<circle cx="24" cy="24" r="6" fill="#FFFFFF"/>')
+    files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+    artist_errors = check_icons.check_family('demo', lambda key: files[key].decode(), app=True)
+    engine_errors = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+    for errors in (artist_errors, engine_errors):
+        assert any('demo.svg' in error and 'app tile' in error for error in errors)
