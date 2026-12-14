@@ -108,7 +108,7 @@ def test_system_floor():
     assert any('app tile' in error and 'demo.svg' in error for error in errors)
 
 
-@pytest.mark.parametrize('program', ['iconeditor', 'minesweeper', 'sudoku', 'stickynotes', 'perihelion', 'ssh', 'fonts', 'charactermap'])
+@pytest.mark.parametrize('program', ['iconeditor', 'minesweeper', 'sudoku', 'stickynotes', 'perihelion', 'ssh', 'fonts', 'charactermap', 'calendar'])
 def test_approved_subjects(program):
     files = {file.name: file.read_bytes() for file in (REPO / 'icons/apps').glob(program + '.*svg')}
     assert not list(validate.family('apps', program, files, SPEC, LOOKUP))
@@ -572,10 +572,11 @@ def test_same_outline_in_different_coordinates():
 @pytest.mark.parametrize('paint', ['.25', '1'])
 @pytest.mark.parametrize('shade', ['.15', '.35', '1'])
 @pytest.mark.parametrize('order', ['before', 'between', 'after', 'both'])
-def test_shadow_order(paint, shade, order):
+@pytest.mark.parametrize('cx,cy,radius', [(24, 24, 4), (29, 24, 3), (20, 20, 2)])
+def test_shadow_order(paint, shade, order, cx, cy, radius):
     plate = f'<rect x="15" y="15" width="18" height="18" rx="6" fill="#1450C8" opacity="{paint}"/>'
     shadow = f'<ellipse cx="24" cy="33" rx="20" ry="6" opacity="{shade}"/>'
-    disc = '<circle cx="24" cy="24" r="4" fill="#FFFFFF"/>'
+    disc = f'<circle cx="{cx}" cy="{cy}" r="{radius}" fill="#FFFFFF"/>'
     body = {'before': shadow + plate + disc, 'between': plate + shadow + disc,
             'after': plate + disc + shadow, 'both': shadow + plate + shadow + disc}[order]
     data = svg(body)

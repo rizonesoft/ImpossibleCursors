@@ -521,6 +521,32 @@ def isolate_layers(root, layers, first, *, single=False):
     return tree
 
 
+def panel_marks(box, foreground):
+    """Find inset marks, keeping a ruled grid or a matrix of cells integral."""
+    l, t, r, b = box
+    marks = []
+    for _, _, points in foreground:
+        if not points or not all(l <= x <= r and t <= y <= b for x, y in points):
+            continue
+        xs, ys = zip(*points)
+        bounds = min(xs), min(ys), max(xs), max(ys)
+        if bounds != box:
+            marks.append(bounds)
+    # Separate rules spanning a face form a grid. Measure a compound
+    # glyph as one object so its counters cannot become independent marks.
+    for x, y, u, v in marks:
+        if (x == u and v - y > (b - t) / 2
+                and any(a < x < c and y < h == k < v and c - a > (r - l) / 2 for a, h, c, k in marks)):
+            return False
+    # An overlapping card can leave only the top row and right column.
+    cells = {(u, y) for _, fills, _ in foreground for x, y, u, v in fills
+             if l < x < u < r and t < y < v < b}
+    if any(sum(a == x for a, _ in cells) >= 3 and any(h == y and a != x for a, h in cells)
+           for x, y in cells):
+        return False
+    return bool(marks)
+
+
 def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
     """App diagnostics shared by the artist, pack and single-family checks."""
     if rows is None:
@@ -567,10 +593,9 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
         # If a second object is inside the panel but other paint crosses
         # its edges, evaluate the panel mask against the visible colours.
         for l, t, r, b in boxes:
-            if not any(l < x < (l + r) / 2 < u < r and t < y < (t + b) / 2 < v < b
-                       for _, fills, _ in foreground for x, y, u, v in fills):
-                continue
             if all(l <= x <= r and t <= y <= b for _, _, shape in foreground for x, y in shape):
+                continue
+            if not panel_marks((l, t, r, b), foreground):
                 continue
             panel = diagnostic(first, True).getchannel('A')
             if problem := app_silhouette(face, panel, visible, clipped_outlines):
@@ -792,12 +817,9 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                                     clipped_outlines[id(plate)] = [apply(m, pt) for pt in points]
                                 layers[-1][1].append(plate)
                                 plates.append(plate)
-                    if paint["fill"] and geometry and not layers[-1][1]:
-                        # A broad fill need not have explicit straight
-                        # sides. Its rendered silhouette is decisive.
-                        for contour in subpaths:
-                            points = shape_points(element, [contour])
-                            if points:
+                            elif points:
+                                # Keep every cell in a compound grid, including
+                                # rectangular neighbours of square contours.
                                 xs, ys = zip(*(apply(m, pt) for pt in points))
                                 layers[-1][1].append((min(xs), min(ys), max(xs), max(ys)))
                 if size:
