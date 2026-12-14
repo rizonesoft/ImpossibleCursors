@@ -301,6 +301,12 @@ sys.argv=['requests.py','collect']
 runpy.run_path('tools/requests.py',run_name='__main__')
 """
     assert 'interrupted' in command(root, '-c', script, error=True)
+    journal = root / 'build/request-collection.json'
+    saved = journal.read_bytes()
+    assert 'defer claim until collection recovery' in command(
+        root, 'tools/requests.py', 'collect', '--pending', error=True
+    )
+    assert journal.read_bytes() == saved
     if target == FIRST:
         assert (root / FIRST).read_bytes() == original
     assert 'Recovered' in collect(root)
@@ -413,6 +419,48 @@ def test_cross_kind(setup):
     assert 'icon printer' in graph(root, 'resolve', 'D07 T01 §2')
 
 
+def snapshot(checkout):
+    return {file: file.read_bytes() for file in checkout.rglob('*') if file.is_file()}
+
+
+@pytest.mark.parametrize(('failure', 'reason'), [
+    ('git@private.invalid: Permission denied (publickey).', 'git fetch failed: authentication failed'),
+    ('ssh: Could not resolve hostname private.invalid', 'git fetch failed: network error'),
+    ('unknown private.invalid', 'git fetch failed (exit 47)'),
+    ('missing', 'git fetch failed: remote ref unavailable'),
+    ('stall', 'git fetch failed: timeout'),
+])
+def test_transport_diagnostics(setup, failure, reason):
+    root = setup['brand']
+    checkouts = [setup['os'], root.parent / 'Print', root.parent / 'Write']
+    publish(setup['Write'], req())
+    shim = setup['tmp'] / 'git'
+    original = shim.read_text()
+    if failure == 'missing':
+        bare = Path(git(setup['Print'], 'remote', 'get-url', 'origin').strip())
+        git(bare, 'branch', '-m', 'other')
+    for action in ('ls-remote', 'fetch'):
+        pending = action == 'ls-remote'
+        if failure != 'missing':
+            fail = 'exec sleep 6' if failure == 'stall' else f'echo "{failure}" >&2; exit 47'
+            shim.write_text(original.replace('*/Print.git)', f'*/Print.git)\nif [ "$3" = {action} ]; then {fail}; fi'))
+        script = """
+import runpy,sys
+sys.path.insert(0,'tools')
+import os_probe
+os_probe.FETCH_SECONDS=2
+runpy.run_path('tools/requests.py',run_name='__main__')
+"""
+        before = [snapshot(path) for path in checkouts]
+        args = ['collect', '--pending'] if pending else ['collect']
+        message = command(root, '-c', script, *args, error=True)
+        assert 'Print: failed reading committed requests (' + reason + ')' in message
+        assert 'private.invalid' not in message
+        if pending:
+            assert [snapshot(path) for path in checkouts] == before
+        assert not git(root, 'status', '--porcelain')
+
+
 @pytest.mark.parametrize('conditional', [False, True])
 def test_pending_selection(setup, conditional):
     root = setup['brand']
@@ -425,16 +473,13 @@ def test_pending_selection(setup, conditional):
         assert git(checkout, 'config', 'core.sshCommand').strip() == 'fixture-transport'
     publish(setup['Print'], req())
 
-    def snapshot():
-        return {file: file.read_bytes() for file in checkout.rglob('*') if file.is_file()}
-
-    files = snapshot()
+    files = snapshot(checkout)
     before = git(root.parent / 'Print', 'rev-parse', 'origin/main')
     message = command(root, 'tools/requests.py', 'collect', '--pending', error=True)
     assert 'defer claim' in message
     assert not (root / FIRST).exists() and not git(root, 'status', '--porcelain')
     assert git(root.parent / 'Print', 'rev-parse', 'origin/main') == before
-    assert snapshot() == files
+    assert snapshot(checkout) == files
     assert 'filed' in collect(root)
     commit_files(root, {})
     assert 'unchanged' in command(root, 'tools/requests.py', 'collect', '--pending')

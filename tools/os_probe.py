@@ -125,13 +125,16 @@ def run_git(args, cwd, limit, clock=None, offline=True, extra_env=None):
                                 stderr=subprocess.PIPE, start_new_session=True, env=env)
     except OSError as error:
         raise NotMet(f"git could not start: {error}") from None
+    transport = args[0] in ("fetch", "ls-remote")
     try:
         out, err = proc.communicate(timeout=limit)
     except subprocess.TimeoutExpired:
         kill_group(proc.pid)
         proc.communicate()
+        if transport:
+            raise NotMet("git fetch failed: timeout") from None
         raise NotMet(f"deadline: git {' '.join(args[:2])} in {cwd} took longer than {limit:.1f} s") from None
-    if proc.returncode and args[0] == "fetch":
+    if proc.returncode and transport:
         raise NotMet(fetch_failure(err, proc.returncode))
     return proc.returncode, out
 
@@ -453,10 +456,12 @@ def fetch_origin(checkout, url, scratch_store=None):
             # Keep the real gitdir for conditional includes. Resolve main once and fetch
             # that exact object without updating FETCH_HEAD, tags or any tracking refs.
             env.update(scratch_store)
-            status, output = run_git(["ls-remote", "--refs", "origin", "refs/heads/main"], checkout,
-                                     FETCH_SECONDS, clock, offline=False, extra_env=env)
+            _, output = run_git(["ls-remote", "--refs", "origin", "refs/heads/main"], checkout,
+                                FETCH_SECONDS, clock, offline=False, extra_env=env)
+            if not output:
+                raise NotMet("git fetch failed: remote ref unavailable")
             match = re.fullmatch(rb"([0-9a-f]{40}(?:[0-9a-f]{24})?)\trefs/heads/main\n", output)
-            if status or not match:
+            if not match:
                 raise NotMet("cannot resolve origin main")
             revision = match[1].decode()
             run_git(["fetch", "--quiet", "origin", revision, "--refmap=", "--no-write-fetch-head",
