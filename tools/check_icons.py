@@ -106,7 +106,10 @@ def parse_transform(text, small):
         elif kind == "rotate" and len(v) in (1, 3):
             a = math.radians(v[0])
             cx, cy = (v[1], v[2]) if len(v) == 3 else (0, 0)
-            cos, sin = math.cos(a), math.sin(a)
+            if v[0] % 90 == 0:
+                cos, sin = ((1, 0), (0, 1), (-1, 0), (0, -1))[int(v[0] % 360 / 90)]
+            else:
+                cos, sin = math.cos(a), math.sin(a)
             t = (cos, sin, -sin, cos, cx - cos * cx + sin * cy, cy - sin * cx - cos * cy)
         elif kind in ("skewX", "skewY") and len(v) == 1:
             k = math.tan(math.radians(v[0]))
@@ -388,12 +391,15 @@ def square_plate(parts, matrix):
             continue
         x, y = apply(matrix, start)
         u, v = apply(matrix, end)
-        if x != u and y != v:  # A cut corner, as on a folded sheet.
+        # Matrix products can leave a sub-nanounit residue.
+        flat_x = math.isclose(x, u, rel_tol=0, abs_tol=1e-9)
+        flat_y = math.isclose(y, v, rel_tol=0, abs_tol=1e-9)
+        if not flat_x and not flat_y:  # A cut corner, as on a folded sheet.
             return None
-        if y == v and x != u:
-            horizontal.add(y)
-        if x == u and y != v:
-            vertical.add(x)
+        if flat_y and not flat_x:
+            horizontal.add(round(y, 9))
+        if flat_x and not flat_y:
+            vertical.add(round(x, 9))
     if len(vertical) == len(horizontal) == 2:
         left, right = sorted(vertical)
         top, bottom = sorted(horizontal)
@@ -687,19 +693,18 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                 painted = True
                 if app:
                     layers.append(((*uses, element), []))
-                    if paint["fill"] and clipped:
-                        # A clip can form the whole panel from any source.
-                        # Use the fill extent only to choose a layer to
-                        # render. Its visible contour decides the verdict.
-                        points = [apply(m, point) for point in shape_points(element, subpaths)]
-                        if points:
-                            xs, ys = zip(*points)
-                            layers[-1][1].append((min(xs), min(ys), max(xs), max(ys)))
-                    elif paint["fill"]:
+                    if paint["fill"] and not clipped:
                         for contour in subpaths:
                             if plate := square_plate(contour["parts"], m):
                                 layers[-1][1].append(plate)
                                 plates.append(plate)
+                    if paint["fill"] and not layers[-1][1]:
+                        # A broad fill need not have explicit straight
+                        # sides. Its rendered silhouette is decisive.
+                        points = [apply(m, point) for point in shape_points(element, subpaths)]
+                        if points:
+                            xs, ys = zip(*points)
+                            layers[-1][1].append((min(xs), min(ys), max(xs), max(ys)))
                 if size:
                     problems.extend(edge_problems(subpaths, m, paint, size, name))
                 else:
