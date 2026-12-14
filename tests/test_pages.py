@@ -81,6 +81,20 @@ case "$MODE" in
     refused) exit 47 ;;
     missing) echo 0 ;;
     duplicate) echo 2 ;;
+    transient)
+        if [[ ! -e first ]]; then
+            : > first
+            echo 1
+        elif [[ ! -e second ]]; then
+            : > second
+            echo 0
+        else
+            if [[ ! -e stable ]]; then
+                : > stable
+                echo "$UPLOAD" >> ../visible
+            fi
+            echo 1
+        fi ;;
     delayed)
         count=0
         while read -r name; do
@@ -112,7 +126,7 @@ def sleep_seconds(args):
     return total
 
 
-@pytest.mark.parametrize("mode", ["delayed", "missing", "duplicate", "refused"])
+@pytest.mark.parametrize("mode", ["delayed", "missing", "duplicate", "refused", "transient"])
 def test_retry(tmp_path, mode):
     names, options, script, deadline = handoff(yaml.safe_load(PAGES.read_bytes()))
     sleep = f"""#!/bin/bash
@@ -144,21 +158,24 @@ PYTHON
         calls = []
         elapsed = Decimal(0)
         last_poll = None
+        polls = []
         for event in (work / "timeline").read_text().splitlines():
             assert event != "invalid-invocation", "unexpected API invocation"
             if event.startswith("["):
                 elapsed += sleep_seconds(json.loads(event))
                 continue
             assert last_poll is None or elapsed > last_poll, "immediate retry"
+            polls.append(elapsed)
             calls.append(event)
             last_poll = elapsed
         assert elapsed < deadline, "step deadline exhausted"
-        count = {"delayed": 2, "refused": 1, "missing": 12, "duplicate": 12}[scenario]
+        count = {"delayed": 3, "transient": 4, "refused": 1, "missing": 12, "duplicate": 12}[scenario]
         assert (
             calls
             == [f"repos/fixture/Brand/actions/runs/713/artifacts?name={upload}"] * count
         )
-        if scenario == "delayed":
+        if scenario in ("delayed", "transient"):
+            assert polls[-1] - polls[-2] >= 2
             assert status == 0, err
             assert elapsed == last_poll, "wait after successful listing"
             assert visible.read_text().splitlines() == names[:attempt]
