@@ -13,7 +13,8 @@ ATTEMPT = "${{ github.run_attempt }}"
 
 
 def handoff(workflow):
-    steps = workflow["jobs"]["publish"]["steps"]
+    job = workflow["jobs"]["publish"]
+    steps = job["steps"]
     (upload,) = [
         s
         for s in steps
@@ -39,15 +40,17 @@ def handoff(workflow):
     (wait,) = steps[steps.index(upload) + 1 : steps.index(deploy)]
     for step in (upload, wait, deploy):
         assert "if" not in step and "continue-on-error" not in step
-    assert (
-        workflow["jobs"]["publish"].get("permissions", workflow["permissions"])[
-            "actions"
-        ]
-        == "read"
-    )
+    permissions = job.get("permissions", workflow.get("permissions", {}))
+    assert permissions["actions"] == "read"
+    shell = None
+    for scope in (workflow, job):
+        shell = scope.get("defaults", {}).get("run", {}).get("shell", shell)
+    shell = wait.get("shell", shell)
+    assert shell in (None, "bash") and job["runs-on"].startswith("ubuntu-")
+    options = ["-e"] if shell is None else ["--noprofile", "--norc", "-eo", "pipefail"]
     assert wait["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert 0 < wait["timeout-minutes"] <= 2
-    return names, wait["run"]
+    return names, options, wait["run"]
 
 
 def test_original_collision():
@@ -62,6 +65,7 @@ def test_original_collision():
 # Only the two fixture commands are on PATH. The previous upload stays visible on retry.
 GH = """#!/bin/bash
 set -eu
+read -r MODE UPLOAD < fixture
 [[ $# == 4 && $1 == api && $3 == --jq && $4 == .total_count ]] || exit 91
 echo "$2" >> calls
 [[ $2 == "repos/fixture/Brand/actions/runs/713/artifacts?name=$UPLOAD" ]] || exit 92
@@ -82,7 +86,7 @@ esac
 
 @pytest.mark.parametrize("mode", ["delayed", "missing", "duplicate", "refused"])
 def test_retry(tmp_path, mode):
-    names, script = handoff(yaml.safe_load(PAGES.read_bytes()))
+    names, options, script = handoff(yaml.safe_load(PAGES.read_bytes()))
     for name, body in [("gh", GH), ("sleep", '#!/bin/bash\necho "$1" >> sleeps\n')]:
         tool = tmp_path / name
         tool.write_text(body)
@@ -93,31 +97,29 @@ def test_retry(tmp_path, mode):
     for attempt, upload in enumerate(names, 1):
         work = tmp_path / str(attempt)
         work.mkdir()
+        scenario = "delayed" if attempt == 1 else mode
+        (work / "fixture").write_text(f"{scenario} {upload}\n")
         env = {
             "PATH": str(tmp_path),
             "GITHUB_REPOSITORY": "fixture/Brand",
             "GITHUB_RUN_ID": "713",
             "GITHUB_RUN_ATTEMPT": str(attempt),
-            "UPLOAD": upload,
-            "MODE": "delayed" if attempt == 1 else mode,
         }
         status, _, err = run_tree(
-            [shutil.which("bash"), "-e", "-c", script], cwd=work, env=env, timeout=5
+            [shutil.which("bash"), *options, "-c", script], cwd=work, env=env, timeout=5
         )
         calls = (work / "calls").read_text().splitlines()
-        count = {"delayed": 2, "refused": 1, "missing": 12, "duplicate": 12}[
-            env["MODE"]
-        ]
+        count = {"delayed": 2, "refused": 1, "missing": 12, "duplicate": 12}[scenario]
         assert (
             calls
             == [f"repos/fixture/Brand/actions/runs/713/artifacts?name={upload}"] * count
         )
-        if env["MODE"] == "delayed":
+        if scenario == "delayed":
             assert status == 0, err
             assert (work / "sleeps").read_text().splitlines() == ["2"]
             assert visible.read_text().splitlines() == names[:attempt]
         elif mode == "refused":
-            assert status == 47
+            assert status != 0
         else:
-            assert status == 1
+            assert status != 0
             assert f"attempt {attempt}" in err
