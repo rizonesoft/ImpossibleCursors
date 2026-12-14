@@ -592,11 +592,12 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
         pixels = render(ElementTree.tostring(tree, encoding="unicode"), size)
         return Image.frombytes('RGBA', (size, size), b''.join(pixels))
 
-    for first, (_, boxes, geometry) in enumerate(layers[:-1]):
+    for first, (_, boxes, geometry) in enumerate(layers):
         if not boxes:
             continue
         foreground = layers[first + 1:]
-        if all(not fills and shape == geometry for _, fills, shape in foreground):
+        contours = list(path_contours(layers[first][0][-1]))
+        if not contours and all(not fills and shape == geometry for _, fills, shape in foreground):
             continue
         # Keep the visible outer rim of a card in front of another object.
         if first and any(modeled_frame(image, tuple(round(v * size / 48) for v in box))
@@ -604,21 +605,28 @@ def app_rule(root, rows=None, plates=(), layers=(), clipped_outlines=None):
             continue
         visible = [plate for plate in boxes if any(plate is item for item in plates)]
         face = diagnostic(first, False) if first else image
-        if first and (problem := app_silhouette(face, face.getchannel('A'), visible, clipped_outlines)):
+        if first and foreground and (problem := app_silhouette(face, face.getchannel('A'), visible, clipped_outlines)):
             return problem
         # Inspect the painted bounds, including caps, joins and clips.
         # The same panel and composite are shared by all its contours.
-        surface = diagnostic(first, True)
+        surface = diagnostic(first, True) if foreground else face
         if not any(panel_marks(box, foreground, image) for box in boxes):
             continue
         delta = ImageChops.difference(surface, face)
         coverage = surface.getchannel('A')
-        for contour in itertools.chain([None], path_contours(layers[first][0][-1])):
+        for contour in itertools.chain([None], contours):
             panel = coverage
             if contour is not None:
                 # Intersect with the actual fill to retain holes and clipping.
                 individual = diagnostic(first, True, contour).getchannel('A')
                 panel = ImageChops.darker(individual, coverage)
+                # Paint from either side can show through a compound cutout.
+                # A detached contour can also occupy the final paint layer.
+                if panel.getbbox() and panel.getbbox() == individual.getbbox():
+                    opening = ImageChops.subtract(individual, coverage)
+                    if (ImageChops.darker(opening, alpha).getbbox()
+                            and (problem := app_silhouette(image, panel, visible, clipped_outlines))):
+                        return problem
             solid = panel.point(lambda a: 255 if a else 0)
             if not ImageChops.subtract(face.getchannel('A'), solid).getbbox():
                 continue

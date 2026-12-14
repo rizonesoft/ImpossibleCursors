@@ -677,3 +677,25 @@ def test_compound_backing(paint, reverse, relative):
         engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
         for errors in (artist, engine):
             assert any('demo.svg' in error and 'app tile' in error for error in errors), errors
+
+
+@pytest.mark.parametrize('paint', ['.25', '1'])
+@pytest.mark.parametrize('subject_first', [False, True])
+def test_cutout_backing(paint, subject_first):
+    plate = 'M21 15H27a6 6 0 0 1 6 6V27a6 6 0 0 1-6 6H21a6 6 0 0 1-6-6V21a6 6 0 0 1 6-6Z'
+    hole = 'M20 24a4 4 0 1 1 8 0a4 4 0 1 1-8 0Z'
+    shadow = 'M6 39a18 3 0 1 1 36 0a18 3 0 1 1-36 0Z'
+    def path(d):
+        return f'<path d="{d}" fill="#1450C8" fill-rule="evenodd" opacity="{paint}"/>'
+    mark = '<circle cx="24" cy="24" r="4" fill="#FFFFFF"/>'
+    def compose(face):
+        return mark + face if subject_first else face + mark
+    separate = svg(path(shadow) + compose(path(plate + hole)))
+    joined = svg(compose(path(plate + hole + shadow)))
+    assert check_icons.render(separate.decode(), 256) == check_icons.render(joined.decode(), 256)
+    for data in (joined, separate):
+        files = {'demo.svg': data, 'demo.16.svg': svg(OBJECT), 'demo.24.svg': svg(OBJECT)}
+        artist = check_icons.check_family('demo', lambda key, files=files: files[key].decode(), app=True)
+        engine = list(validate.family('apps', 'demo', files, SPEC, LOOKUP))
+        for errors in (artist, engine):
+            assert any('demo.svg' in error and 'app tile' in error for error in errors), errors
