@@ -1,11 +1,14 @@
 """Render approved 32-grid drawings to little-endian Xcursor files."""
 import hashlib
 import io
-import json
 import struct
 import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import NamedTuple
 
+import palette
+import svg_profile
 from PIL import Image, __version__
 
 IMAGE = 0xfffd0002
@@ -45,8 +48,9 @@ class FrameCache:
                         + subprocess.check_output(['rsvg-convert', '--version']))
 
 
-def render(frame, size, cache):
-    source = frame.read_bytes()
+def render(frame, size, cache, *, source=None):
+    if source is None:
+        source = frame.read_bytes()
     if cache:
         digest = hashlib.sha256(cache.version + source).digest()
         path = cache.folder / f'{digest.hex()}-{size}'
@@ -73,27 +77,96 @@ def scale(value, size, pixel_centre):
     return (value * size + 16) // 32
 
 
-def encode(src, drawing, hotspot, cache=None, pixel_centre=False):
-    if len(hotspot) != 2 or any(type(c) is not int or not 0 <= c < 32 for c in hotspot):
-        raise ValueError(f'{drawing}: invalid hotspot')
-    folder = src / drawing
-    frames = [src / f'{drawing}.svg']
-    delays = [0]
-    if folder.is_dir():
-        frames = sorted(folder.glob('*.svg'))
-        delays = json.loads((folder / 'frames.json').read_bytes())['delays_ms']
-        if (len(frames) < 2 or len(frames) != len(delays)
-                or any(type(d) is not int or not 0 < d <= 0xffffffff for d in delays)
-                or any(p.name != f'{i:02}.svg' for i, p in enumerate(frames))):
-            raise ValueError(f'{folder}: invalid animation frames or delays')
-    count = len(SIZES) * len(frames)
+# Standalone cursor paints in the two original designs at a6fab0c. New paints use palette roles.
+LITERALS = """000000 0088FF 00D9FF 1048EE 133568 508EFF C5E7FF D9EFFF E02020 FFF FFFFFF
+0084F8 02AF79 181039 21113F 2DB84D 4429D4 56ECFF 63F7D4 848AFF C31C94 FD84EE FF315D FF9107 FF9B45 FFF574"""
+
+
+class Frame(NamedTuple):
+    path: Path
+    source: bytes
+    delay: int
+
+
+class Drawing(NamedTuple):
+    hotspot: tuple
+    centre: bool
+    frames: tuple
+
+    def position(self, size):
+        result = tuple(scale(v, size, self.centre) for v in self.hotspot)
+        if not all(0 <= v < size for v in result):
+            raise ValueError(f'{self.frames[0].path}: hotspot outside {size}px')
+        return result
+
+
+def resolve_frame(path, spec, paints):
+    source = path.read_bytes()
+    if spec is None:  # Historical subset archives predate the palette and pinned profile.
+        return source
+    try:
+        text = source.decode()
+        svg_profile.validate_svg(text, spec, literal_colours=True, paints=paints)
+        root = ET.fromstring(text)
+        if (root.get('viewBox'), root.get('width'), root.get('height')) != ('0 0 32 32', '32', '32'):
+            raise ValueError('expected a 32 by 32 cursor')
+        return palette.transform(source, paints, tokens=spec['tokens'])
+    except ValueError as error:
+        raise ValueError(f'{path}: {error}') from error
+
+
+def load_drawings(src, keys, spec, roles, *, historical=False):
+    """Read one validated snapshot shared by previews and the Xcursor encoder."""
+    paints = palette.theme_lookup(roles=roles)
+    colours = LITERALS.split()
+    if historical:
+        # Earlier Mac and Windows busy cursors in releases 2026.12.13.6 and .7.
+        colours += ['0B5FD9', '1F7AE0', '2F48C0', '5A3FD0', '7FC4F8', '8FA0F5', 'A99BF5', 'B9E0FC', 'C9D3DE']
+    paints.update({f'#{colour}': f'#{colour}' for colour in colours})
+    paints['white'] = '#FFFFFF'
+    info = palette.read(src / 'hotspots.json')
+    if not isinstance(info, dict) or info.get('grid') != 32 or not isinstance(info.get('hotspots'), dict):
+        raise ValueError(f'{src}: expected a 32-grid hotspot map')
+    hotspots = info['hotspots']
+    if keys != hotspots.keys():
+        raise ValueError(f'{src}: hotspot map mismatch: {sorted(keys ^ hotspots.keys())}')
+    centres = info.get('pixel_centres', [])
+    if not isinstance(centres, list) or any(not isinstance(k, str) or k not in keys for k in centres):
+        raise ValueError(f'{src}: invalid pixel_centres {centres!r}')
+    result = {}
+    for key in sorted(keys):
+        point = hotspots[key]
+        if not isinstance(point, list) or len(point) != 2 or any(type(c) is not int or not 0 <= c < 32 for c in point):
+            raise ValueError(f'{key}: invalid hotspot')
+        folder = src / key
+        files = [src / f'{key}.svg']
+        delays = [0]
+        if folder.is_dir():
+            files = sorted(folder.glob('*.svg'))
+            try:
+                meta = palette.read(folder / 'frames.json')
+            except ValueError as error:
+                raise ValueError(f'{folder}: {error}') from error
+            delays = meta.get('delays_ms') if isinstance(meta, dict) else None
+            if (not isinstance(delays, list) or len(files) < 2 or len(files) != len(delays)
+                    or any(type(d) is not int or not 0 < d <= 0xffffffff for d in delays)
+                    or any(p.name != f'{i:02}.svg' for i, p in enumerate(files))):
+                raise ValueError(f'{folder}: invalid animation frames or delays')
+        frames = tuple(Frame(path, resolve_frame(path, spec, paints), delay)
+                       for path, delay in zip(files, delays, strict=True))
+        result[key] = Drawing(tuple(point), key in centres, frames)
+    return result
+
+
+def encode(drawing, cache=None):
+    count = len(SIZES) * len(drawing.frames)
     table = bytearray(struct.pack('<4sIII', b'Xcur', 16, 65536, count))
     chunks = bytearray()
     for size in SIZES:
-        x, y = (scale(v, size, pixel_centre) for v in hotspot)
-        for frame, delay in zip(frames, delays):
-            pixels = render(frame, size, cache)
+        x, y = drawing.position(size)
+        for frame in drawing.frames:
+            pixels = render(frame.path, size, cache, source=frame.source)
             table.extend(struct.pack('<III', IMAGE, size, 16 + 12*count + len(chunks)))
-            chunks.extend(struct.pack('<9I', 36, IMAGE, size, 1, size, size, x, y, delay))
+            chunks.extend(struct.pack('<9I', 36, IMAGE, size, 1, size, size, x, y, frame.delay))
             chunks.extend(pixels)
     return bytes(table + chunks)

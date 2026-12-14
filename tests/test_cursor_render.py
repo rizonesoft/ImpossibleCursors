@@ -1,0 +1,181 @@
+"""Read back the cursor CLI's exports and compare with independent Xcursor pixels."""
+import hashlib
+import json
+import shutil
+import struct
+import sys
+
+import pytest
+from gitfixtures import REPO, run_tree
+from PIL import Image
+from test_os_pack import small as pack_fixture
+
+small = pack_fixture
+SIZES = (24, 32, 48, 64, 96)
+
+
+def cli(root, *args, error=None, env=None):
+    code, out, err = run_tree([sys.executable, 'tools/render.py', '--kind', 'cursor', *args],
+                              cwd=root, timeout=90, env=env)
+    if error:
+        assert code and error in err and 'Traceback' not in err, (out, err)
+    else:
+        assert not code, (out, err)
+    return out
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def tree(path):
+    return {str(p.relative_to(path)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in path.rglob('*') if p.is_file()}
+
+
+def drawing(colour):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">'
+            f'<rect width="32" height="32" fill="{colour}"/></svg>')
+
+
+def test_pack_preview_palette(small):
+    import pack
+
+    source = small / 'cursors/extra/src'
+    target = small / 'build/cursors/extra'
+    path = small / 'palette.json'
+    roles = read(REPO / 'palette.json')
+    for i, colour in enumerate(('palette:logo.blue.mid', '#FFFFFF')):
+        (source / f'wait/{i:02}.svg').write_text(drawing(colour))
+    for colour in ('#1455DD', '#229944'):
+        roles['roles']['logo.blue.mid']['light'] = colour
+        path.write_text(json.dumps(roles))
+        cli(small, '--theme', 'extra')
+        pack.pack(small, True)
+        data = (small / 'cursors/extra/xcursor/wait').read_bytes()
+        for group, size in enumerate(SIZES):
+            folder = target / str(size)
+            entry = read(folder / 'frames.json')['wait']
+            assert entry['hotspot'] == [(2 * size + 16) // 32] * 2
+            assert [frame['delay_ms'] for frame in entry['frames']] == [40, 70]
+            for index, frame in enumerate(entry['frames']):
+                pos = struct.unpack_from('<I', data, 24 + 12*(group*2+index))[0]
+                with Image.open(folder / frame['file']) as image:
+                    assert image.size == (size, size)
+                    rgb = bytes.fromhex(colour[1:] if not index else 'FFFFFF')
+                    assert image.convert('RGB').tobytes() == rgb * size**2
+                    assert data[pos+36:pos+36+4*size**2] == (rgb[::-1] + b'\xff') * size**2
+        pack.pack(small)
+    assert '0 PNGs rendered' in cli(small, '--theme', 'extra')
+
+
+def test_refusals_and_recovery(small):
+    import pack
+
+    src = small / 'cursors/extra/src'
+    target = small / 'build/cursors/extra'
+    sibling = target.parent / 'mac'
+    sibling.mkdir(parents=True)
+    (sibling / 'other').write_bytes(b'sibling')
+    target.symlink_to(sibling)
+    cli(small, '--theme', 'extra', error='unsafe')
+    assert (sibling / 'other').read_bytes() == b'sibling'
+    target.unlink()
+    target.mkdir()
+    (target / 'unrelated').write_bytes(b'keep')
+    cli(small, '--theme', 'extra', error='unowned')
+    assert (target / 'unrelated').read_bytes() == b'keep'
+    (target / 'unrelated').unlink()
+    cli(small, '--theme', 'extra')
+    before = tree(target.parent)
+    icons = tree(small / 'icons')
+    for args, message in [((), 'theme'), (('--theme', 'linux'), 'linux'), (('--theme', 'absent'), 'absent'),
+                          (('--theme', 'extra', '--out', 'build/other'), '--out'),
+                          (('--theme', 'extra', '--adopt-preview'), '--adopt-preview')]:
+        cli(small, *args, error=message)
+    assert not (small / 'build/other').exists()
+    assert tree(small / 'icons') == icons
+    info = read(src / 'hotspots.json')
+    for file, invalid, message in [
+        ('hotspots.json', json.dumps({**info, 'hotspots': {k: v for k, v in info['hotspots'].items() if k != 'wait'}}), 'wait'),
+        ('hotspots.json', json.dumps({**info, 'hotspots': dict(info['hotspots'], wait=[True, 1])}), 'wait'),
+        ('hotspots.json', json.dumps({**info, 'hotspots': dict(info['hotspots'], wait=[0, 32])}), 'wait'),
+        ('wait/frames.json', '{"delays_ms":[1]}', 'wait'),
+        ('wait/frames.json', '{"delays_ms":[1,false]}', 'wait'),
+        ('wait/frames.json', '{"delays_ms":[1,0]}', 'wait'),
+        ('wait/01.svg', drawing('palette:missing.role'), 'missing.role'),
+        ('wait/01.svg', drawing('#0B5FD9'), '0B5FD9'),
+        ('wait/01.svg', drawing('#FFF').replace('rect', 'foreignObject'), 'foreignObject'),
+        ('wait/01.svg', drawing('#FFF').replace('32 32', '48 48'), '32'),
+    ]:
+        p = src / file
+        saved = p.read_bytes()
+        p.write_text(invalid)
+        cli(small, '--theme', 'extra', error=message)
+        with pytest.raises(ValueError) as caught:
+            pack.pack(small, True)
+        assert message in str(caught.value)
+        p.write_bytes(saved)
+        assert tree(target.parent) == before
+    last = src / 'wait/01.svg'
+    last.rename(src / 'wait/03.svg')
+    cli(small, '--theme', 'extra', error='wait')
+    (src / 'wait/03.svg').rename(last)
+    (src / 'wait/00.svg').write_text(drawing('#FFF'))
+    last.write_text(drawing('none'))
+    cli(small, '--theme', 'extra', error='blank')
+    assert tree(target.parent) == before
+    last.write_text(drawing('#000000'))
+    (target / '24/arrow.png').unlink()
+    (target / '24/arrow.png').symlink_to(sibling / 'other')
+    cli(small, '--theme', 'extra', error='unsafe')
+    assert (sibling / 'other').read_bytes() == b'sibling'
+
+
+@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+def test_native_frames(tmp_path, theme):
+    for folder in ('contract', 'tools', 'cursors'):
+        shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
+    for path in ('palette.json', 'LICENSE'):
+        shutil.copy(REPO / path, tmp_path)
+    cli(tmp_path, '--theme', theme)
+    target = tmp_path / 'build/cursors' / theme
+    aliases = {v: k for k, v in read(tmp_path / 'cursors/names.json').items()}
+    tables = {size: read(target / str(size) / 'frames.json') for size in SIZES}
+    for table in tables.values():
+        assert table.keys() == aliases.keys()
+    files = set()
+    for name, alias in aliases.items():
+        code, data, _ = run_tree(['git', 'show', f'HEAD:cursors/{theme}/xcursor/{alias}'], cwd=REPO, text=False)
+        assert code == 0
+        count = struct.unpack_from('<I', data, 12)[0]
+        index = 0
+        for size, table in tables.items():
+            for frame in table[name]['frames']:
+                kind, nominal, pos = struct.unpack_from('<III', data, 16 + 12 * index)
+                assert kind == 0xfffd0002 and nominal == size
+                x, y, delay = struct.unpack_from('<III', data, pos + 24)
+                assert table[name]['hotspot'] == [x, y] and frame['delay_ms'] == delay
+                path = target / str(size) / frame['file']
+                assert path not in files and path.parent == target / str(size)
+                files.add(path)
+                with Image.open(path) as image:
+                    assert image.format == 'PNG' and image.size == (size, size)
+                    assert image.convert('RGBA').convert('RGBa').tobytes('raw', 'BGRa') == data[pos+36:pos+36+4*size**2]
+                index += 1
+        assert index == count
+    assert set(target.rglob('*.png')) == files and len(files) == 355
+
+
+def test_icon_destination_reserves_cursor_outputs(tmp_path):
+    import render
+    for name in ('cursors', 'pack', 'build/cursors', 'build/cursor-frames'):
+        with pytest.raises(ValueError, match='unsafe'):
+            render.destination(render.ROOT / name / 'mac', 'light')
+
+
+def test_full_packs_before_cursor_redraw():
+    import release
+    from gitfixtures import git
+    for pin in ('12439c230d897f125441e672658b8debb5a3a9bd', 'b2eefa4be9e224c2787146bf223f05e8518b89e3'):
+        release.verify_archive(pin, git(REPO, 'rev-parse', 'HEAD').strip(), ('cursor', 'default'))

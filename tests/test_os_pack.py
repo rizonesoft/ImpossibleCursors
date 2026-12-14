@@ -133,7 +133,7 @@ def small(tmp_path):
         shutil.copy(ROOT / f'icons/color/{size}/notepad.png', folder)
     hashes = (ROOT / 'icons/color/SOURCES.sha256').read_text().splitlines(keepends=True)
     (root / 'icons/color/SOURCES.sha256').write_text(''.join(line for line in hashes if '/notepad.' in line))
-    for f in ('defaults.json', 'LICENSE', 'cursors/COPYING', 'cursors/arrow'):
+    for f in ('defaults.json', 'palette.json', 'LICENSE', 'cursors/COPYING', 'cursors/arrow'):
         (root / f).parent.mkdir(exist_ok=True)
         shutil.copy(ROOT / f, root / f)
     shutil.copy(ROOT / 'cursors/names.json', root / 'cursors')
@@ -540,7 +540,7 @@ def test_two_cursor_approvals(small, monkeypatch):
 
     def save(reason):
         git(small, 'add', 'tools/pack_inputs.py', 'contract', 'design', 'icons', 'cursors', 'pack', 'identity',
-            'LICENSE', 'wallpapers', 'defaults.json')
+            'LICENSE', 'wallpapers', 'defaults.json', 'palette.json')
         git(small, 'commit', '-m', reason)
         return git(small, 'rev-parse', 'HEAD').strip()
 

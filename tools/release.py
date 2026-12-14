@@ -44,11 +44,12 @@ def verify_archive(commit, main, required=None):
     subset = commit == last_subset or last_subset in descendants
     before_categories = commit == last_uncategorized or last_uncategorized in descendants
     before_themes = commit == last_without_themes or last_without_themes in descendants
-    extra = [] if subset else ['icons', 'identity', 'contract', 'pack/identity.json',
+    extra = [] if subset else ['icons', 'identity', 'contract', 'palette.json', 'pack/identity.json',
                                'design/apps.json', 'design/system-icons.json']
     with tempfile.TemporaryDirectory() as directory:
         archive = Path(directory) / 'release.tar'
-        git('archive', '--format=tar', f'--output={archive}', commit, 'defaults.json', 'design/wallpapers.json', 'wallpapers',
+        git('archive', '--format=tar', f'--output={archive}', commit, 'defaults.json', 'design/wallpapers.json',
+                      'wallpapers',
                       'cursors', 'pack/manifest.json', 'LICENSE', *extra)
         with tarfile.open(archive) as files:
             if any(not (entry.isfile() or entry.isdir()) for entry in files):

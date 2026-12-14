@@ -9,9 +9,10 @@ import tempfile
 from pathlib import Path
 
 import pack_inputs
+import palette
 from icon_quality import hashes
 from PIL import Image
-from xcursor import FrameCache, encode, validate_os
+from xcursor import FrameCache, encode, load_drawings, validate_os
 
 import contract
 
@@ -218,6 +219,14 @@ def cursor_sources(src, drawings):
         raise ValueError(f'{src}: cursor source inventory mismatch: {sorted(mismatch)}')
 
 
+def theme_drawings(root, theme, names, spec, *, historical=False):
+    src = root / 'cursors' / theme / 'src'
+    keys = set(names.values())
+    cursor_sources(src, keys)
+    roles = {} if spec is None else palette.read(root / 'palette.json')['roles']
+    return load_drawings(src, keys, spec, roles, historical=historical)
+
+
 def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, before_categories=False, status=None,
             before_themes=False, archive_aliases=None):
     # Match git archive release verification before following any input path.
@@ -229,6 +238,7 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
         if (root / file).is_symlink():
             raise ValueError(f'{file}: linked pack path')
     assets = []
+    spec = None
     if not subset:
         try:
             spec, pin = snapshot if snapshot is not None else contract.load(root)
@@ -236,7 +246,6 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
             raise ValueError(str(error)) from error
         assets.extend(inventory(root, spec['sizes'], errors, before_categories=before_categories, status=status))
     defaults = read(root / 'defaults.json')
-    cursors = root / 'cursors'
     names, registered = cursor_catalogue(root, before_themes=before_themes, archive_aliases=archive_aliases)
     catalogue = read(root / 'design/wallpapers.json')
     pairs = catalogue['pairs']
@@ -277,16 +286,8 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
         status = 'hand-authored'
         themes.append({'name': theme, 'folder': folder, 'status': status, 'licence': entry['licence']})
         if drawn:
-            src = cursors / theme / 'src'
-            cursor_sources(src, set(names.values()))
-            info = read(src / 'hotspots.json')
-            if info['grid'] != 32 or set(info['hotspots']) != set(names.values()):
-                raise ValueError(f'{src}: incomplete hotspot map')
-            centres = set(info.get('pixel_centres', []))
-            if not centres <= info['hotspots'].keys():
-                raise ValueError(f'{src}: unknown pixel-centred drawing')
-            images = {d: encode(src, d, info['hotspots'][d], cache, d in centres)
-                      for d in sorted(set(names.values()))}
+            drawings = theme_drawings(root, theme, names, spec, historical=before_themes)
+            images = {key: encode(drawing, cache) for key, drawing in drawings.items()}
         for alias, drawing in sorted(names.items()):
             path = root / folder / alias
             data = images[drawing] if drawn else path.read_bytes()

@@ -1,30 +1,31 @@
-"""Render Brand icon families and their two-base SHA-256 inventory."""
+"""Render Brand icons or native cursor previews with per-frame metadata."""
 import argparse
-from collections import Counter
-from contextlib import contextmanager
 import errno
 import fcntl
-from hashlib import file_digest, sha256
 import io
-from itertools import chain
 import json
 import os
-from pathlib import Path
 import re
-import shutil
 import select
+import shutil
 import signal
 import stat
 import subprocess
 import sys
 import tempfile
+from collections import Counter
+from contextlib import contextmanager
+from hashlib import file_digest, sha256
+from itertools import chain
+from pathlib import Path
 
-from PIL import Image
-import contract
 import palette
 import svg_profile
 from check_icons import NAME
-from reconcile import rename_atomic, RENAME_EXCHANGE, RENAME_NOREPLACE
+from PIL import Image
+
+import contract
+from reconcile import RENAME_EXCHANGE, RENAME_NOREPLACE, rename_atomic
 
 ROOT = Path(__file__).resolve().parents[1]
 CANONICAL = ROOT / 'icons/color'
@@ -58,6 +59,8 @@ def destination(path, theme):
     reserved = (*contract.folders(ROOT), contract.old_folder(ROOT), ROOT / 'build/contract.lock')
     if any(path.is_relative_to(folder) for folder in reserved):
         raise ValueError(f'unsafe contract output directory: {path}')
+    if any(path.is_relative_to(ROOT / item) for item in ('cursors', 'pack', 'build/cursors', 'build/cursor-frames')):
+        raise ValueError(f'unsafe cursor or pack output directory: {path}')
     if path == CANONICAL:
         if theme != 'light':
             raise ValueError('use a separate --out directory for non-light output')
@@ -82,6 +85,7 @@ def supervised(command, source, timeout, *, env=None):
             if 'leader' not in locals() or leader:
                 os.close(parent)
         if leader == 0:
+            outcome = b'failed'
             try:
                 os.setsid()
                 child = subprocess.Popen(command, stdin=stream, stdout=output, env=env)
@@ -91,14 +95,16 @@ def supervised(command, source, timeout, *, env=None):
                 poll.register(done, select.POLLIN)
                 if (done, select.POLLIN) not in poll.poll(int(timeout * 1000)):
                     os.killpg(os.getpid(), signal.SIGKILL)
-                os.write(result.fileno(), b'ok' if child.wait() == 0 else b'failed')
-            except BaseException:
-                os.write(result.fileno(), b'failed')
+                if child.wait() == 0:
+                    outcome = b'ok'
             finally:
                 # The supervisor is in the group too. Send the exit result first.
-                if os.getpgrp() == os.getpid():
-                    os.killpg(os.getpid(), signal.SIGKILL)
-                os._exit(1)
+                try:
+                    os.write(result.fileno(), outcome)
+                finally:
+                    if os.getpgrp() == os.getpid():
+                        os.killpg(os.getpid(), signal.SIGKILL)
+                    os._exit(1)
         try:
             _, status = os.waitpid(leader, 0)
         except BaseException:
@@ -616,10 +622,104 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                 print(f'render: cleanup needed at {stage.resolve()}: {exc}', file=sys.stderr)
 
 
+def cursor_inputs(theme):
+    import pack
+
+    # Refuse links before opening any catalogue, source or palette member.
+    checked(ROOT / 'build/contract.lock')
+    snapshot(checked(ROOT / 'cursors'))
+    for name in ('LICENSE', 'palette.json'):
+        checked(ROOT / name)
+    names, registered = pack.cursor_catalogue(ROOT)
+    if theme not in registered or registered[theme]['source'] != 'hand-authored':
+        raise ValueError(f'expected a registered drawn cursor theme, got {theme!r}')
+    spec, _ = contract.load(ROOT)
+    return pack.theme_drawings(ROOT, theme, names, spec)
+
+
+def cursor_previous(selected, out, before):
+    if not out.exists() or len(before) == 1:
+        return {}, {}
+    try:
+        listing = output_bytes(out / LIST)
+        if os.getxattr(out, PREVIEW_MARK) != preview_digest(out, selected, listing):
+            raise ValueError('inventory ownership changed')
+        inventory = json.loads(listing)
+        files = inventory['files']
+        expected = {Path('.'), Path(LIST)}
+        previous = {}
+        for name, checksum in files.items():
+            if not re.fullmatch(r'(24|32|48|64|96)/(?:[A-Za-z0-9_-]+(?:\.[0-9]+)?\.png|frames\.json)', name):
+                raise ValueError(f'invalid cursor output {name}')
+            path = Path(name)
+            expected.update((path.parent, path))
+            data = output_bytes(out / path)
+            if digest(data) != checksum:
+                raise ValueError(f'modified cursor output {name}')
+            previous[name] = data
+        if before.keys() != expected:
+            raise ValueError('unexpected cursor preview entry')
+        return previous, inventory['inputs']
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f'unowned cursor preview {selected}: {error}') from error
+
+
+def render_cursors(theme, executable):
+    from xcursor import SIZES as sizes
+
+    with render_lock():
+        drawings = cursor_inputs(theme)
+        selected = checked(ROOT / 'build/cursors' / theme)
+        with anchored(selected) as out:
+            before = snapshot(out)
+            previous, inputs = cursor_previous(selected, out, before)
+            renderer = renderer_key(executable)
+            binary = digest(Path(executable).read_bytes())
+
+            def verify():
+                if (renderer_key(executable) != renderer or digest(Path(executable).read_bytes()) != binary
+                        or cursor_inputs(theme) != drawings):
+                    raise ValueError('cursor input changed during rendering, retry')
+
+            outputs, current = {}, {}
+            rendered = 0
+            for size in sizes:
+                metadata = {}
+                for key, drawing in drawings.items():
+                    frames = []
+                    for index, frame in enumerate(drawing.frames):
+                        suffix = f'.{index:02}' if len(drawing.frames) > 1 else ''
+                        filename = f'{key}{suffix}.png'
+                        path = f'{size}/{filename}'
+                        current[path] = [renderer, digest(frame.source)]
+                        if renderer and path in previous and inputs.get(path) == current[path]:
+                            png = previous[path]
+                        else:
+                            png = convert(executable, frame.source, size)
+                            with Image.open(io.BytesIO(png)) as image:
+                                if not image.convert('RGBA').getbbox():
+                                    raise ValueError(f'{frame.path}: blank at {size}px')
+                            rendered += 1
+                        outputs[path] = png
+                        frames.append({'file': filename, 'delay_ms': frame.delay})
+                    metadata[key] = {'hotspot': drawing.position(size), 'frames': frames}
+                outputs[f'{size}/frames.json'] = (json.dumps(metadata, indent=2, sort_keys=True) + '\n').encode()
+            hashes = {p: digest(data) for p, data in outputs.items()}
+            listing = (json.dumps({'inputs': current, 'files': hashes}, sort_keys=True) + '\n').encode()
+            if outputs != previous or current != inputs:
+                publish(selected, out, before, previous.keys() - outputs.keys(), outputs, listing, verify, set(outputs))
+            else:
+                verify()
+                if snapshot(out) != before:
+                    raise ValueError('cursor output changed during rendering')
+            print(f'{len(drawings)} cursor drawings, {rendered} PNGs rendered')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--out', type=Path, default=CANONICAL)
-    parser.add_argument('--theme', choices=('light', 'dark', 'contrast'), default='light')
+    parser.add_argument('--kind', choices=('icon', 'cursor'), default='icon')
+    parser.add_argument('--out', type=Path)
+    parser.add_argument('--theme', help='icon colour scheme or registered drawn cursor theme')
     parser.add_argument('--adopt-preview', action='store_true',
                         help='take ownership of a verified legacy --out inventory before updating it')
     args = parser.parse_args()
@@ -627,6 +727,19 @@ def main():
         executable = shutil.which('rsvg-convert')
         if not executable:
             raise ValueError('rsvg-convert missing. Install with sudo apt install librsvg2-bin')
+        if args.kind == 'cursor':
+            if not args.theme:
+                raise ValueError('--kind cursor requires --theme')
+            if args.out is not None or args.adopt_preview:
+                raise ValueError('--out and --adopt-preview are only for icons')
+            render_cursors(args.theme, executable)
+            return 0
+        if args.theme is None:
+            args.theme = 'light'
+        if args.theme not in ('light', 'dark', 'contrast'):
+            raise ValueError(f'unknown icon theme {args.theme!r}')
+        if args.out is None:
+            args.out = CANONICAL
         if args.adopt_preview and ROOT / args.out == CANONICAL:
             raise ValueError('--adopt-preview requires a separate --out directory')
         render(args.out, args.theme, executable, args.adopt_preview)
