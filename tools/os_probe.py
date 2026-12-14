@@ -412,6 +412,22 @@ SDK_RULE = REVIEWED_RULE.replace("git pull --rebase origin main",
 MAX_PROMPT = 1024 * 1024
 
 
+# The three reviewed fleet prompts and the SDK template. Preserve the order
+# and wording of surrounding instructions, independent of blank lines.
+PROMPT_CONTEXTS = {
+    "07f7860c7adf2f4181c67aeb6c1979152e5b03ea89606bdca624a7bf092b63dd",  # Browser
+    "74099ef72ce99e23a1159a03da0b0ff531e07331763cb812b31e962ade646c4b",  # Heliograph
+    "ad6e01d908c9e96e5bee25419cc19a566c7e9e919ff8950ee5ee6e60d14d2b25",  # SDK
+    "ed5205dba950194cd4e643ad0f2a53d2cbb00a321d6c1d88bf23e0383324926a",  # SDK template
+    "ae40c1266880f9bffbfaab4f3296a15efa96651b72a6fcfe7c0510e8cce93cfc",  # SDK scaffold without a plan preamble
+}
+
+
+def generator_identity(source):
+    """Compare parsed code without comments, line numbers or quote style."""
+    return hashlib.sha256(ast.unparse(ast.parse(source)).encode()).hexdigest()
+
+
 def pull_rule(text):
     """The reviewed invitation must be an operative top-level Markdown list item."""
     from markdown_it import MarkdownIt
@@ -422,22 +438,33 @@ def pull_rule(text):
         raise ValueError("expected exactly one pull rule")
     i, line = candidates[0]
     tokens = MarkdownIt("commonmark").parse(text)
-    # Keep one authoritative paragraph. Additional references need inspection
-    # regardless of their verbs, except for standalone asset credits.
-    topic = re.compile(r"\b(?:brand|pull[\s-]*requests?|prs?|offers?|proposals?|invitations?|submissions?)\b")
-    assets = (r"(?:(?:only|the|these|all|our|app|system|application|default|desktop|program) )*"
-              r"(?:icons?|artwork|art|wallpapers?|cursors?|banners?|logos?|assets?)")
+    # A withdrawal can refer indirectly to any earlier instruction. Check
+    # the complete context instead of inferring consent from keywords.
+    asset = (r"(?:(?:only|the|these|all|our|app|system|application|default|desktop|program) )*"
+             r"(?:icons?|artwork|art|wallpapers?|cursors?|banners?|logos?|assets?)")
+    assets = rf"{asset}(?:(?:, (?:and )?| and | & ){asset})*"
     author = r"(?:impossible )?brand"
     credit = re.compile(rf"(?:{assets} (?:(?:are |is )?(?:supplied |provided |drawn |designed )?by |from )"
                         rf"{author}|{author} (?:supplies|provides|designed|drew) {assets})[.!]?")
+    credits = set()
     for token in tokens:
-        if token.type != "inline" or token.map == [i, i + 1]:
+        if token.type != "inline" or not token.map or token.map[0] == i:
             continue
-        visible = "".join(" " if child.type in ("softbreak", "hardbreak") else child.content
-                          for child in token.children)
-        paragraph = " ".join(visible.casefold().split())
-        if topic.search(paragraph) and not credit.fullmatch(paragraph):
-            raise ValueError("additional pull policy requires inspection")
+        if all(c.type in ("text", "strong_open", "strong_close", "em_open", "em_close")
+               for c in token.children):
+            visible = "".join(child.content for child in token.children).casefold()
+            if credit.fullmatch(" ".join(visible.split())):
+                credits.update(range(*token.map))
+    context = ["PULLS" if n == i else raw.strip() for n, raw in enumerate(text.splitlines())
+               if raw.strip() and n not in credits]
+    if hashlib.sha256("\n".join(context).encode()).hexdigest() not in PROMPT_CONTEXTS:
+        # A short scaffold may just have a title and a closing marker.
+        if context and context[0].casefold() in ("# run", "# new", "# fixture", "# unattended run"):
+            context.pop(0)
+        if context and context[-1] in ("- End", "- Keep this too."):
+            context.pop()
+        if context != ["PULLS"] and hashlib.sha256("\n".join(context).encode()).hexdigest() not in PROMPT_CONTEXTS:
+            raise ValueError("unverified surrounding instructions require inspection")
     if not any(t.type == "inline" and t.level == 3 and t.map == [i, i + 1]
                and t.content == line[2:] and tokens[n-2].type == "list_item_open"
                for n, t in enumerate(tokens)):
@@ -478,8 +505,8 @@ def sdk_pulls(source):
     if not segment or source.count(segment) != 1:
         raise ValueError("ambiguous SDK prompt assignment")
     canonical = source.replace(segment, "PULLS = " + repr(original), 1)
-    if hashlib.sha256(canonical.encode()).hexdigest() != (
-            "ccc198693e0c8dc4869d098358738c452106d52a28ec7367a9ef02853f5fe7b8"):
+    if generator_identity(canonical) != (
+            "0e0bec7d18b6deb9c6b836ac77684925524f30a0bf53d7ee991df9d606358e5d"):
         raise ValueError("unverified SDK generator, inspect and test new_app.py --kits")
     return assignment.value.lineno, literal
 

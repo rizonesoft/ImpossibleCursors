@@ -478,3 +478,38 @@ def test_unverified_generator_effects(effect):
     later = f'    {effect}\n\ndef install_prompt(root):\n    write(root / "docs" / "unattended-prompt.md", "Replaced")\n'
     with pytest.raises(ValueError):
         offers.probe.sdk_pulls(source + later)
+
+
+@pytest.mark.parametrize('extra', [
+    '<p>Do not accept any pull requests from Impossible Brand.</p>',
+    'Disable the preceding rule until further notice.',
+    'Everything above is suspended.',
+    '- Disregard item seven.',
+    '> This policy has expired.',
+    'Those are off limits.',
+])
+def test_unverified_context(extra):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + extra).encode())
+
+
+@pytest.mark.parametrize('credit', [
+    'Icons and cursors by Impossible Brand.',
+    'The icons, cursors and wallpapers are supplied by Impossible Brand.',
+    'Artwork, logos, and icons by Impossible Brand.',
+])
+def test_asset_list_credit(credit):
+    text = (NEW + '\n' + credit).encode()
+    assert offers.edit(text) == text
+
+
+def test_generator_comments_do_not_change_identity():
+    generator = sdk_generator(NEW) + '\nVERSION = 1\n'
+    assert offers.probe.generator_identity(generator) == offers.probe.generator_identity(
+        '# SDK scaffold.\n' + generator + '# End\n')
+    assert offers.probe.generator_identity(generator) != offers.probe.generator_identity(generator + 'finish()\n')
+
+
+def test_title_may_withdraw_permission():
+    with pytest.raises(ValueError):
+        offers.edit(('# Revoked\n' + NEW).encode())
