@@ -621,3 +621,26 @@ def test_art_sources_and_tool_steps(note):
 def test_art_directive_is_not_a_credit(note):
     with pytest.raises(ValueError):
         offers.edit((NEW + '\n' + note).encode())
+
+
+@pytest.mark.parametrize('decision', ['All incoming work is on hold', 'External work must wait',
+                                      'All outside contributions are frozen', 'Pause imports'])
+@pytest.mark.parametrize('reason', ['until the build passes.', 'for testing.', 'while running CMake.'])
+def test_decision_with_build_reason(decision, reason):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\n' + decision + ' ' + reason).encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Splash screens courtesy of Impossible Brand.',
+    'Startup sequence by Impossible Brand.',
+    'Desktop flourishes were commissioned from Impossible Brand.',
+    'Launch canvas thanks to Impossible Brand.',
+    'Run xcodebuild before packaging.',
+    'Invoke the project generator before compilation.',
+    'Execute pack.sh after configuration.',
+    'Regenerate the solution before archiving.',
+])
+def test_open_credit_subjects_and_project_actions(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text

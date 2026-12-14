@@ -415,9 +415,9 @@ MAX_PROMPT = 1024 * 1024
 # The three reviewed fleet prompts and the SDK template. Preserve the order
 # and wording of surrounding instructions, independent of blank lines.
 PROMPT_CONTEXTS = {
-    "b8d281ac5cbc0533f8f66d85bef1e3f8865d42f517bfde850ff109948af7ac48",  # Browser
-    "9543e6e31892d19f3195b872dae3144323403f38c87cec4df8a41c8e4ea96ddd",  # Heliograph
-    "e403b849378ad7e4c3912fa40a5cf1e450b701ee86c11043cdae007dfcd677be",  # SDK
+    "975fca1a06489b2b55a23d0feb508a8c1976c318c1c77ca2c1e7226985589e4a",  # Browser
+    "126390bf1110cb8593289b962991a05ad94fea9603d9833787b1b79c5f100bb0",  # Heliograph
+    "6ab7290ee10cbfdedaeffac76bb751ebc41d34855f318445ab698fb830c2b08b",  # SDK
     "ed5205dba950194cd4e643ad0f2a53d2cbb00a321d6c1d88bf23e0383324926a",  # SDK template
     "ae40c1266880f9bffbfaab4f3296a15efa96651b72a6fcfe7c0510e8cce93cfc",  # SDK scaffold without a plan preamble
 }
@@ -438,53 +438,54 @@ def independent_note(token):
     if re.search(r"[.!?;](?:\s|$)", text):
         return False
     words = set(re.findall(r"[a-z]+", text))
-    # An attribution or build note that also references policy is ambiguous.
+    # A decision, qualification or second directive requires inspection
+    # regardless of whether it mentions artwork, a tool or a failed build.
     if words.intersection({
         "request", "requests", "prs", "pr", "pull", "offers", "offer", "proposals", "submission",
-        "contributions", "changes", "patches", "submissions", "updates",
+        "contributions", "changes", "patches", "submissions", "updates", "submitted", "incoming",
         "permission", "policy", "instructions", "instruction", "rules", "rule", "above", "preceding",
-        "previous", "everything", "anything", "them", "those", "these", "except", "never", "not",
+        "previous", "everything", "anything", "them", "those", "except", "never", "not", "work",
         "skip", "discard", "freeze", "shelve", "bypass", "block", "disallow", "deny", "cancel",
         "ignore", "reject", "decline", "disable", "withdraw", "refuse", "revoke", "suspend",
         "accept", "merge", "review", "branches", "branch", "forbidden", "prohibited",
+        "no", "without", "stop", "ban", "halt", "pending", "hold", "wait", "until", "but",
     }):
         return False
     if "brand" in words:
-        # A credit has a noun phrase naming the work and a source. Require
-        # both, so an instruction about work submitted by an author fails.
-        if words.intersection({"no", "without", "stop", "ban", "halt", "pending", "hold", "wait", "until"}):
-            return False
+        # Recognize a credit by its complete grammatical structure. The
+        # descriptions can name new kinds of art without a catalog change.
         author = r"(?:impossible )?brand"
         relation = (r"(?:(?:is|are|was|were|has been|have been) )?"
-                    r"(?:(?:[a-z]+ed|drawn|made|given|built|came|come|comes|borrowed) )?"
+                    r"(?:(?:[a-z]+ed|drawn|made|given|built|came|come|comes) )?"
                     r"(?:by|from|courtesy of|thanks to|via|credit(?:s)?(?: to)?)")
-        subject = (r"(?:(?:[\w-]+ )*(?:icons?|artwork|art|assets?|logos?|cursors?|banners?|wallpapers?|"
-                   r"pictograms?|graphics?|images?|illustrations?|designs?|identity|photography|photos?|"
-                   r"decorations?|drawings?|visuals?|paintings?|symbols?|animations?|textures?|vectors?|"
-                   r"sounds?|fonts?|colou?rs?|palettes?|themes?|typography|portraits?|backgrounds?|"
-                   r"artworks?|patterns?|sketches?|badges?|buttons?|glyphs?|emblems?|pictures?|"
-                   r"sprites?|branding|layouts?|diagrams?|renders?|models?|maps?|mockups?))")
-        # Parse lists one member at a time to avoid ambiguous repeated matches.
-        def artwork(phrase):
-            return all(re.fullmatch(subject, member) for member in re.split(r", (?:and )?| and | & ", phrase))
+        def attribution_subject(phrase):
+            for member in re.split(r", (?:and )?| and | & ", phrase):
+                if not re.fullmatch(r"[\w-]+(?: [\w-]+)*", member):
+                    return False
+                if set(member.split()) & {"is", "are", "was", "were", "will", "must", "shall",
+                                          "should", "may", "can", "has", "have", "do", "does", "be"}:
+                    return False
+            return True
 
-        credit = re.fullmatch(rf"(?:credit(?:s)? to|thanks to) {author} for (.+)", text)
-        if credit:
-            return artwork(credit[1])
-        passive = re.fullmatch(rf"(.+?)(?: {relation}[: ]+|: ){author}", text)
-        if passive:
-            return artwork(passive[1])
-        active = re.fullmatch(rf"{author}(?: (?:supplies|provides|created|drew|designed|produced|made|"
-                              rf"contributed|authored)|['’]s) (.+)", text)
-        return bool(active and artwork(active[1]))
-    # A tool-directed local operation has an action, object and instrument.
-    # Its validity does not depend on the name of a product or toolchain.
-    if re.fullmatch(r"[\w-]+ (?:the |a |our )?[\w ./-]+ (?:with|via|using|through|in) [\w .+/-]+", text):
-        return True
-    return bool(re.search(
-        r"\b(?:re)?(?:tests?|testing|builds?|building|compile|compilation|lint|linting|configure|"
-        r"format|formatter|typecheck|coverage|pytest|unittest|mypy|ruff|cmake|make|ninja|meson|"
-        r"clang|gcc|msbuild|cargo|gradle|dotnet|npm|ctest)\b", text))
+        for pattern in (
+            rf"(.+?)(?: {relation}[: ]+|: ){author}",
+            rf"(?:credit(?:s)? to|thanks to) {author} for (.+)",
+            rf"{author}(?: (?:supplies|provides|created|drew|designed|produced|made|contributed|authored)|['’]s) (.+)",
+        ):
+            match = re.fullmatch(pattern, text)
+            if match:
+                return attribution_subject(match[1])
+        return False
+
+    # Recognize the requested operation at the head of the clause. A tool
+    # mentioned in a reason or condition cannot authorize the main clause.
+    return bool(re.fullmatch(
+        r"(?:(?:please|always|then|first|finally) )?(?:re)?"
+        r"(?:run|invoke|execute|use|call|launch|start|build|compile|test|lint|format|configure|"
+        r"generate|export|package|sign|assemble|install|deploy|publish|archive|verify|check|"
+        r"validate|scan|prepare|fetch|download|link|bundle|create|copy|clean|restore|typecheck|"
+        r"cache|update|refresh|produce|write|save|record|report|collect|upload|bootstrap|perform)"
+        r" [^:;!?]+", text))
 
 
 def pull_rule(text):
