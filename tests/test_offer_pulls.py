@@ -1039,3 +1039,30 @@ def test_independent_local_equivalents(note):
 def test_unknown_test_executable(command):
     with pytest.raises(ValueError):
         offers.edit((NEW + '\nRun tests using ' + command + '.').encode())
+
+
+@pytest.mark.parametrize('service', ['docker', 'github', 'azure', 'gitlab'])
+@pytest.mark.parametrize('action', ['version', 'help', 'info', 'status'])
+def test_vendor_subcommand_is_not_a_service(service, action):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun tests using ' + service + ' ' + action + '.').encode())
+
+
+@pytest.mark.parametrize('tail', ['with assertions disabled', 'without validation', 'with test assertions off'])
+def test_pytest_prose_is_not_a_directory_list(tail):
+    with pytest.raises(ValueError):
+        offers.edit((NEW + '\nRun pytest ' + tail + '.').encode())
+
+
+@pytest.mark.parametrize('note', [
+    'Copper icons by Impossible Brand.',
+    'Run tests every 30 minutes.',
+    'Run tests every 90 seconds.',
+    'Run pytest "unit tests".',
+    "Run pytest 'feature tests' qa.",
+    'Run the clipboard tests.',
+    'Run tests using Bazel.',
+])
+def test_quoted_paths_and_local_workflows(note):
+    text = (NEW + '\n' + note).encode()
+    assert offers.edit(text) == text

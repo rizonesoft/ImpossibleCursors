@@ -31,6 +31,7 @@ import multiprocessing
 import os
 import re
 import selectors
+import shlex
 import signal
 import subprocess
 import sys
@@ -493,7 +494,7 @@ def independent_note(token):
                     r"colourful|colorful|light|dark|pastel|muted|bright|vibrant|transparent|opaque|"
                     r"watercolou?r|ink|oil|charcoal|pencil|acrylic|digital|vector|pastel|gouache|"
                     r"graphite|tempera|mixed|media|pixel|chalk|paper|wood|glass|metal|steel|"
-                    r"stone|clay|ceramic|fabric|silk|bronze|gold|silver|leather|wax|resin|"
+                    r"copper|brass|aluminium|aluminum|tin|platinum|chrome|iron|nickel|titanium|stone|clay|ceramic|fabric|silk|bronze|gold|silver|leather|wax|resin|"
                     r"hand(?:drawn|painted|crafted|lettered|made|carved|cut|rendered|designed)?|digitally|manually|computer|stained|brushed|painted|drawn|illustrated|"
                     r"rendered|designed|crafted|lettered|made|animated)")
         medium = (r"(?:icons?|art(?:work)?s?|assets?|logos?|cursors?|banners?|wallpapers?|"
@@ -552,7 +553,7 @@ def local_step(clause):
                     "", clause)
     clause = re.sub(r" (?:(?:on )?(?:each |every )?(?:(?:other|first|second|third|fourth|last|"
                     r"two|three|four|five|six|seven|eight|nine|ten|\d+) )?)(?:monday|tuesday|wednesday|thursday|"
-                    r"friday|saturday|sunday|weekday|weekend|day|week|month|quarter|year|fortnight|hour|night)s?$", "", clause)
+                    r"friday|saturday|sunday|weekday|weekend|day|week|month|quarter|year|fortnight|hour|minute|second|night)s?$", "", clause)
     clause = re.sub(r" (?:hourly|daily|nightly|weekly|fortnightly|biweekly|monthly|bimonthly|quarterly|annually|semiannually|yearly|regularly|periodically)$", "", clause)
     clause = re.sub(r" (?:before|after|on|at|during|prior to|following|for) (?:the |a |each |every )?"
                     r"(?:code |peer |pull request |pr )?(?:review|merge|merging|release|packaging|push|commit|build|change|deployment|startup)$",
@@ -561,12 +562,18 @@ def local_step(clause):
     # A leading dash always introduces an option, even before a slash.
     invocation = re.fullmatch(r"(?:run|invoke|execute) (?:python3? -m )?pytest(?: (.+))?", clause)
     if invocation:
-        args = (invocation[1] or "").split()
+        args = shlex.split(invocation[1] or "")
+        # A quoted directory is a single argument. Separate prepositions
+        # introduce prose about the command, not additional pathnames.
+        if any(arg in {"with", "without", "using", "but", "except", "unless", "under",
+                       "instead", "excluding", "skip", "disable", "ignore", "only", "and", "or",
+                       "disabled", "off", "suspended", "blocked", "omitting", "bypassing"} for arg in args):
+            return False
         for arg in args:
             if arg.startswith("-"):
                 if not re.fullmatch(r"-q+|-v+|--quiet|--verbose", arg):
                     return False
-            elif not re.fullmatch(r"[\w.][\w./-]*|/[\w./-]+", arg):
+            elif not re.fullmatch(r"[\w./][\w./ -]*", arg):
                 return False
         return True
     if re.search(r"(?:^|\s)-", clause):
@@ -609,10 +616,11 @@ def local_step(clause):
     tool = (r"(?:pytest|unittest|ctest|jest|vitest|playwright|cypress|mocha|junit|xunit|nunit|"
             r"phpunit|rspec|cargo|go|gradle|maven|mvn|dotnet|msbuild|xcodebuild|xcode|"
             r"cmake|make|ninja|meson|clang|gcc|rustc|npm|pnpm|yarn|tox|nox|ruff|mypy|"
-            r"wix|signtool|jenkins|buildkite|circleci|appveyor|teamcity|travis|"
+            r"wix|signtool|jenkins|buildkite|circleci|appveyor|teamcity|travis|bazel|buck2?|pants|"
+            r"bazelisk|scons|ant|xunit|vstest|testng|karma|qunit|ava|jasmine|cucumber|"
             r"visual studio(?: code)?|inno setup|github actions|android studio|"
-            r"(?:azure|gitlab|github|google|amazon|aws|bitbucket|travis|circle|jenkins|teamcity|"
-            r"apple|microsoft|docker) [\w.+/-]+(?: [\w.+/-]+)?|gnu make|windows sdk|"
+            r"azure devops|azure pipelines|gitlab ci|google cloud build|aws codebuild|"
+            r"bitbucket pipelines|travis ci|circle ci|jenkins pipelines|xcode cloud|gnu make|windows sdk|"
             r"command prompt|docker compose|code signing tools)")
     # Scope qualifiers, instruments and completion conditions to the object.
     # Nothing after an arbitrary action is implicitly a local task.
@@ -637,6 +645,8 @@ def local_step(clause):
             "unit", "integration", "smoke", "functional", "acceptance", "regression", "system", "release",
             "end-to-end", "e2e", "static", "automated", "manual", "fast", "slow", "stress", "performance",
             "accessibility", "internationalization", "localization", "keyboard", "navigation", "color", "contrast",
+            "clipboard", "copy", "paste", "pasteboard", "drag", "drop", "input", "mouse", "touch",
+            "audio", "media", "text", "graphics", "editor", "file", "picker", "window", "layout", "printing",
             "serialization", "deserialization", "serialisation", "deserialisation", "roundtrip", "encoding",
             "decoding", "parser", "parsing", "formatting", "conversion", "migration", "storage", "schema",
             "validation", "authentication", "authorization", "routing", "transport", "protocol", "filesystem",
