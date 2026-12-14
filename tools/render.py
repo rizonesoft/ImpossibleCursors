@@ -453,17 +453,18 @@ def render_locked(out, theme, executable, adopt, *, verify_generation=None):
 
 
 @contextmanager
-def anchored(selected, root=None):
+def anchored(selected, root=None, *, create=True):
     """Walk from the repository root without following links. Pin the parent inode."""
     flags = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
     root = root or ROOT
     fd = os.open(root, flags)
     try:
         for part in selected.parent.relative_to(root).parts:
-            try:
-                os.mkdir(part, dir_fd=fd)
-            except FileExistsError:
-                pass
+            if create:
+                try:
+                    os.mkdir(part, dir_fd=fd)
+                except FileExistsError:
+                    pass
             try:
                 child = os.open(part, flags, dir_fd=fd)
             except OSError as exc:

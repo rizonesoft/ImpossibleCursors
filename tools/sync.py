@@ -31,7 +31,7 @@ def head(root):
 
 def replace(root, name, previous, new):
     path = draft.destination(root, Path(reconcile.checked(name)))
-    with render.anchored(path, root) as target:
+    with render.anchored(path, root, create=False) as target:
         reconcile.publish(target, new, previous)
         render.verify_parent(path, target, root)
 
@@ -40,12 +40,46 @@ def state(raw):
     return None if raw is None else render.digest(raw)
 
 
+def identity(directory):
+    info = directory.stat()
+    return [info.st_dev, info.st_ino]
+
+
+def slot_name(pending, name):
+    return 'brand-retired-' + pending['nonce'] + '-' + render.digest(name.encode())
+
+
+def verify_directories(root, pending):
+    if not pending.get('adjacent'):
+        return
+    for name, digest in pending['paths'].items():
+        path = root / reconcile.checked(name)
+        parent = path.parent
+        expected = pending.get('parents', {}).get(name)
+        leaf = '.' + slot_name(pending, name) if digest is None else name
+        if not parent.is_dir() or parent.resolve() != parent or (expected and identity(parent) != expected):
+            raise ValueError(
+                f'changed directory {parent}: locate {leaf}, return the original directory and retry sync'
+            )
+        if not expected and digest is None and not (parent / leaf).exists():
+            # Early adjacent slots lack a directory identity. Look for a moved
+            # original before treating a missing slot as an unpublished path.
+            moved = next(root.rglob(leaf), None)
+            if moved:
+                raise ValueError(
+                    f'moved recovery file {moved}: return the original directory to {parent} and retry sync'
+                )
+
+
 @contextmanager
 def displaced(root, journal, pending, name):
     # The moved inode is the evidence that this operation removed the file.
     path = draft.destination(root, Path(reconcile.checked(name)))
-    leaf = 'brand-retired-' + pending['nonce'] + '-' + render.digest(name.encode())
-    with render.anchored(path, root) as target:
+    leaf = slot_name(pending, name)
+    with render.anchored(path, root, create=False) as target:
+        expected = pending.get('parents', {}).get(name)
+        if expected and identity(target.parent) != expected:
+            raise ValueError(f'changed recovery directory for .{leaf}')
         slot = target.with_name('.' + leaf) if pending.get('adjacent') else journal.parent / leaf
         yield target, slot
         render.verify_parent(path, target, root)
@@ -60,6 +94,8 @@ def finish(root, journal):
     planned = pending['paths']
     current = head(root)
     ready = journal.with_suffix('.ready')
+    if ready.exists():
+        verify_directories(root, pending)
     if not ready.exists():
         pass  # The index was never locked and checked, or recovery already finished.
     elif not ready.samefile(journal):
@@ -141,6 +177,7 @@ def apply(root, journal, base, changes):
     changes = {name: (old, checkout(root, name, new)) for name, (old, new) in changes.items()}
     pending = {
         'adjacent': True,
+        'parents': {name: identity((root / name).parent) for name in paths},
         'nonce': os.urandom(16).hex(),
         'parent': base,
         'paths': {name: state(new) for name, (_, new) in changes.items()},

@@ -628,3 +628,50 @@ def test_cross_device(tmp_path):
             assert not (root / 'draft.svg').exists() and not git(root, 'status', '--short')
         finally:
             git(app, 'worktree', 'remove', root)
+
+
+@pytest.mark.parametrize('replaced', [False, True])
+@pytest.mark.parametrize('legacy', [False, True])
+def test_renamed_parent(tmp_path, monkeypatch, replaced, legacy):
+    import sync
+
+    root = consumer(tmp_path / 'app', '1' * 40)
+    name = 'art/sub/draft.svg'
+    commit_files(root, {name: 'original'})
+    journal = root / '.git/brand-sync.json'
+    original = root / 'art'
+    moved = root / 'moved'
+
+    def interrupt(*args, **kwargs):
+        raise InterruptedError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sync, 'finish', interrupt)
+        git_call = sync.brand_run.git
+
+        def stop_before_git(repo, *args, **kwargs):
+            if 'commit' in args:
+                raise InterruptedError
+            return git_call(repo, *args, **kwargs)
+
+        patch.setattr(sync.brand_run, 'git', stop_before_git)
+        with pytest.raises(InterruptedError):
+            sync.apply(root, journal, head(root), {name: (b'original', None)})
+    if legacy:
+        record = json.loads(journal.read_bytes())
+        record.pop('parents', None)
+        journal.write_text(json.dumps(record))
+    original.rename(moved)
+    (slot,) = (moved / 'sub').glob('.brand-retired-*')
+    if replaced:
+        (original / 'sub').mkdir(parents=True)
+    with pytest.raises(ValueError, match=slot.name):
+        sync.finish(root, journal)
+    assert journal.exists() and (journal.parent / 'index.lock').exists()
+    assert original.exists() == replaced and slot.read_bytes() == b'original'
+    if replaced:
+        (original / 'sub').rmdir()
+        original.rmdir()
+    moved.rename(original)
+    sync.finish(root, journal)
+    assert (root / name).read_bytes() == b'original' and not git(root, 'status', '--short')
