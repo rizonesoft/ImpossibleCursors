@@ -135,6 +135,12 @@ def test_immutable_read(tmp_path, monkeypatch):
     assert approved.committed('HEAD~1', 'file') == b'accepted'
 
 
+def test_stable_check(capsys):
+    import approved
+    approved.verify("2eba27688dd70797e40090dc714d06ff02b5bff0", ["notepad"], SPEC)
+    assert "app_notepad: hand-authored" in capsys.readouterr().out
+
+
 def test_unstable_check(monkeypatch, capsys):
     import approved
     before = gallery.inputs
@@ -183,15 +189,15 @@ def test_read_back_card():
     key = 'app_notepad'
     page = (REPO / 'site/icons.html').read_text()
     judged = json.loads((REPO / 'icons/approved/app_notepad.json').read_bytes())['judged']
-    approved.check_card(page, key, judged, [])
+    approved.check_card(approved.cards(page), key, judged, [])
     from html import escape
     for point in judged.values():
         reason = escape(point['reason'])
         damaged = page.replace(reason, '', 1)
         with pytest.raises(ValueError, match=key):
-            approved.check_card(damaged, key, judged, [])
+            approved.check_card(approved.cards(damaged), key, judged, [])
     with pytest.raises(ValueError, match=key):
-        approved.check_card(page.replace('data-verdict="finished"', 'data-verdict="pending"'), key, judged, [])
+        approved.check_card(approved.cards(page.replace('data-verdict="finished"', 'data-verdict="pending"')), key, judged, [])
 
 
 def test_long_note():
@@ -210,9 +216,8 @@ def test_recorded_peers(monkeypatch):
             return json.dumps(raw).encode()
         return original(root, path)
     monkeypatch.setattr(gallery.reconcile, 'read', read)
-    raw['closest'] = {'light': 'app_calendar', 'dark': 'app_calendar'}
     assert gallery.judgement(key, report, SPEC)[0]
-    raw['closest']['dark'] = 'app_solitaire'
+    raw['closest']['dark'] = key
     assert not gallery.judgement(key, report, SPEC)[0]
 
 
@@ -224,3 +229,39 @@ def test_long_failure_list():
     approved.check_notes(row, failed, [extra])
     with pytest.raises(ValueError, match='recognition'):
         approved.check_notes(row, failed, [extra.replace('app_soundrecorder', 'app_music')])
+
+
+def test_invisible_score():
+    import approved
+    key = 'app_photos'
+    article = '<article data-key="app_photos"' + (REPO / 'site/icons.html').read_text().split(
+        '<article data-key="app_photos"')[1].split('</article>')[0] + '</article>'
+    judged = json.loads((REPO / 'icons/approved/app_photos.json').read_bytes())['judged']
+    approved.check_card(approved.cards(article), key, judged, [])
+    for start, end in [('<!--', '-->'), ('<template>', '</template>'), ('<div hidden>', '</div>')]:
+        hidden = article.replace('<details><summary>Score', start + '<details><summary>Score').replace(
+            '</article>', end + '</article>')
+        with pytest.raises(ValueError, match=key):
+            approved.check_card(approved.cards(hidden), key, judged, [])
+
+
+@pytest.mark.parametrize('continuation', [True, False])
+def test_superseded_catalogue(continuation):
+    import promote
+    import reject
+    key = 'app_soundrecorder'
+    source = REPO / 'icons/apps/soundrecorder.svg'
+    doc = (REPO / 'docs/icons.md').read_text()
+    row, = [line for line in doc.splitlines() if f'| {key} | icons/apps/' in line]
+    marker = '[failed: optical_size,recognition]'
+    addition = f'| + | {key} | | | {marker} |'
+    revised = row + '\n' + addition if continuation else row[:-1] + '[failed: grid] |'
+    guide = doc.replace(row, revised).encode()
+    rejected = reject.guide_row(guide, key, source, ['Review the grille'])
+    assert rejected.count(b'[failed:') == doc.count('[failed:')
+    result = {'score': {'points': dict.fromkeys(gallery.polish.POINTS)}, 'round': 1, 'attempt': 2}
+    # Also exercise an existing draft with a historical failure marker.
+    for draft in (rejected, rejected.replace(row.encode(), revised.encode())):
+        promoted = promote.catalogue(draft, key, source, result)
+        assert promoted.count(b'[failed:') == doc.count('[failed:')
+        assert b'| + | app_soundrecorder | Score 13/13' in promoted

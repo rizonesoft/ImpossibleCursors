@@ -5,7 +5,6 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from xml.etree import ElementTree
 
 import gallery
 import icon_engine as engine
@@ -13,6 +12,7 @@ import os_probe
 import polish
 import render
 import score
+from playwright.sync_api import sync_playwright
 
 import contract
 
@@ -63,31 +63,56 @@ def committed(ref, path):
     return data
 
 
-def check_card(page, key, judged, failed):
-    """Read the rendered decision list without invoking the gallery formatter."""
-    prefix = f'<article data-key="{key}"'
-    if page.count(prefix) != 1:
-        raise ValueError(f'{key}: expected one gallery article')
-    card = page.split(prefix)[1].split('</article>', 1)[0]
-    verdict = 'needs-review' if failed else 'finished'
-    if (card.count('data-verdict=') != 1 or f'data-verdict="{verdict}"' not in card
-            or card.count('<ol>') != 1 or card.count('</ol>') != 1):
-        raise ValueError(f'{key}: incorrect gallery verdict or score list')
-    try:
-        items = ElementTree.fromstring('<ol>' + card.split('<ol>')[1].split('</ol>')[0] + '</ol>')
-    except ElementTree.ParseError as error:
-        raise ValueError(f'{key}: invalid score list') from error
+def cards(page):
+    """Open each real score disclosure and index its visible decisions once."""
+    with sync_playwright() as api:
+        browser = api.chromium.launch()
+        try:
+            tab = browser.new_page(offline=True)
+            tab.set_content(page)
+            records = tab.evaluate("""() => {
+                const visible = e => e && e.checkVisibility({opacityProperty:true, visibilityProperty:true});
+                const text = e => visible(e) ? e.innerText : null;
+                return Array.from(document.querySelectorAll("article[data-key]"), article => {
+                    const verdicts = article.querySelectorAll("[data-verdict]");
+                    const scores = article.querySelectorAll("details:has(> ol)");
+                    const score = scores[0];
+                    const summary = score?.querySelector(":scope > summary");
+                    const rows = [];
+                    if (scores.length === 1 && visible(summary)) {
+                        if (!score.open) summary.click();
+                        for (const row of score.querySelectorAll(":scope > ol > li")) {
+                            const value = row.querySelector(":scope > strong");
+                            rows.push([text(row.querySelector(":scope > b")),
+                                text(row.querySelector(":scope > span")), text(value), value?.className]);
+                        }
+                    }
+                    const badge = verdicts.length === 1 ? verdicts[0] : null;
+                    return [article.dataset.key, [badge?.dataset.verdict, text(badge)], rows];
+                });
+            }""")
+        finally:
+            browser.close()
+    index = {}
+    for key, status, rows in records:
+        if key in index:
+            raise ValueError(f'{key}: duplicate gallery article')
+        index[key] = status, rows
+    return index
+
+
+def check_card(index, key, judged, failed):
+    """Compare the actual browser view to the review independently of the formatter."""
+    status, rows = index.get(key, (None, []))
+    expected = ['needs-review', 'Needs review'] if failed else ['finished', 'Finished']
+    if status != expected:
+        raise ValueError(f'{key}: missing or stale verdict')
     for name in score.JUDGED:
         point = judged[name]
         title = name.replace('_', ' ').capitalize()
-        rows = [item for item in items.findall('li') if item.findtext('b') == title]
         result = 'Pass' if point['status'] == 'pass' else 'Needs review'
-        if (len(rows) != 1 or rows[0].findtext('span') != point['reason']
-                or rows[0].findtext('strong') != result or rows[0].find('strong').get('class') != point['status']):
+        if [row for row in rows if row[0] == title] != [[title, point['reason'], result, point['status']]]:
             raise ValueError(f'{key}: missing or stale {name} decision')
-
-
-    return card
 
 
 def check_notes(row, failed, following=()):
@@ -137,6 +162,8 @@ def verify(base, names, spec):
     manifest = engine.parse(gallery.read('pack/manifest.json'))['assets']
     page = gallery.read('site/icons.html').decode()
     guide = gallery.read('docs/icons.md').decode().splitlines()
+    index = cards(page)
+    starts = {match[1]: match.start() for match in re.finditer(r'<article data-key="([^"]+)"', page)}
     cache = {}
     for key, data in score.batch(spec, ['app_' + n for n in names]):
         name = key[4:]
@@ -156,9 +183,11 @@ def verify(base, names, spec):
         failed.extend(k for k, v in judged.items() if v['status'] == 'fail')
         row, = [line for line in guide if f'| {key} | {entry["source"]} |' in line]
         check_notes(row, failed, guide[guide.index(row) + 1:])
-        card = check_card(page, key, judged, failed)
+        check_card(index, key, judged, failed)
         verdict, detail = gallery.rubric(report, judged, note, entry['status'])
-        if detail not in card:
+        card_start = starts.get(key, -1)
+        end = page.find('</article>', card_start)
+        if card_start < 0 or end < 0 or page.find(detail, card_start, end) < 0:
             raise ValueError(f'{key}: missing or stale gallery review')
         results.append(f'{key}: hand-authored, 3 approved SVGs, {len(render.SIZES)} PNGs, {len(judged)} judgements, {verdict}')
     if snapshot() != start:

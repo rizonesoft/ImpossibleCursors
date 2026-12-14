@@ -1,5 +1,7 @@
 """Finish a packed draft using the most recent accepted review."""
 
+import re
+
 import icon_engine as engine
 import pack_inputs
 import part_new
@@ -97,22 +99,33 @@ def catalogue_position(lines, key, source):
     return matches[0] + 1
 
 
+def clear_verdict(lines, key, source):
+    """Retire the previous score and its failure annotations at a status change."""
+    i = catalogue_position(lines, key, source)
+    if source.parent.name == 'apps':
+        lines[i - 1] = re.sub(r' \[failed: [a-z0-9_,]+\](?= *\|$)', '', lines[i - 1])
+    while i < len(lines) and lines[i].startswith(f'| + | {key} |'):
+        if lines[i].startswith(f'| + | {key} | Score ') or (
+                source.parent.name == 'apps' and re.fullmatch(r'\| \| \| \[failed: [a-z0-9_,]+\] \|', lines[i].split(key + ' ', 1)[1].strip())):
+            lines.pop(i)
+        else:
+            break
+    return i
+
+
 def catalogue(guide, key, source, result):
     polish.annotated(guide, key, filename=source.name)
     before, rows, index, tail = part_new.draft_rows(guide)
     del rows[index[key, False]]
     lines = (before + part_new.HEADER + ''.join(rows) + tail).splitlines(keepends=True)
-    i = catalogue_position(lines, key, source)
+    i = clear_verdict(lines, key, source)
     count = len(result['score']['points'])
     unit = 'round' if result['round'] == 1 else 'rounds'
     note = f'| + | {key} | Score {count}/{count} in {result["round"]} {unit}, attempt {result["attempt"]} |\n'
     if lines[i - 1].count('|') == 6:
         note = note.rstrip() + ' | |\n'
     require(len(note.rstrip()) <= 120, 'score row too long')
-    if i < len(lines) and lines[i].startswith(f'| + | {key} | Score '):
-        lines[i] = note
-    else:
-        lines.insert(i, note)
+    lines.insert(i, note)
     return ''.join(lines).encode()
 
 

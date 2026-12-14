@@ -17,9 +17,7 @@ import contract
 
 def guide_row(data, key, source, values):
     lines = data.decode().splitlines(keepends=True)
-    index = promote.catalogue_position(lines, key, source)
-    if index < len(lines) and lines[index].startswith(f'| + | {key} | Score '):
-        lines.pop(index)
+    promote.clear_verdict(lines, key, source)
     before, rows, ids, tail = part_new.draft_rows(''.join(lines).encode())
     require((key, False) not in ids, f'duplicate draft: {key}')
     day = datetime.now(UTC).date().isoformat()
