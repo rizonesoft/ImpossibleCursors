@@ -190,13 +190,33 @@ def measure(key, spec, files, families, roles):
     return points
 
 
+def ledger(raw):
+    records = {} if raw is None else engine.parse(raw, REJECTIONS)
+    for name, values in records.items():
+        if (not render.NAME.fullmatch(name + '.svg') or '.' in name or not isinstance(values, list)
+                or not values or not all(isinstance(v, str) and v.strip() and v.isprintable() for v in values)):
+            raise ValueError(f'{name}: invalid rejection history')
+    return records
+
+
 def reasons(key, raw):
-    if raw is None:
-        return []
-    values = engine.parse(raw, REJECTIONS).get(key, [])
-    if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() and v.isprintable() for v in values):
-        raise ValueError('invalid rejection history')
-    return values
+    return ledger(raw).get(key, [])
+
+
+def reason_label(values, width):
+    reason = values[-1]
+    number = f'Rejected R{len(values)}'
+    if len(reason) <= 50 and all(c.isalnum() or c in ' .,?!' for c in reason):
+        label = f'{number} {reason.strip()}'
+        if len(label) + width <= 120:
+            return label
+    link = f'{number} [reason](../icons/rejections.json)'
+    return link if len(link) + width <= 120 else number
+
+
+def rejection_points(values):
+    return {f'rejection_{n}': {'status': 'pending', 'reason': value}
+            for n, value in enumerate(values, 1)}
 
 
 def compute(key, spec, files, families, roles):
@@ -204,9 +224,11 @@ def compute(key, spec, files, families, roles):
         points = measure(key, spec, files, families, roles)
     except subprocess.TimeoutExpired as error:
         raise ValueError(f'render: {error}') from error
+    history = reasons(key, files[REJECTIONS])
+    points.update(rejection_points(history))
     evidence = {p: render.digest(data) if data is not None else None for p, data in files.items()}
     report = engine.encode(dict(name=key, inputs=evidence, channel_delta=validate.MIN_DELTA,
-                                grounds=GROUNDS, points=points, rejections=reasons(key, files[REJECTIONS])))
+                                grounds=GROUNDS, points=points, rejections=history))
     return points, report
 
 

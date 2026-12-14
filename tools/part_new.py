@@ -106,8 +106,7 @@ def check_part(name, library):
                 raise ValueError(f'glyph: insufficient contrast at {size}px')
 
 
-def require_checkout():
-    refusal = 'parts are drawn in Impossible Brand'
+def require_checkout(refusal='parts are drawn in Impossible Brand'):
     if (Path.cwd() != ROOT or not (ROOT / '.git').is_dir() or (ROOT / '.git').is_symlink()
             or read('tools/brand-revision') != b'$Format:%H$\n'):
         raise ValueError(refusal)

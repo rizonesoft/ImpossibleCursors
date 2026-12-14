@@ -1,0 +1,206 @@
+"""Reject finished families and require each reason on every subsequent attempt."""
+
+import json
+import shutil
+from datetime import UTC, datetime
+
+import part_new
+import pytest
+import score
+from gitfixtures import REPO, git
+from test_polish import GUIDE, polish, prepare
+from test_polish import draft as sample_draft
+from test_promote import PACK, STATUS, promote
+from test_sheet import floor
+from test_validate import CHECK, ENGINE, command, square
+from test_validate import repo as source_repo
+
+repo = source_repo
+draft = sample_draft
+
+LEDGER = score.REJECTIONS
+KEY = 'folder_closed'
+APP = 'app_nibble'
+
+
+@pytest.fixture
+def brand(tmp_path):
+    git(tmp_path, 'clone', '-q', '--shared', str(REPO), 'Brand')
+    root = tmp_path / 'Brand'
+    for folder in ['tools', 'icons', 'docs']:
+        shutil.copytree(
+            REPO / folder, root / folder, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__')
+        )
+    return root
+
+
+def reject(root, reason, key=KEY, error=None):
+    return command(root, ENGINE, 'reject', key, reason, error=error)
+
+
+def result(root, path):
+    return json.loads((root / path).read_bytes())
+
+
+def targets(root, key=KEY):
+    files = (LEDGER, STATUS, GUIDE, PACK, f'build/icons/{key}.score.json')
+    return {p: (root / p).read_bytes() if (root / p).exists() else None for p in files}
+
+
+def test_refuse(brand):
+    floor(brand, 'floor')
+    before = targets(brand)
+    for key, reason, message in [
+        (KEY, ' ', 'reason'),
+        (KEY, 'x\ny', 'reason'),
+        ('../bad', 'x', 'invalid'),
+        ('missing', 'x', 'finished'),
+        ('floor', 'x', 'finished'),
+    ]:
+        reject(brand, reason, key, message)
+        assert targets(brand) == before
+    (brand / 'tools/brand-revision').write_text('0' * 40 + '\n')
+    reject(brand, 'No contrast', error='Impossible Brand')
+    assert targets(brand) == before
+
+
+def test_cycles(brand):
+    original = result(brand, STATUS)[KEY]
+    assert not (brand / f'icons/polish/{KEY}.json').exists()
+    reasons = ['Top edge too bright', 'Unreadable | `small` <img> ' + 'long ' * 30]
+    report = f'build/icons/{KEY}.score.json'
+    history = f'icons/polish/{KEY}.json'
+    for n, reason in enumerate(reasons, 1):
+        previous = result(brand, history)['rounds'] if n > 1 else []
+        when = datetime.now(UTC).date().isoformat()
+        reject(brand, reason)
+        assert result(brand, LEDGER)[KEY] == reasons[:n]
+        assert result(brand, STATUS)[KEY] == {**original, 'status': 'draft'}
+        guide = (brand / GUIDE).read_bytes()
+        _, rows, ids, _ = part_new.draft_rows(guide)
+        row = rows[ids[KEY, False]]
+        assert len(row.rstrip()) <= 120 and f'R{n}' in row and when in row
+        assert f'| + | {KEY} | Score' not in guide.decode()
+        if n == 1:
+            assert reason in row
+        fresh = result(brand, report)
+        command(brand, ENGINE, 'score', KEY)
+        assert result(brand, report) == fresh
+        for i, text in enumerate(reasons[:n], 1):
+            assert fresh['points'][f'rejection_{i}'] == {'status': 'pending', 'reason': text}
+        before = targets(brand)
+        reject(brand, reason, error='finished')
+        promote(brand, KEY, f'rejection_{n}')
+        assert targets(brand) == before
+        command(brand, CHECK)
+        doc = prepare(brand, key=KEY, fail=None)
+        judgement = brand / f'build/icons/{KEY}.judgement.json'
+        plain = {name: doc['judged'][name] for name in score.JUDGED}
+        judgement.write_text(json.dumps({**doc, 'judged': plain}))
+        polish(brand, 'rejection_1', KEY)
+        judgement.write_text(json.dumps(doc))
+        assert 'pass' in polish(brand, key=KEY)
+        rounds = result(brand, history)['rounds']
+        assert rounds[:-1] == previous and rounds[-1]['round'] == 1
+        promote(brand, KEY)
+        guide = (brand / GUIDE).read_bytes()
+        assert (KEY, False) not in part_new.draft_rows(guide)[2]
+        assert f'| + | {KEY} | Score {13 + n}/{13 + n}' in guide.decode()
+        assert result(brand, STATUS)[KEY] == original
+
+
+def test_reason_submission(draft):
+    root = draft
+    (root / LEDGER).write_text(json.dumps({'sample': ['Too pale', 'Too pale']}))
+    doc = prepare(root, fail='rejection_2')
+    assert set(doc['judged']) == {*score.JUDGED, 'rejection_1', 'rejection_2'}
+    assert 'revise rejection_2' in polish(root)
+    promote(root, error='rejection_2')
+    (root / 'icons/src/sample.svg').write_bytes(square().replace(b'36', b'33'))
+    prepare(root, 2, fail=None)
+    (root / LEDGER).write_text(json.dumps({'sample': ['Too pale']}))
+    polish(root, 'rejection history changed')
+
+
+def test_interrupt_application(brand):
+    original = result(brand, STATUS)[APP]
+    record = dict(original, requested_by=['editor T1', 'shell T2'])
+    status = result(brand, STATUS)
+    status[APP] = record
+    (brand / STATUS).write_text(json.dumps(status))
+    command(brand, 'tools/pack.py', 'build')
+    script = brand / 'tools/interrupt.py'
+    script.write_text("""import icon_engine
+import reject
+publish = icon_engine.publish
+def crash(path, old, data):
+    publish(path, old, data)
+    if path == reject.REJECTIONS:
+        raise SystemExit('interrupted ledger')
+icon_engine.publish = crash
+reject.run('app_nibble', 'Small numbers')
+""")
+    before = targets(brand, APP)
+    assert before[LEDGER] is None
+    command(brand, 'tools/interrupt.py', error='interrupted ledger')
+    partial = targets(brand, APP)
+    assert {k for k in partial if partial[k] != before[k]} == {LEDGER}
+    reject(brand, 'Different', APP, 'interrupted')
+    assert targets(brand, APP) == partial
+    reject(brand, 'Small numbers', APP)
+    assert result(brand, LEDGER) == {APP: ['Small numbers']}
+    assert result(brand, STATUS)[APP] == {**record, 'status': 'draft'}
+    assert '| app_nibble | `nibble.svg` | Rejected R1 Small numbers |' in (brand / GUIDE).read_text()
+    assert not (brand / 'build/promotion.json').exists()
+    command(brand, CHECK)
+    prepare(brand, key=APP, fail=None)
+    polish(brand, key=APP)
+    promote(brand, APP)
+    assert result(brand, STATUS)[APP] == record
+    assert '| + | app_nibble | Score 14/14' in (brand / GUIDE).read_text()
+
+
+def test_cap_many_reasons(draft):
+    values = [f'Too pale {n}' for n in range(50)]
+    (draft / LEDGER).write_text(json.dumps({'sample': values}))
+    for n in range(1, 6):
+        (draft / 'icons/src/sample.svg').write_bytes(square().replace(b'36', str(36 - n).encode()))
+        doc = prepare(draft, n, fail=None)
+        for name, point in doc['judged'].items():
+            if name.startswith('rejection_'):
+                point['status'] = 'fail'
+        (draft / 'build/icons/sample.judgement.json').write_text(json.dumps(doc))
+        polish(draft)
+    assert 'see polish history' in (draft / GUIDE).read_text()
+    polish(draft, 'cap reached')
+    promote(draft, error='rejection_50')
+
+
+def test_legacy_round(draft):
+    import icon_engine
+    import polish as recorder
+    import render
+
+    (draft / LEDGER).write_text(json.dumps({'sample': ['Too pale']}))
+    prepare(draft, fail=None)
+    polish(draft)
+    path = draft / 'icons/polish/sample.json'
+    (old,) = result(draft, path)['rounds']
+    del old['score']['points']['rejection_1']
+    del old['judged']['rejection_1']
+    old['score_sha256'] = render.digest(icon_engine.encode(old['score']))
+    path.write_bytes(recorder.encode('sample', [old]))
+    (draft / 'build/icons/sample.polish.json').unlink()
+    promote(draft, error='rejection_1')
+    polish(draft)
+    prior, updated = result(draft, path)['rounds']
+    assert prior == old and updated['judged']['rejection_1']['status'] == 'pass'
+
+
+def test_lost_ledger(draft):
+    import promote as publisher
+
+    guide = draft / GUIDE
+    guide.write_text(guide.read_text().replace('sample.svg | T1', 'sample.svg | Rejected R1 Too pale'))
+    with pytest.raises(ValueError, match='missing rejection'):
+        publisher.check_table(draft)

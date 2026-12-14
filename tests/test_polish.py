@@ -6,7 +6,6 @@ from hashlib import sha256
 
 import part_new
 import pytest
-import score
 from test_sheet import floor, write_family
 from test_validate import ENGINE, command, square
 from test_validate import repo as source_tree
@@ -40,7 +39,8 @@ def prepare(root, n=1, fail='light', *, key='sample', mechanical=None):
 
     judged = {
         k: {'status': 'fail' if k == fail else 'pass', 'reason': f'Inspected {k} at native size'}
-        for k in score.JUDGED
+        for k, point in json.loads((root / (prefix + 'score.json')).read_bytes())['points'].items()
+        if point['status'] == 'pending'
     }
     doc = {
         'round': n,

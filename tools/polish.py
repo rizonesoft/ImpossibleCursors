@@ -37,20 +37,23 @@ def digest(value):
     return isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value)
 
 
-def check_submission(item, number):
+def check_submission(item, number, extra):
     require(type(item['round']) is int and item['round'] == number, f'expected round {number}')
     require(text(item['revision']), 'missing revision')
     require(digest(item['score_sha256']) and digest(item['sheet_sha256']), 'invalid evidence digest')
-    judged = engine.mapping(item['judged'], score.JUDGED)
-    for name in score.JUDGED:
+    names = (*score.JUDGED, *extra)
+    judged = engine.mapping(item['judged'], names)
+    for name in names:
+        require(name in judged, f'stale or incomplete judgement: {name}')
         point = engine.mapping(judged[name], ('status', 'reason'))
         require(point['status'] in ('pass', 'fail') and text(point['reason']), f'incomplete judgement: {name}')
 
 
 def failures(report, judged):
-    points = engine.mapping(report['points'], POINTS)
-    require(all(points[k]['status'] == 'pending' for k in score.JUDGED), 'invalid visual score')
-    return sorted(k for k in POINTS if (judged if k in judged else points)[k]['status'] != 'pass')
+    expected = (*MECHANICAL, *judged)
+    points = engine.mapping(report['points'], expected)
+    require(all(points[k]['status'] == 'pending' for k in judged), 'invalid visual score')
+    return sorted(k for k in expected if (judged if k in judged else points)[k]['status'] != 'pass')
 
 
 def encode(key, rounds):
@@ -81,7 +84,10 @@ def history(key, raw):
             )
         n = 1 if new_attempt else previous['round'] + 1
         require(type(row['attempt']) is int and row['attempt'] == attempt and n <= CAP, 'invalid attempt')
-        check_submission(row, n)
+        # Pre-rejection reports carried the reasons but had no extra rubric points.
+        extra = score.rejection_points(reasons) if 'rejection_1' in report['points'] else {}
+        require(all(report['points'].get(k) == v for k, v in extra.items()), 'invalid recorded rejection')
+        check_submission(row, n, extra)
         require(
             digest(row['subject']) and (new_attempt or row['subject'] != previous['subject']),
             'invalid subject history',
@@ -100,7 +106,10 @@ def annotation_names(failed):
     names = ','.join(failed)
     if len(names) <= 72:
         return names
-    return ''.join(chr(65 + POINTS.index(name)) for name in failed)
+    codes = ''.join(chr(65 + POINTS.index(name)) for name in failed if name in POINTS)
+    extra = ','.join('R' + name[10:] for name in failed if name.startswith('rejection_'))
+    compact = ' '.join(filter(None, (codes, extra)))
+    return compact if len(compact) <= 72 else 'see polish history'
 
 
 def annotated(guide, key, failed=None, *, filename=None, alternatives=()):
@@ -219,7 +228,7 @@ def record(key, spec):
     filename = path.name
     annotated(guide, key, filename=filename)
     number = last['round'] + 1 if last else 1
-    check_submission(item, number)
+    check_submission(item, number, score.rejection_points(reasons))
     for suffix in ('score.json', 'sheet.png'):
         field = suffix.split('.')[0] + '_sha256'
         require(artifacts[suffix] and item[field] == render.digest(artifacts[suffix]), f'stale {suffix}')

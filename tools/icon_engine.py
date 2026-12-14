@@ -16,11 +16,14 @@ import pack_inputs
 import reconcile
 import validate
 
-if __name__ == '__main__' and sys.argv[1:2] in (['promote'], ['polish'], ['sheet'], ['score'], ['validate'], ['draft'], ['part']):
+if __name__ == '__main__' and sys.argv[1:2] in (['reject'], ['promote'], ['polish'], ['sheet'], ['score'], ['validate'], ['draft'], ['part']):
     try:
         if sys.argv[1:3] == ['part', 'new']:
             import part_new
             part_new.require_checkout()
+        if sys.argv[1:2] == ['reject']:
+            import part_new
+            part_new.require_checkout('reject icons in Impossible Brand')
         validate.dependencies()
     except (ValueError, OSError) as error:
         sys.exit(f'icon_engine: {error}')
@@ -314,6 +317,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('build')
+    rejection = commands.add_parser('reject')
+    rejection.add_argument('name')
+    rejection.add_argument('reason')
     commands.add_parser('promote').add_argument('name')
     commands.add_parser('polish').add_argument('name')
     commands.add_parser('sheet').add_argument('name')
@@ -332,6 +338,9 @@ if __name__ == '__main__':
             part_new.create(args.name, args.needed_by)
         elif args.command == 'draft':
             draft.run(args)
+        elif args.command == 'reject':
+            import reject
+            reject.run(args.name, args.reason)
         elif args.command == 'promote':
             import promote
             promote.run(args.name)

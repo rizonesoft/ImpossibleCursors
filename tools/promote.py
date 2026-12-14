@@ -24,6 +24,8 @@ def check_table(root):
     require(guide is not None, f'missing {GUIDE}')
     _, rows, index, _ = part_new.draft_rows(guide)
     records = engine.ownership(root)
+    reasons = score.ledger(reconcile.read(root, score.REJECTIONS))
+    require(reasons.keys() <= records.keys(), 'rejection for unknown icon')
     expected = {}
     for key, item in records.items():
         if item['status'] == 'draft':
@@ -46,17 +48,19 @@ def check_table(root):
             continue
         require(key in expected, f'non-draft: {key}')
         filename = expected.pop(key)
+        label = rows[i].split('|')[3].strip()
+        if label.startswith('Rejected R'):
+            require(key in reasons, f'{key}: missing rejection history')
+        if key in reasons:
+            expected_label = score.reason_label(reasons[key], len(rows[i].rstrip()) - len(label))
+            require(label == expected_label, f'{key}: wrong rejection reason')
         actual = rows[i].split('|')[2].split(' [5: ', 1)[0].strip()
         require(actual in (filename, f'`{filename}`'), f'{key}: expected {filename}')
     if expected:
         raise ValueError('missing draft row: ' + ', '.join(sorted(expected)))
 
 
-def catalogue(guide, key, source, result):
-    polish.annotated(guide, key, filename=source.name)
-    before, rows, index, tail = part_new.draft_rows(guide)
-    del rows[index[key, False]]
-    lines = (before + part_new.HEADER + ''.join(rows) + tail).splitlines(keepends=True)
+def catalogue_position(lines, key, source):
     app = source.parent.name == 'apps'
     header = '| Program | Repository | The icon shows |' if app else '| Icon | File | Used for |'
     heading = '## App icons' if app else '## The set'
@@ -78,8 +82,16 @@ def catalogue(guide, key, source, result):
         if cell == (source.stem if app else source.name):
             matches.append(i)
     require(len(matches) == 1, f'{GUIDE}: expected one catalogue entry for {key}')
-    i = matches[0] + 1
-    count = len(polish.POINTS)
+    return matches[0] + 1
+
+
+def catalogue(guide, key, source, result):
+    polish.annotated(guide, key, filename=source.name)
+    before, rows, index, tail = part_new.draft_rows(guide)
+    del rows[index[key, False]]
+    lines = (before + part_new.HEADER + ''.join(rows) + tail).splitlines(keepends=True)
+    i = catalogue_position(lines, key, source)
+    count = len(result['score']['points'])
     unit = 'round' if result['round'] == 1 else 'rounds'
     note = f'| + | {key} | Score {count}/{count} in {result["round"]} {unit}, attempt {result["attempt"]} |\n'
     require(len(note.rstrip()) <= 120, 'score row too long')
@@ -92,8 +104,10 @@ def catalogue(guide, key, source, result):
 
 def accepted(key, raw, spec):
     rounds = polish.history(key, raw)
-    if not rounds:
-        raise ValueError('pending: ' + ', '.join(score.JUDGED))
+    reasons = score.reasons(key, read(score.REJECTIONS))
+    extra = score.rejection_points(reasons)
+    if not rounds or any(rounds[-1]['score']['points'].get(k) != v for k, v in extra.items()):
+        raise ValueError('pending: ' + ', '.join((*score.JUDGED, *extra)))
     result = rounds[-1]
     require(not result['failed'], 'failed: ' + ', '.join(result['failed']))
     inputs = score.snapshot(key, spec)
@@ -109,24 +123,25 @@ def accepted(key, raw, spec):
     return result, inputs, views
 
 
-def recover(key, marker):
+def recover(key, marker, targets=TARGETS, operation='promote'):
     journal = engine.parse(marker, PENDING)
     checksum = journal.pop('checksum', None)
     require(checksum == render.digest(engine.encode(journal)), 'damaged promotion journal')
     require(journal['key'] == key, f'resume promotion of {journal["key"]} first')
-    before = {k: journal['before'][k].encode() for k in TARGETS}
-    current = {k: read(k) for k in TARGETS}
+    require(journal.get('operation', 'promote') == operation, 'resume the interrupted operation first')
+    before = {k: journal['before'][k].encode() if journal['before'][k] is not None else None for k in targets}
+    current = {k: read(k) for k in targets}
     for k, data in current.items():
         require(
             data == before[k] or (data and render.digest(data) == journal['after'][k]),
             f'conflict: edited {k} during promotion',
         )
-    for k in reversed(TARGETS):
+    for k in reversed(targets):
         engine.publish(k, current[k], before[k])
     engine.publish(PENDING, marker, None)
 
 
-def pack_state(root):
+def pack_state(root, targets=TARGETS):
     # Include new, deleted and replaced inputs outside the icon score inventory.
     state = {}
     for name in pack_inputs.INPUTS:
@@ -135,9 +150,50 @@ def pack_state(root):
         for path in base.rglob('*') if base.is_dir() else (base,):
             relative = path.relative_to(root).as_posix()
             require(not path.is_symlink(), f'linked pack input: {relative}')
-            if not path.is_dir() and relative not in TARGETS:
+            if not path.is_dir() and relative not in targets:
                 state[relative] = render.digest(reconcile.read(root, relative))
     return state
+
+
+def manifest(key, mode, previous, status, snapshot, prior):
+    root = engine.ROOT
+    cache = pack.FrameCache(root, pack.publish)
+    outputs = pack.outputs(root, cache, snapshot=snapshot, status=status)
+    proposed = outputs.pop(root / PACK)
+    for path, data in outputs.items():
+        relative = path.relative_to(root).as_posix()
+        require(read(relative) == data, f'stale {relative}, run python3 tools/pack.py build')
+    # Verify the previous pack by reversing only the proposed status in memory.
+    manifest = engine.parse(proposed, PACK)
+    (entry,) = [a for a in manifest['assets'] if a['kind'] == 'icon' and a['name'] == key]
+    require(entry['status'] == mode, 'incorrect promoted status')
+    entry['status'] = previous
+    require(engine.encode(manifest) == prior, 'stale manifest, run python3 tools/pack.py build')
+    return proposed
+
+
+def publish(key, before, after, baseline, verify, operation='promote'):
+    targets = tuple(before)
+    journal = {
+        'key': key,
+        'operation': operation,
+        'before': {k: v.decode() if v is not None else None for k, v in before.items()},
+        'after': {k: render.digest(v) for k, v in after.items()},
+    }
+    journal['checksum'] = render.digest(engine.encode(journal))
+    marker = engine.encode(journal)
+    engine.publish(PENDING, None, marker)
+    try:
+        for k in targets:
+            engine.publish(k, before[k], after[k])
+        require(pack_state(engine.ROOT, targets) == baseline, 'pack inputs changed')
+        check_table(engine.ROOT)
+        require(all(read(k) == v for k, v in after.items()), 'publication conflict')
+        verify()
+    except (OSError, ValueError):
+        recover(key, marker, targets, operation)
+        raise
+    engine.publish(PENDING, marker, None)
 
 
 def finish(key, snapshot):
@@ -158,18 +214,7 @@ def finish(key, snapshot):
     guide = catalogue(before[GUIDE], key, inputs[1][key], result)
     mode = 'generated' if inputs[0].get(f'icons/defs/{key}.json') is not None else 'hand-authored'
     status[key]['status'] = mode
-    cache = pack.FrameCache(root, pack.publish)
-    outputs = pack.outputs(root, cache, snapshot=snapshot, status=status)
-    proposed = outputs.pop(root / PACK)
-    for path, data in outputs.items():
-        relative = path.relative_to(root).as_posix()
-        require(read(relative) == data, f'stale {relative}, run python3 tools/pack.py build')
-    # Verify the previous pack by reversing only the proposed status in memory.
-    manifest = engine.parse(proposed, PACK)
-    (entry,) = [a for a in manifest['assets'] if a['kind'] == 'icon' and a['name'] == key]
-    require(entry['status'] == mode, 'incorrect promoted status')
-    entry['status'] = 'draft'
-    require(engine.encode(manifest) == before[PACK], 'stale manifest, run python3 tools/pack.py build')
+    proposed = manifest(key, mode, 'draft', status, snapshot, before[PACK])
     after = {STATUS: engine.encode(status), GUIDE: guide, PACK: proposed}
     require(
         inputs[0][STATUS] == before[STATUS]
@@ -178,29 +223,15 @@ def finish(key, snapshot):
         and read(history) == raw,
         'promotion inputs changed',
     )
-    journal = {
-        'key': key,
-        'before': {k: v.decode() for k, v in before.items()},
-        'after': {k: render.digest(v) for k, v in after.items()},
-    }
-    journal['checksum'] = render.digest(engine.encode(journal))
-    marker = engine.encode(journal)
-    engine.publish(PENDING, None, marker)
-    try:
-        for k in TARGETS:
-            engine.publish(k, before[k], after[k])
-        require(pack_state(root) == baseline, 'pack inputs changed')
-        check_table(root)
-        require(all(read(k) == v for k, v in after.items()), 'publication conflict')
+
+    def verify():
         require(
             read(history) == raw
             and all(read(k) == v for files in (inputs[0], views[0]) for k, v in files.items() if k != STATUS),
             'promotion inputs changed',
         )
-    except (OSError, ValueError):
-        recover(key, marker)
-        raise
-    engine.publish(PENDING, marker, None)
+
+    publish(key, before, after, baseline, verify)
     print(f'{key}: {mode}, round {result["round"]}')
 
 
