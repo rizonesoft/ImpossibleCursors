@@ -379,7 +379,7 @@ def opacity(value):
         return 1.0
 
 
-def check_drawing(text, name, owner, size, others, *, raster=None, captures=None, geometry_only=False):
+def check_drawing(text, name, owner, size, others, *, raster=None, captures=None, geometry_only=False, app_check=None):
     """Problems with one drawing. `owner` is its id prefix, `size` its pixel size (None for the main drawing),
     `others` the prefixes this drawing must not use (the small drawings' own)."""
     try:
@@ -389,6 +389,8 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
     if root.tag != SVG + "svg":
         return [f"profile: {name} has root {root.tag!r}, not an SVG <svg>"], set()
     problems, ids, painted = [], set(), False
+    if app_check and (problem := app_check(root)):
+        problems.append(f"{problem} in {name}")
     if root.get("viewBox") != "0 0 48 48":
         problems.append(f"grid: {name} has viewBox {root.get('viewBox')!r}, not '0 0 48 48'")
     by_id = {e.get("id"): e for e in root.iter() if e.get("id")}
@@ -484,11 +486,15 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
     # clipping, transparent gradients and cancellation of overlapping contours.
     if geometry_only:
         return problems, ids
-    if painted and not problems:
+    # Report a backing plate even when its extent also fails the grid.
+    if painted and (not problems or (app_check and all(
+            issue.startswith(("space:", "edge:")) for issue in problems))):
         try:
             pixels = (render(text, size or 256) if captures is None else
                       render(text, size or 256, captures=captures))
             painted = any(any(row[3::4]) for row in pixels)
+            if app_check and (problem := app_check(root, pixels)):
+                problems.append(f"{problem} in {name}")
             if raster and size:
                 problems.extend(raster(root, size, pixels))
         except (OSError, ValueError, subprocess.TimeoutExpired) as error:
@@ -498,7 +504,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
     return problems, ids
 
 
-def check_family(program, read):
+def check_family(program, read, *, app_check=None):
     """Problems with one program's three drawings; `read(filename)` gives a drawing's text or None."""
     problems, seen = [], {}
     drawings = [(f"{program}.svg", program, None, [f"{program}-16", f"{program}-24"])]
@@ -509,7 +515,7 @@ def check_family(program, read):
             what = "the main drawing" if size is None else f"the drawing for {size} px"
             problems.append(f"missing: {filename}, {what}")
             continue
-        found, ids = check_drawing(text, filename, owner, size, others)
+        found, ids = check_drawing(text, filename, owner, size, others, app_check=app_check)
         problems += found
         for ident in ids:
             if ident in seen:
@@ -662,7 +668,9 @@ def main(argv=None):
             if icon in present:  # otherwise the whole family was removed in this commit
                 drawings = {f: light(f"{where}/{f}", read(f))
                             for f in (f"{icon}.svg", f"{icon}.16.svg", f"{icon}.24.svg")}
-                problems += check_family(icon, drawings.get)
+                from validate import app_rule
+                app = where == "icons/apps" or icon.startswith("app_")
+                problems += check_family(icon, drawings.get, app_check=app_rule if app else None)
                 if args.measure and all(drawings.values()):
                     for size in SMALL:
                         try:

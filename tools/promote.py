@@ -62,23 +62,35 @@ def check_table(root):
 
 def catalogue_position(lines, key, source):
     app = source.parent.name == 'apps'
-    header = '| Program | Repository | The icon shows |' if app else '| Icon | File | Used for |'
+    # Pre-rejection snapshots retain the original three-column catalogue.
+    headers = ('| Program | Repository | Name | File | The icon shows |',
+               '| Program | Repository | The icon shows |') if app else ('| Icon | File | Used for |',)
+    if app:
+        require(key == 'app_' + source.stem, f'inconsistent app key for {source}')
     heading = '## App icons' if app else '## The set'
     sections = [i for i, line in enumerate(lines) if line.rstrip() == heading]
     require(len(sections) == 1, f'{GUIDE}: expected one {heading} section')
     start = sections[0] + 1
     end = next((i for i in range(start, len(lines)) if lines[i].startswith(('## ', '# '))), len(lines))
-    tables = [i for i in range(start, end) if lines[i].rstrip() == header]
+    tables = [i for i in range(start, end) if lines[i].rstrip() in headers]
     require(len(tables) == 1, f'{GUIDE}: expected one catalogue table for {key}')
+    extended = app and lines[tables[0]].rstrip() == headers[0]
     matches = []
     for i in range(tables[0] + 2, end):
         if not lines[i].startswith('|'):
             break
         fields = lines[i].rstrip().split('|')
-        require(len(fields) == 5, f'malformed catalogue row at {i + 1}')
+        require(len(fields) == (7 if extended else 5), f'malformed catalogue row at {i + 1}')
         cell = fields[2].strip().strip('`')
         if app:
+            if fields[1].strip() == '+':
+                continue
             cell = cell.casefold()
+        if extended:
+            name, path = (field.strip().strip('`') for field in fields[3:5])
+            if key == name or cell == source.stem or path == f'icons/apps/{source.name}':
+                require((cell, name, path) == (source.stem, key, f'icons/apps/{source.name}'),
+                        f'inconsistent app catalogue row at {i + 1}')
         if cell == (source.stem if app else source.name):
             matches.append(i)
     require(len(matches) == 1, f'{GUIDE}: expected one catalogue entry for {key}')
@@ -94,6 +106,8 @@ def catalogue(guide, key, source, result):
     count = len(result['score']['points'])
     unit = 'round' if result['round'] == 1 else 'rounds'
     note = f'| + | {key} | Score {count}/{count} in {result["round"]} {unit}, attempt {result["attempt"]} |\n'
+    if lines[i - 1].count('|') == 6:
+        note = note.rstrip() + ' | |\n'
     require(len(note.rstrip()) <= 120, 'score row too long')
     if i < len(lines) and lines[i].startswith(f'| + | {key} | Score '):
         lines[i] = note

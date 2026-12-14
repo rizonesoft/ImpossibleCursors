@@ -1,0 +1,135 @@
+"""Application catalogue, shared drawing checks and native family entry points."""
+import json
+import sys
+from pathlib import Path
+
+import check_icons
+import pack_inputs
+import promote
+import pytest
+import validate
+from gitfixtures import REPO, run_tree
+from test_validate import CHECK, LOOKUP, SPEC, command, run, svg
+from test_validate import repo as fixture_repo
+
+repo = fixture_repo
+HEADER = '| Program | Repository | Name | File | The icon shows |'
+OBJECT = '<circle cx="24" cy="24" r="18" fill="#1450C8"/>'
+PLATE = '<rect x="4" y="4" width="40" height="40" rx="9" fill="#1450C8"/>'
+BLEED = '<path fill="#1450C8" d="M0 0H48V48H0Z"/>'
+
+
+def test_catalogue():
+    guide = (REPO / 'docs/icons.md').read_text().splitlines(keepends=True)
+    start = guide.index(HEADER + '\n') + 2
+    registry = json.loads((REPO / 'consumers.json').read_bytes())['consumers']
+    expected = {row['name'] for row in registry if row['kind'] == 'program'}
+    files = set()
+    found = []
+    status = json.loads((REPO / 'icons/status.json').read_bytes())
+    for number, line in enumerate(guide[start:], start):
+        if not line.startswith('|'):
+            break
+        assert len(line.rstrip()) <= 120
+        label, program, name, path, metaphor = [v.strip().strip('`') for v in line.split('|')[1:-1]]
+        if label == '+':
+            continue
+        assert label and metaphor and program in expected
+        found.append(program)
+        if program == 'Heliograph':
+            assert (name, path) == ('heliograph', 'brand/icon/icon.svg')
+            assert 'app_heliograph' not in status
+            continue
+        assert name == 'app_' + program.lower()
+        assert path == f'icons/apps/{program.lower()}.svg'
+        assert status[name]['category'] == 'app'
+        assert promote.catalogue_position(guide, name, Path(path)) == number + 1
+        for suffix in ('.svg', '.16.svg', '.24.svg'):
+            drawing = str(Path(path).with_suffix(suffix))
+            assert (REPO / drawing).is_file()
+            files.add(drawing)
+    assert len(found) == len(expected) == 41 and set(found) == expected
+    approved = json.loads((REPO / 'design/apps.json').read_bytes())
+    assert sorted(files) == sorted(approved['files']) and len(files) == 120
+
+
+def test_wrong_category():
+    with pytest.raises(ValueError, match='category must be app'):
+        pack_inputs.category('app_browser', {'category': 'system'})
+
+
+def artist(root, error=None):
+    code, out, err = run_tree([sys.executable, 'tools/check_icons.py'], cwd=root, timeout=30)
+    assert code == int(error is not None), (out, err)
+    if error:
+        assert error in out + err
+    return out + err
+
+
+def example(root):
+    record = {'category': 'app', 'requested_by': [], 'status': 'hand-authored'}
+    (root / 'icons/status.json').write_text(json.dumps({'app_demo': record}))
+    for suffix in ('', '.16', '.24'):
+        (root / f'icons/apps/demo{suffix}.svg').write_bytes(svg(OBJECT))
+
+
+@pytest.mark.parametrize('suffix', ['', '.16', '.24'])
+@pytest.mark.parametrize('body,rule', [
+    (BLEED, 'app tile'), (PLATE, 'app tile'), ('<text x="9" y="24">A</text>' + OBJECT, 'app text')])
+def test_artist_and_engine_refuse(repo, suffix, body, rule):
+    example(repo)
+    filename = f'demo{suffix}.svg'
+    (repo / 'icons/apps' / filename).write_bytes(svg(body))
+    assert filename in artist(repo, rule)
+    assert filename in run(repo, 'app_demo', error=rule)
+    assert filename in command(repo, CHECK, error=rule)
+
+
+def test_inset_backing(repo):
+    example(repo)
+    artist(repo)
+    run(repo, 'app_demo')
+    drawing = svg(PLATE + '<path d="M15 24h18M24 15v18" stroke="#FFFFFF" stroke-width="3"/>')
+    assert not check_icons.check_drawing(drawing.decode(), 'demo.svg', 'demo', None, [])[0]
+    (repo / 'icons/apps/demo.svg').write_bytes(drawing)
+    assert 'demo.svg' in artist(repo, 'app tile')
+    assert 'demo.svg' in run(repo, 'app_demo', error='app tile')
+
+
+def test_system_floor():
+    from parts import Part, compose
+    part = Part('tile')
+    record = {'status': 'draft', 'parts': [{'name': 'tile'}]}
+    raw = compose('sample', part).encode()
+    assert not list(validate.draft('sample', raw, record, SPEC, LOOKUP))
+    raw = compose('app_demo', part).encode()
+    assert not list(validate.draft('app_demo', raw, record, SPEC, LOOKUP))
+    errors = list(validate.family('apps', 'demo', {'demo.svg': raw}, SPEC, LOOKUP))
+    assert any('app tile' in error and 'demo.svg' in error for error in errors)
+
+
+@pytest.mark.parametrize('program', ['iconeditor', 'minesweeper', 'sudoku', 'fonts', 'charactermap'])
+def test_approved_subjects(program):
+    files = {file.name: file.read_bytes() for file in (REPO / 'icons/apps').glob(program + '.*svg')}
+    assert not list(validate.family('apps', program, files, SPEC, LOOKUP))
+
+
+def test_promotion_uses_app_key_and_file():
+    lines = ['## App icons', HEADER, '| --- | --- | --- | --- | --- |',
+             '| Demo | Demo | app_demo | icons/apps/demo.svg | A clear object |']
+    path = Path('icons/apps/demo.svg')
+    assert promote.catalogue_position(lines, 'app_demo', path) == 4
+    for field in ['app_demo', 'Demo | app_demo', 'icons/apps/demo.svg']:
+        with pytest.raises(ValueError):
+            promote.catalogue_position(lines[:-1] + [lines[-1].replace(field, 'other')], 'app_demo', path)
+
+
+def test_historical_catalogue():
+    lines = ['## App icons', '| Program | Repository | The icon shows |', '| --- | --- | --- |',
+             '| Demo | Demo | A clear object |']
+    path = Path('icons/apps/demo.svg')
+    assert promote.catalogue_position(lines, 'app_demo', path) == 4
+    with pytest.raises(ValueError):
+        promote.catalogue_position(lines + [HEADER], 'app_demo', path)
+    with pytest.raises(ValueError):
+        promote.catalogue_position(lines, 'app_other', path)
