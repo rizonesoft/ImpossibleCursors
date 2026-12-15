@@ -74,9 +74,11 @@ def test_published_artifact(tmp_path, browser):
     }
     readme = browser.new_page(offline=True)
     readme.set_content(MarkdownIt().render((REPO / 'README.md').read_text()))
+    navigation = page.get_by_role('navigation', name='Impossible projects', exact=True)
+    assert navigation.is_visible()
     for label, url in projects.items():
-        link = page.get_by_role('navigation').get_by_role('link', name=label, exact=True)
-        assert link.is_visible() and link.get_attribute('href') == url
+        links = navigation.get_by_role('link', name=label, exact=True)
+        assert any(link.is_visible() and link.get_attribute('href') == url for link in links.all())
         references = readme.get_by_role('link', name=label, exact=True)
         assert any(ref.is_visible() and ref.get_attribute('href') == url for ref in references.all())
     readme.close()
