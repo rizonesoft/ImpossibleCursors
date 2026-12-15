@@ -87,8 +87,9 @@ def test_cold_and_warm_publication(tmp_path):
         root = tmp_path / f'cold{index}'
         shutil.copytree(small, root, ignore=shutil.ignore_patterns('build', 'cursors'))
         base = root / 'cursors'
-        approval = 'design/cursors-windows-11.json'
-        shutil.copyfile(REPO / approval, root / approval)
+        for theme in APPROVED:
+            approval = f'design/cursors-{theme}.json'
+            shutil.copyfile(REPO / approval, root / approval)
         shutil.copytree(BASE, base, ignore=shutil.ignore_patterns('xcursor'))
         run(root, sys.executable, 'tools/pack.py', 'build')
         files = []

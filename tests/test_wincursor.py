@@ -73,7 +73,8 @@ def command(root, *args, error=None):
 def example(tmp_path):
     root = pack_inputs(tmp_path / 'brand', shipped=False)
     (root / 'cursors').rename(tmp_path / 'synthetic')
-    shutil.copy(REPO / 'design/cursors-windows-11.json', root / 'design')
+    for theme in ('windows-11', 'mac'):
+        shutil.copy(REPO / f'design/cursors-{theme}.json', root / 'design')
     shutil.copytree(REPO / 'cursors', root / 'cursors', ignore=shutil.ignore_patterns('windows', 'xcursor', 'linux'))
     return root
 
@@ -169,7 +170,7 @@ def test_windows_loader(built, theme, tmp_path):
             assert not code, err
         return "'" + name.strip().replace("'", "''") + "'"
 
-    folder = (REPO / 'cursors' if theme == 'windows-11' else built) / theme / 'windows'
+    folder = (REPO / 'cursors' if theme != 'linux' else built) / theme / 'windows'
     destination = tmp_path / 'Cursors' / ('Impossible-' + theme)
     destination.mkdir(parents=True)
     names, _ = expected_roles()
@@ -528,8 +529,8 @@ def test_fresh_inputs(tmp_path):
     assert not list(tmp_path.rglob('outputs.json'))
 
 
-def test_drawn_export(built):
-    theme = 'windows-11'
+@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+def test_drawn_export(theme, built):
     shipped = REPO / 'cursors' / theme / 'windows'
     fresh = built / theme / 'windows'
     assert {p.name for p in shipped.iterdir()} == {p.name for p in fresh.iterdir()}
@@ -537,11 +538,11 @@ def test_drawn_export(built):
         assert (shipped / path.name).read_bytes() == path.read_bytes()
 
 
-def test_drawn_checks(tmp_path):
+@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+def test_drawn_checks(theme, tmp_path):
     import pack
 
     root = pack_inputs(tmp_path / 'pack')
-    theme = 'windows-11'
     dest = root / 'cursors' / theme / 'windows'
     pack.pack(root, build=True)
     pack.pack(root)
@@ -549,7 +550,7 @@ def test_drawn_checks(tmp_path):
         path = dest / name
         raw = path.read_bytes()
         path.unlink()
-        with pytest.raises(ValueError, match='windows-11/windows'):
+        with pytest.raises(ValueError, match=f'{theme}/windows'):
             pack.pack(root)
         path.write_bytes(raw)
     inventory = dest / 'outputs.json'
@@ -569,47 +570,50 @@ def test_drawn_checks(tmp_path):
     path.write_bytes(raw)
     inventory.write_bytes(original)
     dest.rename(tmp_path / 'omitted')
-    with pytest.raises(ValueError, match='windows-11/windows'):
+    with pytest.raises(ValueError, match=f'{theme}/windows'):
         pack.pack(root)
 
 
-def test_drawn_archive(tmp_path, monkeypatch):
+@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+def test_drawn_archive(theme, tmp_path, monkeypatch):
     import release
     from gitfixtures import git
 
     repo = tmp_path / 'history'
     git(tmp_path, 'clone', '--shared', '--no-checkout', str(REPO), str(repo))
-    cutoff = '66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1'
+    cutoff = {'windows-11': '66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1',
+              'mac': 'ade1267af8187fae8e7f63c53798e827eb0bef19'}[theme]
     # The same tree passes before the export and fails on a later commit.
     tree = git(repo, 'rev-parse', cutoff + '^{tree}').strip()
     missing = git(repo, 'commit-tree', tree, '-p', cutoff, '-m', 'missing Windows export').strip()
     monkeypatch.setattr(release, 'ROOT', repo)
     release.verify_archive('4d971d34f69fd3919e4b7225bd217b229fb7213b', missing)
     release.verify_archive(cutoff, missing)
-    with pytest.raises(ValueError, match='windows-11/windows'):
+    with pytest.raises(ValueError, match=f'{theme}/windows'):
         release.verify_archive(missing, missing)
 
 
 @pytest.mark.parametrize('omission', ['wait/01.svg', 'wait/frames.json', 'hotspots.json', 'names.json'])
-def test_approval_inputs(tmp_path, omission):
+@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+def test_approval_inputs(theme, tmp_path, omission):
     root = example(tmp_path)
-    approval = root / 'design/cursors-windows-11.json'
+    approval = root / f'design/cursors-{theme}.json'
     data = json.loads(approval.read_bytes())
     omitted = next(item for item in data['files'] if item.endswith('/' + omission))
     assert (root / omitted).is_file()
     data['files'].remove(omitted)
     approval.write_text(json.dumps(data))
     with pytest.raises(ValueError, match=omitted):
-        cursors.build(root, 'windows-11')
-    assert not (root / 'cursors/windows-11/windows').exists()
+        cursors.build(root, theme)
+    assert not (root / f'cursors/{theme}/windows').exists()
 
 
-def test_theme_status():
+@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+def test_theme_status(theme):
     import copy
 
     import pack
 
-    theme = 'windows-11'
     manifest = pack.read(REPO / 'pack/manifest.json')
     names = set(pack.read(REPO / 'cursors/names.json'))
 
@@ -692,15 +696,17 @@ def test_loader_sources(tmp_path, monkeypatch):
     assert 'person.cur' in commands[0]
 
 
-def test_failed_visual_archive(tmp_path, monkeypatch):
+@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+def test_failed_visual_archive(tmp_path, monkeypatch, theme):
+    import cursor_quality
     import release
     from gitfixtures import git
 
     repo = tmp_path / 'history'
     git(tmp_path, 'clone', '--shared', '--no-checkout', str(REPO), str(repo))
-    good = 'ebc56ea70941fee1ac1a8ec111a6ca503ee3f5ce'
+    good = git(repo, 'rev-parse', 'HEAD').strip()
     git(repo, 'read-tree', good)
-    record = 'docs/quality/windows-11.md'
+    record = f'docs/quality/{theme}.md'
     path = repo / record
     path.parent.mkdir(parents=True)
     path.write_text(git(repo, 'show', f'{good}:{record}').replace('| arrow | Pass |', '| arrow | Fail |'))
@@ -709,7 +715,7 @@ def test_failed_visual_archive(tmp_path, monkeypatch):
     monkeypatch.setattr(release, 'ROOT', repo)
     with pytest.raises(ValueError, match='visual.*arrow'):
         release.verify_archive(bad, bad)
-    section = 'docs/reviews/05-cursors/D05-T01-s6.md'
+    section = cursor_quality.REVIEWS[theme]
     decision = ('## Approved cursor exception for arrow\n\n```cursor-approval\n'
                 f'Rule=outline\nRevision={good}\nImpact=soft tail at 24 px\n'
                 'Decision=Owner approved retaining the tail\n```')

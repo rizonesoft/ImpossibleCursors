@@ -161,13 +161,13 @@ def pack_inputs(root, *, shipped=True):
         for i in ('00', '01'):
             shutil.copy(ROOT / f'cursors/mac/src/wait/{i}.svg', src / f'wait/{i}.svg')
         (src / 'wait/frames.json').write_text('{"delays_ms":[40,70]}')
-    theme = 'windows-11'
-    approval = read(ROOT / f'design/cursors-{theme}.json')
-    src = root / 'cursors' / theme / 'src'
-    approval['files'] = ['cursors/names.json', *sorted(p.relative_to(root).as_posix() for p in src.rglob('*') if p.is_file())]
-    (root / f'design/cursors-{theme}.json').write_text(json.dumps(approval))
-    if shipped:
-        run(root, sys.executable, 'tools/cursors.py', 'build', '--theme', theme)
+    for theme in ('windows-11', 'mac'):
+        approval = read(ROOT / f'design/cursors-{theme}.json')
+        src = root / 'cursors' / theme / 'src'
+        approval['files'] = ['cursors/names.json', *sorted(p.relative_to(root).as_posix() for p in src.rglob('*') if p.is_file())]
+        (root / f'design/cursors-{theme}.json').write_text(json.dumps(approval))
+        if shipped:
+            run(root, sys.executable, 'tools/cursors.py', 'build', '--theme', theme)
     return root
 
 
@@ -255,22 +255,23 @@ def test_linked_output(small, tmp_path):
 
 
 def release_inputs(small):
+    import cursor_quality
     from gitfixtures import git
 
     # Make real release boundaries available without copying Brand history.
     objects = git(ROOT, 'rev-parse', '--path-format=absolute', '--git-path', 'objects')
     (small / '.git/objects/info/alternates').write_text(objects)
     # Release checks replay the native measurements of the reviewed artwork.
-    theme = 'windows-11'
-    (small / f'cursors/{theme}').rename(small.parent / theme)
-    shutil.copytree(ROOT / f'cursors/{theme}', small / f'cursors/{theme}')
-    shutil.copy(ROOT / f'design/cursors-{theme}.json', small / 'design')
-    review = Path('docs/reviews/05-cursors/D05-T01-s6.md')
-    (small / review).parent.mkdir(parents=True)
-    shutil.copy(ROOT / review, small / review)
-    (small / 'docs/quality').mkdir(parents=True)
-    for suffix in ['md', 'csv']:
-        shutil.copy(ROOT / f'docs/quality/{theme}.{suffix}', small / 'docs/quality')
+    for theme in ('windows-11', 'mac'):
+        (small / f'cursors/{theme}').rename(small.parent / theme)
+        shutil.copytree(ROOT / f'cursors/{theme}', small / f'cursors/{theme}')
+        shutil.copy(ROOT / f'design/cursors-{theme}.json', small / 'design')
+        review = Path(cursor_quality.REVIEWS[theme])
+        (small / review).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / review, small / review)
+        (small / 'docs/quality').mkdir(parents=True, exist_ok=True)
+        for suffix in ['md', 'csv']:
+            shutil.copy(ROOT / f'docs/quality/{theme}.{suffix}', small / 'docs/quality')
     run(small, sys.executable, 'tools/pack.py', 'build')
 
 
@@ -375,6 +376,8 @@ def test_rebuild_only_renders_changed_frames(small, monkeypatch):
     pack.pack(small, True)
     assert not calls
     shutil.copy(ROOT / 'cursors/mac/src/wait/02.svg', small / 'cursors/mac/src/wait/00.svg')
+    import cursors
+    cursors.build(small, 'mac')
     pack.pack(small, True)
     assert len(calls) == 5
     calls.clear()
@@ -596,7 +599,8 @@ def test_two_cursor_approvals(small, monkeypatch):
             digest = remap(approved)
             pins.write_text(pins.read_text().replace(original, digest))
             monkeypatch.setattr(pack_inputs, 'CURSOR_ALIASES', digest)
-            run(small, sys.executable, 'tools/cursors.py', 'build', '--theme', 'windows-11')
+            for theme in ('windows-11', 'mac'):
+                run(small, sys.executable, 'tools/cursors.py', 'build', '--theme', theme)
             run(small, sys.executable, 'tools/pack.py', 'build')
             second = save('Second approval')
             release.verify_archive(old, second)

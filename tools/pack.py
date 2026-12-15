@@ -17,6 +17,8 @@ from xcursor import FrameCache, encode, load_drawings, validate_os
 import contract
 
 ROOT = Path(__file__).resolve().parents[1]
+DRAWN_EXPORTS = ('windows-11', 'mac')
+WINDOWS_EXPORTS = ('linux', *DRAWN_EXPORTS)
 
 
 def read(path):
@@ -337,8 +339,8 @@ def publish(path, data):
 
 
 def pack(root, build=False, *, subset=False, snapshot=None, before_categories=False, before_themes=False,
-         archive_aliases=None, windows=('linux', 'windows-11')):
-    if build and (windows != ('linux', 'windows-11') or before_themes or archive_aliases is not None):
+         archive_aliases=None, windows=WINDOWS_EXPORTS):
+    if build and (windows != WINDOWS_EXPORTS or before_themes or archive_aliases is not None):
         raise ValueError('historical themes are for archive verification only')
     if build:
         from render import render_lock

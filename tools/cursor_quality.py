@@ -156,7 +156,7 @@ def verify_record(theme, evidence, record, *, section=""):
                 if verdict_table:
                     require(len(cells) == 3 and cells[1] in ('Pass', 'Fixed', 'Owner-approved exception')
                             and cells[2], f'unresolved {label} visual result for {cells[0]}')
-                    if theme == 'windows-11' and cells[0] in ('wait', 'progress'):
+                    if cells[0] in ('wait', 'progress'):
                         require('23 to 00' in cells[2], f'missing visual seam result for {cells[0]}')
                     if cells[1] == 'Owner-approved exception':
                         note = approved.get(cells[0], "")

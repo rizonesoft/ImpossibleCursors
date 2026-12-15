@@ -6,6 +6,10 @@ The [native and enlarged comparisons](mac-corrections.png) show the earlier ten 
 
 I checked every drawing and loop frame against `ef05f6f` at all five sizes on both grounds. Eleven drawings account for sixteen changed exports including aliases. The two text shapes now extend equally on either side of the notch. Help, Alias and Context Menu have white outer edges on dark backgrounds. The revised wait and progress wheels use six curved blades under a stationary highlight and rim. The wait disc spans 20 units on the 32 grid. The smaller wheel sits clear of the pointer stem. Both complete a turn in 720 ms. Watch uses the same frames as wait.
 
+## Windows export review, 2026-12-15
+
+I checked the same 71 stills and animation frames at all five sizes on white and black as well as the two greys. The verdicts below apply to all four backgrounds. The white pointer outline holds on black and the shadow falls below the pointer on white. The copy badge stays distinct from the busy wheel even at 24 px. Both loops advance one step across the seam.
+
 ## Views and coverage
 
 The [710 measurements](mac.csv) cover 25 drawings, including 23 stills and two 24-frame loops, at 24, 32, 48, 64 and 96 px. Each row below applies to every frame, size and ground for that name in the CSV. The CSV pass flag covers visibility and structure. The table records the visual decision. The RGB hashes tie the inspection to the decoded exports on #F3F3F3 and #202020.
@@ -32,11 +36,11 @@ CSV SHA-256 `4194daca2006e8d732c95d01ad6dc53c5bdd6e6ae98db17eb683acf3a9170d9c`.
 | not-allowed | Fixed | The diagonal meets the ring without seams. |
 | ns-resize | Pass | Tips align with the central shaft and the lower shadow stays clear. |
 | nwse-resize | Fixed | Lower-right shadow now falls straight down. Tips still align. |
-| progress | Fixed | The wheel turns without white gaps between sectors. |
+| progress | Fixed | The wheel turns without gaps and the arrow stays still from 23 to 00. |
 | row-resize | Fixed | Bar and both arrows now cast down together without closing the gaps. |
 | text | Fixed | Central notch meets the 96 px hotspot and both ends stay distinct. |
 | vertical-text | Fixed | Rotated notch meets the 96 px hotspot on the horizontal stroke. |
-| wait | Fixed | Six curved blades meet at a steady centre. |
+| wait | Fixed | Six blades turn evenly through 23 to 00 around a steady centre. |
 | zoom-in | Fixed | Click pixel now bisects both three-pixel bars at 96 px. |
 | zoom-out | Fixed | Click pixel now bisects the minus bar at 96 px. |
 

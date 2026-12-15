@@ -64,7 +64,7 @@ def exports(root, theme, entry, names, spec):
     base = root / 'cursors' / theme
     files, straight, documents = {}, {}, {}
     if entry['source'] == 'hand-authored':
-        if theme == 'windows-11':
+        if theme in pack.DRAWN_EXPORTS:
             approval(root, theme, names)
         drawings = pack.theme_drawings(root, theme, names, spec)
         pixels = {key: [] for key in drawings}

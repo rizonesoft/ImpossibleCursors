@@ -301,3 +301,13 @@ def test_mac_decision(tmp_path):
     review.parent.mkdir(parents=True)
     review.write_text(note)
     assert 'alias' in cursor_quality.verify(tmp_path, 'mac', evidence)
+
+
+@pytest.mark.parametrize('loop', ['wait', 'progress'])
+def test_mac_seam(loop):
+    import cursor_quality
+    evidence = (ROOT / 'docs/quality/mac.csv').read_text()
+    report = (ROOT / 'docs/quality/mac.md').read_text()
+    row = next(line for line in report.splitlines() if line.startswith(f'| {loop} |'))
+    with pytest.raises(ValueError, match=f'seam result for {loop}'):
+        cursor_quality.verify_record('mac', evidence, report.replace(row, row.replace('23 to 00', 'wrap')))

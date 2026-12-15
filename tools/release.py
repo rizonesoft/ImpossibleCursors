@@ -41,7 +41,10 @@ def verify_archive(commit, main, required=None):
     last_uncategorized = '74103e422c41ce8cadf31d3ac74b7d345d52cb1f'
     last_without_themes = '5f3abbb2455ade10351a0df68513113157485da1'
     last_without_linux_export = 'bda63ad0ee74f86e566b8f1f0aa033fd0ac68524'
-    last_without_windows_export = '66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1'
+    last_without_export = {
+        'windows-11': '66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1',
+        'mac': 'ade1267af8187fae8e7f63c53798e827eb0bef19',
+    }
     commit = git('rev-parse', '--verify', f'{commit}^{{commit}}').decode().strip()
     descendants = git('rev-list', '--ancestry-path', f'{commit}..{main}').decode().splitlines()
     subset = commit == last_subset or last_subset in descendants
@@ -49,23 +52,26 @@ def verify_archive(commit, main, required=None):
     before_themes = commit == last_without_themes or last_without_themes in descendants
     before_linux = commit == last_without_linux_export or last_without_linux_export in descendants
     # A verification branch may fork before the export. Only actual ancestors qualify.
-    try:
-        if git('rev-parse', '--is-shallow-repository').strip() == b'true':
-            raise ValueError('shallow checkout')
-        before_windows = commit in git('rev-list', last_without_windows_export).decode().splitlines()
-    except (ValueError, subprocess.CalledProcessError) as error:
-        raise ValueError(f'fetch full Brand history including {last_without_windows_export} to verify exports') from error
+    drawn = []
+    for theme, cutoff in last_without_export.items():
+        try:
+            if git('rev-parse', '--is-shallow-repository').strip() == b'true':
+                raise ValueError('shallow checkout')
+            if commit not in git('rev-list', cutoff).decode().splitlines():
+                drawn.append(theme)
+        except (ValueError, subprocess.CalledProcessError) as error:
+            raise ValueError(f'fetch full Brand history including {cutoff} to verify exports') from error
     windows = []
     extra = [] if subset else ['icons', 'identity', 'contract', 'palette.json', 'pack/identity.json',
                                'design/apps.json', 'design/system-icons.json']
     if not before_linux:
         extra.append('CREDITS.md')
         windows.append('linux')
-    if not before_windows:
+    for theme in drawn:
         import cursor_quality
-        extra.extend(['design/cursors-windows-11.json', 'docs/quality/windows-11.md', 'docs/quality/windows-11.csv',
-                      cursor_quality.REVIEWS['windows-11']])
-        windows.append('windows-11')
+        extra.extend([f'design/cursors-{theme}.json', f'docs/quality/{theme}.md', f'docs/quality/{theme}.csv',
+                      cursor_quality.REVIEWS[theme]])
+        windows.append(theme)
     with tempfile.TemporaryDirectory() as directory:
         archive = Path(directory) / 'release.tar'
         git('archive', '--format=tar', f'--output={archive}', commit, 'defaults.json', 'design/wallpapers.json',
@@ -79,11 +85,11 @@ def verify_archive(commit, main, required=None):
         aliases = None if before_themes else archived_aliases(commit)
         pack(root, subset=subset, windows=tuple(windows), before_categories=before_categories,
              before_themes=before_themes, archive_aliases=aliases)
-        if not before_windows:
-            evidence = cursor_quality.inspect(root, 'windows-11', None, aliases=aliases)
-            for revision in cursor_quality.verify(root, 'windows-11', evidence).values():
+        for theme in drawn:
+            evidence = cursor_quality.inspect(root, theme, None, aliases=aliases)
+            for revision in cursor_quality.verify(root, theme, evidence).values():
                 git('merge-base', '--is-ancestor', revision, commit)
-                git('diff', '--quiet', revision, commit, '--', 'cursors/windows-11/src', 'cursors/names.json')
+                git('diff', '--quiet', revision, commit, '--', f'cursors/{theme}/src', 'cursors/names.json')
         if required:
             assets = read(Path(directory) / 'pack/manifest.json')['assets']
             if not any((a['kind'], a['name']) == required for a in assets):

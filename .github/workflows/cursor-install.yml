@@ -6,6 +6,8 @@ on:
       - '.github/workflows/cursor-install.yml'
       - 'cursors/linux/windows/**'
       - 'cursors/windows-11/windows/**'
+      - 'cursors/mac/windows/**'
+      - 'docs/reviews/05-cursors/D05-T01-s7.md'
       - 'docs/reviews/05-cursors/D05-T01-s6.md'
       - 'docs/reviews/05-cursors/D05-T01-s5.md'
   workflow_dispatch:
@@ -19,7 +21,7 @@ jobs:
     timeout-minutes: 5
     strategy:
       matrix:
-        theme: [linux, windows-11]
+        theme: [linux, windows-11, mac]
     env:
       CURSOR_THEME: ${{ matrix.theme }}
     steps:
@@ -41,6 +43,21 @@ jobs:
                    'alternate.cur','hand.cur','pin.cur','person.cur'
           if ((Test-Path $folder) -or (Get-ItemProperty -LiteralPath $key -Name $scheme -ErrorAction SilentlyContinue)) {
             throw 'Scheme already present'
+          }
+          if ($theme -eq 'mac') {
+            # A fresh user profile may have no custom schemes.
+            if (!(Test-Path -LiteralPath $key)) { New-Item -Path $key | Out-Null }
+            $control = "Brand test $env:GITHUB_RUN_ID"
+            New-ItemProperty -LiteralPath $key -Name $control -Value (',' * 16) | Out-Null
+            function Read-Schemes {
+              $registry = Get-Item -LiteralPath $key
+              $entries = [ordered]@{}
+              foreach ($name in ($registry.GetValueNames() | Sort-Object)) {
+                $entries[$name] = $registry.GetValue($name)
+              }
+              ConvertTo-Json -InputObject $entries -Compress
+            }
+            $before = Read-Schemes
           }
           $inf = Join-Path $source 'install.inf'
           # Use the same entry point as rundll32 in a noninteractive SetupAPI context.
@@ -70,3 +87,15 @@ jobs:
             if ($actual.Hash -ne $expected.Hash) { throw "Installed bytes differ for $name" }
           }
           Write-Output "Verified $theme 17 ordered registry paths and $($copies.Count) installed files at $env:GITHUB_SHA"
+          if ($theme -eq 'mac') {
+            Remove-ItemProperty -LiteralPath $key -Name $scheme
+            foreach ($name in $copies) {
+              Remove-Item -LiteralPath (Join-Path $folder $name)
+            }
+            [IO.Directory]::Delete($folder)
+            if ((Test-Path -LiteralPath $folder) -or ((Read-Schemes) -cne $before)) {
+              throw 'Removal left files or changed other schemes'
+            }
+            Remove-ItemProperty -LiteralPath $key -Name $control
+            Write-Output "Verified mac removal and preserved other schemes at $env:GITHUB_SHA"
+          }
