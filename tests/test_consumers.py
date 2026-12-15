@@ -30,7 +30,7 @@ PROGRAMS = [
     'Compare',
     'DiskMap',
     'FTP',
-    'Fonts',
+    'FontManager',
     'Heliograph',
     'IconEditor',
     'Imprint',
@@ -59,12 +59,10 @@ PROGRAMS = [
     'WordPad',
     'Zip',
 ]
-# Programs whose GitHub repository is not named after their checkout folder.
-RENAMED = {'Fonts': 'ImpossibleFonts'}
 
 
 def record(name, kind='program'):
-    repo = {'sdk': 'ImpossibleSDK', 'os': 'impossible-os'}.get(kind, RENAMED.get(name, name))
+    repo = {'sdk': 'ImpossibleSDK', 'os': 'impossible-os'}.get(kind, name)
     return {
         'name': name,
         'remote': f'rizonesoft/{repo}',
