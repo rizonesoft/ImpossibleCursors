@@ -1,0 +1,102 @@
+"""Check the Xcursor codec against independent pixel values and shipped themes."""
+import json
+import shutil
+import struct
+import sys
+
+import adwaita_quality
+import pytest
+import xcursor
+from gitfixtures import REPO
+from test_os_pack import run
+from test_os_pack import small as pack_fixture
+
+small = pack_fixture
+SIZES = (24, 32, 48, 64, 96)
+BASE = REPO / 'cursors'
+NAMES = json.loads((BASE / 'names.json').read_bytes())
+
+
+def test_roundtrip(tmp_path):
+    frames = []
+    for index, colour in enumerate(('red', 'blue')):
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">'
+               f'<rect width="32" height="32" fill="{colour}" opacity=".5"/></svg>')
+        frames.append(xcursor.Frame(tmp_path / f'{index}.svg', svg.encode(), 37 + index))
+    drawing = xcursor.Drawing((8, 16), False, tuple(frames))
+    data = xcursor.encode(drawing)
+    assert data == xcursor.encode(drawing)
+    assert struct.unpack_from('<4sIII', data) == (b'Xcur', 16, 65536, 10)
+    images = xcursor.decode(data, 'probe')
+    assert len(images) == 10
+    for i, image in enumerate(images):
+        size = SIZES[i // 2]
+        kind, nominal, pos = struct.unpack_from('<III', data, 16 + 12*i)
+        assert (kind, nominal) == (0xfffd0002, size)
+        assert struct.unpack_from('<9I', data, pos) == (
+            36, kind, size, 1, size, size, size//4, size//2, 37+i%2)
+        pixel = (bytes((0, 0, 128, 128)), bytes((128, 0, 0, 128)))[i % 2]
+        expected = pixel * (size * size)
+        assert data[pos+36:pos+36+len(expected)] == expected
+        assert image == (size, size, size, size//4, size//2, 37+i%2, expected)
+
+
+@pytest.mark.parametrize('name', sorted(NAMES))
+def test_adwaita(name):
+    data = (BASE / name).read_bytes()
+    images = xcursor.decode(data, name)
+    assert xcursor.validate_os(data, name) == list(SIZES)
+    if name in ('wait', 'watch', 'progress'):
+        assert len(data) > 524288 and len(images) == 300
+    for image, reference in zip(images, adwaita_quality.frames(name, data), strict=True):
+        size = reference.size
+        if name in ('copy', 'no-drop'):
+            alpha = reference.image.getchannel('A')
+            assert image.y == next(y for y in range(size) if alpha.getpixel((image.x, y)) >= 128)
+        assert image == (size, size, size, reference.x, reference.y, reference.delay,
+                         reference.image.tobytes('raw', 'BGRA'))
+
+
+@pytest.mark.parametrize('offset,value', [
+    (0, 0), (4, 12), (8, 0), (12, 0xffffffff), (16, 0), (20, 42), (24, 16),
+    (36, 76), (76, 32), (80, 0), (84, 8), (88, 0), (92, 0), (96, 0),
+    (100, 24), (104, 24), (None, None)])
+def test_bad_image(offset, value):
+    # The five-entry arrow table ends at byte 76, where its first image begins.
+    data = bytearray((BASE / 'arrow').read_bytes())
+    if offset is None:
+        data.pop()
+    else:
+        struct.pack_into('<I', data, offset, value)
+    with pytest.raises(ValueError, match='bad.cursor'):
+        xcursor.decode(bytes(data), 'bad.cursor')
+
+
+def test_cold_and_warm_publication(small, tmp_path):
+    assert len(NAMES) == 59
+    themes = ('mac', 'windows-11')
+    for index in range(2):
+        root = tmp_path / f'cold{index}'
+        shutil.copytree(small, root, ignore=shutil.ignore_patterns('build', 'cursors'))
+        base = root / 'cursors'
+        shutil.copytree(BASE, base, ignore=shutil.ignore_patterns('windows', 'xcursor'))
+        run(root, sys.executable, 'tools/pack.py', 'build')
+        files = []
+        for theme in themes:
+            folder = base / theme / 'xcursor'
+            approved = BASE / theme / 'xcursor'
+            assert {p.name for p in folder.iterdir()} == NAMES.keys()
+            representatives = {drawing: next(k for k, v in NAMES.items() if v == drawing)
+                               for drawing in set(NAMES.values())}
+            for name, drawing in NAMES.items():
+                p = folder / name
+                assert p.is_file() and not p.is_symlink() and p.stat().st_nlink == 1
+                assert p.read_bytes() == (approved / name).read_bytes() == (
+                    approved / representatives[drawing]).read_bytes()
+                files.append(p)
+        assert len({p.stat().st_ino for p in files}) == len(files)
+        before = [(p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in files]
+        run(root, sys.executable, 'tools/pack.py', 'build')
+        assert before == [(p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in files]
+        for name in [*NAMES, 'COPYING']:
+            assert (base / name).read_bytes() == (BASE / name).read_bytes()

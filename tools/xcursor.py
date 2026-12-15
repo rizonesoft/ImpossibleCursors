@@ -15,25 +15,59 @@ IMAGE = 0xfffd0002
 SIZES = (24, 32, 48, 64, 96)
 
 
+class CursorImage(NamedTuple):
+    nominal: int
+    width: int
+    height: int
+    x: int
+    y: int
+    delay: int
+    pixels: bytes  # Little-endian premultiplied ARGB, stored as B, G, R, A.
+
+
+def image_chunks(data, path):
+    """Read the pack's image-only Xcursor profile in table order."""
+    if len(data) < 16:
+        raise ValueError(f'{path}: truncated Xcursor header')
+    magic, start, version, count = struct.unpack_from('<4sIII', data)
+    table_end = start + 12 * count
+    if magic != b'Xcur' or version != 65536 or start < 16 or not count or table_end > len(data):
+        raise ValueError(f'{path}: invalid Xcursor header or table')
+    chunks = []
+    for i in range(count):
+        kind, nominal, pos = struct.unpack_from('<III', data, start + 12*i)
+        if kind != IMAGE or not nominal or not table_end <= pos <= len(data) - 36:
+            raise ValueError(f'{path}: invalid Xcursor table entry {i}')
+        header, tag, size, revision, w, h, x, y, delay = struct.unpack_from('<9I', data, pos)
+        end = pos + 36 + 4*w*h
+        if ((header, tag, size, revision) != (36, IMAGE, nominal, 1)
+                or not x < w <= 256 or not y < h <= 256 or end > len(data)):
+            raise ValueError(f'{path}: invalid Xcursor frame {i} at {pos}')
+        chunks.append((pos, end, nominal, w, h, x, y, delay))
+    previous = table_end
+    for pos, end, *_ in sorted(chunks):
+        if pos < previous:
+            raise ValueError(f'{path}: overlapping Xcursor images at {pos}')
+        previous = end
+    return chunks
+
+
+def decode(data, path):
+    """Return every image, including repeated nominal sizes in an animation."""
+    return [CursorImage(*fields, data[pos+36:end]) for pos, end, *fields in image_chunks(data, path)]
+
+
 def validate_os(data, path):
     """The OS selects the first closest nominal image from a 512 KiB read."""
-    prefix = data[:524288]
-    try:
-        magic, start, _, count = struct.unpack_from('<4sIII', prefix)
-        if magic != b'Xcur' or start < 16 or not 0 < count <= (len(prefix) - start) // 12:
-            raise ValueError
-        entries = struct.iter_unpack('<III', prefix[start:start+12*count])
-        frames = [(nominal, pos) for kind, nominal, pos in entries if kind == IMAGE]
-        selected = min(frames, key=lambda frame: abs(frame[0] - 24))
-        for nominal, pos in frames:
-            header, kind, size, _, w, h, x, y, _ = struct.unpack_from('<9I', data, pos)
-            limit, end = (48, len(prefix)) if (nominal, pos) == selected else (256, len(data))
-            if (header != 36 or kind != IMAGE or nominal != size or not x < w <= limit
-                    or not y < h <= limit or pos + header + w*h*4 > end):
-                raise ValueError
-        return sorted({size for size, _ in frames})
-    except (ValueError, struct.error):
-        raise ValueError(f'{path}: invalid frame or selected pixels outside first 524288 bytes') from None
+    if len(data) >= 16:
+        _, start, _, count = struct.unpack_from('<4sIII', data)
+        if start + count*12 > 524288:
+            raise ValueError(f'{path}: Xcursor table outside first 524288 bytes')
+    chunks = image_chunks(data, path)
+    _, end, _, w, h, *_ = min(chunks, key=lambda chunk: abs(chunk[2] - 24))
+    if max(w, h) > 48 or end > 524288:
+        raise ValueError(f'{path}: invalid frame or selected pixels outside first 524288 bytes')
+    return sorted({chunk[2] for chunk in chunks})
 
 
 class FrameCache:
