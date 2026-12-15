@@ -41,7 +41,7 @@ The builder takes the render lock, checks registered destinations and records pe
 
 For Windows 11 the release command reads the quality report and CSV from the proposed Git revision and measures the archived cursors again. Use full Brand history so it can distinguish releases made before the Windows export. Give each drawing one verdict in the Drawing and Verdict table. Include the transition `23 to 00` in each loop observation. A failure holds the release for the design session.
 
-An explicit owner decision can accept a failed rule. Record the decision in the section review. In the quality report give the drawing the verdict `Owner-approved exception` and add one separate paragraph in the form `Exception for <drawing>. Rule=<failed rule> / Revision=<full SHA> / Impact=<visible effect> / Decision=Owner approved <decision>`. Use the approved source commit. Release verification requires that ancestor and unchanged theme sources and alias map since approval. The record documents the decision. The owner supplies the authorization.
+An explicit owner decision can accept a failed rule. Give the drawing the verdict `Owner-approved exception` in the quality report. Add the same standalone paragraph to both the quality report and [the section review](reviews/05-cursors/D05-T01-s6.md) in the form `Exception for <drawing>. Rule=<failed rule> / Revision=<full SHA> / Impact=<visible effect> / Decision=Owner approved <decision>`. Use the approved source commit. Release verification requires that ancestor and unchanged theme sources and alias map since approval. The record documents the decision. The owner supplies the authorization.
 
 ## What distinguishes the themes?
 

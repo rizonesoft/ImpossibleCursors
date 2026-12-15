@@ -243,7 +243,11 @@ def test_exception_verdict():
     decision = ('Rule=outline / Revision=66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1 / '
                 'Impact=soft tail at 24 px / Decision=Owner approved retaining the tail')
     accepted += f'\n\nException for arrow. {decision}\n'
-    cursor_quality.verify_record('windows-11', evidence, accepted)
+    section = f'Exception for arrow. {decision}'
+    for missing in ('', '<!-- ' + section + ' -->', section.replace('soft tail', 'sharp tail')):
+        with pytest.raises(ValueError, match='section'):
+            cursor_quality.verify_record('windows-11', evidence, accepted, section=missing)
+    cursor_quality.verify_record('windows-11', evidence, accepted, section=section)
     for field in decision.split(' / '):
         with pytest.raises(ValueError, match='exception'):
             cursor_quality.verify_record('windows-11', evidence, accepted.replace(field, ''))

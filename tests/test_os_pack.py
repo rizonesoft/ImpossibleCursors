@@ -265,6 +265,9 @@ def release_inputs(small):
     (small / f'cursors/{theme}').rename(small.parent / theme)
     shutil.copytree(ROOT / f'cursors/{theme}', small / f'cursors/{theme}')
     shutil.copy(ROOT / f'design/cursors-{theme}.json', small / 'design')
+    review = Path('docs/reviews/05-cursors/D05-T01-s6.md')
+    (small / review).parent.mkdir(parents=True)
+    shutil.copy(ROOT / review, small / review)
     (small / 'docs/quality').mkdir(parents=True)
     for suffix in ['md', 'csv']:
         shutil.copy(ROOT / f'docs/quality/{theme}.{suffix}', small / 'docs/quality')
@@ -571,7 +574,7 @@ def test_two_cursor_approvals(small, monkeypatch):
     registry = small / 'cursors/themes.json'
 
     def save(reason):
-        git(small, 'add', 'tools/pack_inputs.py', 'docs/quality', 'contract', 'design', 'icons', 'cursors', 'pack', 'identity',
+        git(small, 'add', 'tools/pack_inputs.py', 'docs', 'contract', 'design', 'icons', 'cursors', 'pack', 'identity',
             'CREDITS.md', 'LICENSE', 'wallpapers', 'defaults.json', 'palette.json')
         git(small, 'commit', '-m', reason)
         return git(small, 'rev-parse', 'HEAD').strip()

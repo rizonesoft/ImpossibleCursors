@@ -62,7 +62,9 @@ def verify_archive(commit, main, required=None):
         extra.append('CREDITS.md')
         windows.append('linux')
     if not before_windows:
-        extra.extend(['design/cursors-windows-11.json', 'docs/quality/windows-11.md', 'docs/quality/windows-11.csv'])
+        import cursor_quality
+        extra.extend(['design/cursors-windows-11.json', 'docs/quality/windows-11.md', 'docs/quality/windows-11.csv',
+                      cursor_quality.REVIEWS['windows-11']])
         windows.append('windows-11')
     with tempfile.TemporaryDirectory() as directory:
         archive = Path(directory) / 'release.tar'
@@ -78,7 +80,6 @@ def verify_archive(commit, main, required=None):
         pack(root, subset=subset, windows=tuple(windows), before_categories=before_categories,
              before_themes=before_themes, archive_aliases=aliases)
         if not before_windows:
-            import cursor_quality
             evidence = cursor_quality.inspect(root, 'windows-11', None, aliases=aliases)
             for revision in cursor_quality.verify(root, 'windows-11', evidence).values():
                 git('merge-base', '--is-ancestor', revision, commit)

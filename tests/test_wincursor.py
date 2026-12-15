@@ -709,3 +709,17 @@ def test_failed_visual_archive(tmp_path, monkeypatch):
     monkeypatch.setattr(release, 'ROOT', repo)
     with pytest.raises(ValueError, match='visual.*arrow'):
         release.verify_archive(bad, bad)
+    section = 'docs/reviews/05-cursors/D05-T01-s6.md'
+    decision = (f'Exception for arrow. Rule=outline / Revision={good} / '
+                'Impact=soft tail at 24 px / Decision=Owner approved retaining the tail')
+    path.write_text(path.read_text().replace('| arrow | Fail |', '| arrow | Owner-approved exception |')
+                    + '\n\n' + decision + '\n')
+    git(repo, 'add', record)
+    absent = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', good, '-m', 'no decision').strip()
+    with pytest.raises(ValueError, match='section'):
+        release.verify_archive(absent, absent)
+    (repo / section).parent.mkdir(parents=True)
+    (repo / section).write_text(git(repo, 'show', f'{good}:{section}') + '\n\n' + decision + '\n')
+    git(repo, 'add', section)
+    accepted = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', absent, '-m', 'decision').strip()
+    release.verify_archive(accepted, accepted)

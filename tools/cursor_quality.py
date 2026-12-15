@@ -20,6 +20,7 @@ SIZES = (24, 32, 48, 64, 96)
 LOOP_FRAMES = 24
 FRAMES_PER_SIZE = 23 + 2 * LOOP_FRAMES
 GROUNDS = ('#F3F3F3', '#202020')
+REVIEWS = {'windows-11': 'docs/reviews/05-cursors/D05-T01-s6.md'}
 
 
 def require(ok, message):
@@ -114,7 +115,7 @@ def inspect(root, theme, destination, *, extremes=False, aliases=CURSOR_ALIASES)
     return report.getvalue()
 
 
-def verify_record(theme, evidence, record):
+def verify_record(theme, evidence, record, *, section=""):
     require(hashlib.sha256(evidence.encode()).hexdigest() in record, 'report does not match measurements')
     if theme in ('mac', 'windows-11'):
         names = {row['drawing'] for row in csv.DictReader(io.StringIO(evidence))}
@@ -123,9 +124,14 @@ def verify_record(theme, evidence, record):
         reviewed = []
         verdict_table = False
         cells = None
-        tokens = MarkdownIt('commonmark').enable('table').parse(record)
-        decisions = [token.content for i, token in enumerate(tokens)
-                     if token.type == 'inline' and tokens[i-1].type == 'paragraph_open']
+        parser = MarkdownIt('commonmark').enable('table')
+        tokens = parser.parse(record)
+
+        def decisions(document, prefix):
+            return [token.content[len(prefix):] for i, token in enumerate(document)
+                    if token.type == 'inline' and document[i-1].type == 'paragraph_open'
+                    and token.content.startswith(prefix)]
+
         exceptions = {}
         for token in tokens:
             if token.type == 'table_open':
@@ -142,11 +148,13 @@ def verify_record(theme, evidence, record):
                         require('23 to 00' in cells[2], f'missing visual seam result for {cells[0]}')
                     if cells[1] == 'Owner-approved exception':
                         prefix = f'Exception for {cells[0]}. '
-                        notes = [line[len(prefix):] for line in decisions if line.startswith(prefix)]
+                        notes = decisions(tokens, prefix)
                         match = len(notes) == 1 and re.fullmatch(
                             r'Rule=(\S.*?) / Revision=([0-9a-f]{40}) / Impact=(\S.*?) / Decision=Owner approved (\S.*)',
                             notes[0])
                         require(match, f'missing or incomplete owner exception for {cells[0]}')
+                        require(decisions(parser.parse(section), prefix) == notes,
+                                f'missing or conflicting section decision for {cells[0]}')
                         exceptions[cells[0]] = match[2]
                     reviewed.append(cells[0])
                 elif cells[:2] == ['Drawing', 'Verdict']:
@@ -159,7 +167,8 @@ def verify_record(theme, evidence, record):
 def verify(root, theme, evidence):
     directory = root / 'docs/quality'
     require((directory / f'{theme}.csv').read_text() == evidence, 'missing or stale frame measurements')
-    return verify_record(theme, evidence, (directory / f'{theme}.md').read_text())
+    section = (root / REVIEWS[theme]).read_text() if theme in REVIEWS else ''
+    return verify_record(theme, evidence, (directory / f'{theme}.md').read_text(), section=section)
 
 
 if __name__ == '__main__':
