@@ -35,8 +35,19 @@ jobs:
             throw 'Scheme already present'
           }
           $inf = Join-Path $source 'install.inf'
-          $process = Start-Process rundll32.exe -ArgumentList "setupapi.dll,InstallHinfSection DefaultInstall 128 `"$inf`"" -Wait -PassThru
-          if ($process.ExitCode) { throw "DefaultInstall failed with $($process.ExitCode)" }
+          # Use the same entry point as rundll32 in a noninteractive SetupAPI context.
+          Add-Type -Namespace Brand -Name Setup -MemberDefinition @'
+          [DllImport("setupapi.dll")]
+          public static extern bool SetupSetNonInteractiveMode(bool enabled);
+          [DllImport("setupapi.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+          public static extern void InstallHinfSectionW(IntPtr owner, IntPtr module, string command, int show);
+          '@
+          $previous = [Brand.Setup]::SetupSetNonInteractiveMode($true)
+          try {
+            [Brand.Setup]::InstallHinfSectionW([IntPtr]::Zero, [IntPtr]::Zero, "DefaultInstall 128 $inf", 0)
+          } finally {
+            [void][Brand.Setup]::SetupSetNonInteractiveMode($previous)
+          }
           $value = Get-ItemPropertyValue -LiteralPath $key -Name $scheme
           $paths = $value.Split(',')
           if ($paths.Count -ne 17) { throw "Expected 17 registry paths, got $($paths.Count)" }
