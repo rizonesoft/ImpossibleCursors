@@ -1,0 +1,51 @@
+name: Verify Windows cursor installation
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cursor-install.yml'
+      - 'cursors/linux/windows/**'
+      - 'docs/reviews/05-cursors/D05-T01-s5.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the shipped Adwaita scheme and read back the result
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable hosted VM' }
+          $source = Resolve-Path cursors/linux/windows
+          $folder = Join-Path $env:windir 'Cursors\Impossible-linux'
+          $key = 'HKCU:\Control Panel\Cursors\Schemes'
+          $scheme = 'Impossible linux'
+          $roles = 'arrow.cur','help.cur','working.ani','busy.ani','crosshair.cur','text.cur','pen.cur',
+                   'unavailable.cur','vertical.cur','horizontal.cur','nwse.cur','nesw.cur','move.cur',
+                   'alternate.cur','hand.cur','pin.cur','person.cur'
+          if ((Test-Path $folder) -or (Get-ItemProperty -LiteralPath $key -Name $scheme -ErrorAction SilentlyContinue)) {
+            throw 'Scheme already present'
+          }
+          $inf = Join-Path $source 'install.inf'
+          $process = Start-Process rundll32.exe -ArgumentList "setupapi.dll,InstallHinfSection DefaultInstall 128 `"$inf`"" -Wait -PassThru
+          if ($process.ExitCode) { throw "DefaultInstall failed with $($process.ExitCode)" }
+          $value = Get-ItemPropertyValue -LiteralPath $key -Name $scheme
+          $paths = $value.Split(',')
+          if ($paths.Count -ne 17) { throw "Expected 17 registry paths, got $($paths.Count)" }
+          for ($i = 0; $i -lt $roles.Count; $i++) {
+            if ($paths[$i] -ne (Join-Path $folder $roles[$i])) { throw "Wrong slot $i in $value" }
+          }
+          foreach ($name in ($roles + 'COPYING' + 'AUTHORS.txt')) {
+            $actual = Get-FileHash -LiteralPath (Join-Path $folder $name)
+            $expected = Get-FileHash -LiteralPath (Join-Path $source $name)
+            if ($actual.Hash -ne $expected.Hash) { throw "Installed bytes differ for $name" }
+          }
+          Write-Output "Verified 17 ordered registry paths, 17 cursor files, COPYING and AUTHORS.txt at $env:GITHUB_SHA"
