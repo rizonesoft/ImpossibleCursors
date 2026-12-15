@@ -715,3 +715,49 @@ def test_filesystem_lock(os_world, monkeypatch):
     finally:
         os.close(fd)
     assert contract.show(root)['commit'] == os_world['tip']
+
+
+@pytest.mark.parametrize('directory_until,legacy_until,error', [
+    (1, 0, 'contract lock'),
+    (0, 1, 'build/contract.lock'),
+    (0.1, 1, 'build/contract.lock'),
+    (0.1, 0.2, None),
+])
+def test_shared_wait_budget(tmp_path, monkeypatch, directory_until, legacy_until, error):
+    import fcntl
+    from types import SimpleNamespace
+
+    tools = tmp_path / 'tools'
+    tools.mkdir()
+    legacy = tmp_path / 'build/contract.lock'
+    legacy.parent.mkdir()
+    legacy.touch()
+    elapsed = 0.0
+    budget = 0.25
+
+    with contextlib.ExitStack() as held:
+        directory = os.open(tools, os.O_DIRECTORY)
+        held.callback(os.close, directory)
+        file = held.enter_context(legacy.open('rb')).fileno()
+        for fd, until in ((directory, directory_until), (file, legacy_until)):
+            if until:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+
+        def advance(seconds):
+            nonlocal elapsed
+            assert 0 < seconds <= budget - elapsed
+            elapsed += seconds
+            if elapsed >= directory_until:
+                fcntl.flock(directory, fcntl.LOCK_UN)
+            if elapsed >= legacy_until:
+                fcntl.flock(file, fcntl.LOCK_UN)
+
+        monkeypatch.setattr(contract, 'LOCK_SECONDS', budget)
+        monkeypatch.setattr(contract, 'time', SimpleNamespace(monotonic=lambda: elapsed, sleep=advance))
+        if error:
+            with pytest.raises(contract.ContractError, match=error), contract.locked(tmp_path):
+                pytest.fail('lock acquired while busy')
+            assert elapsed == budget
+        else:
+            with contract.locked(tmp_path):
+                assert legacy_until <= elapsed < budget
