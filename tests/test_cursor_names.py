@@ -221,3 +221,21 @@ def test_windows_verdicts():
     with pytest.raises(ValueError, match='visual results'):
         cursor_quality.verify_record('windows-11', evidence, incomplete)
     cursor_quality.verify_record('windows-11', evidence, report)
+
+
+@pytest.mark.parametrize('name', ['progress', 'wait'])
+@pytest.mark.parametrize('conflict', [False, True])
+def test_loop_seam(name, conflict):
+    evidence = (ROOT / 'docs/quality/windows-11.csv').read_text()
+    report = (ROOT / 'docs/quality/windows-11.md').read_text()
+    row = next(line for line in report.splitlines() if line.startswith(f'| {name} |'))
+    changed = row + f'\n| {name} | Fail | Ring jumps. |' if conflict else f'| {name} | Pass | Visible. |'
+    with pytest.raises(ValueError, match='visual'):
+        cursor_quality.verify_record('windows-11', evidence, report.replace(row, changed))
+
+
+def test_exception_verdict():
+    evidence = (ROOT / 'docs/quality/windows-11.csv').read_text()
+    report = (ROOT / 'docs/quality/windows-11.md').read_text()
+    accepted = report.replace('| arrow | Pass |', '| arrow | Owner-approved exception |')
+    cursor_quality.verify_record('windows-11', evidence, accepted)

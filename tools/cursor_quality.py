@@ -113,18 +113,28 @@ def verify_record(theme, evidence, record):
     if theme in ('mac', 'windows-11'):
         names = {row['drawing'] for row in csv.DictReader(io.StringIO(evidence))}
         from markdown_it import MarkdownIt
+        label = 'Mac' if theme == 'mac' else theme
         reviewed = []
+        verdict_table = False
         cells = None
         for token in MarkdownIt('commonmark').enable('table').parse(record):
-            if token.type == 'tr_open':
+            if token.type == 'table_open':
+                verdict_table = False
+            elif token.type == 'tr_open':
                 cells = []
             elif token.type == 'inline' and cells is not None:
                 cells.append(token.content.strip())
             elif token.type == 'tr_close':
-                if len(cells) == 3 and cells[1] in ('Pass', 'Fixed') and cells[2]:
+                if verdict_table:
+                    require(len(cells) == 3 and cells[1] in ('Pass', 'Fixed', 'Owner-approved exception')
+                            and cells[2], f'unresolved {label} visual result for {cells[0]}')
+                    if theme == 'windows-11' and cells[0] in ('wait', 'progress'):
+                        require('23 to 00' in cells[2], f'missing visual seam result for {cells[0]}')
                     reviewed.append(cells[0])
+                elif cells[:2] == ['Drawing', 'Verdict']:
+                    verdict_table = True
                 cells = None
-        require(sorted(reviewed) == sorted(names), f'missing or duplicate {"Mac" if theme == "mac" else theme} visual results')
+        require(sorted(reviewed) == sorted(names), f'missing or duplicate {label} visual results')
 
 
 if __name__ == '__main__':

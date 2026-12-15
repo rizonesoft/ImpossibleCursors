@@ -259,6 +259,9 @@ def test_release(small, tmp_path, monkeypatch):
     remote = tmp_path / 'origin'
     git(tmp_path, 'init', '--bare', '-b', 'main', str(remote))
     git(small, 'init', '-b', 'main')
+    # Make real release boundaries available without copying Brand history.
+    objects = git(ROOT, 'rev-parse', '--path-format=absolute', '--git-path', 'objects')
+    (small / '.git/objects/info/alternates').write_text(objects)
     git(small, 'remote', 'add', 'origin', str(remote))
     git(small, 'commit', '--allow-empty', '-m', 'before pack')
     git(small, 'tag', 'invalid')
@@ -548,6 +551,9 @@ def test_two_cursor_approvals(small, monkeypatch):
 
     monkeypatch.setattr(release, 'ROOT', small)
     git(small, 'init', '-b', 'main')
+    # Make real release boundaries available without copying Brand history.
+    objects = git(ROOT, 'rev-parse', '--path-format=absolute', '--git-path', 'objects')
+    (small / '.git/objects/info/alternates').write_text(objects)
     names = small / 'cursors/names.json'
     registry = small / 'cursors/themes.json'
 

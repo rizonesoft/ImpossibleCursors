@@ -95,13 +95,18 @@ def built(tmp_path_factory):
     return root / 'cursors'
 
 
-@pytest.mark.parametrize('theme', ['linux', 'mac', 'windows-11'])
-def test_installer_and_aliases(built, theme):
-    dest = built / theme / 'windows'
+def expected_roles():
     roles = ['arrow', 'help', 'working', 'busy', 'crosshair', 'text', 'pen', 'unavailable', 'vertical', 'horizontal', 'nwse', 'nesw', 'move', 'alternate', 'hand', 'pin', 'person']
     aliases = ['arrow', 'help', 'progress', 'wait', 'crosshair', 'text', 'crosshair', 'not-allowed', 'ns-resize', 'ew-resize', 'nwse-resize', 'nesw-resize', 'move', 'arrow', 'pointer', 'arrow', 'pointer']
     expected = [stem + ('.ani' if alias in ('wait', 'progress') else '.cur')
                 for stem, alias in zip(roles, aliases, strict=True)]
+    return expected, aliases
+
+
+@pytest.mark.parametrize('theme', ['linux', 'mac', 'windows-11'])
+def test_installer_and_aliases(built, theme):
+    dest = built / theme / 'windows'
+    expected, aliases = expected_roles()
     folder = 'Cursors\\Impossible-' + theme
     lines = (dest / 'install.inf').read_bytes().decode('ascii').splitlines()
     assert lines[:11] == ['[Version]', 'Signature="$Windows NT$"', '', '[DefaultInstall]', 'CopyFiles=CursorFiles',
@@ -167,7 +172,9 @@ def test_windows_loader(built, theme, tmp_path):
     folder = (REPO / 'cursors' if theme == 'windows-11' else built) / theme / 'windows'
     destination = tmp_path / 'Cursors' / ('Impossible-' + theme)
     destination.mkdir(parents=True)
-    names = (folder / 'install.inf').read_text().splitlines()[11:30 if theme == 'linux' else 28]
+    names, _ = expected_roles()
+    if theme == 'linux':
+        names.extend(['COPYING', 'AUTHORS.txt'])
     sources = ','.join("'" + name + "'" for name in names)
     probes = ['arrow', 'copy', 'no-drop'] if theme == 'linux' else ['arrow']
     # Extra Adwaita aliases ship beside the scheme but have no Windows role.
@@ -606,16 +613,80 @@ def test_theme_status():
     manifest = pack.read(REPO / 'pack/manifest.json')
     names = set(pack.read(REPO / 'cursors/names.json'))
 
-    def check(data):
-        assert data['defaults']['cursor_theme'] == theme
+    configured = pack.read(REPO / 'defaults.json')
+
+    def check(data, defaults=configured):
+        assert data['defaults']['cursor_theme'] == defaults['cursor_theme']
         assert [row['status'] for row in data['themes'] if row['name'] == theme] == ['hand-authored']
         aliases = [item for item in data['assets'] if item.get('theme') == theme and item['kind'] == 'cursor']
         assert len(aliases) == len(names) == 59 and {item['name'] for item in aliases} == names
         assert all(item['status'] == 'hand-authored' for item in aliases)
 
     check(manifest)
+    alternate = copy.deepcopy(manifest)
+    alternate['defaults']['cursor_theme'] = 'mac'
+    check(alternate, {'cursor_theme': 'mac'})
+    with pytest.raises(AssertionError):
+        check(alternate, {'cursor_theme': 'linux'})
     for group, field in [('themes', 'name'), ('assets', 'theme')]:
         changed = copy.deepcopy(manifest)
         next(row for row in changed[group] if row.get(field) == theme)['status'] = 'generated'
         with pytest.raises(AssertionError):
             check(changed)
+
+
+def test_incomplete_history(tmp_path, monkeypatch):
+    import release
+    from gitfixtures import git
+
+    git(tmp_path, 'init', '-b', 'main')
+    git(tmp_path, 'commit', '--allow-empty', '-m', 'isolated history')
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    with pytest.raises(ValueError, match='history.*66fffbe'):
+        release.verify_archive('HEAD', 'HEAD')
+
+
+def test_digest_reuse(tmp_path, monkeypatch):
+    base = tmp_path / 'cursors/windows-11'
+    folder = base / 'windows'
+    folder.mkdir(parents=True)
+    files = {folder / name: b'same' for name in ('arrow.cur', 'default.cur')}
+    hashes = {}
+    for path, data in files.items():
+        path.write_bytes(data)
+        hashes[path.relative_to(base).as_posix()] = [cursors.digest(data)]
+    (folder / 'outputs.json').write_bytes(cursors.inventory('windows-11', hashes))
+    seen = []
+    digest = cursors.digest
+
+    def count(data):
+        seen.append(data)
+        return digest(data)
+
+    monkeypatch.setattr(cursors, 'digest', count)
+    cursors.verify_files(tmp_path, 'windows-11', files.copy())
+    assert seen == [b'same']
+    (folder / 'default.cur').write_bytes(b'bad')
+    with pytest.raises(ValueError, match='default.cur'):
+        cursors.verify_files(tmp_path, 'windows-11', files.copy())
+
+
+def test_loader_sources(tmp_path, monkeypatch):
+    folder = tmp_path / 'cursors/windows-11/windows'
+    folder.mkdir(parents=True)
+    (folder / 'install.inf').write_text("\n" * 11 + "unlisted.cur\n")
+    monkeypatch.setattr(sys.modules[__name__], 'REPO', tmp_path)
+    monkeypatch.setattr(shutil, 'which', lambda name: name)
+    commands = []
+
+    def capture(args):
+        if args[0] == 'wslpath':
+            return 0, args[-1], ''
+        commands.append(args[-1])
+        return 1, '', 'probe captured'
+
+    monkeypatch.setattr(sys.modules[__name__], 'run_tree', capture)
+    with pytest.raises(AssertionError, match='probe captured'):
+        test_windows_loader(None, 'windows-11', tmp_path)
+    assert 'unlisted.cur' not in commands[0]
+    assert 'person.cur' in commands[0]

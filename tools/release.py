@@ -49,7 +49,12 @@ def verify_archive(commit, main, required=None):
     before_themes = commit == last_without_themes or last_without_themes in descendants
     before_linux = commit == last_without_linux_export or last_without_linux_export in descendants
     # A verification branch may fork before the export. Only actual ancestors qualify.
-    before_windows = commit in git('rev-list', '--ignore-missing', last_without_windows_export).decode().splitlines()
+    try:
+        if git('rev-parse', '--is-shallow-repository').strip() == b'true':
+            raise ValueError('shallow checkout')
+        before_windows = commit in git('rev-list', last_without_windows_export).decode().splitlines()
+    except (ValueError, subprocess.CalledProcessError) as error:
+        raise ValueError(f'fetch full Brand history including {last_without_windows_export} to verify exports') from error
     windows = []
     extra = [] if subset else ['icons', 'identity', 'contract', 'palette.json', 'pack/identity.json',
                                'design/apps.json', 'design/system-icons.json']

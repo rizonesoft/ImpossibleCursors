@@ -129,7 +129,11 @@ def verify_drawn(root, theme, names, encoded, pixels):
 
 def verify_files(root, theme, files):
     base = root / 'cursors' / theme
-    hashes = {path.relative_to(base).as_posix(): [digest(data)] for path, data in files.items()}
+    hashes, digests = {}, {}
+    for path, data in files.items():
+        if data not in digests:
+            digests[data] = digest(data)
+        hashes[path.relative_to(base).as_posix()] = [digests[data]]
     files[base / 'windows/outputs.json'] = inventory(theme, hashes)
     for path, data in files.items():
         # pack owns publication and readback of the drawn Xcursors.
