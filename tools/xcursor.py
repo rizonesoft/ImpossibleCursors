@@ -9,7 +9,7 @@ from typing import NamedTuple
 
 import palette
 import svg_profile
-from PIL import Image, __version__
+from PIL import Image, ImageChops, __version__
 
 IMAGE = 0xfffd0002
 SIZES = (24, 32, 48, 64, 96)
@@ -49,12 +49,22 @@ def image_chunks(data, path):
         if pos < previous:
             raise ValueError(f'{path}: overlapping Xcursor images at {pos}')
         previous = end
+    if previous != len(data):
+        raise ValueError(f'{path}: trailing bytes after Xcursor images')
     return chunks
 
 
 def decode(data, path):
     """Return every image, including repeated nominal sizes in an animation."""
-    return [CursorImage(*fields, data[pos+36:end]) for pos, end, *fields in image_chunks(data, path)]
+    images = []
+    for pos, end, *fields in image_chunks(data, path):
+        image = CursorImage(*fields, data[pos+36:end])
+        b, g, r, a = Image.frombytes('RGBA', (image.width, image.height), image.pixels).split()
+        peak = ImageChops.lighter(ImageChops.lighter(b, g), r)
+        if ImageChops.subtract(peak, a).getbbox():
+            raise ValueError(f'{path}: invalid premultiplied pixels at {pos}')
+        images.append(image)
+    return images
 
 
 def validate_os(data, path):

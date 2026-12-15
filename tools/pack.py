@@ -286,6 +286,13 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
         status = 'hand-authored'
         themes.append({'name': theme, 'folder': folder, 'status': status, 'licence': entry['licence']})
         if drawn:
+            destination = root / folder
+            if destination.exists():
+                for child in destination.iterdir():
+                    if child.name not in names:
+                        raise ValueError(f'{child}: extra Xcursor output')
+                    if not child.is_file() or child.stat().st_nlink != 1:
+                        raise ValueError(f'{child}: hardlink or non-regular Xcursor output')
             drawings = theme_drawings(root, theme, names, spec, historical=before_themes)
             images = {key: encode(drawing, cache) for key, drawing in drawings.items()}
         for alias, drawing in sorted(names.items()):

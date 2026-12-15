@@ -112,9 +112,7 @@ def test_import(tmp_path):
         assert asset['status'] in ('hand-authored', 'generated', 'draft')
 
 
-@pytest.fixture
-def small(tmp_path):
-    root = tmp_path / 'brand'
+def pack_inputs(root):
     root.mkdir()
     shutil.copytree(ROOT / 'tools', root / 'tools', ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copytree(ROOT / 'contract', root / 'contract')
@@ -161,6 +159,12 @@ def small(tmp_path):
         for i in ('00', '01'):
             shutil.copy(ROOT / f'cursors/mac/src/wait/{i}.svg', src / f'wait/{i}.svg')
         (src / 'wait/frames.json').write_text('{"delays_ms":[40,70]}')
+    return root
+
+
+@pytest.fixture
+def small(tmp_path):
+    root = pack_inputs(tmp_path / 'brand')
     run(root, sys.executable, 'tools/pack.py', 'build')
     return root
 

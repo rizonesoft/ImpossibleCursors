@@ -1,4 +1,5 @@
 """Check the Xcursor codec against independent pixel values and shipped themes."""
+import hashlib
 import json
 import shutil
 import struct
@@ -8,7 +9,7 @@ import adwaita_quality
 import pytest
 import xcursor
 from gitfixtures import REPO
-from test_os_pack import run
+from test_os_pack import pack_inputs, run
 from test_os_pack import small as pack_fixture
 
 small = pack_fixture
@@ -72,9 +73,16 @@ def test_bad_image(offset, value):
         xcursor.decode(bytes(data), 'bad.cursor')
 
 
-def test_cold_and_warm_publication(small, tmp_path):
+# SHA-256 over sorted name, NUL and file digest from git archive e4991239.
+APPROVED = {
+    'mac': '5a92af323a6f038120908be9967160001075feeca4584ade694fa456047dc8ba',
+    'windows-11': '57fcf7e951fc9a67d82d29f5b88039c0768b73ab5c4212374413271b034302dd',
+}
+
+
+def test_cold_and_warm_publication(tmp_path):
+    small = pack_inputs(tmp_path / 'inputs')
     assert len(NAMES) == 59
-    themes = ('mac', 'windows-11')
     for index in range(2):
         root = tmp_path / f'cold{index}'
         shutil.copytree(small, root, ignore=shutil.ignore_patterns('build', 'cursors'))
@@ -82,21 +90,59 @@ def test_cold_and_warm_publication(small, tmp_path):
         shutil.copytree(BASE, base, ignore=shutil.ignore_patterns('windows', 'xcursor'))
         run(root, sys.executable, 'tools/pack.py', 'build')
         files = []
-        for theme in themes:
+        for theme, fingerprint in APPROVED.items():
+            digest = hashlib.sha256()
             folder = base / theme / 'xcursor'
             approved = BASE / theme / 'xcursor'
             assert {p.name for p in folder.iterdir()} == NAMES.keys()
             representatives = {drawing: next(k for k, v in NAMES.items() if v == drawing)
                                for drawing in set(NAMES.values())}
-            for name, drawing in NAMES.items():
+            for name, drawing in sorted(NAMES.items()):
                 p = folder / name
                 assert p.is_file() and not p.is_symlink() and p.stat().st_nlink == 1
                 assert p.read_bytes() == (approved / name).read_bytes() == (
                     approved / representatives[drawing]).read_bytes()
+                digest.update(name.encode() + b'\0' + hashlib.sha256(p.read_bytes()).digest())
                 files.append(p)
+            assert digest.hexdigest() == fingerprint, theme
         assert len({p.stat().st_ino for p in files}) == len(files)
         before = [(p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in files]
         run(root, sys.executable, 'tools/pack.py', 'build')
         assert before == [(p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes()) for p in files]
         for name in [*NAMES, 'COPYING']:
             assert (base / name).read_bytes() == (BASE / name).read_bytes()
+
+
+@pytest.mark.parametrize('case', ['hardlink', 'extra'])
+def test_invalid_warm_destination(small, case):
+    folder = small / 'cursors/mac/xcursor'
+    if case == 'hardlink':
+        target = folder / 'default'
+        target.unlink()
+        target.hardlink_to(folder / 'arrow')
+    else:
+        target = folder / 'old-arrow'
+        target.write_bytes(b'unlisted')
+    before = target.read_bytes()
+    for command in ('build', 'check'):
+        error = run(small, sys.executable, 'tools/pack.py', command, ok=False)
+        assert b'xcursor' in error and case.encode() in error
+        assert target.read_bytes() == before
+
+
+def test_overlapping_images():
+    data = bytearray((BASE / 'arrow').read_bytes())
+    data[28:40] = data[16:28]
+    with pytest.raises(ValueError, match='overlapping'):
+        xcursor.decode(data, 'duplicate')
+
+
+@pytest.mark.parametrize('problem', ['trailing', 'premultiplied'])
+def test_invalid_payload(problem):
+    data = bytearray((BASE / 'arrow').read_bytes())
+    if problem == 'trailing':
+        data.append(0)
+    else:
+        data[112:116] = bytes((255, 0, 0, 1))
+    with pytest.raises(ValueError, match=problem):
+        xcursor.decode(data, 'payload')
