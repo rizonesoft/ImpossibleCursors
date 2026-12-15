@@ -805,3 +805,30 @@ def test_replace_at_directory_removal(tmp_path, monkeypatch, capture):
         else:
             render.recover_cursor_links(selected, selected)
     assert child.is_dir() and (tmp_path / 'saved').is_dir()
+
+
+@pytest.mark.parametrize('replacement', [False, True])
+def test_legacy_after_inventory_unlink(preview, small, replacement):
+    import os
+
+    import render
+
+    before = tree(preview)
+    stage = preview.parent / '.renders-legacy'
+    stage.mkdir()
+    private = stage / '.retire-legacy'
+    private.mkdir()
+    os.setxattr(private, render.CURSOR_STAGE, render.cursor_pair(private.name, stage, private))
+    os.setxattr(stage, render.CURSOR_CAPTURE, render.preview_digest(stage, private.name, b''))
+    os.setxattr(stage, render.PREVIEW_MARK, render.preview_digest(stage, preview, b'{"files":{}}'))
+    os.setxattr(preview, render.CURSOR_PEER, render.cursor_pair(preview, preview, stage))
+    if replacement:
+        private.rename(small / 'moved')
+        private.mkdir()
+    identity = private.stat()
+    assert cli(small, '--theme', 'extra').strip() == '25 cursor drawings, 0 PNGs rendered'
+    assert tree(preview) == before and stage.is_dir()
+    assert private.exists() == replacement
+    if replacement:
+        assert os.path.samestat(identity, private.stat())
+    assert render.CURSOR_CAPTURE not in os.listxattr(stage)

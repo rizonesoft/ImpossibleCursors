@@ -880,18 +880,12 @@ def claim_retirement(stage, selected, held):
         return True
     # An exchanged preview has its own inventory marker. Validate it before
     # installing an independent stage marker that survives removal of LIST.
-    inventory = stage / LIST
     if Path(LIST) not in held:
-        # Older publishers could stop while retiring the inventory itself.
-        captured = [p / LIST for p in stage.glob('.retire-*')
-                    if p.is_dir() and marked(p) and (p / LIST).is_file()]
-        if len(captured) != 1:
-            return False
-        inventory, = captured
+        return False
     fd = os.open(stage, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
     try:
         info = os.fstat(fd)
-        listing = output_bytes(inventory)
+        listing = output_bytes(stage / LIST)
         if (info.st_dev, info.st_ino) != held[Path('.')][:2]:
             raise ValueError(f'cursor stage changed during cleanup: {stage.resolve()}')
         if os.getxattr(fd, PREVIEW_MARK) != preview_digest(stage, selected, listing):
@@ -912,8 +906,16 @@ def recover_cursor_links(selected, out):
             recover_cursor_stage(selected, out, stage)
         elif out.is_dir() and PREVIEW_MARK in os.listxattr(stage):
             pair = cursor_pair(selected, out, stage)
-            if (any(CURSOR_PEER in os.listxattr(p) and os.getxattr(p, CURSOR_PEER) == pair
-                    for p in (stage, out)) and claim_retirement(stage, selected, snapshot(stage))):
+            if not any(CURSOR_PEER in os.listxattr(p) and os.getxattr(p, CURSOR_PEER) == pair
+                       for p in (stage, out)):
+                continue
+            held = snapshot(stage)
+            if Path(LIST) not in held:
+                # Legacy captures have independent markers. Restore a captured
+                # inventory or retire the empty capture even after its unlink.
+                resume_captures(stage)
+                held = snapshot(stage)
+            if claim_retirement(stage, selected, held):
                 recover_cursor_stage(selected, out, stage)
 
 
