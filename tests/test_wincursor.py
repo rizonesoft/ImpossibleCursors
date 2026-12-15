@@ -474,7 +474,7 @@ def test_linux_archive(tmp_path, monkeypatch):
     git(tmp_path, 'clone', '--shared', '--no-checkout', str(REPO), str(repo))
     cutoff = 'bda63ad0ee74f86e566b8f1f0aa033fd0ac68524'
     first = '8faaa48622cafaab9c6dfe282d73252c0dec3df5'
-    git(repo, 'read-tree', first)
+    git(repo, 'read-tree', 'HEAD')
     git(repo, 'rm', '-r', '--cached', 'cursors/linux')
     damaged = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', first, '-m', 'missing export').strip()
     monkeypatch.setattr(release, 'ROOT', repo)
@@ -583,8 +583,10 @@ def test_drawn_archive(theme, tmp_path, monkeypatch):
     git(tmp_path, 'clone', '--shared', '--no-checkout', str(REPO), str(repo))
     cutoff = {'windows-11': '66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1',
               'mac': 'ade1267af8187fae8e7f63c53798e827eb0bef19'}[theme]
-    # The same tree passes before the export and fails on a later commit.
-    tree = git(repo, 'rev-parse', cutoff + '^{tree}').strip()
+    # Fork at the boundary with all newer evidence except the export under test.
+    git(repo, 'read-tree', 'HEAD')
+    git(repo, 'rm', '-r', '--cached', f'cursors/{theme}/windows')
+    tree = git(repo, 'write-tree').strip()
     missing = git(repo, 'commit-tree', tree, '-p', cutoff, '-m', 'missing Windows export').strip()
     monkeypatch.setattr(release, 'ROOT', repo)
     release.verify_archive('4d971d34f69fd3919e4b7225bd217b229fb7213b', missing)
