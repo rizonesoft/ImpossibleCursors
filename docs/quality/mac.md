@@ -54,7 +54,7 @@ The translated lens centres are 12.5 grid units and the cross centres are 16.5. 
 
 ## Replay
 
-The inspected exports and CSV first landed in `4538b3976e82b47040b2e58aca4a89c383890dae` (tree `3c780461ddf5f1a9da51d3f53e1406f14c792381`). The [family review](../reviews/06-art/D06-T02-s2.md) records the original corrections. For both export formats use the verified revision in the [Mac export review](../reviews/05-cursors/D05-T01-s7.md) with Pillow, rsvg-convert, pytest and markdown-it-py installed. In a clean checkout with the index matching HEAD, run `python3 tools/pack.py check` and `python3 -m pytest -q tests/test_os_pack.py`. Run the following in Bash to keep both sets of sheets together.
+The inspected exports and CSV first landed in `4538b3976e82b47040b2e58aca4a89c383890dae` (tree `3c780461ddf5f1a9da51d3f53e1406f14c792381`). The [family review](../reviews/06-art/D06-T02-s2.md) records the original corrections. For the ten-sheet replay use release tag `brand-2026.12.15.3` (commit `7c25d56aa62276d1fb289209d36baf3a9f23420a`) with Pillow, rsvg-convert, pytest and markdown-it-py installed. In a clean checkout with the index matching HEAD, run `python3 tools/pack.py check` and `python3 -m pytest -q tests/test_os_pack.py`. Run the following in Bash to keep both sets of sheets together.
 
 ```bash
 sheets=$(mktemp -d) &&
