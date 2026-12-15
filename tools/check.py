@@ -128,6 +128,10 @@ def verify(root, snapshot, *, website=False, required=None):
                 errors.extend(drawing(relative, data, spec, lookup))
         except ERRORS as error:
             errors.append(f'profile: {error} in {relative}')
+    try:
+        promote.check_system_catalogue(root, {f'{name}.svg' for folder, name in families if folder == 'src'})
+    except ERRORS as error:
+        errors.append(f'catalogue: {error}')
     for (folder, name), files in families.items():
         errors.extend(validate.family(folder, name, files, spec, lookup))
     try:

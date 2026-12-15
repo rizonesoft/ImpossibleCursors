@@ -123,9 +123,16 @@ def layout(key, spec, inputs, *, subject_pixels=None, cache=None, paired_root=No
         row.alpha_composite(drawing(name, size), (x-size//2, y-size//2))
 
     def small(name):
-        image = Image.alpha_composite(Image.new('RGBA', (16, 16), background), drawing(name, 16))
-        rgb = image.convert('RGB').tobytes()
-        return [rgb[i:i+3] for i in range(0, len(rgb), 3)]
+        # Compare the same rendered peer many times in a gallery snapshot.
+        source = paths[name]
+        if source.parent.name != 'drafts':
+            source = source.with_suffix('.16.svg')
+        identity = (source, files[str(source)], theme)
+        if identity not in cache:
+            image = Image.alpha_composite(Image.new('RGBA', (16, 16), background), drawing(name, 16))
+            rgb = image.convert('RGB').tobytes()
+            cache[identity] = [rgb[i:i+3] for i in range(0, len(rgb), 3)]
+        return cache[identity]
 
     rows, closest = [], {}
     font = ImageFont.load_default(size=13)
@@ -211,7 +218,11 @@ def run(key):
         render.checked(root / 'build/contract.lock')
         with contract.pinned(root) as (spec, _pin):
             previous = reconcile.read(root, target)
-            paired = key.startswith('app_') and engine.ownership(root).get(key, {}).get('status') == 'hand-authored'
+            state = engine.ownership(root).get(key, {}).get('status')
+            paired = (state == 'hand-authored' and key.startswith('app_')) or (
+                state in ('hand-authored', 'generated') and not key.startswith('app_')
+                and reconcile.read(root, f'icons/approved/{key}.json') is not None
+            )
             inputs = sources(root, key, spec)
             data, closest = compute(key, spec, inputs, paired_root=root if paired else None)
             current = sources(root, key, spec)

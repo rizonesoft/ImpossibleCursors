@@ -1,6 +1,8 @@
 """Approved drawings stay published while their evidence is checked."""
 import json
+import re
 import shutil
+from pathlib import Path
 
 import gallery
 import pytest
@@ -440,3 +442,47 @@ def test_only_compared_peers_at_24(monkeypatch):
     monkeypatch.setattr(gallery.reconcile, 'read', track)
     assert gallery.judgement(key, report, SPEC)[0]
     assert sorted(seen) == sorted(expected)
+
+
+def test_system_reviews():
+    import approved
+    import promote
+
+    guide = (REPO / 'docs/icons.md').read_text().splitlines()
+    paths = json.loads((REPO / 'design/system-icons.json').read_bytes())['files']
+    keys = sorted(Path(path).stem for path in paths if path.count('.') == 1)
+    assert len(keys) == 88
+    cards = approved.cards((REPO / 'site/icons.html').read_text())
+    cache = {}
+    for key, report in approved.reports(SPEC, keys):
+        failed = approved.measured(key, report['points'])
+        judged, _ = gallery.approved_review(key, report, SPEC, cache)
+        assert set(judged) == set(score.JUDGED), key
+        failed.extend(k for k, v in judged.items() if v['status'] == 'fail')
+        index = promote.catalogue_position(guide, key, Path(f'icons/src/{key}.svg'))
+        row = guide[index - 1]
+        measurements = report['points']['contrast']['measurements']
+        sizes = [str(n) for n in (16, 20, 24, 32, 48) if measurements[f'light/{n}']['status'] == 'fail']
+        assert all(v['status'] == 'pass' for k, v in measurements.items() if k.startswith('dark/'))
+        marker = re.search(r'\[failed: ([a-z_,]+)\]', row)
+        recorded = marker[1].split(',') if marker else []
+        assert sorted(failed) == sorted(recorded + (['contrast'] if sizes else [])), key
+        note = 'Light contrast fails at ' + ' and '.join(sizes) + ' px'
+        assert ('contrast fails' in row) == bool(sizes) and (not sizes or note in row), key
+        approved.check_card(cards, key, judged, failed)
+
+
+def test_system_rerun(monkeypatch):
+    import approved
+
+    def unavailable(*args, **kwargs):
+        raise ValueError('converter timed out')
+
+    key = 'computer'
+    report = next(approved.reports(SPEC, [key]))[1]
+    monkeypatch.setattr(gallery.sheet, 'layout', unavailable)
+    with pytest.raises(ValueError, match='converter timed out'):
+        gallery.approved_review(key, report, SPEC, {})
+    monkeypatch.setattr(score, 'batch', unavailable)
+    with pytest.raises(ValueError, match='converter timed out'):
+        list(approved.reports(SPEC, [key]))

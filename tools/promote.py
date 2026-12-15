@@ -62,13 +62,10 @@ def check_table(root):
         raise ValueError('missing draft row: ' + ', '.join(sorted(expected)))
 
 
-def catalogue_position(lines, key, source):
-    app = source.parent.name == 'apps'
+def catalogue_rows(lines, key, app):
     # Pre-rejection snapshots retain the original three-column catalogue.
     headers = ('| Program | Repository | Name | File | The icon shows |',
                '| Program | Repository | The icon shows |') if app else ('| Icon | File | Used for |',)
-    if app:
-        require(key == 'app_' + source.stem, f'inconsistent app key for {source}')
     heading = '## App icons' if app else '## The set'
     sections = [i for i, line in enumerate(lines) if line.rstrip() == heading]
     require(len(sections) == 1, f'{GUIDE}: expected one {heading} section')
@@ -77,14 +74,52 @@ def catalogue_position(lines, key, source):
     tables = [i for i in range(start, end) if lines[i].rstrip() in headers]
     require(len(tables) == 1, f'{GUIDE}: expected one catalogue table for {key}')
     extended = app and lines[tables[0]].rstrip() == headers[0]
-    # Fonts moved into Impossible OS, retaining its public key and drawings.
-    owner = 'os' if extended and key == 'app_fonts' else source.stem
-    matches = []
     for i in range(tables[0] + 2, end):
         if not lines[i].startswith('|'):
             break
         fields = lines[i].rstrip().split('|')
         require(len(fields) == (7 if extended else 5), f'malformed catalogue row at {i + 1}')
+        yield i, fields, extended
+
+
+def check_system_catalogue(root, sources):
+    guide = reconcile.read(root, GUIDE)
+    require(guide is not None, f'missing {GUIDE}')
+    missing = set(sources)
+    previous = None
+    lines = guide.decode().splitlines()
+    for i, fields, _ in catalogue_rows(lines, 'system icons', False):
+        label, name, use = (field.strip() for field in fields[1:4])
+        if label == '+':
+            note = re.fullmatch(r'Score ([1-9][0-9]*)/\1 in ([1-9]) (rounds?), attempt [1-9][0-9]*', use)
+            require(name == previous and note and int(note[1]) >= len(polish.POINTS)
+                    and int(note[2]) <= polish.CAP and note[3] == ('round' if note[2] == '1' else 'rounds'),
+                    f'{GUIDE}: invalid continuation for {name}')
+            previous = None
+            continue
+        if name.startswith('`') and name.endswith('`'):
+            name = name[1:-1]
+        require(label and use, f'{GUIDE}: missing name or use for {name} at {i + 1}')
+        require(name in missing, f'{GUIDE}: duplicate or unknown system icon {name} at {i + 1}')
+        missing.remove(name)
+        previous = name.removesuffix('.svg')
+    if missing:
+        raise ValueError(f'{GUIDE}: missing system icon rows: {", ".join(sorted(missing))}')
+    if sources:
+        for line in lines[i+1:]:
+            if line.startswith(('## ', '# ')):
+                break
+            require(not line.lstrip().startswith('|'), f'{GUIDE}: detached system row {line.strip()}')
+
+
+def catalogue_position(lines, key, source):
+    app = source.parent.name == 'apps'
+    if app:
+        require(key == 'app_' + source.stem, f'inconsistent app key for {source}')
+    # Fonts moved into Impossible OS, retaining its public key and drawings.
+    matches = []
+    for i, fields, extended in catalogue_rows(lines, key, app):
+        owner = 'os' if extended and key == 'app_fonts' else source.stem
         cell = fields[2].strip().strip('`')
         if app:
             if fields[1].strip() == '+':
@@ -187,7 +222,7 @@ def pack_state(root, targets=TARGETS):
 def manifest(key, mode, previous, status, snapshot, prior):
     root = engine.ROOT
     cache = pack.FrameCache(root, pack.publish)
-    outputs = pack.outputs(root, cache, snapshot=snapshot, status=status)
+    outputs = pack.outputs(root, cache, snapshot=snapshot, status=status, verify_windows=pack.WINDOWS_EXPORTS)
     proposed = outputs.pop(root / PACK)
     for path, data in outputs.items():
         relative = path.relative_to(root).as_posix()

@@ -230,10 +230,19 @@ def test_published_count_excludes_draft(repo, monkeypatch, capsys):
     shutil.copyfile(REPO / 'identity/logo.svg', repo / 'identity/logo.svg')
     floor(repo, "new")
     (repo / "docs").mkdir()
-    (repo / "docs/icons.md").write_text(part_new.HEADER + "| new | new.svg | T1 | 2026-12-14 |\n\n## End\n")
+    (repo / 'cursors').mkdir()
+    for name in ('names.json', 'themes.json'):
+        shutil.copyfile(REPO / 'cursors' / name, repo / 'cursors' / name)
+    guide = repo / 'docs/icons.md'
+    header = ('## The set\n\n| Icon | File | Used for |\n| --- | --- | --- |\n')
+    drafts = '\n## How is an icon polished?\n\n' + part_new.HEADER + "| new | new.svg | T1 | 2026-12-14 |\n\n## End\n"
+    guide.write_text(header + drafts)
     draft = repo / 'icons/drafts/new.svg'
     draft.write_bytes(square())
     monkeypatch.setattr(pack, 'pack', lambda *args, **kwargs: None)
+    assert check.main(repo) == 1
+    assert 'missing system icon rows: sample.svg' in capsys.readouterr().err
+    guide.write_text(header + '| Sample | `sample.svg` | Published test icon |\n' + drafts)
     assert check.main(repo) == 0
     assert ': 3 icon drawings' in capsys.readouterr().out
     draft.write_bytes(square('palette:absent'))

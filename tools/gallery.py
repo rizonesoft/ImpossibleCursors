@@ -99,11 +99,13 @@ def pictures(path, spec):
 
 def approved_review(key, report, spec, cache):
     """Use visual evidence for approved art without creating a draft attempt."""
-    if not key.startswith('app_') or report['rejections']:
+    app = key.startswith('app_')
+    if report['rejections']:
         return {}, ''
     path = f'icons/approved/{key}.json'
     raw = reconcile.read(ROOT, path)
-    if raw is None or engine.ownership(ROOT).get(key, {}).get('status') != 'hand-authored':
+    allowed = ('hand-authored',) if app else ('hand-authored', 'generated')
+    if raw is None or engine.ownership(ROOT).get(key, {}).get('status') not in allowed:
         return {}, ''
     item = engine.mapping(engine.parse(raw, path), ('name', 'sources', 'sheet_pixels', 'judged', 'closest'))
     if item['name'] != key or not polish.digest(item['sheet_pixels']):
@@ -113,14 +115,15 @@ def approved_review(key, report, spec, cache):
         point = engine.mapping(judged[name], ('status', 'reason'))
         if point['status'] not in ('pass', 'fail') or not polish.text(point['reason']):
             raise ValueError(f'{path}: invalid {name} judgement')
-    sources = [f'icons/apps/{key[4:]}{suffix}.svg' for suffix in ('', '.16', '.24')]
-    manifest = reconcile.read(ROOT, 'design/apps.json')
+    folder, name, design = ('apps', key[4:], 'apps') if app else ('src', key, 'system-icons')
+    sources = [f'icons/{folder}/{name}{suffix}.svg' for suffix in ('', '.16', '.24')]
+    manifest = reconcile.read(ROOT, f'design/{design}.json')
     try:
-        approved = os_probe.design_manifest('apps', manifest or b'{}')['files']
+        approved = os_probe.design_manifest(design, manifest or b'{}')['files']
     except os_probe.NotMet:
         approved = []
     if any(approved.count(p) != 1 for p in sources):
-        return {}, 'App drawing approval is missing or invalid.'
+        return {}, ('App' if app else 'System') + ' drawing approval is missing or invalid.'
     if cache is None:
         cache = {}
     views = sheet.sources(ROOT, key, spec, validated=cache.setdefault('validated', {}))
@@ -289,7 +292,7 @@ def inputs():
                 raise ValueError(f'linked gallery input: {path}')
             if path.is_file():
                 paths.append(str(path.relative_to(ROOT)))
-    approval = {'design/apps.json': reconcile.read(ROOT, 'design/apps.json')}
+    approval = {p: reconcile.read(ROOT, p) for p in ('design/apps.json', 'design/system-icons.json')}
     return engine.inputs() | approval | {path: render.digest(read(path)) for path in paths}
 
 
@@ -303,8 +306,8 @@ def outputs(spec, write_scores=False, validated=None, *, verify_site=False):
         if sorted(keys) != sorted(key.encode() for key in records):
             raise ValueError('stale icon gallery membership, run python3 tools/gallery.py')
     cards = []
-    sheet_cache = {}
-    for key, data in score.batch(spec, sorted(records), validated):
+    sheet_cache = {'pictures': {}}
+    for key, data in score.batch(spec, sorted(records), validated, pictures=sheet_cache['pictures']):
         record = records[key]
         filename = f'build/icons/{key}.score.json'
         if write_scores:

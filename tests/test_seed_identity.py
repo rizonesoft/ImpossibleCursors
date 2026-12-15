@@ -1,18 +1,17 @@
 """Rebuild without approved mains or exports and compare the full pre-migration tree."""
 import json
-from pathlib import Path
 import shutil
 import sys
 import tarfile
+from pathlib import Path
 
 import pytest
-
 from gitfixtures import REPO, git, run_tree
 
 BASE = '91df5e2d012e6de48abf1bda845fd9c11d10eb99'
 MONITORS = {'computer', 'network'}
 DRIVES = {'drive_system', 'drive_removable'}
-FOLDERS = {'folder_' + name for name in 'closed open desktop documents downloads music pictures videos'.split()}
+FOLDERS = {'folder_' + name for name in ['closed', 'open', 'desktop', 'documents', 'downloads', 'music', 'pictures', 'videos']}
 PAGES = {'file_default', 'file_image', 'file_archive', 'dll_default', 'text_file'}
 BIN = 'recycle_bin_full'
 NAMES = MONITORS | DRIVES | FOLDERS | PAGES | {BIN, 'exe_default'}
@@ -274,3 +273,32 @@ icon_engine.build()
     invoke(small, str(script))
     main = Path('icons/src/recycle_bin_full.svg')
     assert (small / main).read_bytes() == (REPO / main).read_bytes()
+
+
+@pytest.mark.parametrize('problem', ['omit', 'blank', 'repeat', 'unknown', 'label', 'use', 'continuation', 'detached', 'bad_score'])
+def test_system_catalogue(tmp_path, problem):
+    import promote
+
+    guide = tmp_path / 'docs/icons.md'
+    guide.parent.mkdir()
+    original = (REPO / 'docs/icons.md').read_text()
+    row = next(line for line in original.splitlines() if '| `computer.svg` |' in line)
+    sources = {p.name for p in (REPO / 'icons/src').glob('*.svg') if p.name.count('.') == 1}
+    note = '| + | computer | Score 13/13 in 1 round, attempt 1 |'
+    changed = {
+        'blank': '', 'repeat': row + '\n' + row,
+        'bad_score': row + '\n' + note.replace('13/13', '1/13'),
+        'detached': row,
+        'unknown': row + '\n| Missing | `missing.svg` | Extra row |',
+        'label': '| | `computer.svg` | Explorer |', 'use': '| PC | `computer.svg` | |',
+        'continuation': row + '\n' + note.replace('computer', 'unknown'),
+    }
+    broken = original.replace(row + '\n', '') if problem == 'omit' else original.replace(row, changed[problem])
+    if problem == 'detached':
+        start = broken.index('\n## ', broken.index('## The set\n'))
+        broken = broken[:start] + '| Ghost | ghost.svg | Unused |\n' + broken[start:]
+    guide.write_text(broken)
+    with pytest.raises(ValueError, match={'unknown': 'missing.svg', 'continuation': 'unknown', 'detached': 'ghost.svg'}.get(problem, 'computer')):
+        promote.check_system_catalogue(tmp_path, sources)
+    guide.write_text(original.replace(row, row + '\n' + note))
+    promote.check_system_catalogue(tmp_path, sources)

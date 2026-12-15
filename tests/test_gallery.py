@@ -378,7 +378,8 @@ def test_release_previous_page_before_scoring(monkeypatch):
             data = Page(data)
             pages.append(weakref.ref(data))
         return data
-    def scored(*args):
+    def scored(*args, pictures):
+        assert pictures == {}
         assert pages and all(ref() is None for ref in pages)
         raise StopIteration
     monkeypatch.setattr(gallery.reconcile, 'read', tracked)

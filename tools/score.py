@@ -1,16 +1,17 @@
 """Measure current icon sources at actual sizes, keeping visual judgement separate."""
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 import check_icons
-import contract
 import icon_engine as engine
-import palette
 import pack_inputs
-import reconcile
+import palette
 import render
 import svg_profile
 import validate
+
+import contract
+import reconcile
 
 GROUNDS = {'light': 243, 'dark': 32}
 VIEWS = {16: 16, 20: 24, 24: 24, 32: None, 48: None}
@@ -26,8 +27,8 @@ def different(first, second):
 
 def minimum(value, threshold, reason=None):
     if reason:
-        return dict(status='not measured', value=None, threshold=threshold, operator='>=', reason=reason)
-    return dict(status='pass' if value >= threshold else 'fail', value=value, threshold=threshold, operator='>=')
+        return {'status': 'not measured', 'value': None, 'threshold': threshold, 'operator': '>=', 'reason': reason}
+    return {'status': 'pass' if value >= threshold else 'fail', 'value': value, 'threshold': threshold, 'operator': '>='}
 
 
 def summarize(values, threshold):
@@ -82,11 +83,11 @@ def subject(key, files, families, roles):
     return files, families, roles
 
 
-def batch(spec, keys, validated=None):
+def batch(spec, keys, validated=None, *, pictures=None):
     # Share only within this fixed input snapshot. Each report still names
     # exactly the inputs used by the single-icon command.
     common, families, roles = snapshot(None, spec)
-    cache = {'validated': validated or {}}
+    cache = {'validated': validated or {}, 'pictures': pictures}
     for key in keys:
         files = common.copy()
         if key in families:
@@ -103,7 +104,7 @@ def measure(key, spec, files, families, roles, cache=None):
     variants = (path,) if single else (path, path.with_suffix('.16.svg'), path.with_suffix('.24.svg'))
     drawings = {p.name: files[str(p)] for p in variants}
     lookups = {theme: palette.theme_lookup(theme, roles) for theme in GROUNDS}
-    errors = dict(grid=[], palette=[], profile=[], native=[])
+    errors = {'grid': [], 'palette': [], 'profile': [], 'native': []}
     unavailable = {}
 
     def record(problem):
@@ -147,6 +148,10 @@ def measure(key, spec, files, families, roles, cache=None):
                                      allow_literals=source.parent.name == 'apps')
         if (resolved, size) not in cache:
             cache[resolved, size] = check_icons.render(resolved.decode(), size)
+            if cache.get('pictures') is not None:
+                from PIL import Image
+                cache['pictures'][resolved, size] = Image.frombytes(
+                    'RGBA', (size, size), b''.join(cache[resolved, size]))
         result = [validate.composite(row[i:i+4], GROUNDS[theme])
                   for row in cache[resolved, size] for i in range(0, size*4, 4)]
         if size == 16:
@@ -211,15 +216,15 @@ def measure(key, spec, files, families, roles, cache=None):
                         cache[pair] = different(image, pixels(peer, 16, theme))
                     delta = None if reason else cache[pair]
                     distances[f'{theme}/{other}'] = minimum(delta, MIN_DISTANCE, reason)
-    points = {name: dict(value=len(items), threshold=0, operator='==', errors=items,
-                         status='fail' if items else 'pass') for name, items in errors.items()}
+    points = {name: {'value': len(items), 'threshold': 0, 'operator': '==', 'errors': items,
+                         'status': 'fail' if items else 'pass'} for name, items in errors.items()}
 
     for name, reason in unavailable.items():
         if not errors[name]:
             points[name].update(status='not measured', value=None, reason=reason)
     points['contrast'] = summarize(contrasts, 0)
     points['distance'] = summarize(distances, MIN_DISTANCE)
-    points.update({name: dict(status='pending') for name in JUDGED})
+    points.update({name: {'status': 'pending'} for name in JUDGED})
     return points
 
 
@@ -256,15 +261,15 @@ def rejection_points(values):
 
 def compute(key, spec, files, families, roles, *, cache=None):
     try:
-        options = {} if cache is None else dict(cache=cache)
+        options = {} if cache is None else {'cache': cache}
         points = measure(key, spec, files, families, roles, **options)
     except subprocess.TimeoutExpired as error:
         raise ValueError(f'render: {error}') from error
     history = reasons(key, files[REJECTIONS])
     points.update(rejection_points(history))
     evidence = {p: render.digest(data) if data is not None else None for p, data in files.items()}
-    report = engine.encode(dict(name=key, inputs=evidence, channel_delta=validate.MIN_DELTA,
-                                grounds=GROUNDS, points=points, rejections=history))
+    report = engine.encode({'name': key, 'inputs': evidence, 'channel_delta': validate.MIN_DELTA,
+                                'grounds': GROUNDS, 'points': points, 'rejections': history})
     return points, report
 
 
@@ -275,7 +280,7 @@ def run(key):
     target = f'build/icons/{key}.score.json'
     with render.render_lock():
         render.checked(root / 'build/contract.lock')
-        with contract.pinned(root) as (spec, pin):
+        with contract.pinned(root) as (spec, _pin):
             previous = reconcile.read(root, target)
             files, families, roles = snapshot(key, spec)
             points, report = compute(key, spec, files, families, roles)
