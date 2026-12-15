@@ -15,7 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 FILE = 'consumers.json'
 SDK = 'rizonesoft/ImpossibleSDK'
 # Retired program origins may still have a local origin/main with app.json.
-RETIRED_PROGRAMS = {'rizonesoft/fonts', 'rizonesoft/impossiblefonts', 'rizonesoft/fontmanager'}
+RETIRED_PROGRAMS = {
+    'fonts': {'rizonesoft/fonts', 'rizonesoft/impossiblefonts'},
+    'fontmanager': {'rizonesoft/fontmanager'},
+}
 ORIGIN = re.compile(
     r'(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)rizonesoft/([\w.-]+?)(?:\.git)?/?',
     re.ASCII | re.IGNORECASE,
@@ -77,14 +80,16 @@ def discover(root):
         if not match:
             continue
         remote = 'rizonesoft/' + match[1]
-        if remote.lower() in RETIRED_PROGRAMS:
-            continue
         if remote.lower() in remotes:
             raise ValueError(f'{folder.name}: duplicate remote {remote}')
         if remote.lower() == SDK.lower():
             check_main(folder, clock)
             kind = 'sdk'
             remote = SDK
+        elif folder.name.lower() in RETIRED_PROGRAMS or any(
+            remote.lower() in origins for origins in RETIRED_PROGRAMS.values()
+        ):
+            continue
         elif committed_app(folder, clock):
             kind = 'program'
             if folder.name.lower() == match[1].lower():

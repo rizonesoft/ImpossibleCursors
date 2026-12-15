@@ -283,6 +283,7 @@ def test_limits(brand, content, reason):
 @pytest.mark.parametrize('name,repository', [
     ('Fonts', 'Fonts'), ('Fonts', 'ImpossibleFonts'), ('FontManager', 'FontManager'),
     ('OldCheckout', 'IMPOSSIBLEFONTS'),
+    ('Fonts', 'FontsArchive'), ('FontManager', 'OldManager'),
 ])
 def test_retired_programs(brand, name, repository):
     sibling(brand, 'Browser')
