@@ -126,6 +126,11 @@ def verify_record(theme, evidence, record, *, section=""):
         cells = None
         parser = MarkdownIt('commonmark').enable('table')
         tokens = parser.parse(record)
+        if theme == 'mac':
+            scope = 'Verdicts cover #FFFFFF, #000000, #F3F3F3 and #202020.'
+            require(any(token.type == 'inline' and token.level == 1 and token.content == scope
+                        and tokens[i-1].type == 'paragraph_open' for i, token in enumerate(tokens)),
+                    'missing Mac visual verdict backgrounds')
 
         def decisions(document):
             # Only the initial contiguous records are authoritative. Review prose can

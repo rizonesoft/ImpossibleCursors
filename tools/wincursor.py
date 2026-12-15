@@ -202,11 +202,14 @@ def scheme(theme, names, documents=()):
     """Register a selectable scheme without changing the active scheme."""
     folder = 'Cursors\\Impossible-' + theme
     paths = ','.join(f'%10%\\{folder}\\{name}' for name in names)
+    # Preserve customized Mac registrations on reinstall (FLG_ADDREG_NOCLOBBER).
+    # The earlier published schemes have pinned installer bytes.
+    flags = '0x00000002' if theme == 'mac' else '0x00000000'
     copies = [*names, *documents]
     lines = ['[Version]', 'Signature="$Windows NT$"', '', '[DefaultInstall]',
              'CopyFiles=CursorFiles', 'AddReg=CursorScheme', '', '[DestinationDirs]',
              f'CursorFiles=10,"{folder}"', '', '[CursorFiles]', *copies, '',
              '[SourceDisksNames]', '1="Impossible cursors",,,', '', '[SourceDisksFiles]',
              *(name + '=1' for name in copies), '', '[CursorScheme]',
-             f'HKCU,"Control Panel\\Cursors\\Schemes","Impossible {theme}",0x00000000,"{paths}"', '']
+             f'HKCU,"Control Panel\\Cursors\\Schemes","Impossible {theme}",{flags},"{paths}"', '']
     return '\r\n'.join(lines).encode('ascii')

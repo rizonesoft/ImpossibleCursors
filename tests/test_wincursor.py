@@ -1,4 +1,5 @@
 """Verify Windows files against the source art and the native cursor loader."""
+import base64
 import io
 import json
 import os
@@ -122,8 +123,9 @@ def test_installer_and_aliases(built, theme):
     paths = ','.join(f'%10%\\{folder}\\{name}' for name in expected)
     assert lines[end:end+5] == ['', '[SourceDisksNames]', '1="Impossible cursors",,,', '', '[SourceDisksFiles]']
     assert lines[end+5:end+5+len(copies)] == [name + '=1' for name in copies]
+    flags = '0x00000002' if theme == 'mac' else '0x00000000'
     assert lines[end+5+len(copies):] == ['', '[CursorScheme]',
-                          f'HKCU,"Control Panel\\Cursors\\Schemes","Impossible {theme}",0x00000000,"{paths}"']
+                          f'HKCU,"Control Panel\\Cursors\\Schemes","Impossible {theme}",{flags},"{paths}"']
     for name, alias in zip(expected, aliases, strict=True):
         assert (dest / name).read_bytes() == (dest / (alias + Path(name).suffix)).read_bytes()
     sources = REPO / 'cursors'
@@ -186,16 +188,34 @@ def test_windows_loader(built, theme, tmp_path):
               f"[CursorProbe]::Check({native(destination / 'busy.ani')},$true); "
               + '; '.join(f"foreach ($n in 24,32,48,64,96) {{ [CursorProbe]::Check({native(path)},$false,$n) }}"
                           for path in paths))
+    if theme == 'mac':
+        for name in ('busy.ani', 'working.ani'):
+            script += f"; [CursorProbe]::Frames({native(destination / name)})"
     status, out, err = run_tree([shell, '-NoProfile', '-NonInteractive', '-Command', script])
     assert status == 0, err
     assert {p.name: p.read_bytes() for p in destination.iterdir()} == {name: (folder / name).read_bytes() for name in names}
-    assert [int(line.split()[0]) for line in out.splitlines()[2:]] == list(SIZES)*len(probes)
-    for name, line in zip(('arrow', 'wait', *(key for key in probes for _ in SIZES)), out.splitlines(), strict=True):
+    lines = out.splitlines()
+    if theme == 'mac':
+        steps = lines[2+len(SIZES):]
+        lines = lines[:2+len(SIZES)]
+        assert len(steps) == 48
+        for start, alias in [(0, 'wait'), (24, 'progress')]:
+            data = (REPO / 'cursors/mac/xcursor' / alias).read_bytes()
+            frames = [frame for frame in xcursor.decode(data, alias) if frame.nominal == 32]
+            rates = [2, 2, 1, 2, 2]*4 + [2, 2, 1, 2]
+            for index, (frame, rate) in enumerate(zip(frames, rates, strict=True)):
+                ticks, pixels = steps[start+index].split()
+                assert int(ticks) == rate
+                drawn = base64.b64decode(pixels, validate=True)
+                # Windows and librsvg can round premultiplied channels differently.
+                assert max(abs(a-b) for a, b in zip(drawn, frame.pixels, strict=True)) <= 1, (alias, index)
+    assert [int(line.split()[0]) for line in lines[2:]] == list(SIZES)*len(probes)
+    for name, line in zip(('arrow', 'wait', *(key for key in probes for _ in SIZES)), lines, strict=True):
         size, x, y = map(int, line.split())
         source = REPO / ('cursors' if theme == 'linux' else f'cursors/{theme}/xcursor') / name
         first = next(i for i in xcursor.decode(source.read_bytes(), name) if i.nominal == size)
         assert (x, y) == (first.x, first.y)
-    print('LoadCursorFromFileW and DrawIconEx passed', out.splitlines())
+    print('LoadCursorFromFileW and DrawIconEx passed', lines)
 
 
 def test_partial_build(tmp_path, monkeypatch):
@@ -611,7 +631,7 @@ def test_approval_inputs(theme, tmp_path, omission):
 
 
 @pytest.mark.parametrize('theme', ['windows-11', 'mac'])
-def test_theme_status(theme):
+def test_theme_status(theme, tmp_path):
     import copy
 
     import pack
@@ -634,11 +654,20 @@ def test_theme_status(theme):
     check(alternate, {'cursor_theme': 'mac'})
     with pytest.raises(AssertionError):
         check(alternate, {'cursor_theme': 'linux'})
+    root = pack_inputs(tmp_path / 'pack')
+    pack.pack(root, build=True)
+    path = root / 'pack/manifest.json'
+    original = pack.read(path)
     for group, field in [('themes', 'name'), ('assets', 'theme')]:
         changed = copy.deepcopy(manifest)
         next(row for row in changed[group] if row.get(field) == theme)['status'] = 'generated'
         with pytest.raises(AssertionError):
             check(changed)
+        invalid = copy.deepcopy(original)
+        next(row for row in invalid[group] if row.get(field) == theme)['status'] = 'generated'
+        path.write_text(json.dumps(invalid, sort_keys=True, indent=2) + '\n')
+        with pytest.raises(ValueError, match='pack/manifest.json: missing or stale'):
+            pack.pack(root)
 
 
 def test_incomplete_history(tmp_path, monkeypatch):

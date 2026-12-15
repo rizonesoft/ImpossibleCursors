@@ -53,14 +53,15 @@ def verify_archive(commit, main, required=None):
     before_linux = commit == last_without_linux_export or last_without_linux_export in descendants
     # A verification branch may fork before the export. Only actual ancestors qualify.
     drawn = []
+    if git('rev-parse', '--is-shallow-repository').strip() == b'true':
+        raise ValueError('fetch full Brand history to verify exports')
     for theme, cutoff in last_without_export.items():
         try:
-            if git('rev-parse', '--is-shallow-repository').strip() == b'true':
-                raise ValueError('shallow checkout')
-            if commit not in git('rev-list', cutoff).decode().splitlines():
-                drawn.append(theme)
-        except (ValueError, subprocess.CalledProcessError) as error:
-            raise ValueError(f'fetch full Brand history including {cutoff} to verify exports') from error
+            git('merge-base', '--is-ancestor', commit, cutoff)
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 1:
+                raise ValueError(f'fetch full Brand history including {cutoff} to verify exports') from error
+            drawn.append(theme)
     windows = []
     extra = [] if subset else ['icons', 'identity', 'contract', 'palette.json', 'pack/identity.json',
                                'design/apps.json', 'design/system-icons.json']

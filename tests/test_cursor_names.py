@@ -311,3 +311,13 @@ def test_mac_seam(loop):
     row = next(line for line in report.splitlines() if line.startswith(f'| {loop} |'))
     with pytest.raises(ValueError, match=f'seam result for {loop}'):
         cursor_quality.verify_record('mac', evidence, report.replace(row, row.replace('23 to 00', 'wrap')))
+
+
+def test_mac_extremes_record():
+    import cursor_quality
+    evidence = (ROOT / 'docs/quality/mac.csv').read_text()
+    report = (ROOT / 'docs/quality/mac.md').read_text()
+    before, rest = report.split('## Windows export review')
+    shortened = before + '## Views and coverage' + rest.split('## Views and coverage')[1]
+    with pytest.raises(ValueError, match='backgrounds'):
+        cursor_quality.verify_record('mac', evidence, shortened)

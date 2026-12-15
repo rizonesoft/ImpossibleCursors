@@ -67,12 +67,15 @@ jobs:
           [DllImport("setupapi.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
           public static extern void InstallHinfSectionW(IntPtr owner, IntPtr module, string command, int show);
           '@
-          $previous = [Brand.Setup]::SetupSetNonInteractiveMode($true)
-          try {
-            [Brand.Setup]::InstallHinfSectionW([IntPtr]::Zero, [IntPtr]::Zero, "DefaultInstall 128 $inf", 0)
-          } finally {
-            [void][Brand.Setup]::SetupSetNonInteractiveMode($previous)
+          function Install-Scheme {
+            $previous = [Brand.Setup]::SetupSetNonInteractiveMode($true)
+            try {
+              [Brand.Setup]::InstallHinfSectionW([IntPtr]::Zero, [IntPtr]::Zero, "DefaultInstall 128 $inf", 0)
+            } finally {
+              [void][Brand.Setup]::SetupSetNonInteractiveMode($previous)
+            }
           }
+          Install-Scheme
           $value = Get-ItemPropertyValue -LiteralPath $key -Name $scheme
           $paths = $value.Split(',')
           if ($paths.Count -ne 17) { throw "Expected 17 registry paths, got $($paths.Count)" }
@@ -88,6 +91,18 @@ jobs:
           }
           Write-Output "Verified $theme 17 ordered registry paths and $($copies.Count) installed files at $env:GITHUB_SHA"
           if ($theme -eq 'mac') {
+            $paths[0] = $paths[1]
+            $custom = $paths -join ','
+            Set-ItemProperty -LiteralPath $key -Name $scheme -Value $custom
+            $probe = Join-Path $folder 'arrow.cur'
+            Remove-Item -LiteralPath $probe
+            Install-Scheme
+            if ((Get-ItemPropertyValue -LiteralPath $key -Name $scheme) -cne $custom -or
+                (Get-FileHash -LiteralPath $probe).Hash -ne (Get-FileHash (Join-Path $source 'arrow.cur')).Hash) {
+              throw 'Reinstall failed to restore the file or replaced custom assignments'
+            }
+            Write-Output "Verified mac reinstall preserved custom assignments at $env:GITHUB_SHA"
+            Set-ItemProperty -LiteralPath $key -Name $scheme -Value $value
             Remove-ItemProperty -LiteralPath $key -Name $scheme
             foreach ($name in $copies) {
               Remove-Item -LiteralPath (Join-Path $folder $name)

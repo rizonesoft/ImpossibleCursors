@@ -8,7 +8,9 @@ I checked every drawing and loop frame against `ef05f6f` at all five sizes on bo
 
 ## Windows export review, 2026-12-15
 
-I checked the same 71 stills and animation frames at all five sizes on white and black as well as the two greys. The verdicts below apply to all four backgrounds. The white pointer outline holds on black and the shadow falls below the pointer on white. The copy badge stays distinct from the busy wheel even at 24 px. Both loops advance one step across the seam.
+Verdicts cover #FFFFFF, #000000, #F3F3F3 and #202020.
+
+I checked the same 71 stills and animation frames at all five sizes on white and black as well as the two greys. The white pointer outline holds on black and the shadow falls below the pointer on white. The copy badge stays distinct from the busy wheel even at 24 px. Both loops advance one step across the seam.
 
 ## Views and coverage
 
@@ -16,7 +18,7 @@ The [710 measurements](mac.csv) cover 25 drawings, including 23 stills and two 2
 
 CSV SHA-256 `4194daca2006e8d732c95d01ad6dc53c5bdd6e6ae98db17eb683acf3a9170d9c`.
 
-| Drawing | Verdict | Visual evidence on both grounds |
+| Drawing | Verdict | Visual evidence on all four backgrounds |
 | --- | --- | --- |
 | alias | Fixed | The bent arrow clears the right rim. |
 | arrow | Pass | White rim separates the black tip from dark. The lower shadow clears the canvas. |

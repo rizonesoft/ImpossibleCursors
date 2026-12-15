@@ -92,6 +92,25 @@ public static class CursorProbe {
         } finally { SelectObject(dc,old); DeleteObject(bmp); DeleteDC(dc); }
     }
 
+    // Test-only USER32 query. Fail explicitly on hosts without frame metadata.
+    [DllImport("user32", ExactSpelling=true)]
+    static extern IntPtr GetCursorFrameInfo(IntPtr cursor, int reserved, int step, out int rate, out int count);
+
+    public static string[] Frames(string path) {
+        IntPtr handle = LoadImageW(IntPtr.Zero,path,2,32,32,16);
+        if (handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        try {
+            var frames = new string[24];
+            for (int step = 0; step < frames.Length; step++) {
+                int rate, count;
+                if (GetCursorFrameInfo(handle,0,step,out rate,out count) == IntPtr.Zero || count != frames.Length)
+                    throw new Exception("Incorrect frame count " + count);
+                frames[step] = rate + " " + Draw(handle,step);
+            }
+            return frames;
+        } finally { DestroyCursor(handle); }
+    }
+
     public static string Check(string path, bool animated, int size = 0) {
         IntPtr handle = size == 0 ? LoadCursorFromFileW(path) : LoadImageW(IntPtr.Zero,path,2,size,size,16);
         if (handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
