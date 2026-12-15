@@ -140,15 +140,22 @@ def test_membership(brand):
 
 
 def test_committed_inventory():
-    data = json.loads((REPO / 'consumers.json').read_bytes())
+    check_inventory(json.loads((REPO / 'consumers.json').read_bytes()))
+
+
+def check_inventory(data):
     assert list(data) == ['schema', 'consumers'] and data['schema'] == 1
     names = [entry['name'] for entry in data['consumers']]
-    assert {'fonts', 'fontmanager'}.isdisjoint(name.lower() for name in names)
+    programs = [entry for entry in data['consumers'] if entry['kind'] == 'program']
+    assert {'fonts', 'fontmanager'}.isdisjoint(entry['name'].lower() for entry in programs)
     retired = {'rizonesoft/fonts', 'rizonesoft/impossiblefonts', 'rizonesoft/fontmanager'}
     assert retired.isdisjoint(entry['remote'].lower() for entry in data['consumers'])
     assert names == sorted(names) and len(names) == len({name.lower() for name in names})
     assert len({entry['remote'].lower() for entry in data['consumers']}) == len(names)
-    assert all(entry in data['consumers'] for entry in expected(PROGRAMS)['consumers'])
+    for kind in ('os', 'sdk'):
+        entry, = [row for row in data['consumers'] if row['kind'] == kind]
+        assert entry == record(entry['name'], kind)
+    assert all(record(name) in programs for name in PROGRAMS)
 
 
 @pytest.mark.parametrize('name', ['OS', 'SDK', 'Browser'])
@@ -253,6 +260,8 @@ def test_os_name(brand, existing):
     wanted.remove(record('OS', 'os'))
     wanted.append(record('impossible-os', 'os'))
     assert entries == sorted(wanted, key=lambda row: row['name'])
+    if existing:
+        check_inventory(json.loads(data))
     assert refresh(brand) == data
     path.rename(brand.parent.parent / 'absent')
     assert refresh(brand, 'impossible_os') == data
@@ -269,3 +278,16 @@ def test_limits(brand, content, reason):
     before = refresh(brand)
     sibling(brand, 'Broken', app=content)
     assert refresh(brand, reason) == before
+
+
+@pytest.mark.parametrize('name,repository', [
+    ('Fonts', 'Fonts'), ('Fonts', 'ImpossibleFonts'), ('FontManager', 'FontManager'),
+    ('OldCheckout', 'IMPOSSIBLEFONTS'),
+])
+def test_retired_programs(brand, name, repository):
+    sibling(brand, 'Browser')
+    before = refresh(brand)
+    commit_files(brand, {})
+    stale = sibling(brand, name)
+    git(stale, 'remote', 'set-url', 'origin', f'git@github.com:rizonesoft/{repository}.git')
+    assert refresh(brand) == before
