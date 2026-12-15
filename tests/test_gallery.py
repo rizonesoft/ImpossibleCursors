@@ -10,6 +10,7 @@ import pytest
 import render
 import score
 from gitfixtures import REPO, git, run_tree
+from markdown_it import MarkdownIt
 from playwright.sync_api import sync_playwright
 from test_brand_hooks import make_repo
 from test_polish import draft as draft_fixture
@@ -71,11 +72,14 @@ def test_published_artifact(tmp_path, browser):
         'Impossible SDK': 'https://sdk.impossibleos.co/',
         'Impossible Fonts': 'https://fonts.impossibleos.co/',
     }
-    readme = (REPO / 'README.md').read_text()
+    readme = browser.new_page(offline=True)
+    readme.set_content(MarkdownIt().render((REPO / 'README.md').read_text()))
     for label, url in projects.items():
         link = page.get_by_role('navigation').get_by_role('link', name=label, exact=True)
         assert link.is_visible() and link.get_attribute('href') == url
-        assert f'[{label}]({url})' in readme
+        reference = readme.get_by_role('link', name=label, exact=True)
+        assert reference.is_visible() and reference.get_attribute('href') == url
+    readme.close()
     assets = json.loads((REPO / 'pack/manifest.json').read_bytes())['assets']
     expected = {a['name']: a for a in assets if a['kind'] == 'icon'}
     rows = (REPO / 'docs/icons.md').read_text().split('## App icons\n')[1].split('\n## ')[0]
