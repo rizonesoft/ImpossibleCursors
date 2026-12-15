@@ -41,17 +41,21 @@ def cursor_names(root, spec):
     return names
 
 
-def missing(spec, manifest):
+def missing(spec, manifest, aliases=(), registered=()):
     icons = {a['name'] for a in manifest['assets'] if a['kind'] == 'icon'}
     cursors = {(a['theme'], a['name']) for a in manifest['assets'] if a['kind'] == 'cursor'}
     for item in spec['icons']:
         if item['provider'] == 'colour' and item['name'] not in icons:
             purpose = f" (needed for {item['used_for']})" if item.get('used_for') else ''
             yield f"missing: icon {item['name']}{purpose}"
-    for item in spec['cursors']['files']:
-        for theme in manifest['themes']:
-            if (theme['name'], item['name']) not in cursors:
-                yield f"missing: cursor {theme['name']}/{item['name']}"
+    themes = {row['name'] for row in manifest['themes']}
+    for theme in sorted(set(registered) - themes):
+        yield f'missing: cursor theme {theme}'
+    names = set(aliases) | {item['name'] for item in spec['cursors']['files']}
+    for theme in sorted(themes):
+        for name in sorted(names):
+            if (theme, name) not in cursors:
+                yield f'missing: cursor {theme}/{name}'
 
 
 def main(root=ROOT, *, required=None):
@@ -70,8 +74,13 @@ def verify(root, snapshot, *, website=False, required=None):
 
     spec, pin = snapshot
     errors = []
+    aliases = registered = ()
     try:
-        cursor_names(root, spec)
+        aliases = cursor_names(root, spec)
+        registry = root / 'cursors/themes.json'
+        if registry.is_symlink() or not registry.is_file():
+            raise ValueError('cursors/themes.json must be an ordinary file')
+        registered = {row['name'] for row in pack.read(registry)['themes']}
     except ERRORS as error:
         errors.append(f'cursors: {error}')
     try:
@@ -116,7 +125,7 @@ def verify(root, snapshot, *, website=False, required=None):
         errors.extend(validate.family(folder, name, files, spec, lookup))
     try:
         manifest = pack.read(root / 'pack/manifest.json')
-        errors.extend(missing(spec, manifest))
+        errors.extend(missing(spec, manifest, aliases, registered))
         if required and not any((a['kind'], a['name']) == tuple(required) for a in manifest['assets']):
             errors.append(f'missing requested {required[0]} {required[1]}')
     except ERRORS as error:

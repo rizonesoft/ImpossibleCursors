@@ -46,7 +46,12 @@ def test_import(tmp_path):
                 assert im.size == (2560, 1440)
     names = read(tmp_path / 'cursors/names.json')
     assert len(names) == 59
-    assert {'mac', 'windows-11', 'linux'} <= {t['name'] for t in manifest['themes']}
+    registry = read(tmp_path / 'cursors/themes.json')['themes']
+    assert manifest['defaults']['cursor_theme'] in {row['name'] for row in registry}
+    assert {'mac', 'windows-11', 'linux'} <= {t['name'] for t in registry}
+    assert manifest['themes'] == sorted([
+        {key: row[key] for key in ('name', 'folder', 'licence')} | {'status': 'hand-authored'}
+        for row in registry], key=lambda row: row['name'])
     for theme in manifest['themes']:
         folder = tmp_path / theme['folder']
         assert theme['status'] == 'hand-authored'
@@ -610,3 +615,18 @@ def test_two_cursor_approvals(small, monkeypatch):
         bad = save(f'Wrong diagonals {index}')
         with pytest.raises(ValueError, match='alias map'):
             release.verify_archive(bad, bad)
+
+
+@pytest.mark.parametrize('raw', [
+    '{"wallpaper":"silk","cursor_theme":"mac","cursor_theme":"windows-11"}',
+    '{"wallpaper":"silk","cursor_theme":"windows-11","cursor":"mac"}',
+    '{"wallpaper":"silk"}',
+])
+def test_default_fields(small, raw):
+    manifest = small / 'pack/manifest.json'
+    original = manifest.read_bytes()
+    (small / 'defaults.json').write_text(raw)
+    for action in ('check', 'build'):
+        err = run(small, sys.executable, 'tools/pack.py', action, ok=False)
+        assert b'defaults.json' in err
+        assert manifest.read_bytes() == original

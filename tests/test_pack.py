@@ -105,7 +105,8 @@ def test_metadata(small, tmp_path):
         command(small, 'build')
         assert next(a[key] for a in read(small / MANIFEST)['assets'] if a['kind'] == 'icon') == value
     git(small, 'init', '-b', 'main')
-    for key, value in [('wallpaper', 'other'), ('cursor_theme', 'mac')]:
+    alternate = 'windows-11' if read(small / 'defaults.json')['cursor_theme'] == 'mac' else 'mac'
+    for key, value in [('wallpaper', 'other'), ('cursor_theme', alternate)]:
         defaults = read(small / 'defaults.json')
         if key == 'wallpaper':
             cat = small / 'design/wallpapers.json'
@@ -113,12 +114,25 @@ def test_metadata(small, tmp_path):
             for mode in ('dark', 'light'):
                 (small / f'wallpapers/other-{mode}.jpg').write_bytes((small / f'wallpapers/silk-{mode}.jpg').read_bytes())
             command(small, 'build')
+        if key == 'cursor_theme':
+            original = (small / MANIFEST).read_bytes()
+            setting = (small / 'defaults.json').read_bytes()
+            assert defaults[key] != value
+            cursors = {p: digest(p) for p in (small / 'cursors').rglob('*') if p.is_file()}
         defaults[key] = value
         (small / 'defaults.json').write_text(json.dumps(defaults))
         command(small, 'check', False)
         command(small, 'build')
         git(small, 'add', '.')
         assert archive(small, tmp_path / key)['defaults'] == defaults
+        if key == 'cursor_theme':
+            assert cursors == {p: digest(p) for p in (small / 'cursors').rglob('*') if p.is_file()}
+            (small / 'defaults.json').write_bytes(setting)
+            command(small, 'check', False)
+            command(small, 'build')
+            command(small, 'check')
+            assert (small / MANIFEST).read_bytes() == original
+            assert cursors == {p: digest(p) for p in (small / 'cursors').rglob('*') if p.is_file()}
 
 
 @pytest.mark.parametrize('key,value', [('missing', None), ('orphan', None), ('status', 'finished'), ('category', 'folder'), ('category', 'typo'), ('category', None),

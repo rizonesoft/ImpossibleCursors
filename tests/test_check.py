@@ -56,11 +56,17 @@ def test_command():
     assert code == 0 and out.endswith(f': {count} icon drawings\n'), (out, err)
 
 
-def test_simultaneous_failures_and_recovery(tmp_path):
+def copy_pack(tmp_path):
     for folder in ('tools', 'parts', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
         shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
     for file in ('CREDITS.md', 'LICENSE', 'defaults.json', 'palette.json'):
         shutil.copyfile(REPO / file, tmp_path / file)
+    (tmp_path / 'docs').mkdir()
+    shutil.copyfile(REPO / 'docs/icons.md', tmp_path / 'docs/icons.md')
+
+
+def test_simultaneous_failures_and_recovery(tmp_path):
+    copy_pack(tmp_path)
     manifest = tmp_path / 'pack/manifest.json'
     data = json.loads(manifest.read_bytes())
     data['assets'] = [a for a in data['assets'] if a['name'] != 'settings'
@@ -322,3 +328,38 @@ def test_cycle_diagnostics_are_local():
     assert len(cycles) == 100
     assert all('#part0' in line and len(line) < 180 for line in cycles)
     assert len(set(cycles)) == 100
+
+
+@pytest.mark.parametrize('omission,diagnostic', [
+    ('asset', 'missing: cursor mac/wait'),
+    ('theme', 'missing: cursor theme mac'),
+    ('file', 'cursors/mac/xcursor/wait: missing or stale, run python3 tools/pack.py build'),
+])
+def test_cursor_coverage(tmp_path, capsys, omission, diagnostic):
+    import check
+
+    copy_pack(tmp_path)
+    manifest = tmp_path / 'pack/manifest.json'
+    wait = tmp_path / 'cursors/mac/xcursor/wait'
+    data = json.loads(manifest.read_bytes())
+    assert data['defaults'] == json.loads((tmp_path / 'defaults.json').read_bytes())
+    if omission == 'file':
+        wait.unlink()
+    else:
+        if omission == 'theme':
+            data['themes'] = [row for row in data['themes'] if row['name'] != 'mac']
+        data['assets'] = [a for a in data['assets'] if not (
+            a.get('theme') == 'mac' and (omission == 'theme' or a['name'] == 'wait'))]
+        manifest.write_text(json.dumps(data, sort_keys=True, indent=2) + '\n')
+
+    def snapshot():
+        return {path: (path.stat().st_ino, path.stat().st_mtime_ns, hashlib.sha256(path.read_bytes()).digest())
+                for path in tmp_path.rglob('*') if path.is_file() and 'build' not in path.relative_to(tmp_path).parts}
+
+    before = snapshot()
+    assert check.main(tmp_path) == 1
+    assert capsys.readouterr().err.splitlines().count(diagnostic) == 1
+    assert snapshot() == before
+    path = wait if omission == 'file' else manifest
+    shutil.copyfile(REPO / path.relative_to(tmp_path), path)
+    assert check.main(tmp_path) == 0, capsys.readouterr()

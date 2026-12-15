@@ -149,16 +149,17 @@ def cursor_entry(key):
     return {'name': key, 'folder': f'cursors/{key}/xcursor', 'licence': 'LICENSE', 'source': 'hand-authored'}
 
 
+def unique_json(file, data):
+    def unique(pairs):
+        values = dict(pairs)
+        if len(values) != len(pairs):
+            raise ValueError(f'duplicate field in {file}')
+        return values
+    return json.loads(data, object_pairs_hook=unique)
+
+
 def cursor_catalogue(root, *, before_themes=False, archive_aliases=None):
     """Validate every output destination before rendering or publishing any family."""
-    def parse(file, data):
-        def unique(pairs):
-            values = dict(pairs)
-            if len(values) != len(pairs):
-                raise ValueError(f'duplicate field in cursors/{file}')
-            return values
-        return json.loads(data, object_pairs_hook=unique)
-
     base = root / 'cursors'
     required = {'mac', 'windows-11', 'linux'}
     approved = pack_inputs.CURSOR_ALIASES if archive_aliases is None else archive_aliases
@@ -167,11 +168,11 @@ def cursor_catalogue(root, *, before_themes=False, archive_aliases=None):
         approved = '790557d45e979b3b67bd310dd89e44e03b70a6f0fb7dab05fa0bd2eac1f50f05'
         registry = {'names_sha256': approved, 'themes': [cursor_entry(k) for k in required]}
     else:
-        registry = parse('themes.json', (base / 'themes.json').read_bytes())
+        registry = unique_json('cursors/themes.json', (base / 'themes.json').read_bytes())
     if not isinstance(registry, dict) or set(registry) != {'names_sha256', 'themes'} or not isinstance(registry['themes'], list):
         raise ValueError('invalid cursors/themes.json')
     data = (base / 'names.json').read_bytes()
-    names = parse('names.json', data)
+    names = unique_json('cursors/names.json', data)
     if registry['names_sha256'] != approved or hashlib.sha256(data).hexdigest() != approved:
         raise ValueError('cursors/names.json: cursor alias map changed')
     for alias, drawing in names.items():
@@ -248,7 +249,9 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
         except contract.ContractError as error:
             raise ValueError(str(error)) from error
         assets.extend(inventory(root, spec['sizes'], errors, before_categories=before_categories, status=status))
-    defaults = read(root / 'defaults.json')
+    defaults = unique_json('defaults.json', (root / 'defaults.json').read_bytes())
+    if not isinstance(defaults, dict) or defaults.keys() != {'wallpaper', 'cursor_theme'}:
+        raise ValueError('defaults.json must contain only wallpaper and cursor_theme')
     names, registered = cursor_catalogue(root, before_themes=before_themes, archive_aliases=archive_aliases)
     if 'linux' in verify_windows:
         from cursors import verify_linux
