@@ -311,13 +311,15 @@ def targets(root):
     require(sum(e['kind'] == 'sdk' for e in chosen) == 1, 'expected one SDK')
     for field in ('name', 'remote'):
         require(len({e[field].lower() for e in entries}) == len(entries), 'duplicate registry identity')
-    for e in chosen:
-        repo = consumers.SDK if e['kind'] == 'sdk' else 'rizonesoft/' + e['name']
-        require(
-            e['remote'].lower() == repo.lower()
-            and repo.lower() not in (probe.OS_REMOTE.lower(), 'rizonesoft/impossiblebrand'),
-            'invalid program or SDK remote',
-        )
+    shared = (probe.OS_REMOTE.lower(), consumers.SDK.lower(), 'rizonesoft/impossiblebrand')
+    for entry in chosen:
+        remote = entry['remote']
+        if entry['kind'] == 'sdk':
+            valid = remote.lower() == consumers.SDK.lower()
+        else:
+            match = re.fullmatch(r'rizonesoft/([\w.-]+)', remote, re.ASCII | re.IGNORECASE)
+            valid = match and match[1] not in ('.', '..') and remote.lower() not in shared
+        require(valid, 'invalid program or SDK remote')
     return chosen
 
 

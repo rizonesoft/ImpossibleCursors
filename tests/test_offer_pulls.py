@@ -222,6 +222,32 @@ def test_conflicting_branch(fleet):
     assert not (fleet['tmp'] / 'Calc.json').exists()
 
 
+@pytest.mark.parametrize(
+    'remote,accepted',
+    [
+        ('rizonesoft/ImpossibleCalc', True),
+        ('other/Calc', False),
+        ('rizonesoft/..', False),
+        ('rizonesoft/.', False),
+        ('rizonesoft/foo/bar', False),
+        ('rizonesoft/ImpossibleBrand', False),
+        ('rizonesoft/impossible-os', False),
+        ('rizonesoft/ImpossibleSDK', False),
+    ],
+)
+def test_program_remote(fleet, remote, accepted):
+    """A program's repository may differ from its folder, but never be another owner's or a shared one."""
+    root = fleet['brand']
+    data = json.loads((root / 'consumers.json').read_text())
+    next(e for e in data['consumers'] if e['name'] == 'Calc')['remote'] = remote
+    commit_files(root, {'consumers.json': json.dumps(data)})
+    if accepted:
+        assert remote in [e['remote'] for e in offers.targets(root)]
+    else:
+        with pytest.raises(ValueError):
+            offers.targets(root)
+
+
 def test_mismatch(fleet):
     git(
         fleet['Calc'][2], 'remote', 'set-url', '--push', 'origin', 'https://github.com/rizonesoft/Other.git'
