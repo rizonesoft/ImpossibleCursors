@@ -182,6 +182,9 @@ def test_partial_build(tmp_path, monkeypatch):
     data = json.loads(hot.read_bytes())
     data['hotspots']['arrow'] = [2, 2]
     hot.write_text(json.dumps(data))
+    clean = tmp_path / 'clean'
+    shutil.copytree(root, clean, ignore=shutil.ignore_patterns('windows', 'xcursor', 'build'))
+    command(clean, '--theme', 'mac')
     publish = cursors.publish_change
     previous = arrow.read_bytes()
 
@@ -202,6 +205,14 @@ def test_partial_build(tmp_path, monkeypatch):
     assert (dest / 'default.cur').read_bytes() == arrow.read_bytes()
     assert unrelated.read_bytes() == b'keep' and (dest / 'saved').read_bytes() == b'my cursor'
     assert not (root / 'cursors/windows-11/windows').exists()
+    def outputs(base):
+        folder = base / 'cursors/mac'
+        return {p.relative_to(folder): p.read_bytes() for kind in ('windows', 'xcursor')
+                for p in (folder / kind).rglob('*') if p.is_file()}
+
+    recovered = outputs(root)
+    del recovered[Path('windows/notes')], recovered[Path('windows/saved')]
+    assert recovered == outputs(clean)
     assert command(root, '--theme', 'mac') == '0 cursor files written'
 
 
@@ -349,3 +360,13 @@ except ValueError:
     if stop:
         cursors.publish_change(root, path, b'old', b'new')
         assert path.read_bytes() == b'new'
+
+
+def test_matching_unowned_cursor(tmp_path):
+    target = tmp_path / 'cursors/mac/windows/arrow.cur'
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b'personal copy')
+    with pytest.raises(ValueError, match='unowned'):
+        cursors.prepare(tmp_path, 'mac', {target: target.read_bytes()}, {})
+    assert target.read_bytes() == b'personal copy'
+    assert not (target.parent / 'outputs.json').exists()

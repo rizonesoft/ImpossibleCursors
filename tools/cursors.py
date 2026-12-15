@@ -101,12 +101,12 @@ def prepare(root, theme, files, approved):
         old = read_file(path)
         final[name] = [digest(data)]
         pending[name] = final[name]
-        if old == data:
-            continue
         if old is not None:
             actual = digest(old)
             if actual not in owned.get(name, []) and actual != approved.get(path):
                 raise ValueError(f'{path}: unowned or edited cursor output')
+            if old == data:
+                continue
             pending[name] = [actual, digest(data)]
         changes.append((path, old, data))
     if owned.keys() - final.keys():
