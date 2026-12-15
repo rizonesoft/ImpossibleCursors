@@ -66,6 +66,16 @@ def test_published_artifact(tmp_path, browser):
 
     shutil.copytree(REPO / 'site', tmp_path / 'isolated')
     page, traffic = offline(browser, tmp_path / 'isolated', 1440)
+    projects = {
+        'Impossible OS': 'https://impossibleos.co/',
+        'Impossible SDK': 'https://sdk.impossibleos.co/',
+        'Impossible Fonts': 'https://fonts.impossibleos.co/',
+    }
+    readme = (REPO / 'README.md').read_text()
+    for label, url in projects.items():
+        link = page.get_by_role('navigation').get_by_role('link', name=label, exact=True)
+        assert link.is_visible() and link.get_attribute('href') == url
+        assert f'[{label}]({url})' in readme
     assets = json.loads((REPO / 'pack/manifest.json').read_bytes())['assets']
     expected = {a['name']: a for a in assets if a['kind'] == 'icon'}
     rows = (REPO / 'docs/icons.md').read_text().split('## App icons\n')[1].split('\n## ')[0]
