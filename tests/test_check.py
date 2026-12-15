@@ -245,18 +245,21 @@ def test_single_pin(monkeypatch, capsys):
 
     import contract
     original = contract._load
+    timeout = contract.LOCK_SECONDS
     reads = []
 
     def load(root):
+        assert contract.LOCK_SECONDS == timeout
         reads.append(root)
         return original(root)
 
     def inspect(*args):
-        with pytest.raises(contract.ContractError, match='contract lock'), contract.locked(REPO):
-            pytest.fail('checker released the pin early')
+        with monkeypatch.context() as probe:
+            probe.setattr(contract, 'LOCK_SECONDS', 0)
+            with pytest.raises(contract.ContractError, match='contract lock'), contract.locked(REPO):
+                pytest.fail('checker released the pin early')
         return []
 
-    monkeypatch.setattr(contract, 'LOCK_SECONDS', 0)
     monkeypatch.setattr(contract, '_load', load)
     monkeypatch.setattr(check, 'missing', inspect)
     assert check.main() == 0, capsys.readouterr()

@@ -15,7 +15,7 @@ on a first pull, none); a pull stopped after it has published, and only removing
 next command finishes. The commit point survives a host crash once the repository folder is synced after it: a
 failed sync is reported as a new pin in place but not confirmed on disk, and a failed removal of contract.prev/ as
 a published pull with its cleanup pending (exit 0). Every command takes the checkout contract lock before recovery.
-On Linux, run readers and pulls in the same network namespace. Allow up to 30 seconds for contention. Finish old
+Keep the checkout and its tools directory in place during use. Allow up to 30 seconds for contention. Finish old
 callers before upgrading or rolling back. Old tools can create their first build/contract.lock independently.
 Existing lock files are still locked read-only. A pin whose two files do not belong together is refused, never silently replaced: `pull --replace-damaged`
 replaces it and records why. Other tools read the pin with load(), which returns (contract, source).
@@ -23,14 +23,12 @@ replaces it and records why. Other tools read the pin with load(), which returns
 import argparse
 import contextlib
 import datetime
-import errno
 import fcntl
 import hashlib
 import json
 import os
 import re
 import shutil
-import socket
 import stat
 import sys
 import time
@@ -64,14 +62,12 @@ def old_folder(root):
     return Path(root) / "contract.old"
 
 
-def _acquire(attempt, busy, deadline, message):
+def _acquire(fd, deadline, message):
     while True:
         try:
-            attempt()
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return
-        except OSError as error:
-            if error.errno != busy:
-                raise
+        except BlockingIOError:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise ContractError(message) from None
@@ -80,20 +76,26 @@ def _acquire(attempt, busy, deadline, message):
 
 @contextlib.contextmanager
 def locked(root):
-    """Bind a Linux abstract name for the checkout lifetime of this operation.
+    """Lock tools/ independently of the render lock on the checkout root.
 
-    The render flock on the same root can coexist with this lock. Closing the
-    socket releases the name even on process exit. No socket file is created.
+    A detached contract archive without tools uses its own root. Resolve the
+    caller's alias once so a wait cannot redirect recovery or publication.
     """
-    root = Path(root)
+    root = Path(root).resolve(strict=True)
     identity = root.stat()
-    address = f"\0impossible-brand.contract.{identity.st_dev}.{identity.st_ino}"
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     deadline = time.monotonic() + LOCK_SECONDS
-    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as guard, contextlib.ExitStack() as handles:
-        _acquire(lambda: guard.bind(address), errno.EADDRINUSE, deadline,
-                 "another reader or pull holds the contract lock for this checkout; try again")
+    with contextlib.ExitStack() as handles:
+        target = root / "tools"
         try:
-            directory = os.open(root / "build", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            guard = os.open(target, flags)
+        except FileNotFoundError:
+            target = root
+            guard = os.open(target, flags)
+        handles.callback(os.close, guard)
+        _acquire(guard, deadline, "another reader or pull holds the contract lock for this checkout; try again")
+        try:
+            directory = os.open(root / "build", flags)
             handles.callback(os.close, directory)
             fd = os.open("contract.lock", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
         except FileNotFoundError:
@@ -102,9 +104,11 @@ def locked(root):
             handles.callback(os.close, fd)
             if not stat.S_ISREG(os.fstat(fd).st_mode):
                 raise ContractError("build/contract.lock must be a regular file")
-            _acquire(lambda: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB), errno.EWOULDBLOCK, deadline,
-                     "another contract pull holds build/contract.lock; try again")
-        yield
+            _acquire(fd, deadline, "another reader or another contract pull holds build/contract.lock; try again")
+        if (not os.path.samestat(identity, root.lstat()) or not os.path.samestat(os.fstat(guard), target.lstat())
+                or (target == root and (root / "tools").exists())):
+            raise ContractError("checkout changed while waiting for the contract lock, try again")
+        yield root
 
 
 def recover(root):
@@ -464,9 +468,9 @@ def _load(root):
 @contextlib.contextmanager
 def pinned(root=ROOT):
     """Recover and hold one validated pin for the duration of a consumer operation."""
-    with locked(root):
-        recover(root)
-        pin = _load(root)
+    with locked(root) as checkout:
+        recover(checkout)
+        pin = _load(checkout)
         if pin is None:
             raise ContractError("no contract pulled yet")
         yield pin[0], pin[1]
@@ -480,9 +484,9 @@ def load(root=ROOT):
 
 def show(root=ROOT, notes=None):
     """The report of the last successful pull, from contract/source.json alone; pending cleanup goes to `notes`."""
-    with locked(root):
-        pending = recover(root)
-        source = _read_source(root)
+    with locked(root) as checkout:
+        pending = recover(checkout)
+        source = _read_source(checkout)
     if notes is not None:
         notes.extend(pending)
     if source is None:
@@ -522,15 +526,14 @@ def _publish(root, raw, source):
 def pull(commit, root=ROOT, now=None, replace_damaged=False, notes=None):
     """Publish the contract at an OS commit; on any refusal before publishing nothing changes. Notes of a published
     pull (a cleanup still pending) are appended to `notes` when a list is given."""
-    root = Path(root)
-    with locked(root):
-        recover(root)
+    with locked(root) as checkout:
+        recover(checkout)
         commit = normalise(commit)
-        raw = read_at(commit, root)
+        raw = read_at(commit, checkout)
         _, names = parse(raw)
         damaged = None
         try:
-            previous = _load(root)
+            previous = _load(checkout)
         except ContractError as error:
             if not replace_damaged:
                 raise ContractError(f"the current pin is damaged ({error}); pull --replace-damaged replaces it") from None
@@ -545,7 +548,7 @@ def pull(commit, root=ROOT, now=None, replace_damaged=False, notes=None):
         }
         if damaged:
             source["replaced_damaged"] = damaged
-        pending = _publish(root, raw, source)
+        pending = _publish(checkout, raw, source)
     if notes is not None:
         notes.extend(pending)
     return source

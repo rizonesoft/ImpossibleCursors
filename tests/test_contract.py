@@ -1,5 +1,6 @@
 """tools/contract.py on fixture OS repositories whose older main commit, main tip, off-main commit and working tree
 each hold a different contract."""
+import contextlib
 import datetime
 import json
 import os
@@ -439,6 +440,7 @@ def test_a_lock_held_past_the_wait_is_refused_and_keeps_the_pin(os_world, monkey
         with pytest.raises(contract.ContractError) as caught:
             contract.pull(os_world["tip"], root)
         assert "another contract pull holds build/contract.lock" in str(caught.value)
+        assert "reader" in str(caught.value)
         assert pair(root) == before
         fcntl.flock(held.fileno(), fcntl.LOCK_UN)
     with contract.pinned(root):
@@ -661,3 +663,55 @@ def test_archive_lock_release(tmp_path):
         raise RuntimeError('stop')
     assert contract.load(tmp_path)[1]['commit']
     assert not (tmp_path / 'build').exists()
+
+
+def test_repointed_alias_during_wait(os_world, monkeypatch):
+    root = os_world['brand']
+    contract.pull(os_world['older'], root)
+    alias = root.parent / 'alias'
+    alias.symlink_to(root)
+    other = root.parent / 'other'
+    other.mkdir()
+    pending = other / 'contract.tmp'
+    pending.mkdir()
+    with contract.locked(other), contextlib.ExitStack() as holder:
+        holder.enter_context(contract.locked(root))
+
+        def switch(_):
+            alias.unlink()
+            alias.symlink_to(other)
+            holder.close()
+
+        monkeypatch.setattr(contract.time, 'sleep', switch)
+        contract.pull(os_world['tip'], alias)
+        assert pending.is_dir()
+        assert contract.show(root)['commit'] == os_world['tip']
+
+
+def test_sandbox_read(os_world, monkeypatch):
+    import socket
+
+    root = os_world['brand']
+    contract.pull(os_world['tip'], root)
+
+    def denied(*args):
+        raise PermissionError('bind disabled')
+
+    monkeypatch.setattr(socket.socket, 'bind', denied)
+    assert contract.load(root)[1]['commit'] == os_world['tip']
+
+
+def test_filesystem_lock(os_world, monkeypatch):
+    import fcntl
+
+    root = os_world['brand']
+    contract.pull(os_world['tip'], root)
+    monkeypatch.setattr(contract, 'LOCK_SECONDS', 0)
+    fd = os.open(root / 'tools', os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        with pytest.raises(contract.ContractError, match='contract lock'):
+            contract.show(root)
+    finally:
+        os.close(fd)
+    assert contract.show(root)['commit'] == os_world['tip']
