@@ -77,6 +77,8 @@ def catalogue_position(lines, key, source):
     tables = [i for i in range(start, end) if lines[i].rstrip() in headers]
     require(len(tables) == 1, f'{GUIDE}: expected one catalogue table for {key}')
     extended = app and lines[tables[0]].rstrip() == headers[0]
+    # Fonts moved into Impossible OS, retaining its public key and drawings.
+    owner = 'os' if extended and key == 'app_fonts' else source.stem
     matches = []
     for i in range(tables[0] + 2, end):
         if not lines[i].startswith('|'):
@@ -90,10 +92,10 @@ def catalogue_position(lines, key, source):
             cell = cell.casefold()
         if extended:
             name, path = (field.strip().strip('`') for field in fields[3:5])
-            if key == name or cell == source.stem or path == f'icons/apps/{source.name}':
-                require((cell, name, path) == (source.stem, key, f'icons/apps/{source.name}'),
+            if key == name or cell == owner or path == f'icons/apps/{source.name}':
+                require((cell, name, path) == (owner, key, f'icons/apps/{source.name}'),
                         f'inconsistent app catalogue row at {i + 1}')
-        if cell == (source.stem if app else source.name):
+        if cell == (owner if app else source.name):
             matches.append(i)
     require(len(matches) == 1, f'{GUIDE}: expected one catalogue entry for {key}')
     return matches[0] + 1

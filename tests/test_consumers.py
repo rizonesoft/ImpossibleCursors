@@ -30,7 +30,6 @@ PROGRAMS = [
     'Compare',
     'DiskMap',
     'FTP',
-    'FontManager',
     'Heliograph',
     'IconEditor',
     'Imprint',
@@ -117,7 +116,7 @@ def expected(names):
 
 
 def test_membership(brand):
-    assert len(PROGRAMS) == 41
+    assert len(PROGRAMS) == 40
     for name in PROGRAMS:
         sibling(brand, name)
     (brand.parent / 'Browser/app.json').unlink()
@@ -144,6 +143,9 @@ def test_committed_inventory():
     data = json.loads((REPO / 'consumers.json').read_bytes())
     assert list(data) == ['schema', 'consumers'] and data['schema'] == 1
     names = [entry['name'] for entry in data['consumers']]
+    assert {'fonts', 'fontmanager'}.isdisjoint(name.lower() for name in names)
+    retired = {'rizonesoft/fonts', 'rizonesoft/impossiblefonts', 'rizonesoft/fontmanager'}
+    assert retired.isdisjoint(entry['remote'].lower() for entry in data['consumers'])
     assert names == sorted(names) and len(names) == len({name.lower() for name in names})
     assert len({entry['remote'].lower() for entry in data['consumers']}) == len(names)
     assert all(entry in data['consumers'] for entry in expected(PROGRAMS)['consumers'])

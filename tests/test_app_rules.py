@@ -24,6 +24,8 @@ def test_catalogue():
     start = guide.index(HEADER + '\n') + 2
     registry = json.loads((REPO / 'consumers.json').read_bytes())['consumers']
     expected = {row['name'] for row in registry if row['kind'] == 'program'}
+    os_owner, = (row['name'] for row in registry if row['kind'] == 'os')
+    expected.add(os_owner)
     files = set()
     found = []
     status = json.loads((REPO / 'icons/status.json').read_bytes())
@@ -43,8 +45,9 @@ def test_catalogue():
             assert (name, path) == ('heliograph', 'brand/icon/icon.svg')
             assert 'app_heliograph' not in status
             continue
-        assert name == 'app_' + program.lower()
-        assert path == f'icons/apps/{program.lower()}.svg'
+        stem = 'fonts' if program == os_owner else program.lower()
+        assert name == 'app_' + stem
+        assert path == f'icons/apps/{stem}.svg'
         assert status[name]['category'] == 'app'
         assert promote.catalogue_position(guide, name, Path(path)) == number + 1
         for suffix in ('.svg', '.16.svg', '.24.svg'):
@@ -127,6 +130,16 @@ def test_promotion_uses_app_key_and_file():
         fields[column] = ' Other '
         with pytest.raises(ValueError, match='inconsistent app catalogue'):
             promote.catalogue_position(lines[:-1] + ['|'.join(fields)], 'app_demo', path)
+
+
+def test_os_fonts_catalogue():
+    lines = ['## App icons', HEADER, '| --- | --- | --- | --- | --- |',
+             '| Fonts | OS | app_fonts | icons/apps/fonts.svg | A specimen |']
+    path = Path('icons/apps/fonts.svg')
+    assert promote.catalogue_position(lines, 'app_fonts', path) == 4
+    for field in ('OS', 'app_fonts', 'icons/apps/fonts.svg'):
+        with pytest.raises(ValueError, match='inconsistent app catalogue'):
+            promote.catalogue_position(lines[:-1] + [lines[-1].replace(field, 'Other')], 'app_fonts', path)
 
 
 def test_historical_catalogue():
