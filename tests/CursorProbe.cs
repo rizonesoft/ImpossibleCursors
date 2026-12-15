@@ -1,0 +1,51 @@
+using System;
+using System.Runtime.InteropServices;
+public static class CursorProbe {
+    [StructLayout(LayoutKind.Sequential)]
+    struct Info { public int icon, x, y; public IntPtr mask, color; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Bitmap { public int type, width, height, stride; public short planes, bits; public IntPtr pixels; }
+    [DllImport("user32", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern IntPtr LoadCursorFromFileW(string path);
+    [DllImport("user32", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern IntPtr LoadImageW(IntPtr instance, string path, int type, int width, int height, int flags);
+    [DllImport("user32")] static extern bool GetIconInfo(IntPtr handle, out Info info);
+    [DllImport("user32")] static extern bool DestroyCursor(IntPtr handle);
+    [DllImport("user32")] static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr handle,
+        int w, int h, int step, IntPtr brush, int flags);
+    [DllImport("gdi32")] static extern int GetObjectW(IntPtr obj, int bytes, out Bitmap bitmap);
+    [DllImport("gdi32")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32")] static extern IntPtr CreateBitmap(int w, int h, int planes, int bits, IntPtr data);
+    [DllImport("gdi32")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+    [DllImport("gdi32")] static extern bool DeleteObject(IntPtr obj);
+    [DllImport("gdi32")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32")] static extern int GetBitmapBits(IntPtr bmp, int length, byte[] pixels);
+
+    static string Draw(IntPtr handle, int index) {
+        IntPtr dc = CreateCompatibleDC(IntPtr.Zero);
+        byte[] pixels = new byte[4096];
+        IntPtr bmp = CreateBitmap(32,32,1,32,IntPtr.Zero);
+        IntPtr old = SelectObject(dc,bmp);
+        try {
+            if (old == IntPtr.Zero || !DrawIconEx(dc,0,0,handle,32,32,index,IntPtr.Zero,3))
+                throw new Exception("DrawIconEx failed");
+            SelectObject(dc,old);
+            if (GetBitmapBits(bmp,pixels.Length,pixels) != pixels.Length) throw new Exception("readback failed");
+            return Convert.ToBase64String(pixels);
+        } finally { SelectObject(dc,old); DeleteObject(bmp); DeleteDC(dc); }
+    }
+
+    public static string Check(string path, bool animated, int size = 0) {
+        IntPtr handle = size == 0 ? LoadCursorFromFileW(path) : LoadImageW(IntPtr.Zero,path,2,size,size,16);
+        if (handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        Info info = new Info();
+        try {
+            Bitmap bitmap;
+            if (!GetIconInfo(handle,out info) || info.icon != 0 ||
+                GetObjectW(info.color,Marshal.SizeOf(typeof(Bitmap)),out bitmap) == 0)
+                throw new Exception("cursor information unavailable");
+            if (animated && Draw(handle,0) == Draw(handle,1)) throw new Exception("animation did not advance");
+            return bitmap.width + " " + info.x + " " + info.y;
+        } finally { DeleteObject(info.mask); DeleteObject(info.color); DestroyCursor(handle); }
+    }
+}

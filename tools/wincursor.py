@@ -1,0 +1,193 @@
+"""Windows multi-image cursors and RIFF animated cursors for Brand."""
+import io
+import struct
+from typing import NamedTuple
+
+from PIL import Image
+from xcursor import SIZES
+
+
+class ImageFrame(NamedTuple):
+    x: int
+    y: int
+    image: Image.Image
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def mask(image):
+    # DIB AND rows are bottom up, high bit first, padded to whole DWORDs.
+    w, h = image.size
+    stride = ((w + 31) // 32) * 4
+    bits = bytearray(stride * h)
+    for index, alpha in enumerate(image.getchannel('A').tobytes()):
+        if not alpha:
+            y, x = divmod(index, w)
+            bits[(h-1-y)*stride + x//8] |= 128 >> (x % 8)
+    return bytes(bits)
+
+
+def bitmap(image):
+    w, h = image.size
+    if w >= 48:
+        output = io.BytesIO()
+        image.save(output, format='PNG')
+        return output.getvalue()
+    pixels = image.tobytes('raw', 'BGRA', 0, -1)
+    header = struct.pack('<IiiHH6I', 40, w, h*2, 1, 32, 0, len(pixels), 0, 0, 0, 0)
+    return header + pixels + mask(image)
+
+
+def cur(images):
+    require(len(images) == len(SIZES), 'expected all cursor sizes')
+    table = bytearray(struct.pack('<3H', 0, 2, len(images)))
+    chunks = bytearray()
+    for size, (x, y, image) in zip(SIZES, images, strict=True):
+        require(image.size == (size, size) and image.mode == 'RGBA', 'invalid cursor bitmap')
+        require(0 <= x < size and 0 <= y < size, 'invalid cursor hotspot')
+        payload = bitmap(image)
+        table.extend(struct.pack('<4B2H2I', size, size, 0, 0, x, y, len(payload),
+                                 6 + 16*len(images) + len(chunks)))
+        chunks.extend(payload)
+    return bytes(table + chunks)
+
+
+def read_bitmap(data, size):
+    if size >= 48:
+        require(data.startswith(b'\x89PNG\r\n\x1a\n') and data.endswith(b'IEND\xaeB\x60\x82'), 'invalid cursor PNG')
+        try:
+            with Image.open(io.BytesIO(data), formats=['PNG']) as image:
+                require(image.mode == 'RGBA' and image.size == (size, size), 'invalid cursor PNG format')
+                image.verify()
+            with Image.open(io.BytesIO(data), formats=['PNG']) as image:
+                return image.copy()
+        except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
+            raise ValueError('corrupt cursor PNG') from exc
+    end = 40 + 4*size*size
+    require(len(data) == end + 4*size and struct.unpack_from('<IiiHH6I', data) ==
+            (40, size, 2*size, 1, 32, 0, end-40, 0, 0, 0, 0), 'invalid cursor DIB')
+    image = Image.frombytes('RGBA', (size, size), data[40:end], 'raw', 'BGRA', 0, -1)
+    require(data[end:] == mask(image), 'invalid cursor AND mask')
+    return image
+
+
+def read_cur(data):
+    start = 6 + 16*len(SIZES)
+    require(len(data) >= start and struct.unpack_from('<3H', data) == (0, 2, len(SIZES)), 'invalid CUR header')
+    images = []
+    for i, size in enumerate(SIZES):
+        w, h, colours, reserved, x, y, length, pos = struct.unpack_from('<4B2H2I', data, 6+16*i)
+        require((w, h, colours, reserved) == (size, size, 0, 0) and x < w and y < h
+                and pos == start and pos + length <= len(data), 'invalid CUR directory')
+        start += length
+        images.append(ImageFrame(x, y, read_bitmap(data[pos:start], size)))
+    require(start == len(data), 'trailing CUR data')
+    return images
+
+
+def rates(delays):
+    elapsed = ticks = 0
+    result = []
+    for delay in delays:
+        require(0 < delay <= 0xffffffff, 'invalid animation delay')
+        elapsed += 60*delay
+        step = max(1, (elapsed + 500)//1000 - ticks)
+        result.append(step)
+        ticks += step
+    return result
+
+
+def chunk(tag, body):
+    return tag + struct.pack('<I', len(body)) + body + bytes(len(body) % 2)
+
+
+def ani(frames, delays):
+    count = len(frames)
+    require(count == len(delays) and count > 1, 'invalid animation length')
+    ticks = rates(delays)
+    header = struct.pack('<9I', 36, count, count, 0, 0, 0, 0, ticks[0], 3)
+    body = (b'ACON' + chunk(b'anih', header) + chunk(b'rate', struct.pack(f'<{count}I', *ticks))
+            + chunk(b'seq ', struct.pack(f'<{count}I', *range(count)))
+            + chunk(b'LIST', b'fram' + b''.join(chunk(b'icon', frame) for frame in frames)))
+    return chunk(b'RIFF', body)
+
+
+def chunks(data):
+    pos = 0
+    while pos < len(data):
+        require(pos + 8 <= len(data), 'truncated RIFF chunk')
+        key, length = struct.unpack_from('<4sI', data, pos)
+        pos += 8
+        end = pos + length
+        require(end <= len(data) and (length % 2 == 0 or data[end:end+1] == b'\0'), 'invalid RIFF length')
+        yield key, data[pos:end]
+        pos = end + length % 2
+
+
+def read_ani(data):
+    require(len(data) >= 12 and struct.unpack_from('<4sI4s', data) == (b'RIFF', len(data)-8, b'ACON'),
+            'invalid ANI header')
+    parts = list(chunks(data[12:]))
+    require([key for key, _ in parts] == [b'anih', b'rate', b'seq ', b'LIST'], 'invalid ANI chunks')
+    header, rate, seq, listing = (body for _, body in parts)
+    require(len(header) == 36 and listing[:4] == b'fram', 'invalid ANI frame header')
+    length, count, steps, w, h, bits, planes, default, flags = struct.unpack('<9I', header)
+    require(count > 1 and steps == count and len(seq) == len(rate) == 4*count
+            and (length, w, h, bits, planes, flags) == (36, 0, 0, 0, 0, 3), 'invalid ANI metadata')
+    ticks = list(struct.unpack(f'<{count}I', rate))
+    require(all(ticks) and ticks[0] == default and struct.unpack(f'<{count}I', seq) == tuple(range(count)),
+            'invalid ANI timing or sequence')
+    frames = []
+    for key, body in chunks(listing[4:]):
+        require(key == b'icon' and len(frames) < count, 'invalid ANI frame')
+        frames.append(read_cur(body))
+    require(len(frames) == count, 'missing ANI frames')
+    return frames, ticks
+
+
+def convert(images, straight=None):
+    """Transpose Xcursor size groups into one multi-size cursor per animation step."""
+    count, extra = divmod(len(images), len(SIZES))
+    require(count and not extra, 'incomplete Xcursor size groups')
+    frames, delays = [], []
+    for step in range(count):
+        variants = []
+        delay = images[step].delay
+        for index, size in enumerate(SIZES):
+            source = images[index*count + step]
+            require((source.nominal, source.width, source.height, source.delay) == (size, size, size, delay),
+                    'inconsistent Xcursor frame groups')
+            if straight is None:
+                image = Image.frombytes('RGBa', (size, size), source.pixels, 'raw', 'BGRa').convert('RGBA')
+            else:
+                image = straight[index*count + step]
+            variants.append(ImageFrame(source.x, source.y, image))
+        frames.append(cur(variants))
+        delays.append(delay)
+    if count == 1:
+        return '.cur', frames[0]
+    return '.ani', ani(frames, delays)
+
+
+# Windows scheme order. Each pair is the installed stem and the source alias.
+ROLES = (
+    ('arrow', 'arrow'), ('help', 'help'), ('working', 'progress'), ('busy', 'wait'),
+    ('crosshair', 'crosshair'), ('text', 'text'), ('pen', 'crosshair'), ('unavailable', 'not-allowed'),
+    ('vertical', 'ns-resize'), ('horizontal', 'ew-resize'), ('nwse', 'nwse-resize'),
+    ('nesw', 'nesw-resize'), ('move', 'move'), ('alternate', 'arrow'), ('hand', 'pointer'),
+    ('pin', 'arrow'), ('person', 'pointer'),
+)
+
+
+def scheme(theme, names):
+    """Register a selectable scheme without changing the active scheme."""
+    folder = 'Cursors\\Impossible-' + theme
+    paths = ','.join(f'%10%\\{folder}\\{name}' for name in names)
+    lines = ['[Version]', 'Signature="$Windows NT$"', '', '[DefaultInstall]',
+             'CopyFiles=CursorFiles', 'AddReg=CursorScheme', '', '[DestinationDirs]',
+             f'CursorFiles=10,"{folder}"', '', '[CursorFiles]', *names, '', '[CursorScheme]',
+             f'HKCU,"Control Panel\\Cursors\\Schemes","Impossible {theme}",0x00000000,"{paths}"', '']
+    return '\r\n'.join(lines).encode('ascii')

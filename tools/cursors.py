@@ -1,0 +1,163 @@
+"""Publish registered Brand Xcursors and Windows schemes."""
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import render
+import wincursor
+import xcursor
+
+import contract
+import pack
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def windows_files(theme, sources, straight):
+    files, cache, suffixes = {}, {}, {}
+    for stem, alias in [*((name, name) for name in sources), *wincursor.ROLES]:
+        data = sources[alias]
+        key = data, id(straight.get(alias))
+        if key not in cache:
+            cache[key] = wincursor.convert(xcursor.decode(data, alias), straight.get(alias))
+        extension, payload = cache[key]
+        suffixes[alias] = extension
+        files[stem + extension] = payload
+    names = [stem + suffixes[alias] for stem, alias in wincursor.ROLES]
+    files['install.inf'] = wincursor.scheme(theme, names)
+    return files
+
+
+def exports(root, theme, entry, names, spec):
+    base = root / 'cursors' / theme
+    files, straight = {}, {}
+    if entry['source'] == 'hand-authored':
+        drawings = pack.theme_drawings(root, theme, names, spec)
+        pixels = {key: [] for key in drawings}
+        encoded = {key: xcursor.encode(drawing, straight=pixels[key]) for key, drawing in drawings.items()}
+        straight = {alias: pixels[key] for alias, key in names.items()}
+        sources = {alias: encoded[key] for alias, key in names.items()}
+        folder = base / 'xcursor'
+        if folder.exists() and {p.name for p in folder.iterdir()} - names.keys():
+            raise ValueError(f'{folder}: unexpected Xcursor entry')
+        files.update({folder / name: data for name, data in sources.items()})
+    else:
+        sources = {name: (root / 'cursors' / name).read_bytes() for name in names}
+    for name, data in sources.items():
+        xcursor.validate_os(data, name)
+    for name, data in windows_files(theme, sources, straight).items():
+        files[base / 'windows' / name] = data
+    return files
+
+
+def read_file(path):
+    if path.is_symlink():
+        raise ValueError(f'{path}: linked cursor output')
+    if not path.exists():
+        return None
+    if not path.is_file() or path.stat().st_nlink != 1:
+        raise ValueError(f'{path}: expected independent cursor file')
+    return path.read_bytes()
+
+
+def inventory(theme, hashes, pending=False):
+    return (json.dumps({'theme': theme, 'files': hashes, 'pending': pending}, indent=2, sort_keys=True) + '\n').encode()
+
+
+def prepare(root, theme, files, approved):
+    base = root / 'cursors' / theme
+    record = base / 'windows/outputs.json'
+    previous = read_file(record)
+    owned = {}
+    if previous is not None:
+        state = json.loads(previous)
+        if (not isinstance(state, dict) or set(state) != {'theme', 'files', 'pending'}
+                or state.get('theme') != theme or not isinstance(state.get('files'), dict)
+                or type(state.get('pending')) is not bool):
+            raise ValueError(f'{record}: invalid ownership record')
+        owned = state['files']
+        for name, values in owned.items():
+            if (not isinstance(values, list) or not 1 <= len(values) <= 2
+                    or not all(isinstance(v, str) and re.fullmatch('[0-9a-f]{64}', v) for v in values)):
+                raise ValueError(f'{record}: invalid ownership entry {name}')
+    final, pending, changes = {}, {}, []
+    for path, data in files.items():
+        name = path.relative_to(base).as_posix()
+        old = read_file(path)
+        final[name] = [digest(data)]
+        pending[name] = final[name]
+        if old == data:
+            continue
+        if old is not None:
+            actual = digest(old)
+            if actual not in owned.get(name, []) and actual != approved.get(path):
+                raise ValueError(f'{path}: unowned or edited cursor output')
+            pending[name] = [actual, digest(data)]
+        changes.append((path, old, data))
+    if owned.keys() - final.keys():
+        raise ValueError(f'{record}: obsolete managed outputs, inspect before rebuilding')
+    complete = inventory(theme, final)
+    preparing = inventory(theme, pending, True)
+    if changes and preparing != previous:
+        changes.insert(0, (record, previous, preparing))
+        previous = preparing
+    return changes, (record, previous, complete)
+
+
+def publish_change(root, path, before, data):
+    with render.anchored(path, root) as target:
+        if read_file(target) != before:
+            raise ValueError(f'{path}: changed during cursor build')
+        pack.publish(target, data)
+        render.verify_parent(path, target, root)
+
+
+def build(root, theme=None):
+    with render.render_lock(root):
+        for folder in ('cursors', 'contract', 'pack'):
+            base = root / folder
+            if base.is_symlink() or any(p.is_symlink() for p in base.rglob('*')):
+                raise ValueError(f'{base}: linked path')
+        render.checked(root / 'palette.json', root)
+        names, registry = pack.cursor_catalogue(root)
+        if theme is not None and theme not in registry:
+            raise ValueError(f'unknown cursor theme: {theme}')
+        spec, _ = contract.load(root)
+        manifest = root / 'pack/manifest.json'
+        approved = {root / item['source']: item['sha256'] for item in pack.read(manifest)['assets']
+                    if item['kind'] == 'cursor'} if manifest.exists() else {}
+        plans = []
+        for key in sorted(registry) if theme is None else [theme]:
+            files = exports(root, key, registry[key], names, spec)
+            plans.append((files, *prepare(root, key, files, approved)))
+        written = 0
+        for files, changes, completion in plans:
+            for change in changes:
+                publish_change(root, *change)
+                written += 1
+            for path, data in files.items():
+                with render.anchored(path, root, create=False) as target:
+                    if read_file(target) != data:
+                        raise ValueError(f'{path}: changed before scheme completion')
+            if completion[1] != completion[2]:
+                publish_change(root, *completion)
+                written += 1
+        return written
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', choices=['build'])
+    parser.add_argument('--theme')
+    args = parser.parse_args()
+    try:
+        print(f'{build(ROOT, args.theme)} cursor files written')
+    except (OSError, ValueError, TypeError, KeyError, contract.ContractError, subprocess.CalledProcessError) as error:
+        parser.exit(1, f'cursors: {error}\n')

@@ -92,10 +92,10 @@ class FrameCache:
                         + subprocess.check_output(['rsvg-convert', '--version']))
 
 
-def render(frame, size, cache, *, source=None):
+def render(frame, size, cache, *, source=None, straight=None):
     if source is None:
         source = frame.read_bytes()
-    if cache:
+    if cache and straight is None:
         digest = hashlib.sha256(cache.version + source).digest()
         path = cache.folder / f'{digest.hex()}-{size}'
         if path.is_file() and not path.is_symlink():
@@ -108,8 +108,10 @@ def render(frame, size, cache, *, source=None):
         rgba = image.convert('RGBA')
         if rgba.size != (size, size) or not rgba.getbbox():
             raise ValueError(f'{frame}: blank or incorrectly sized')
+        if straight is not None:
+            straight.append(rgba)
         pixels = rgba.convert('RGBa').tobytes('raw', 'BGRa')
-    if cache:
+    if cache and straight is None:
         cache.publish(path, hashlib.sha256(digest + pixels).digest() + pixels)
     return pixels
 
@@ -204,14 +206,14 @@ def load_drawings(src, keys, spec, roles, *, historical=False):
     return result
 
 
-def encode(drawing, cache=None):
+def encode(drawing, cache=None, *, straight=None):
     count = len(SIZES) * len(drawing.frames)
     table = bytearray(struct.pack('<4sIII', b'Xcur', 16, 65536, count))
     chunks = bytearray()
     for size in SIZES:
         x, y = drawing.position(size)
         for frame in drawing.frames:
-            pixels = render(frame.path, size, cache, source=frame.source)
+            pixels = render(frame.path, size, cache, source=frame.source, straight=straight)
             table.extend(struct.pack('<III', IMAGE, size, 16 + 12*count + len(chunks)))
             chunks.extend(struct.pack('<9I', 36, IMAGE, size, 1, size, size, x, y, frame.delay))
             chunks.extend(pixels)
