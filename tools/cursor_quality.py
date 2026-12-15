@@ -20,7 +20,7 @@ SIZES = (24, 32, 48, 64, 96)
 LOOP_FRAMES = 24
 FRAMES_PER_SIZE = 23 + 2 * LOOP_FRAMES
 GROUNDS = ('#F3F3F3', '#202020')
-REVIEWS = {'windows-11': 'docs/reviews/05-cursors/D05-T01-s6.md'}
+REVIEWS = {'windows-11': 'docs/reviews/05-cursors/D05-T01-s6.md', 'mac': 'docs/reviews/05-cursors/D05-T01-s7.md'}
 
 
 def require(ok, message):
@@ -127,10 +127,19 @@ def verify_record(theme, evidence, record, *, section=""):
         parser = MarkdownIt('commonmark').enable('table')
         tokens = parser.parse(record)
 
-        def decisions(document, prefix):
-            return [token.content[len(prefix):] for i, token in enumerate(document)
-                    if token.type == 'inline' and document[i-1].type == 'paragraph_open'
-                    and token.content.startswith(prefix)]
+        def decisions(document, drawing):
+            heading = f'Approved cursor exception for {drawing}'
+            blocks = []
+            for index, token in enumerate(document):
+                if token.type != 'heading_open' or token.level or token.tag != 'h2':
+                    continue
+                if document[index + 1].content != heading:
+                    continue
+                block = document[index + 3] if index + 3 < len(document) else None
+                require(block and block.type == 'fence' and block.level == 0 and block.info == 'cursor-approval',
+                        f'invalid exception block for {drawing}')
+                blocks.append(block.content)
+            return blocks
 
         exceptions = {}
         for token in tokens:
@@ -147,13 +156,12 @@ def verify_record(theme, evidence, record, *, section=""):
                     if theme == 'windows-11' and cells[0] in ('wait', 'progress'):
                         require('23 to 00' in cells[2], f'missing visual seam result for {cells[0]}')
                     if cells[1] == 'Owner-approved exception':
-                        prefix = f'Exception for {cells[0]}. '
-                        notes = decisions(tokens, prefix)
+                        notes = decisions(tokens, cells[0])
                         match = len(notes) == 1 and re.fullmatch(
-                            r'Rule=(\S.*?) / Revision=([0-9a-f]{40}) / Impact=(\S.*?) / Decision=Owner approved (\S.*)',
+                            r'Rule=(\S.*)\nRevision=([0-9a-f]{40})\nImpact=(\S.*)\nDecision=Owner approved (\S.*)\n',
                             notes[0])
                         require(match, f'missing or incomplete owner exception for {cells[0]}')
-                        require(decisions(parser.parse(section), prefix) == notes,
+                        require(decisions(parser.parse(section), cells[0]) == notes,
                                 f'missing or conflicting section decision for {cells[0]}')
                         exceptions[cells[0]] = match[2]
                     reviewed.append(cells[0])
@@ -167,7 +175,8 @@ def verify_record(theme, evidence, record, *, section=""):
 def verify(root, theme, evidence):
     directory = root / 'docs/quality'
     require((directory / f'{theme}.csv').read_text() == evidence, 'missing or stale frame measurements')
-    section = (root / REVIEWS[theme]).read_text() if theme in REVIEWS else ''
+    review = root / REVIEWS[theme]
+    section = review.read_text() if review.is_file() else ''
     return verify_record(theme, evidence, (directory / f'{theme}.md').read_text(), section=section)
 
 

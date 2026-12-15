@@ -710,8 +710,9 @@ def test_failed_visual_archive(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='visual.*arrow'):
         release.verify_archive(bad, bad)
     section = 'docs/reviews/05-cursors/D05-T01-s6.md'
-    decision = (f'Exception for arrow. Rule=outline / Revision={good} / '
-                'Impact=soft tail at 24 px / Decision=Owner approved retaining the tail')
+    decision = ('## Approved cursor exception for arrow\n\n```cursor-approval\n'
+                f'Rule=outline\nRevision={good}\nImpact=soft tail at 24 px\n'
+                'Decision=Owner approved retaining the tail\n```')
     path.write_text(path.read_text().replace('| arrow | Fail |', '| arrow | Owner-approved exception |')
                     + '\n\n' + decision + '\n')
     git(repo, 'add', record)

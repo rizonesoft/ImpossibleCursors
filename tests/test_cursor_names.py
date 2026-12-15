@@ -234,6 +234,11 @@ def test_loop_seam(name, conflict):
         cursor_quality.verify_record('windows-11', evidence, report.replace(row, changed))
 
 
+def approval_block(drawing, decision):
+    return (f'## Approved cursor exception for {drawing}\n\n```cursor-approval\n'
+            + decision.replace(' / ', '\n') + '\n```\n')
+
+
 def test_exception_verdict():
     evidence = (ROOT / 'docs/quality/windows-11.csv').read_text()
     report = (ROOT / 'docs/quality/windows-11.md').read_text()
@@ -242,8 +247,8 @@ def test_exception_verdict():
         cursor_quality.verify_record('windows-11', evidence, accepted)
     decision = ('Rule=outline / Revision=66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1 / '
                 'Impact=soft tail at 24 px / Decision=Owner approved retaining the tail')
-    accepted += f'\n\nException for arrow. {decision}\n'
-    section = f'Exception for arrow. {decision}'
+    section = approval_block('arrow', decision)
+    accepted += '\n\n' + section
     for missing in ('', '<!-- ' + section + ' -->', section.replace('soft tail', 'sharp tail')):
         with pytest.raises(ValueError, match='section'):
             cursor_quality.verify_record('windows-11', evidence, accepted, section=missing)
@@ -262,3 +267,31 @@ def test_extreme_sheets(tmp_path):
         with Image.open(tmp_path / f'windows-11-{n}.png') as sheet:
             assert sheet.getpixel((0, 0)) == (255, 255, 255)
             assert sheet.getpixel((624, 0)) == (0, 0, 0)
+
+
+@pytest.mark.parametrize('wrapper', ['> ', '- ', '    ', '<!-- ', ''])
+def test_decision_context(wrapper):
+    evidence = (ROOT / 'docs/quality/windows-11.csv').read_text()
+    report = (ROOT / 'docs/quality/windows-11.md').read_text().replace('| arrow | Pass |', '| arrow | Owner-approved exception |')
+    note = ('Exception for arrow. Rule=outline / Revision=66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1 / '
+            'Impact=soft tail at 24 px / Decision=Owner approved retaining the tail')
+    block = approval_block('arrow', note.split('. ', 1)[1])
+    proposal = '\n'.join(wrapper + line for line in block.splitlines()) if wrapper else note
+    with pytest.raises(ValueError, match='exception|section'):
+        cursor_quality.verify_record('windows-11', evidence, report + '\n\n' + block, section=proposal)
+
+
+def test_mac_decision(tmp_path):
+    directory = tmp_path / 'docs/quality'
+    directory.mkdir(parents=True)
+    evidence = (ROOT / 'docs/quality/mac.csv').read_text()
+    (directory / 'mac.csv').write_text(evidence)
+    report = (ROOT / 'docs/quality/mac.md').read_text().replace('| alias | Fixed |', '| alias | Owner-approved exception |')
+    note = ('Exception for alias. Rule=outline / Revision=66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1 / '
+            'Impact=soft tail at 24 px / Decision=Owner approved retaining the tail')
+    note = approval_block('alias', note.split('. ', 1)[1])
+    (directory / 'mac.md').write_text(report + '\n\n' + note)
+    review = tmp_path / 'docs/reviews/05-cursors/D05-T01-s7.md'
+    review.parent.mkdir(parents=True)
+    review.write_text(note)
+    assert 'alias' in cursor_quality.verify(tmp_path, 'mac', evidence)
