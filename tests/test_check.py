@@ -1,6 +1,7 @@
 """Exercise the Brand command against the real pack and isolated failures."""
 import hashlib
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -240,8 +241,6 @@ def test_standalone_and_combined():
 
 
 def test_single_pin(monkeypatch, capsys):
-    import fcntl
-
     import check
 
     import contract
@@ -253,10 +252,11 @@ def test_single_pin(monkeypatch, capsys):
         return original(root)
 
     def inspect(*args):
-        with (REPO / 'build/contract.lock').open() as stream, pytest.raises(BlockingIOError):
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(contract.ContractError, match='contract lock'), contract.locked(REPO):
+            pytest.fail('checker released the pin early')
         return []
 
+    monkeypatch.setattr(contract, 'LOCK_SECONDS', 0)
     monkeypatch.setattr(contract, '_load', load)
     monkeypatch.setattr(check, 'missing', inspect)
     assert check.main() == 0, capsys.readouterr()
@@ -362,19 +362,43 @@ def test_cursor_coverage(tmp_path, capsys, omission):
     if omission == 'combined':
         aliases.write_bytes(aliases.read_bytes() + b' ')
 
+    if omission == 'file':
+        legacy = tmp_path / 'build/contract.lock'
+        legacy.parent.mkdir()
+        legacy.touch(mode=0o444)
+
     def snapshot():
-        return {path: (path.stat().st_ino, path.stat().st_mtime_ns, hashlib.sha256(path.read_bytes()).digest())
-                for path in tmp_path.rglob('*') if path.is_file() and 'build' not in path.relative_to(tmp_path).parts}
+        return {path.relative_to(tmp_path): (path.stat().st_ino, path.stat().st_mtime_ns,
+                hashlib.sha256(path.read_bytes()).digest() if path.is_file() else None)
+                for path in [tmp_path, *tmp_path.rglob('*')]}
+
+    def refused(*args):
+        env = os.environ.copy()
+        for name in ('PYTHONDONTWRITEBYTECODE', 'PYTHONPYCACHEPREFIX'):
+            env.pop(name, None)
+        code, out, err = run_tree([sys.executable, 'tools/check.py', *args], cwd=tmp_path, env=env, timeout=120)
+        assert code == 1 and 'Traceback' not in err, (out, err)
+        return err.splitlines()
 
     before = snapshot()
-    assert check.main(tmp_path) == 1
-    diagnostics = capsys.readouterr().err.splitlines()
+    if omission in ('asset', 'file'):
+        diagnostics = refused()
+    else:
+        assert check.main(tmp_path) == 1
+        diagnostics = capsys.readouterr().err.splitlines()
     assert diagnostics.count(diagnostic) == 1
     if omission == 'combined':
         assert 'cursors: cursors/names.json: cursor alias map changed' in diagnostics
     assert snapshot() == before
     if omission == 'combined':
         shutil.copyfile(REPO / 'cursors/names.json', aliases)
+    if omission == 'asset':
+        git(tmp_path, 'init', '-b', 'main')
+        git(tmp_path, 'add', '.')
     path = wait if omission == 'file' else manifest
     shutil.copyfile(REPO / path.relative_to(tmp_path), path)
+    if omission == 'asset':
+        before = snapshot()
+        assert refused('--staged').count(diagnostic) == 1
+        assert snapshot() == before
     assert check.main(tmp_path) == 0, capsys.readouterr()

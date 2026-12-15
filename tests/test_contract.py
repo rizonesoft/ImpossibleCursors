@@ -431,13 +431,19 @@ def test_a_lock_held_past_the_wait_is_refused_and_keeps_the_pin(os_world, monkey
     contract.pull(os_world["older"], root)
     before = pair(root)
     monkeypatch.setattr(contract, "LOCK_SECONDS", 0.5)
-    with open(root / "build" / "contract.lock", "a+") as held:
+    (root / "build").mkdir(exist_ok=True)
+    legacy = root / "build" / "contract.lock"
+    legacy.touch(mode=0o444)
+    with legacy.open("rb") as held:
         fcntl.flock(held.fileno(), fcntl.LOCK_EX)
         with pytest.raises(contract.ContractError) as caught:
             contract.pull(os_world["tip"], root)
         assert "another contract pull holds build/contract.lock" in str(caught.value)
         assert pair(root) == before
         fcntl.flock(held.fileno(), fcntl.LOCK_UN)
+    with contract.pinned(root):
+        code, out, err = run_tree(["flock", "-n", "-E", "73", str(legacy), "true"], cwd=root)
+        assert code == 73, (out, err)
     assert contract.pull(os_world["tip"], root)["commit"] == os_world["tip"]
 
 
@@ -628,3 +634,30 @@ def test_schema_one_guest_paths_and_themes():
     for colors in data["tokens"]["values"].values():
         del colors["light"]
     contract.validate(data)
+
+
+def test_fresh_pin_excludes_pull(os_world, monkeypatch):
+    import render
+
+    root = os_world['brand']
+    contract.pull(os_world['older'], root)
+    before = pair(root)
+    alias = root.parent / 'alias'
+    alias.symlink_to(root)
+    other = root.parent / 'other'
+    other.mkdir()
+    monkeypatch.setattr(contract, 'LOCK_SECONDS', 0)
+    with render.render_lock(root), contract.pinned(root), contract.locked(other):
+        with pytest.raises(contract.ContractError, match='contract lock'):
+            contract.pull(os_world['tip'], alias)
+        assert before == pair(root)
+        assert not (root / 'build/contract.lock').exists()
+    assert contract.pull(os_world['tip'], root)['commit'] == os_world['tip']
+
+
+def test_archive_lock_release(tmp_path):
+    shutil.copytree(REPO / 'contract', tmp_path / 'contract')
+    with pytest.raises(RuntimeError), contract.pinned(tmp_path):
+        raise RuntimeError('stop')
+    assert contract.load(tmp_path)[1]['commit']
+    assert not (tmp_path / 'build').exists()

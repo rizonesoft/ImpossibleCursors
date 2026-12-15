@@ -8,6 +8,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+if __name__ == '__main__':
+    # A cold verification must leave the source checkout unchanged.
+    sys.dont_write_bytecode = True
+
 import palette
 import validate
 from pack_inputs import CURSOR_ALIASES

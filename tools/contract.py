@@ -14,19 +14,24 @@ atomic rename: a pull stopped before it is undone, and every later command sees 
 on a first pull, none); a pull stopped after it has published, and only removing contract.prev/ is left, which the
 next command finishes. The commit point survives a host crash once the repository folder is synced after it: a
 failed sync is reported as a new pin in place but not confirmed on disk, and a failed removal of contract.prev/ as
-a published pull with its cleanup pending (exit 0). Every command holds build/contract.lock while it works (waiting
-at most 30 seconds for another) and first recovers a pull that stopped part way. A pin whose two files do not belong together is refused, never silently replaced: `pull --replace-damaged`
+a published pull with its cleanup pending (exit 0). Every command takes the checkout contract lock before recovery.
+On Linux, run readers and pulls in the same network namespace. Allow up to 30 seconds for contention. Finish old
+callers before upgrading or rolling back. Old tools can create their first build/contract.lock independently.
+Existing lock files are still locked read-only. A pin whose two files do not belong together is refused, never silently replaced: `pull --replace-damaged`
 replaces it and records why. Other tools read the pin with load(), which returns (contract, source).
 """
 import argparse
 import contextlib
 import datetime
+import errno
 import fcntl
 import hashlib
 import json
 import os
 import re
 import shutil
+import socket
+import stat
 import sys
 import time
 from pathlib import Path
@@ -59,26 +64,47 @@ def old_folder(root):
     return Path(root) / "contract.old"
 
 
+def _acquire(attempt, busy, deadline, message):
+    while True:
+        try:
+            attempt()
+            return
+        except OSError as error:
+            if error.errno != busy:
+                raise
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ContractError(message) from None
+            time.sleep(min(0.1, remaining))
+
+
 @contextlib.contextmanager
 def locked(root):
-    """Hold build/contract.lock, so a reader never recovers or reads while a pull is publishing, and two pulls never
-    share a staging folder."""
-    path = Path(root) / "build" / "contract.lock"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a+") as handle:
-        end = time.monotonic() + LOCK_SECONDS
-        while True:
-            try:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= end:
-                    raise ContractError("another contract pull holds build/contract.lock; try again") from None
-                time.sleep(0.1)
+    """Bind a Linux abstract name for the checkout lifetime of this operation.
+
+    The render flock on the same root can coexist with this lock. Closing the
+    socket releases the name even on process exit. No socket file is created.
+    """
+    root = Path(root)
+    identity = root.stat()
+    address = f"\0impossible-brand.contract.{identity.st_dev}.{identity.st_ino}"
+    deadline = time.monotonic() + LOCK_SECONDS
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as guard, contextlib.ExitStack() as handles:
+        _acquire(lambda: guard.bind(address), errno.EADDRINUSE, deadline,
+                 "another reader or pull holds the contract lock for this checkout; try again")
         try:
-            yield
-        finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            directory = os.open(root / "build", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            handles.callback(os.close, directory)
+            fd = os.open("contract.lock", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        except FileNotFoundError:
+            pass
+        else:
+            handles.callback(os.close, fd)
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise ContractError("build/contract.lock must be a regular file")
+            _acquire(lambda: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB), errno.EWOULDBLOCK, deadline,
+                     "another contract pull holds build/contract.lock; try again")
+        yield
 
 
 def recover(root):
