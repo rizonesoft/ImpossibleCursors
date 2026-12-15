@@ -701,10 +701,10 @@ CURSOR_STAGE = 'user.impossible-brand.cursor-stage'
 CURSOR_PEER = 'user.impossible-brand.cursor-peer'
 
 
-def cursor_pair(selected, out, stage):
+def cursor_pair(selected, out, stage, *, name=None):
     # Directory identities survive the exchange in either order.
     pair = sorted((st.st_dev, st.st_ino) for st in (out.stat(), stage.stat()))
-    return sha256(json.dumps([str(selected), stage.name, pair]).encode()).digest()
+    return sha256(json.dumps([str(selected), name or stage.name, pair]).encode()).digest()
 
 
 def check_cursor_links(folder, records, retained):
@@ -713,10 +713,16 @@ def check_cursor_links(folder, records, retained):
             raise ValueError(f'linked cursor preview entry: {folder / path}')
 
 
+def original_name(child):
+    # A stop after the final rename leaves the original inode marker intact.
+    return re.sub(r'\.drop-[0-9a-f]{32}$', '', child.name)
+
+
 def cursor_marker(child, selected):
+    name = original_name(child)
     if selected is None:
-        return cursor_pair(child.name, child.parent, child)
-    return preview_digest(child, selected, child.name.encode())
+        return cursor_pair(name, child.parent, child, name=name)
+    return preview_digest(child, selected, name.encode())
 
 
 def marked(child, selected=None):
@@ -743,9 +749,9 @@ def create_cursor_directory(child, selected=None, watch=None):
     if watch is None:
         with creation_watch() as queue:
             return create_cursor_directory(child, selected, queue)
-    moved_from, deleted = 0x40, 0x200
+    moved_from, moved_to, deleted = 0x40, 0x80, 0x200
     libc = ctypes.CDLL(None, use_errno=True)
-    if libc.inotify_add_watch(watch, os.fsencode(child.parent), moved_from | deleted) < 0:
+    if libc.inotify_add_watch(watch, os.fsencode(child.parent), moved_from | moved_to | deleted) < 0:
         raise OSError(ctypes.get_errno(), 'cannot watch cursor parent')
     try:
         os.read(watch, 4096)  # Events from the previous capture precede mkdir.
@@ -774,6 +780,20 @@ def expire_attribute(folder, key):
             raise
 
 
+def remove_cursor_directory(child, selected=None):
+    # Take the entry out of the shared name before checking what we got.
+    # Restore a replacement without overwriting a concurrent save.
+    private = child.with_name(original_name(child) + '.drop-' + secrets.token_hex(16))
+    rename_atomic(child, private, RENAME_NOREPLACE)
+    try:
+        if not marked(private, selected):
+            raise ValueError(f'cursor directory changed during cleanup: {child}')
+        private.rmdir()
+    except BaseException:
+        rename_atomic(private, child, RENAME_NOREPLACE)
+        raise
+
+
 def capture_cursor_file(target, expected, watch=None):
     # Take the name out of the shared namespace before deciding what to delete.
     content = sha256(output_bytes(target)).digest()
@@ -797,7 +817,7 @@ def capture_cursor_file(target, expected, watch=None):
             raise
     finally:
         if marked(private) and not any(private.iterdir()):
-            private.rmdir()
+            remove_cursor_directory(private)
 
 
 def resume_captures(stage):
@@ -814,7 +834,7 @@ def resume_captures(stage):
         for entry in private.iterdir():
             rename_atomic(entry, private.parent / entry.name, RENAME_NOREPLACE)
         if marked(private):
-            private.rmdir()
+            remove_cursor_directory(private)
 
 
 def retire_cursor_stage(stage, held, selected, keep=()):
@@ -848,7 +868,7 @@ def retire_cursor_stage(stage, held, selected, keep=()):
         # Only the inspection directories remain. Leave them out of future transactions.
         expire_attribute(stage, CURSOR_STAGE)
     else:
-        stage.rmdir()
+        remove_cursor_directory(stage, selected)
 
 
 def cursor_intent(selected):
@@ -860,15 +880,22 @@ def claim_retirement(stage, selected, held):
         return True
     # An exchanged preview has its own inventory marker. Validate it before
     # installing an independent stage marker that survives removal of LIST.
+    inventory = stage / LIST
     if Path(LIST) not in held:
-        return False
+        # Older publishers could stop while retiring the inventory itself.
+        captured = [p / LIST for p in stage.glob('.retire-*')
+                    if p.is_dir() and marked(p) and (p / LIST).is_file()]
+        if len(captured) != 1:
+            return False
+        inventory, = captured
     fd = os.open(stage, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
     try:
         info = os.fstat(fd)
-        listing = output_bytes(stage / LIST)
-        if ((info.st_dev, info.st_ino) != held[Path('.')][:2]
-                or os.getxattr(fd, PREVIEW_MARK) != preview_digest(stage, selected, listing)):
-            raise ValueError(f'unowned interrupted preview: {stage.resolve()}')
+        listing = output_bytes(inventory)
+        if (info.st_dev, info.st_ino) != held[Path('.')][:2]:
+            raise ValueError(f'cursor stage changed during cleanup: {stage.resolve()}')
+        if os.getxattr(fd, PREVIEW_MARK) != preview_digest(stage, selected, listing):
+            return False
         os.setxattr(fd, CURSOR_STAGE, cursor_marker(stage, selected))
         return True
     finally:

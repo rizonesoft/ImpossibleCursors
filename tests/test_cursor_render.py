@@ -604,6 +604,7 @@ def test_retired_stage_name(preview, small, monkeypatch, failure):
             with pytest.raises(OSError, match='failed'):
                 render.render_cursors('extra', shutil.which('rsvg-convert'))
             assert tree(preview) == before
+    assert render.cursor_intent(preview) not in os.listxattr(preview.parent)
     sibling, = names
     sibling.mkdir()
     cli(small, '--theme', 'extra')
@@ -676,7 +677,8 @@ sys.exit(render.main())
     assert not stage.exists()
 
 
-def test_replaced_during_creation(tmp_path, monkeypatch):
+@pytest.mark.parametrize('incoming', [False, True])
+def test_replaced_during_creation(tmp_path, monkeypatch, incoming):
     import os
 
     import render
@@ -684,8 +686,14 @@ def test_replaced_during_creation(tmp_path, monkeypatch):
     child = tmp_path / '.renders-reused'
     selected = tmp_path / 'extra'
 
+    other = tmp_path / 'other/replacement'
+    other.mkdir(mode=0o700, parents=True)
+
     def replace(path, *args, **kwargs):
         mkdir(path, *args, **kwargs)
+        if incoming:
+            other.rename(path)
+            return
         path.rename(tmp_path / 'moved')
         mkdir(path, mode=0o700)
 
@@ -705,6 +713,7 @@ def test_stale_exchange_pair(preview, small, invalid):
     sibling = preview.parent / ('.renders-' + 'a' * 32)
     sibling.mkdir()
     if invalid:
+        (sibling / render.LIST).write_bytes(b'{"files":{}}')
         os.setxattr(sibling, render.PREVIEW_MARK, b'invalid')
     os.setxattr(preview, render.CURSOR_PEER, render.cursor_pair(preview, preview, sibling))
     cli(small, '--theme', 'extra')
@@ -742,3 +751,57 @@ def test_pending_name_with_replaced_inode(tmp_path, monkeypatch, metadata):
     assert child.is_dir() and key not in os.listxattr(tmp_path)
     if metadata:
         assert os.getxattr(child, 'user.note') == b'preserve'
+
+
+def test_legacy_captured_inventory(tmp_path, monkeypatch):
+    import os
+
+    import render
+
+    monkeypatch.setattr(render, 'ROOT', tmp_path)
+    out = tmp_path / 'extra'
+    out.mkdir()
+    stage = tmp_path / '.renders-legacy'
+    stage.mkdir()
+    private = stage / '.retire-legacy'
+    private.mkdir()
+    listing = b'{"files":{}}'
+    (private / render.LIST).write_bytes(listing)
+    os.setxattr(private, render.CURSOR_STAGE, render.cursor_pair(private.name, stage, private))
+    os.setxattr(stage, render.PREVIEW_MARK, render.preview_digest(stage, out, listing))
+    os.setxattr(out, render.CURSOR_PEER, render.cursor_pair(out, out, stage))
+    render.recover_cursor_links(out, out)
+    assert not stage.exists()
+
+
+@pytest.mark.parametrize('capture', [True, False])
+def test_replace_at_directory_removal(tmp_path, monkeypatch, capture):
+    import render
+
+    child = tmp_path / ('.retire-original' if capture else '.renders-original')
+    selected = tmp_path / 'extra'
+    render.create_cursor_directory(child, None if capture else selected)
+    remove = render.Path.rmdir
+    rename = render.rename_atomic
+
+    def replace(path):
+        if path == child:
+            child.rename(tmp_path / 'saved')
+            child.mkdir()
+
+    def move(path, *args):
+        replace(path)
+        rename(path, *args)
+
+    def discard(path):
+        replace(path)
+        remove(path)
+
+    monkeypatch.setattr(render, 'rename_atomic', move)
+    monkeypatch.setattr(render.Path, 'rmdir', discard)
+    with pytest.raises(ValueError, match='changed'):
+        if capture:
+            render.resume_captures(tmp_path)
+        else:
+            render.recover_cursor_links(selected, selected)
+    assert child.is_dir() and (tmp_path / 'saved').is_dir()
