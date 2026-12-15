@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/cursor-install.yml'
       - 'cursors/linux/windows/**'
+      - 'cursors/windows-11/windows/**'
+      - 'docs/reviews/05-cursors/D05-T01-s6.md'
       - 'docs/reviews/05-cursors/D05-T01-s5.md'
   workflow_dispatch:
 
@@ -15,19 +17,25 @@ jobs:
   install:
     runs-on: windows-2025
     timeout-minutes: 5
+    strategy:
+      matrix:
+        theme: [linux, windows-11]
+    env:
+      CURSOR_THEME: ${{ matrix.theme }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install the shipped Adwaita scheme and read back the result
+      - name: Install the shipped scheme and read back the result
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable hosted VM' }
-          $source = Resolve-Path cursors/linux/windows
-          $folder = Join-Path $env:windir 'Cursors\Impossible-linux'
+          $theme = $env:CURSOR_THEME
+          $source = Resolve-Path "cursors/$theme/windows"
+          $folder = Join-Path $env:windir "Cursors\Impossible-$theme"
           $key = 'HKCU:\Control Panel\Cursors\Schemes'
-          $scheme = 'Impossible linux'
+          $scheme = "Impossible $theme"
           $roles = 'arrow.cur','help.cur','working.ani','busy.ani','crosshair.cur','text.cur','pen.cur',
                    'unavailable.cur','vertical.cur','horizontal.cur','nwse.cur','nesw.cur','move.cur',
                    'alternate.cur','hand.cur','pin.cur','person.cur'
@@ -54,9 +62,11 @@ jobs:
           for ($i = 0; $i -lt $roles.Count; $i++) {
             if ($paths[$i] -ne (Join-Path $folder $roles[$i])) { throw "Wrong slot $i in $value" }
           }
-          foreach ($name in ($roles + 'COPYING' + 'AUTHORS.txt')) {
+          $copies = $roles
+          if ($theme -eq 'linux') { $copies += 'COPYING','AUTHORS.txt' }
+          foreach ($name in $copies) {
             $actual = Get-FileHash -LiteralPath (Join-Path $folder $name)
             $expected = Get-FileHash -LiteralPath (Join-Path $source $name)
             if ($actual.Hash -ne $expected.Hash) { throw "Installed bytes differ for $name" }
           }
-          Write-Output "Verified 17 ordered registry paths, 17 cursor files, COPYING and AUTHORS.txt at $env:GITHUB_SHA"
+          Write-Output "Verified $theme 17 ordered registry paths and $($copies.Count) installed files at $env:GITHUB_SHA"

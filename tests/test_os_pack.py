@@ -161,6 +161,13 @@ def pack_inputs(root, *, shipped=True):
         for i in ('00', '01'):
             shutil.copy(ROOT / f'cursors/mac/src/wait/{i}.svg', src / f'wait/{i}.svg')
         (src / 'wait/frames.json').write_text('{"delays_ms":[40,70]}')
+    theme = 'windows-11'
+    approval = read(ROOT / f'design/cursors-{theme}.json')
+    src = root / 'cursors' / theme / 'src'
+    approval['files'] = ['cursors/names.json', *sorted(p.relative_to(root).as_posix() for p in src.rglob('*') if p.is_file())]
+    (root / f'design/cursors-{theme}.json').write_text(json.dumps(approval))
+    if shipped:
+        run(root, sys.executable, 'tools/cursors.py', 'build', '--theme', theme)
     return root
 
 

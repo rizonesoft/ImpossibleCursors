@@ -41,15 +41,24 @@ def verify_archive(commit, main, required=None):
     last_uncategorized = '74103e422c41ce8cadf31d3ac74b7d345d52cb1f'
     last_without_themes = '5f3abbb2455ade10351a0df68513113157485da1'
     last_without_linux_export = 'bda63ad0ee74f86e566b8f1f0aa033fd0ac68524'
+    last_without_windows_export = '66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1'
+    commit = git('rev-parse', '--verify', f'{commit}^{{commit}}').decode().strip()
     descendants = git('rev-list', '--ancestry-path', f'{commit}..{main}').decode().splitlines()
     subset = commit == last_subset or last_subset in descendants
     before_categories = commit == last_uncategorized or last_uncategorized in descendants
     before_themes = commit == last_without_themes or last_without_themes in descendants
     before_linux = commit == last_without_linux_export or last_without_linux_export in descendants
+    # A verification branch may fork before the export. Only actual ancestors qualify.
+    before_windows = commit in git('rev-list', '--ignore-missing', last_without_windows_export).decode().splitlines()
+    windows = []
     extra = [] if subset else ['icons', 'identity', 'contract', 'palette.json', 'pack/identity.json',
                                'design/apps.json', 'design/system-icons.json']
     if not before_linux:
         extra.append('CREDITS.md')
+        windows.append('linux')
+    if not before_windows:
+        extra.append('design/cursors-windows-11.json')
+        windows.append('windows-11')
     with tempfile.TemporaryDirectory() as directory:
         archive = Path(directory) / 'release.tar'
         git('archive', '--format=tar', f'--output={archive}', commit, 'defaults.json', 'design/wallpapers.json',
@@ -59,7 +68,7 @@ def verify_archive(commit, main, required=None):
             if any(not (entry.isfile() or entry.isdir()) for entry in files):
                 raise ValueError('release assets must be regular files')
             files.extractall(directory, filter='data')
-        pack(Path(directory), subset=subset, before_linux=before_linux, before_categories=before_categories, before_themes=before_themes,
+        pack(Path(directory), subset=subset, windows=tuple(windows), before_categories=before_categories, before_themes=before_themes,
              archive_aliases=None if before_themes else archived_aliases(commit))
         if required:
             assets = read(Path(directory) / 'pack/manifest.json')['assets']

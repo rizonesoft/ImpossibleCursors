@@ -90,3 +90,35 @@ Elapsed seconds on WSL, measured once per operation. The original checkout used 
 | Check pack | Bypass cache | 3.44 | 3.80 |
 
 Use `/usr/bin/time -f %e` before the sheet command above, `python3 tools/pack.py build` twice in sequence and `python3 tools/pack.py check`. For 4e49381 use a fresh checkout with history including 7fb01f6, which its inspector reads via Git. For 8499f1d use a fresh archive. Start with an empty build cache in each, create a private sheet directory for each run and remove it after inspection. The cache keys include the SVG bytes, size, encoder, Pillow and renderer versions.
+
+## Native inspection for the Windows export
+
+At 66fffbe I checked all five sizes on pure white and black as well as the two grey grounds above. Each ground showed 355 images at one screen pixel per image pixel. The verdicts cover the full range from 24 to 96 px. Both animations use all 24 frames.
+
+| Drawing | Verdict | Observation |
+| --- | --- | --- |
+| alias | Pass | The bent arrow fits inside its badge and points right even at 24 px. |
+| arrow | Pass | The dark contour defines the tip on white and the white tail stays clear on black. |
+| cell | Pass | The broad arms meet at the click point and read as one cross. |
+| col-resize | Pass | Side arrows stay separate from both upright bars. |
+| context-menu | Pass | Three lines remain visible inside the menu square. |
+| copy | Pass | The plus has four clear arms and leaves the tip free. |
+| crosshair | Pass | Four fine lines stop short of the open target. |
+| ew-resize | Pass | Both horizontal points align with the shaft through the click. |
+| grab | Pass | Four extended fingers and the thumb form an open palm. |
+| grabbing | Pass | Short knuckles signal a closed grip without moving the palm anchor. |
+| hand | Pass | The long index finger reaches the click point above the other fingers. |
+| help | Pass | The question mark keeps a separate dot against both backgrounds. |
+| move | Pass | All four heads remain distinct around the centre. |
+| nesw-resize | Pass | The rising diagonal reaches the upper right and lower left. |
+| no-drop | Pass | The small red slash stays legible beside the pointer. |
+| not-allowed | Pass | The full red ring has a continuous slash and a light edge on black. |
+| ns-resize | Pass | The upper and lower points share a vertical axis. |
+| nwse-resize | Pass | The falling diagonal mirrors the rising diagonal. |
+| progress | Pass | The tip stays at (1,1) as the blue arc advances 15 degrees from frame 23 to 00. |
+| row-resize | Pass | Two horizontal lines separate the up and down arrows. |
+| text | Pass | The upright I-beam keeps both caps and a centred stem. |
+| vertical-text | Pass | Both upright caps remain visible on the horizontal stem. |
+| wait | Pass | The ring stays centred at (16,16) through the 15 degree step from frame 23 to 00. |
+| zoom-in | Pass | The plus sits at the lens centre and clears the rim. |
+| zoom-out | Pass | A single horizontal stroke identifies minus at the same lens centre. |

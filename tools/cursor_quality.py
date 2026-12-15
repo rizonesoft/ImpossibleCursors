@@ -110,7 +110,7 @@ def inspect(root, theme, destination):
 
 def verify_record(theme, evidence, record):
     require(hashlib.sha256(evidence.encode()).hexdigest() in record, 'report does not match measurements')
-    if theme == 'mac':
+    if theme in ('mac', 'windows-11'):
         names = {row['drawing'] for row in csv.DictReader(io.StringIO(evidence))}
         from markdown_it import MarkdownIt
         reviewed = []
@@ -124,7 +124,7 @@ def verify_record(theme, evidence, record):
                 if len(cells) == 3 and cells[1] in ('Pass', 'Fixed') and cells[2]:
                     reviewed.append(cells[0])
                 cells = None
-        require(sorted(reviewed) == sorted(names), 'missing or duplicate Mac visual results')
+        require(sorted(reviewed) == sorted(names), f'missing or duplicate {"Mac" if theme == "mac" else theme} visual results')
 
 
 if __name__ == '__main__':

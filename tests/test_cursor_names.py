@@ -212,3 +212,12 @@ def test_native_extremes():
                     views += 1
         assert views == expected
         print(theme, views, 'native frame views on pure black and pure white')
+
+
+def test_windows_verdicts():
+    evidence = (ROOT / 'docs/quality/windows-11.csv').read_text()
+    report = (ROOT / 'docs/quality/windows-11.md').read_text()
+    incomplete = '\n'.join(line for line in report.splitlines() if not line.startswith('| progress |'))
+    with pytest.raises(ValueError, match='visual results'):
+        cursor_quality.verify_record('windows-11', evidence, incomplete)
+    cursor_quality.verify_record('windows-11', evidence, report)

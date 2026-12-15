@@ -73,6 +73,7 @@ def command(root, *args, error=None):
 def example(tmp_path):
     root = pack_inputs(tmp_path / 'brand', shipped=False)
     (root / 'cursors').rename(tmp_path / 'synthetic')
+    shutil.copy(REPO / 'design/cursors-windows-11.json', root / 'design')
     shutil.copytree(REPO / 'cursors', root / 'cursors', ignore=shutil.ignore_patterns('windows', 'xcursor', 'linux'))
     return root
 
@@ -149,7 +150,7 @@ def test_installer_and_aliases(built, theme):
             assert actual.image.getchannel('A') == expected.getchannel('A')
 
 
-@pytest.mark.parametrize('theme', ['mac', 'linux'])
+@pytest.mark.parametrize('theme', ['mac', 'linux', 'windows-11'])
 def test_windows_loader(built, theme, tmp_path):
     shell = shutil.which('pwsh.exe') or shutil.which('powershell.exe')
     if not shell:
@@ -163,25 +164,27 @@ def test_windows_loader(built, theme, tmp_path):
             assert not code, err
         return "'" + name.strip().replace("'", "''") + "'"
 
-    folder = built / theme / 'windows'
+    folder = (REPO / 'cursors' if theme == 'windows-11' else built) / theme / 'windows'
     destination = tmp_path / 'Cursors' / ('Impossible-' + theme)
     destination.mkdir(parents=True)
     names = (folder / 'install.inf').read_text().splitlines()[11:30 if theme == 'linux' else 28]
     sources = ','.join("'" + name + "'" for name in names)
     probes = ['arrow', 'copy', 'no-drop'] if theme == 'linux' else ['arrow']
+    # Extra Adwaita aliases ship beside the scheme but have no Windows role.
+    paths = [((destination if key + '.cur' in names else folder) / (key + '.cur')) for key in probes]
     script = (f"$ErrorActionPreference='Stop'; Add-Type -Path {native(REPO / 'tests/CursorProbe.cs')}; "
               f"[CursorProbe]::CheckSources({native(folder / 'install.inf')},@({sources}),{native(destination)}); "
-              f"[CursorProbe]::Check({native(folder / 'arrow.cur')},$false); "
-              f"[CursorProbe]::Check({native(folder / 'busy.ani')},$true); "
-              + '; '.join(f"foreach ($n in 24,32,48,64,96) {{ [CursorProbe]::Check({native(folder / (key + '.cur'))},$false,$n) }}"
-                          for key in probes))
+              f"[CursorProbe]::Check({native(destination / 'arrow.cur')},$false); "
+              f"[CursorProbe]::Check({native(destination / 'busy.ani')},$true); "
+              + '; '.join(f"foreach ($n in 24,32,48,64,96) {{ [CursorProbe]::Check({native(path)},$false,$n) }}"
+                          for path in paths))
     status, out, err = run_tree([shell, '-NoProfile', '-NonInteractive', '-Command', script])
     assert status == 0, err
     assert {p.name: p.read_bytes() for p in destination.iterdir()} == {name: (folder / name).read_bytes() for name in names}
     assert [int(line.split()[0]) for line in out.splitlines()[2:]] == list(SIZES)*len(probes)
     for name, line in zip(('arrow', 'wait', *(key for key in probes for _ in SIZES)), out.splitlines(), strict=True):
         size, x, y = map(int, line.split())
-        source = REPO / ('cursors' if theme == 'linux' else 'cursors/mac/xcursor') / name
+        source = REPO / ('cursors' if theme == 'linux' else f'cursors/{theme}/xcursor') / name
         first = next(i for i in xcursor.decode(source.read_bytes(), name) if i.nominal == size)
         assert (x, y) == (first.x, first.y)
     print('LoadCursorFromFileW and DrawIconEx passed', out.splitlines())
@@ -516,3 +519,103 @@ def test_oversized_export(tmp_path, monkeypatch):
 def test_fresh_inputs(tmp_path):
     example(tmp_path)
     assert not list(tmp_path.rglob('outputs.json'))
+
+
+def test_drawn_export(built):
+    theme = 'windows-11'
+    shipped = REPO / 'cursors' / theme / 'windows'
+    fresh = built / theme / 'windows'
+    assert {p.name for p in shipped.iterdir()} == {p.name for p in fresh.iterdir()}
+    for path in fresh.iterdir():
+        assert (shipped / path.name).read_bytes() == path.read_bytes()
+
+
+def test_drawn_checks(tmp_path):
+    import pack
+
+    root = pack_inputs(tmp_path / 'pack')
+    theme = 'windows-11'
+    dest = root / 'cursors' / theme / 'windows'
+    pack.pack(root, build=True)
+    pack.pack(root)
+    for name in ['install.inf', 'default.cur', 'outputs.json']:
+        path = dest / name
+        raw = path.read_bytes()
+        path.unlink()
+        with pytest.raises(ValueError, match='windows-11/windows'):
+            pack.pack(root)
+        path.write_bytes(raw)
+    inventory = dest / 'outputs.json'
+    original = inventory.read_bytes()
+    state = json.loads(original)
+    state['pending'] = True
+    inventory.write_text(json.dumps(state))
+    with pytest.raises(ValueError, match='outputs.json'):
+        pack.pack(root)
+    path = dest / 'default.cur'
+    raw = path.read_bytes()
+    path.write_bytes(b'bad')
+    state['files']['windows/default.cur'] = [cursors.digest(b'bad')]
+    inventory.write_bytes(cursors.inventory(theme, state['files']))
+    with pytest.raises(ValueError, match='default.cur'):
+        pack.pack(root)
+    path.write_bytes(raw)
+    inventory.write_bytes(original)
+    dest.rename(tmp_path / 'omitted')
+    with pytest.raises(ValueError, match='windows-11/windows'):
+        pack.pack(root)
+
+
+def test_drawn_archive(tmp_path, monkeypatch):
+    import release
+    from gitfixtures import git
+
+    repo = tmp_path / 'history'
+    git(tmp_path, 'clone', '--shared', '--no-checkout', str(REPO), str(repo))
+    cutoff = '66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1'
+    # The same tree passes before the export and fails on a later commit.
+    tree = git(repo, 'rev-parse', cutoff + '^{tree}').strip()
+    missing = git(repo, 'commit-tree', tree, '-p', cutoff, '-m', 'missing Windows export').strip()
+    monkeypatch.setattr(release, 'ROOT', repo)
+    release.verify_archive('4d971d34f69fd3919e4b7225bd217b229fb7213b', missing)
+    release.verify_archive(cutoff, missing)
+    with pytest.raises(ValueError, match='windows-11/windows'):
+        release.verify_archive(missing, missing)
+
+
+@pytest.mark.parametrize('omission', ['wait/01.svg', 'wait/frames.json', 'hotspots.json', 'names.json'])
+def test_approval_inputs(tmp_path, omission):
+    root = example(tmp_path)
+    approval = root / 'design/cursors-windows-11.json'
+    data = json.loads(approval.read_bytes())
+    omitted = next(item for item in data['files'] if item.endswith('/' + omission))
+    assert (root / omitted).is_file()
+    data['files'].remove(omitted)
+    approval.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match=omitted):
+        cursors.build(root, 'windows-11')
+    assert not (root / 'cursors/windows-11/windows').exists()
+
+
+def test_theme_status():
+    import copy
+
+    import pack
+
+    theme = 'windows-11'
+    manifest = pack.read(REPO / 'pack/manifest.json')
+    names = set(pack.read(REPO / 'cursors/names.json'))
+
+    def check(data):
+        assert data['defaults']['cursor_theme'] == theme
+        assert [row['status'] for row in data['themes'] if row['name'] == theme] == ['hand-authored']
+        aliases = [item for item in data['assets'] if item.get('theme') == theme and item['kind'] == 'cursor']
+        assert len(aliases) == len(names) == 59 and {item['name'] for item in aliases} == names
+        assert all(item['status'] == 'hand-authored' for item in aliases)
+
+    check(manifest)
+    for group, field in [('themes', 'name'), ('assets', 'theme')]:
+        changed = copy.deepcopy(manifest)
+        next(row for row in changed[group] if row.get(field) == theme)['status'] = 'generated'
+        with pytest.raises(AssertionError):
+            check(changed)

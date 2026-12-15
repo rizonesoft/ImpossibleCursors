@@ -41,10 +41,31 @@ def windows_files(theme, sources, straight, documents=()):
     return files
 
 
+def approval(root, theme, names):
+    import os_probe
+    path = root / f'design/cursors-{theme}.json'
+    if path.is_symlink() or path.parent.is_symlink():
+        raise ValueError(f'{path}: linked cursor approval')
+    try:
+        record = os_probe.design_manifest(f'cursors-{theme}', path.read_bytes())
+    except os_probe.NotMet as error:
+        raise ValueError(str(error)) from error
+    expected = {'cursors/names.json'}
+    src = root / 'cursors' / theme / 'src'
+    expected.update(p.relative_to(root).as_posix() for p in src.rglob('*') if p.is_file())
+    mismatch = expected.symmetric_difference(record['files'])
+    if mismatch or len(record['files']) != len(expected):
+        raise ValueError(f'{path}: duplicate or mismatched inputs {sorted(mismatch)}')
+    if (record.get('drawings'), record.get('names')) != (len(set(names.values())), len(names)):
+        raise ValueError(f'{path}: incorrect drawing or alias count')
+
+
 def exports(root, theme, entry, names, spec):
     base = root / 'cursors' / theme
     files, straight, documents = {}, {}, {}
     if entry['source'] == 'hand-authored':
+        if theme == 'windows-11':
+            approval(root, theme, names)
         drawings = pack.theme_drawings(root, theme, names, spec)
         pixels = {key: [] for key in drawings}
         cache = xcursor.FrameCache(root, pack.publish)
@@ -93,15 +114,30 @@ def inventory(theme, hashes, pending=False):
 
 def verify_linux(root, names, registry):
     files = exports(root, 'linux', registry['linux'], names, None)
-    base = root / 'cursors/linux'
+    verify_files(root, 'linux', files)
+
+
+def verify_drawn(root, theme, names, encoded, pixels):
+    base = root / 'cursors' / theme
+    sources = {alias: encoded[key] for alias, key in names.items()}
+    straight = {alias: pixels[key] for alias, key in names.items()}
+    files = {base / 'xcursor' / name: data for name, data in sources.items()}
+    for name, data in windows_files(theme, sources, straight).items():
+        files[base / 'windows' / name] = data
+    verify_files(root, theme, files)
+
+
+def verify_files(root, theme, files):
+    base = root / 'cursors' / theme
     hashes = {path.relative_to(base).as_posix(): [digest(data)] for path, data in files.items()}
-    files[base / 'windows/outputs.json'] = inventory('linux', hashes)
+    files[base / 'windows/outputs.json'] = inventory(theme, hashes)
     for path, data in files.items():
-        if read_file(path, limit=len(data)) != data:
-            raise ValueError(f'{path}: missing or stale, run python3 tools/cursors.py build --theme linux')
+        # pack owns publication and readback of the drawn Xcursors.
+        if path.parent == base / 'windows' and read_file(path, limit=len(data)) != data:
+            raise ValueError(f'{path}: missing or stale, run python3 tools/cursors.py build --theme {theme}')
     for path in (base / 'windows').iterdir():
         if path not in files:
-            raise ValueError(f'{path}: unexpected Linux export')
+            raise ValueError(f'{path}: unexpected {theme} export')
 
 
 def prepare(root, theme, files, approved):
