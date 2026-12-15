@@ -21,6 +21,27 @@ public static class CursorProbe {
     [DllImport("gdi32")] static extern bool DeleteDC(IntPtr dc);
     [DllImport("gdi32")] static extern int GetBitmapBits(IntPtr bmp, int length, byte[] pixels);
 
+    [DllImport("setupapi", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern IntPtr SetupOpenInfFileW(string path, string cls, uint style, out uint line);
+    [DllImport("setupapi", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern bool SetupGetSourceFileLocationW(IntPtr inf, IntPtr context, string name, out uint disk,
+        System.Text.StringBuilder dir, int length, out uint needed);
+    [DllImport("setupapi")] static extern void SetupCloseInfFile(IntPtr inf);
+    public static void CheckSources(string path, string[] names) {
+        uint line, disk, needed;
+        IntPtr inf = SetupOpenInfFileW(path,null,2,out line);
+        if (inf == new IntPtr(-1)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        try {
+            foreach (string name in names) {
+                var dir = new System.Text.StringBuilder(260);
+                if (!SetupGetSourceFileLocationW(inf,IntPtr.Zero,name,out disk,dir,260,out needed) ||
+                    disk != 1 || dir.Length != 0 ||
+                    !System.IO.File.Exists(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path),name)))
+                    throw new Exception("Missing INF source: " + name);
+            }
+        } finally { SetupCloseInfFile(inf); }
+    }
+
     static string Draw(IntPtr handle, int index) {
         IntPtr dc = CreateCompatibleDC(IntPtr.Zero);
         byte[] pixels = new byte[4096];

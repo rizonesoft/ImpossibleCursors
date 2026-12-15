@@ -98,7 +98,9 @@ def test_installer_and_aliases(built, theme):
                           'AddReg=CursorScheme', '', '[DestinationDirs]', f'CursorFiles=10,"{folder}"', '', '[CursorFiles]']
     assert lines[11:28] == expected
     paths = ','.join(f'%10%\\{folder}\\{name}' for name in expected)
-    assert lines[28:] == ['', '[CursorScheme]',
+    assert lines[28:33] == ['', '[SourceDisksNames]', '1="Impossible cursors",,,', '', '[SourceDisksFiles]']
+    assert lines[33:50] == [name + '=1' for name in expected]
+    assert lines[50:] == ['', '[CursorScheme]',
                           f'HKCU,"Control Panel\\Cursors\\Schemes","Impossible {theme}",0x00000000,"{paths}"']
     for name, alias in zip(expected, aliases, strict=True):
         assert (dest / name).read_bytes() == (dest / (alias + Path(name).suffix)).read_bytes()
@@ -146,7 +148,10 @@ def test_windows_loader(built):
         return "'" + name.strip().replace("'", "''") + "'"
 
     folder = built / 'mac/windows'
+    names = (folder / 'install.inf').read_text().splitlines()[11:28]
+    sources = ','.join("'" + name + "'" for name in names)
     script = (f"$ErrorActionPreference='Stop'; Add-Type -Path {native(REPO / 'tests/CursorProbe.cs')}; "
+              f"[CursorProbe]::CheckSources({native(folder / 'install.inf')},@({sources})); "
               f"[CursorProbe]::Check({native(folder / 'arrow.cur')},$false); "
               f"[CursorProbe]::Check({native(folder / 'busy.ani')},$true); "
               f"foreach ($n in 24,32,48,64,96) {{ [CursorProbe]::Check({native(folder / 'arrow.cur')},$false,$n) }}")
@@ -177,16 +182,16 @@ def test_partial_build(tmp_path, monkeypatch):
     data = json.loads(hot.read_bytes())
     data['hotspots']['arrow'] = [2, 2]
     hot.write_text(json.dumps(data))
-    publish = cursors.pack.publish
+    publish = cursors.publish_change
     previous = arrow.read_bytes()
 
-    def fail(target, payload):
+    def fail(root, target, before, payload):
         if target.name == 'default.cur':
             raise OSError('simulated full disk')
-        publish(target, payload)
+        publish(root, target, before, payload)
 
     with monkeypatch.context() as patch:
-        patch.setattr(cursors.pack, 'publish', fail)
+        patch.setattr(cursors, 'publish_change', fail)
         with pytest.raises(OSError, match='full disk'):
             cursors.build(root, 'mac')
     assert arrow.read_bytes() != previous
@@ -235,15 +240,112 @@ def test_animation():
 def test_concurrent_change_before_completion(tmp_path, monkeypatch):
     root = pack_inputs(tmp_path / 'brand')
     dest = root / 'cursors/mac/windows'
-    publish = cursors.pack.publish
+    publish = cursors.publish_change
 
-    def concurrent_change(target, data):
-        publish(target, data)
+    def concurrent_change(root, target, before, data):
+        publish(root, target, before, data)
         if target.name == 'install.inf':
             (dest / 'arrow.cur').write_bytes(b'keep this edit')
 
-    monkeypatch.setattr(cursors.pack, 'publish', concurrent_change)
+    monkeypatch.setattr(cursors, 'publish_change', concurrent_change)
     with pytest.raises(ValueError, match='changed'):
         cursors.build(root, 'mac')
     assert (dest / 'arrow.cur').read_bytes() == b'keep this edit'
     assert json.loads((dest / 'outputs.json').read_bytes())['pending']
+
+
+def test_warm_render_count(tmp_path, monkeypatch):
+    root = pack_inputs(tmp_path / 'brand')
+    cursors.build(root, 'mac')
+    calls = []
+    original = xcursor.subprocess.check_output
+
+    def count(command, **kwargs):
+        if '-w' in command:
+            calls.append(command)
+        return original(command, **kwargs)
+
+    monkeypatch.setattr(xcursor.subprocess, 'check_output', count)
+    assert cursors.build(root, 'mac') == 0 and not calls
+
+
+def test_bad_windows_output(tmp_path, monkeypatch):
+    root = pack_inputs(tmp_path / 'brand')
+    monkeypatch.setattr(win, 'cur', lambda frames: b'broken')
+    with pytest.raises(ValueError, match='CUR'):
+        cursors.build(root, 'linux')
+    assert not (root / 'cursors/linux').exists()
+
+
+def test_empty_linux(tmp_path):
+    root = pack_inputs(tmp_path / 'brand')
+    (root / 'cursors/linux').mkdir()
+    cursors.build(root, 'linux')
+    assert (root / 'cursors/linux/windows/install.inf').is_file()
+
+
+def test_linked_license(tmp_path):
+    root = pack_inputs(tmp_path / 'brand')
+    license_file = root / 'LICENSE'
+    license_file.rename(tmp_path / 'original')
+    license_file.symlink_to(tmp_path / 'original')
+    with pytest.raises(ValueError, match='LICENSE'):
+        cursors.build(root, 'mac')
+
+
+def test_case_collision(tmp_path):
+    root = pack_inputs(tmp_path / 'brand')
+    registry = root / 'cursors/themes.json'
+    doc = json.loads(registry.read_bytes())
+    doc['themes'].append(cursors.pack.cursor_entry('Mac'))
+    registry.write_text(json.dumps(doc))
+    (root / 'cursors/Mac').mkdir()
+    with pytest.raises(ValueError, match='collision'):
+        cursors.build(root, 'mac')
+
+
+def test_png_end():
+    data = win.bitmap(Image.new('RGBA', (48, 48)))
+    for damaged in [data[:-12] + b'\0\0\0\1' + data[-8:], data + b'junk' + data[-8:]]:
+        with pytest.raises(ValueError, match='PNG'):
+            win.read_bitmap(damaged, 48)
+
+
+@pytest.mark.parametrize('stop', [True, False])
+def test_save_during_exchange(tmp_path, stop):
+    root = pack_inputs(tmp_path / 'brand')
+    folder = root / 'cursors/mac/xcursor'
+    folder.mkdir()
+    path = folder / 'arrow'
+    path.write_bytes(b'old')
+    script = """import os, sys, cursors, reconcile
+from pathlib import Path
+root = Path.cwd()
+path = root / 'cursors/mac/xcursor/arrow'
+def interrupt(event, args):
+    if event == 'os.rename' and str(args[1]).endswith('/arrow'):
+        edit()
+def edit():
+    if sys.argv[1] == 'True':
+        os._exit(77)
+    path.write_bytes(b'edit')
+rename = reconcile.rename_atomic
+def move(first, second, flags):
+    if second.name == 'arrow':
+        edit()
+    rename(first, second, flags)
+sys.addaudithook(interrupt)
+reconcile.rename_atomic = move
+try:
+    cursors.publish_change(root, path, b'old', b'new')
+except ValueError:
+    sys.exit(78)
+"""
+    code, _, err = run_tree([sys.executable, '-c', script, str(stop)], cwd=root,
+                            env={**os.environ, 'PYTHONPATH': str(root / 'tools')})
+    assert code == (77 if stop else 78), err
+    assert path.read_bytes() == (b'old' if stop else b'edit')
+    assert list(folder.iterdir()) == [path]
+    if stop:
+        cursors.publish_change(root, path, b'old', b'new')
+        assert path.read_bytes() == b'new'

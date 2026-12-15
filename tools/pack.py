@@ -193,7 +193,8 @@ def cursor_catalogue(root, *, before_themes=False, archive_aliases=None):
     folders = {p.name for p in base.iterdir() if p.is_dir()}
     if 'linux' in folders:
         windows = base / 'linux/windows'
-        if not windows.is_dir() or set(windows.parent.iterdir()) != {windows}:
+        # An interrupted first build may have created just the Linux parent.
+        if any(windows.parent.iterdir()) and (not windows.is_dir() or set(windows.parent.iterdir()) != {windows}):
             raise ValueError('linux theme allows only windows exports below cursors/linux')
         folders.remove('linux')
     if required - catalogue.keys() or folders != catalogue.keys() - {'linux'}:

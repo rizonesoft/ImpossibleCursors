@@ -95,13 +95,18 @@ class FrameCache:
 def render(frame, size, cache, *, source=None, straight=None):
     if source is None:
         source = frame.read_bytes()
-    if cache and straight is None:
-        digest = hashlib.sha256(cache.version + source).digest()
+    if cache:
+        profile = b'rgba' if straight is not None else b'BGRa'
+        digest = hashlib.sha256(cache.version + profile + source).digest()
         path = cache.folder / f'{digest.hex()}-{size}'
         if path.is_file() and not path.is_symlink():
             stored = path.read_bytes()
             pixels = stored[32:]
             if len(pixels) == size*size*4 and stored[:32] == hashlib.sha256(digest + pixels).digest():
+                if straight is not None:
+                    rgba = Image.frombytes('RGBA', (size, size), pixels)
+                    straight.append(rgba)
+                    return rgba.convert('RGBa').tobytes('raw', 'BGRa')
                 return pixels
     png = subprocess.check_output(['rsvg-convert', '-w', str(size), '-h', str(size)], input=source)
     with Image.open(io.BytesIO(png)) as image:
@@ -111,8 +116,9 @@ def render(frame, size, cache, *, source=None, straight=None):
         if straight is not None:
             straight.append(rgba)
         pixels = rgba.convert('RGBa').tobytes('raw', 'BGRa')
-    if cache and straight is None:
-        cache.publish(path, hashlib.sha256(digest + pixels).digest() + pixels)
+    if cache:
+        stored = rgba.tobytes() if straight is not None else pixels
+        cache.publish(path, hashlib.sha256(digest + stored).digest() + stored)
     return pixels
 
 

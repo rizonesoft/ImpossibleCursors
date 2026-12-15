@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import re
+import secrets
 import subprocess
 from pathlib import Path
 
@@ -12,6 +13,7 @@ import xcursor
 
 import contract
 import pack
+import reconcile
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,7 +28,12 @@ def windows_files(theme, sources, straight):
         data = sources[alias]
         key = data, id(straight.get(alias))
         if key not in cache:
-            cache[key] = wincursor.convert(xcursor.decode(data, alias), straight.get(alias))
+            extension, payload = wincursor.convert(xcursor.decode(data, alias), straight.get(alias))
+            if extension == '.ani':
+                wincursor.read_ani(payload)
+            else:
+                wincursor.read_cur(payload)
+            cache[key] = extension, payload
         extension, payload = cache[key]
         suffixes[alias] = extension
         files[stem + extension] = payload
@@ -41,7 +48,8 @@ def exports(root, theme, entry, names, spec):
     if entry['source'] == 'hand-authored':
         drawings = pack.theme_drawings(root, theme, names, spec)
         pixels = {key: [] for key in drawings}
-        encoded = {key: xcursor.encode(drawing, straight=pixels[key]) for key, drawing in drawings.items()}
+        cache = xcursor.FrameCache(root, pack.publish)
+        encoded = {key: xcursor.encode(drawing, cache, straight=pixels[key]) for key, drawing in drawings.items()}
         straight = {alias: pixels[key] for alias, key in names.items()}
         sources = {alias: encoded[key] for alias, key in names.items()}
         folder = base / 'xcursor'
@@ -112,10 +120,18 @@ def prepare(root, theme, files, approved):
 
 
 def publish_change(root, path, before, data):
-    with render.anchored(path, root) as target:
+    # Stage outside the strict cursor inventory, including during a process stop.
+    with render.anchored(path, root) as target, render.anchored(root / 'build/swap', root) as staging:
         if read_file(target) != before:
             raise ValueError(f'{path}: changed during cursor build')
-        pack.publish(target, data)
+        if before is None:
+            slot = staging.with_name('.cursor-' + secrets.token_hex(16))
+            reconcile.publish(slot, data, staging=staging.parent, durable=True)
+            reconcile.rename_atomic(slot, target, reconcile.RENAME_NOREPLACE)
+            if read_file(target) != data:
+                raise ValueError(f'{path}: cursor write verification failed')
+        else:
+            reconcile.publish(target, data, before, staging=staging.parent, durable=True)
         render.verify_parent(path, target, root)
 
 
@@ -125,8 +141,11 @@ def build(root, theme=None):
             base = root / folder
             if base.is_symlink() or any(p.is_symlink() for p in base.rglob('*')):
                 raise ValueError(f'{base}: linked path')
-        render.checked(root / 'palette.json', root)
+        for name in ('palette.json', 'LICENSE', 'build/contract.lock'):
+            render.checked(root / name, root)
         names, registry = pack.cursor_catalogue(root)
+        if len({key.casefold() for key in registry}) != len(registry):
+            raise ValueError('Windows cursor scheme name collision')
         if theme is not None and theme not in registry:
             raise ValueError(f'unknown cursor theme: {theme}')
         spec, _ = contract.load(root)

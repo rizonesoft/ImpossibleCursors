@@ -58,6 +58,15 @@ def cur(images):
 def read_bitmap(data, size):
     if size >= 48:
         require(data.startswith(b'\x89PNG\r\n\x1a\n') and data.endswith(b'IEND\xaeB\x60\x82'), 'invalid cursor PNG')
+        pos = 8
+        while pos + 12 <= len(data):
+            length, tag = struct.unpack_from('>I4s', data, pos)
+            pos += length + 12
+            if tag == b'IEND':
+                require(length == 0 and pos == len(data), 'invalid cursor PNG end')
+                break
+        else:
+            raise ValueError('missing cursor PNG end')
         try:
             with Image.open(io.BytesIO(data), formats=['PNG']) as image:
                 require(image.mode == 'RGBA' and image.size == (size, size), 'invalid cursor PNG format')
@@ -188,6 +197,8 @@ def scheme(theme, names):
     paths = ','.join(f'%10%\\{folder}\\{name}' for name in names)
     lines = ['[Version]', 'Signature="$Windows NT$"', '', '[DefaultInstall]',
              'CopyFiles=CursorFiles', 'AddReg=CursorScheme', '', '[DestinationDirs]',
-             f'CursorFiles=10,"{folder}"', '', '[CursorFiles]', *names, '', '[CursorScheme]',
+             f'CursorFiles=10,"{folder}"', '', '[CursorFiles]', *names, '',
+             '[SourceDisksNames]', '1="Impossible cursors",,,', '', '[SourceDisksFiles]',
+             *(name + '=1' for name in names), '', '[CursorScheme]',
              f'HKCU,"Control Panel\\Cursors\\Schemes","Impossible {theme}",0x00000000,"{paths}"', '']
     return '\r\n'.join(lines).encode('ascii')
