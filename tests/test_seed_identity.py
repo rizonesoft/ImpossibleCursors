@@ -42,7 +42,29 @@ def baseline(root):
         files.extractall(root, filter='data')
 
 
-def test_inventory(tmp_path):
+@pytest.fixture(scope='module', params=['live', 'extended'])
+def inventory_root(request, tmp_path_factory):
+    if request.param == 'live':
+        return REPO
+    from test_check import copy_pack
+
+    root = tmp_path_factory.mktemp('extended')
+    copy_pack(root)
+    # Exercise a later generated family using existing art only in this fixture.
+    name = 'folder_fixture'
+    icons = root / 'icons'
+    shutil.copy2(icons / 'defs/folder_closed.json', icons / f'defs/{name}.json')
+    for size in (16, 24):
+        shutil.copy2(icons / f'src/folder_closed.{size}.svg', icons / f'src/{name}.{size}.svg')
+    records = read(icons / 'status.json')
+    records[name] = {'status': 'generated', 'category': 'folder', 'requested_by': ['fixture']}
+    (icons / 'status.json').write_text(json.dumps(records))
+    assert invoke(root).splitlines()[0] == 'generated: folder_fixture'
+    invoke(root, 'tools/pack.py', 'build')
+    return root
+
+
+def test_inventory(tmp_path, inventory_root):
     baseline(tmp_path)
     names = {Path(p).stem for p in git(REPO, 'ls-tree', '--name-only', '0a43272:icons/src').splitlines()}
     assert names - {'control_panel', 'file_explorer', 'recycle_bin_empty', 'settings',
@@ -62,47 +84,65 @@ def test_inventory(tmp_path):
         }
         item['category'] = 'app' if name.startswith('app_') else next(
             (category for category, members in groups.items() if name in members), 'system')
-    assert read(REPO / 'icons/status.json') == expected
+    current = read(inventory_root / 'icons/status.json')
+    assert {key: current[key] for key in expected} == expected
     manifest = read(tmp_path / 'pack/manifest.json')
     for item in manifest['assets']:
         if item['kind'] == 'icon':
             item['status'] = expected[item['name']]['status']
             assert item['requested_by'] == expected[item['name']]['requested_by']
-    def icons(pack):
-        return [item for item in pack['assets'] if item['kind'] == 'icon']
-    assert icons(read(REPO / 'pack/manifest.json')) == icons(manifest)
-    assert set(read(REPO / 'icons/fingerprints.json')) == NAMES
-    assert {p.stem for p in (REPO / 'icons/defs').glob('*.json')} == NAMES
+
+    import pack
+
+    published = [a for a in read(inventory_root / 'pack/manifest.json')['assets'] if a['kind'] == 'icon']
+    assert [a for a in published if a['name'] in expected] == [a for a in manifest['assets'] if a['kind'] == 'icon']
+    sizes = read(inventory_root / 'contract/os.json')['sizes']
+    rebuilt = [a for a in pack.inventory(inventory_root, sizes) if a['kind'] == 'icon']
+    assert published == sorted(rebuilt, key=lambda a: a['name'])
+    generated = {key for key, record in current.items() if record['status'] == 'generated'}
+    assert generated & expected.keys() == NAMES
+    assert set(read(inventory_root / 'icons/fingerprints.json')) == generated
+    assert {p.stem for p in (inventory_root / 'icons/defs').glob('*.json')} == generated
 
 
-def copy_inputs(root):
+def copy_inputs(root, inventory_root=REPO):
     for folder in ('tools', 'parts', 'contract', 'icons/defs'):
-        shutil.copytree(REPO / folder, root / folder, ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copytree(inventory_root / folder, root / folder, ignore=shutil.ignore_patterns('__pycache__'))
     for file in ('palette.json', 'icons/status.json'):
-        shutil.copy2(REPO / file, root / file)
+        shutil.copy2(inventory_root / file, root / file)
+    generated = set(read(inventory_root / 'icons/fingerprints.json'))
     for folder in ('src', 'apps'):
         path = Path('icons') / folder
         (root / path).mkdir()
-        for file in (REPO / path).glob('*.svg'):
-            if file.stem not in NAMES:
+        for file in (inventory_root / path).glob('*.svg'):
+            key = ('app_' if folder == 'apps' else '') + file.stem
+            if key not in generated:
                 shutil.copy2(file, root / path)
 
 
-def test_cold_identity(tmp_path):
+def test_cold_identity(tmp_path, inventory_root):
     baseline(tmp_path)
     expected = assets(tmp_path)
     assert len([p for p in expected if p.suffix == '.png']) == 1152
-    assert assets(REPO) == expected
+    # Preserve every historical byte and fingerprint. Compare the entire
+    # expanded inventory, including new hashes and their order, to a cold build.
+    hashes = Path('icons/color/SOURCES.sha256')
+    original = expected.pop(hashes).splitlines(keepends=True)
+    current = assets(inventory_root)
+    assert {p: current[p] for p in expected} == expected
+    pinned = set(original)
+    assert [line for line in current[hashes].splitlines(keepends=True) if line in pinned] == original
+    count = len(read(inventory_root / 'icons/status.json'))
     root = tmp_path / 'cold'
-    copy_inputs(root)
-    assert '1152 PNGs rendered' in invoke(root)
+    copy_inputs(root, inventory_root)
+    assert invoke(root).splitlines()[-1] == f'{count} families, {count * 9} PNGs rendered'
     # The renderer owns drawings, exports and their inventory. The pack also
     # ships a license and empty-directory markers, checked against Git above.
     for path in [Path('icons/color/LICENSE.md'), *(Path(f'icons/color/{size}/.gitkeep')
                  for size in (16, 24, 32, 48, 64, 72, 96, 128, 256))]:
-        expected.pop(path)
-    assert assets(root) == expected
-    assert (root / 'icons/fingerprints.json').read_bytes() == (REPO / 'icons/fingerprints.json').read_bytes()
+        current.pop(path)
+    assert assets(root) == current
+    assert (root / 'icons/fingerprints.json').read_bytes() == (inventory_root / 'icons/fingerprints.json').read_bytes()
     before = {p: p.stat().st_mtime_ns for p in (root / 'icons').rglob('*') if p.is_file()}
     assert '0 PNGs rendered' in invoke(root)
     assert before == {p: p.stat().st_mtime_ns for p in (root / 'icons').rglob('*') if p.is_file()}
@@ -110,7 +150,8 @@ def test_cold_identity(tmp_path):
 
 
 def check_family_edits(root):
-    assert len(read(root / 'icons/status.json')) == 128
+    count = len(read(root / 'icons/status.json'))
+    ledger = read(root / 'icons/fingerprints.json')
     for file, old, new, names in [
         ('monitor.py', 'logo.blue.mid', 'paper.white', MONITORS),
         ('drive.py', 'x="4.5"', 'x="4.4"', DRIVES),
@@ -121,25 +162,30 @@ def check_family_edits(root):
         ('paper.json', 'paper.facet.210', 'paper.white', {BIN}),
     ]:
         before = assets(root)
-        assert sum(p.suffix == '.svg' for p in before) == 384
-        assert sum(p.suffix == '.png' for p in before) == 1152
+        dependents = {name for name, record in ledger.items() if f'parts/{file}' in record['inputs']['code']}
+        assert dependents & NAMES == names
+        assert sum(p.suffix == '.svg' for p in before) == 3 * count
+        assert sum(p.suffix == '.png' for p in before) == 9 * count
         path = root / 'parts' / file
         assert old in path.read_text()
         path.write_text(path.read_text().replace(old, new))
         output = invoke(root)
-        assert output.splitlines()[0] == 'generated: ' + ', '.join(sorted(names))
+        assert output.splitlines()[0] == 'generated: ' + ', '.join(sorted(dependents))
         after = assets(root)
         assert after.keys() == before.keys()
         changed = {p for p, data in before.items() if after[p] != data}
         assert {p for p in changed if p.suffix == '.svg'} == {
-            Path(f'icons/src/{name}.svg') for name in names}
+            Path(f'icons/src/{name}.svg') for name in dependents}
         assert {(p.stem, int(p.parent.name)) for p in changed if p.suffix == '.png'} == {
-            (name, size) for name in names for size in (32, 48, 64, 72, 96, 128, 256)}
+            (name, size) for name in dependents for size in (32, 48, 64, 72, 96, 128, 256)}
 
 
 @pytest.fixture
 def small(tmp_path):
     copy_inputs(tmp_path)
+    for definition in (tmp_path / 'icons/defs').glob('*.json'):
+        if definition.stem not in NAMES:
+            definition.unlink()
     path = tmp_path / 'icons/status.json'
     path.write_text(json.dumps({k: v for k, v in read(path).items() if k in NAMES}))
     for folder in ('src', 'apps'):
