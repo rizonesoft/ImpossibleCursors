@@ -255,6 +255,10 @@ def test_exception_verdict():
         with pytest.raises(ValueError, match='section'):
             cursor_quality.verify_record('windows-11', evidence, accepted, section=missing)
     cursor_quality.verify_record('windows-11', evidence, accepted, section=section)
+    compact = section.replace('\n\n```', '\n```').rstrip()
+    cursor_quality.verify_record('windows-11', evidence, compact + '\n\n' + report.replace(
+        '| arrow | Pass |', '| arrow | Owner-approved exception |'), section=compact)
+    cursor_quality.verify_record('windows-11', evidence, accepted, section=section.rstrip())
     for field in decision.split(' / '):
         with pytest.raises(ValueError, match='exception'):
             cursor_quality.verify_record('windows-11', evidence, accepted.replace(field, ''))

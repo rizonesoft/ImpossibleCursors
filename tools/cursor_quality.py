@@ -132,10 +132,12 @@ def verify_record(theme, evidence, record, *, section=""):
             # contain examples, quoted proposals and HTML enclosing Markdown.
             prefix = '## Approved cursor exception for '
             result = {}
+            document = document.rstrip('\n') + '\n'
             while document.startswith(prefix):
                 entry, end, document = document.partition('\n```\n')
-                name, start, fields = entry[len(prefix):].partition('\n\n```cursor-approval\n')
-                require(end and start and name in names and name not in result,
+                name, _, content = entry[len(prefix):].partition('\n')
+                before, start, fields = content.lstrip('\n').partition('```cursor-approval\n')
+                require(end and start and not before and name in names and name not in result,
                         'invalid or duplicate section exception')
                 result[name] = fields
                 document = document.lstrip('\n')
