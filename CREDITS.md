@@ -9,7 +9,7 @@ The art in `icons/`, `identity/` and `wallpapers/` is original Impossible OS art
 
 Brand adjusted only the vertical click coordinates in Adwaita `copy` and `no-drop`. The upstream image pixels and licence notice are unchanged.
 
-The cursors arrived in Impossible OS at commit `bc842e37a`; `cursors/COPYING` is upstream's notice, copied verbatim, and travels with every copy of the cursors. They stay until our own cursor set replaces them (phase 6 of the [brand split design](docs/specs/2026-11-25-brand-split-design.md)).
+The cursors arrived in Impossible OS at commit `bc842e37a`; `cursors/COPYING` is upstream's notice, copied verbatim, and travels with every copy of the cursors. The [Linux Windows export](cursors/linux/windows/) converts those Xcursors to CUR and ANI. Its installer copies the notice and GNOME credit alongside the cursors.
 
 The agent kits (`.agents/`, `.claude/`, `.codex/`, `.conclave/`, `scripts/` and the `docs/` files listed in `.conclave/kits.json`) come from the operator's own Conclave-SDK and are not art.
 

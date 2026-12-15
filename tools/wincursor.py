@@ -20,19 +20,15 @@ def require(ok, message):
 
 def mask(image):
     # DIB AND rows are bottom up, high bit first, padded to whole DWORDs.
-    w, h = image.size
+    w = image.width
     stride = ((w + 31) // 32) * 4
-    bits = bytearray(stride * h)
-    for index, alpha in enumerate(image.getchannel('A').tobytes()):
-        if not alpha:
-            y, x = divmod(index, w)
-            bits[(h-1-y)*stride + x//8] |= 128 >> (x % 8)
-    return bytes(bits)
+    transparent = image.getchannel('A').point([255] + [0]*255, '1')
+    return transparent.tobytes('raw', '1', stride, -1)
 
 
-def bitmap(image):
+def bitmap(image, *, dib=False):
     w, h = image.size
-    if w >= 48:
+    if w >= 48 and not dib:
         output = io.BytesIO()
         image.save(output, format='PNG')
         return output.getvalue()
@@ -41,22 +37,28 @@ def bitmap(image):
     return header + pixels + mask(image)
 
 
+# LoadImageW can scale the 32 px DIB instead of using the large PNGs.
+# Keep both encodings at native resolution and verify they agree.
+DIRECTORY = (*SIZES, 48, 64, 96)
+
+
 def cur(images):
     require(len(images) == len(SIZES), 'expected all cursor sizes')
-    table = bytearray(struct.pack('<3H', 0, 2, len(images)))
+    table = bytearray(struct.pack('<3H', 0, 2, len(DIRECTORY)))
     chunks = bytearray()
-    for size, (x, y, image) in zip(SIZES, images, strict=True):
+    for i, size in enumerate(DIRECTORY):
+        x, y, image = images[SIZES.index(size)]
         require(image.size == (size, size) and image.mode == 'RGBA', 'invalid cursor bitmap')
         require(0 <= x < size and 0 <= y < size, 'invalid cursor hotspot')
-        payload = bitmap(image)
+        payload = bitmap(image, dib=i >= len(SIZES))
         table.extend(struct.pack('<4B2H2I', size, size, 0, 0, x, y, len(payload),
-                                 6 + 16*len(images) + len(chunks)))
+                                 6 + 16*len(DIRECTORY) + len(chunks)))
         chunks.extend(payload)
     return bytes(table + chunks)
 
 
-def read_bitmap(data, size):
-    if size >= 48:
+def read_bitmap(data, size, *, dib=False):
+    if size >= 48 and not dib:
         require(data.startswith(b'\x89PNG\r\n\x1a\n') and data.endswith(b'IEND\xaeB\x60\x82'), 'invalid cursor PNG')
         pos = 8
         while pos + 12 <= len(data):
@@ -76,7 +78,7 @@ def read_bitmap(data, size):
         except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
             raise ValueError('corrupt cursor PNG') from exc
     end = 40 + 4*size*size
-    require(len(data) == end + 4*size and struct.unpack_from('<IiiHH6I', data) ==
+    require(len(data) == end + 4*((size+31)//32)*size and struct.unpack_from('<IiiHH6I', data) ==
             (40, size, 2*size, 1, 32, 0, end-40, 0, 0, 0, 0), 'invalid cursor DIB')
     image = Image.frombytes('RGBA', (size, size), data[40:end], 'raw', 'BGRA', 0, -1)
     require(data[end:] == mask(image), 'invalid cursor AND mask')
@@ -84,15 +86,20 @@ def read_bitmap(data, size):
 
 
 def read_cur(data):
-    start = 6 + 16*len(SIZES)
-    require(len(data) >= start and struct.unpack_from('<3H', data) == (0, 2, len(SIZES)), 'invalid CUR header')
+    start = 6 + 16*len(DIRECTORY)
+    require(len(data) >= start and struct.unpack_from('<3H', data) == (0, 2, len(DIRECTORY)), 'invalid CUR header')
     images = []
-    for i, size in enumerate(SIZES):
+    for i, size in enumerate(DIRECTORY):
         w, h, colours, reserved, x, y, length, pos = struct.unpack_from('<4B2H2I', data, 6+16*i)
         require((w, h, colours, reserved) == (size, size, 0, 0) and x < w and y < h
                 and pos == start and pos + length <= len(data), 'invalid CUR directory')
         start += length
-        images.append(ImageFrame(x, y, read_bitmap(data[pos:start], size)))
+        fallback = i >= len(SIZES)
+        frame = ImageFrame(x, y, read_bitmap(data[pos:start], size, dib=fallback))
+        if fallback:
+            require(frame == images[SIZES.index(size)], 'inconsistent CUR fallback')
+        else:
+            images.append(frame)
     require(start == len(data), 'trailing CUR data')
     return images
 
@@ -191,14 +198,15 @@ ROLES = (
 )
 
 
-def scheme(theme, names):
+def scheme(theme, names, documents=()):
     """Register a selectable scheme without changing the active scheme."""
     folder = 'Cursors\\Impossible-' + theme
     paths = ','.join(f'%10%\\{folder}\\{name}' for name in names)
+    copies = [*names, *documents]
     lines = ['[Version]', 'Signature="$Windows NT$"', '', '[DefaultInstall]',
              'CopyFiles=CursorFiles', 'AddReg=CursorScheme', '', '[DestinationDirs]',
-             f'CursorFiles=10,"{folder}"', '', '[CursorFiles]', *names, '',
+             f'CursorFiles=10,"{folder}"', '', '[CursorFiles]', *copies, '',
              '[SourceDisksNames]', '1="Impossible cursors",,,', '', '[SourceDisksFiles]',
-             *(name + '=1' for name in names), '', '[CursorScheme]',
+             *(name + '=1' for name in copies), '', '[CursorScheme]',
              f'HKCU,"Control Panel\\Cursors\\Schemes","Impossible {theme}",0x00000000,"{paths}"', '']
     return '\r\n'.join(lines).encode('ascii')

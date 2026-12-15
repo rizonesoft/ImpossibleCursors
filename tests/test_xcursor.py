@@ -87,7 +87,7 @@ def test_cold_and_warm_publication(tmp_path):
         root = tmp_path / f'cold{index}'
         shutil.copytree(small, root, ignore=shutil.ignore_patterns('build', 'cursors'))
         base = root / 'cursors'
-        shutil.copytree(BASE, base, ignore=shutil.ignore_patterns('windows', 'xcursor'))
+        shutil.copytree(BASE, base, ignore=shutil.ignore_patterns('xcursor'))
         run(root, sys.executable, 'tools/pack.py', 'build')
         files = []
         for theme, fingerprint in APPROVED.items():

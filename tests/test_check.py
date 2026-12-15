@@ -59,7 +59,7 @@ def test_command():
 def test_simultaneous_failures_and_recovery(tmp_path):
     for folder in ('tools', 'parts', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
         shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
-    for file in ('LICENSE', 'defaults.json', 'palette.json'):
+    for file in ('CREDITS.md', 'LICENSE', 'defaults.json', 'palette.json'):
         shutil.copyfile(REPO / file, tmp_path / file)
     manifest = tmp_path / 'pack/manifest.json'
     data = json.loads(manifest.read_bytes())
@@ -260,7 +260,7 @@ def test_single_pin(monkeypatch, capsys):
 def test_external_palette(tmp_path):
     for folder in ('tools', 'parts', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
         shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
-    for file in ('LICENSE', 'defaults.json'):
+    for file in ('CREDITS.md', 'LICENSE', 'defaults.json'):
         shutil.copyfile(REPO / file, tmp_path / file)
     (tmp_path / 'palette.json').symlink_to(REPO / 'palette.json')
     code, _out, err = run_tree([sys.executable, 'tools/check.py'], cwd=tmp_path, timeout=90)

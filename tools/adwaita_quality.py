@@ -34,6 +34,16 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def attribution(root):
+    notice = (root / 'cursors/COPYING').read_bytes()
+    require(sha(notice) == NOTICE, 'cursors/COPYING')
+    credits = (root / 'CREDITS.md').read_text()
+    credit = [line for line in credits.splitlines(keepends=True) if line.startswith('| Adwaita cursor theme |')]
+    require(len(credit) == 1 and sha(credit[0].encode()) ==
+            '1d2482bbff951120cc51dd64eec2cb9f87fa0da0c32ca45212184c20cb5215c8', 'CREDITS.md: Adwaita attribution')
+    return notice
+
+
 def inventory(root):
     base = root / 'cursors'
     manifest = json.loads((root / 'pack/manifest.json').read_bytes())
@@ -45,11 +55,7 @@ def inventory(root):
     files = {p.name for p in base.iterdir() if p.name not in {'names.json', 'themes.json'}
              and not (p.is_dir() and not p.is_symlink() and p.name in registered)}
     require(files == names | {'COPYING'}, f'cursors: {sorted(files ^ (names | {"COPYING"}))}')
-    require(sha((base / 'COPYING').read_bytes()) == NOTICE, 'cursors/COPYING')
-    credits = (root / 'CREDITS.md').read_text()
-    credit = [line for line in credits.splitlines(keepends=True) if line.startswith('| Adwaita cursor theme |')]
-    require(len(credit) == 1 and sha(credit[0].encode()) ==
-            '1d2482bbff951120cc51dd64eec2cb9f87fa0da0c32ca45212184c20cb5215c8', 'CREDITS.md: Adwaita attribution')
+    attribution(root)
     entries = [a for a in manifest['assets'] if Path(a['source']).parent == Path('cursors')]
     require(sorted(a['name'] for a in entries) == sorted(names), 'Adwaita manifest inventory')
     digests = {}

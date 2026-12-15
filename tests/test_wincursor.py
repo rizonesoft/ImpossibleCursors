@@ -27,13 +27,22 @@ def test_cur():
         image.putpixel((n-1, n-1), (8, 99, 200, 255))
         images.append(win.ImageFrame(n//4, n//2, image))
     data = win.cur(images)
-    assert struct.unpack_from('<3H', data) == (0, 2, 5)
+    assert struct.unpack_from('<3H', data) == (0, 2, 8)
     for i, (n, frame) in enumerate(zip(SIZES, win.read_cur(data), strict=True)):
         w, h, _, _, x, y, length, pos = struct.unpack_from('<4B2H2I', data, 6 + 16*i)
         assert (w, h, x, y) == (n, n, n//4, n//2)
         assert frame == images[i]
         raw = data[pos:pos+length]
         if n >= 48:
+            fallback = struct.unpack_from('<4B2H2I', data, 6 + 16*(i+3))
+            assert fallback[:6] == (n, n, 0, 0, x, y)
+            length, pos = fallback[6:]
+            assert length == 40 + n*(4*n + 4*((n+31)//32))
+            assert data[pos+40:pos+40+n*n*4] == frame.image.tobytes('raw', 'BGRA', 0, -1)
+            damaged = bytearray(data)
+            damaged[pos+40] ^= 1
+            with pytest.raises(ValueError):
+                win.read_cur(damaged)
             with Image.open(io.BytesIO(raw)) as png:
                 assert png.format == 'PNG' and png.mode == 'RGBA' and png.tobytes() == images[i].image.tobytes()
         else:
@@ -96,11 +105,17 @@ def test_installer_and_aliases(built, theme):
     lines = (dest / 'install.inf').read_bytes().decode('ascii').splitlines()
     assert lines[:11] == ['[Version]', 'Signature="$Windows NT$"', '', '[DefaultInstall]', 'CopyFiles=CursorFiles',
                           'AddReg=CursorScheme', '', '[DestinationDirs]', f'CursorFiles=10,"{folder}"', '', '[CursorFiles]']
-    assert lines[11:28] == expected
+    copies = expected + (['COPYING', 'AUTHORS.txt'] if theme == 'linux' else [])
+    end = 11 + len(copies)
+    assert lines[11:end] == copies
+    if theme == 'linux':
+        installed = {name: (dest / name).read_bytes() for name in lines[11:end]}
+        assert installed['COPYING'] == (REPO / 'cursors/COPYING').read_bytes()
+        assert b'GNOME Project' in installed['AUTHORS.txt'] and b'adwaita-icon-theme' in installed['AUTHORS.txt']
     paths = ','.join(f'%10%\\{folder}\\{name}' for name in expected)
-    assert lines[28:33] == ['', '[SourceDisksNames]', '1="Impossible cursors",,,', '', '[SourceDisksFiles]']
-    assert lines[33:50] == [name + '=1' for name in expected]
-    assert lines[50:] == ['', '[CursorScheme]',
+    assert lines[end:end+5] == ['', '[SourceDisksNames]', '1="Impossible cursors",,,', '', '[SourceDisksFiles]']
+    assert lines[end+5:end+5+len(copies)] == [name + '=1' for name in copies]
+    assert lines[end+5+len(copies):] == ['', '[CursorScheme]',
                           f'HKCU,"Control Panel\\Cursors\\Schemes","Impossible {theme}",0x00000000,"{paths}"']
     for name, alias in zip(expected, aliases, strict=True):
         assert (dest / name).read_bytes() == (dest / (alias + Path(name).suffix)).read_bytes()
@@ -134,7 +149,8 @@ def test_installer_and_aliases(built, theme):
             assert actual.image.getchannel('A') == expected.getchannel('A')
 
 
-def test_windows_loader(built):
+@pytest.mark.parametrize('theme', ['mac', 'linux'])
+def test_windows_loader(built, theme):
     shell = shutil.which('pwsh.exe') or shutil.which('powershell.exe')
     if not shell:
         pytest.skip('Windows PowerShell unavailable')
@@ -147,20 +163,22 @@ def test_windows_loader(built):
             assert not code, err
         return "'" + name.strip().replace("'", "''") + "'"
 
-    folder = built / 'mac/windows'
-    names = (folder / 'install.inf').read_text().splitlines()[11:28]
+    folder = built / theme / 'windows'
+    names = (folder / 'install.inf').read_text().splitlines()[11:30 if theme == 'linux' else 28]
     sources = ','.join("'" + name + "'" for name in names)
+    probes = ['arrow', 'copy', 'no-drop'] if theme == 'linux' else ['arrow']
     script = (f"$ErrorActionPreference='Stop'; Add-Type -Path {native(REPO / 'tests/CursorProbe.cs')}; "
               f"[CursorProbe]::CheckSources({native(folder / 'install.inf')},@({sources})); "
               f"[CursorProbe]::Check({native(folder / 'arrow.cur')},$false); "
               f"[CursorProbe]::Check({native(folder / 'busy.ani')},$true); "
-              f"foreach ($n in 24,32,48,64,96) {{ [CursorProbe]::Check({native(folder / 'arrow.cur')},$false,$n) }}")
+              + '; '.join(f"foreach ($n in 24,32,48,64,96) {{ [CursorProbe]::Check({native(folder / (key + '.cur'))},$false,$n) }}"
+                          for key in probes))
     status, out, err = run_tree([shell, '-NoProfile', '-NonInteractive', '-Command', script])
     assert status == 0, err
-    assert [int(line.split()[0]) for line in out.splitlines()[2:]] == list(SIZES)
-    for name, line in zip(('arrow', 'wait', *['arrow']*5), out.splitlines(), strict=True):
+    assert [int(line.split()[0]) for line in out.splitlines()[2:]] == list(SIZES)*len(probes)
+    for name, line in zip(('arrow', 'wait', *(key for key in probes for _ in SIZES)), out.splitlines(), strict=True):
         size, x, y = map(int, line.split())
-        source = REPO / 'cursors/mac/xcursor' / name
+        source = REPO / ('cursors' if theme == 'linux' else 'cursors/mac/xcursor') / name
         first = next(i for i in xcursor.decode(source.read_bytes(), name) if i.nominal == size)
         assert (x, y) == (first.x, first.y)
     print('LoadCursorFromFileW and DrawIconEx passed', out.splitlines())
@@ -226,7 +244,7 @@ def test_straight_alpha(built):
             assert frame.image.tobytes() == image.convert('RGBA').tobytes()
 
 
-@pytest.mark.parametrize('offset', [2, 6, 10, 18, 86, 128 + 24*24*4])
+@pytest.mark.parametrize('offset', [2, 6, 10, 18, 86, 134, 176 + 24*24*4])
 def test_malformed_cur(offset):
     data = bytearray(win.cur([win.ImageFrame(1, 2, Image.new('RGBA', (size, size))) for size in SIZES]))
     data[offset] ^= 255
@@ -281,7 +299,7 @@ def test_warm_render_count(tmp_path, monkeypatch):
 
 
 def test_bad_windows_output(tmp_path, monkeypatch):
-    root = pack_inputs(tmp_path / 'brand')
+    root = example(tmp_path)
     monkeypatch.setattr(win, 'cur', lambda frames: b'broken')
     with pytest.raises(ValueError, match='CUR'):
         cursors.build(root, 'linux')
@@ -289,7 +307,7 @@ def test_bad_windows_output(tmp_path, monkeypatch):
 
 
 def test_empty_linux(tmp_path):
-    root = pack_inputs(tmp_path / 'brand')
+    root = example(tmp_path)
     (root / 'cursors/linux').mkdir()
     cursors.build(root, 'linux')
     assert (root / 'cursors/linux/windows/install.inf').is_file()
@@ -370,3 +388,81 @@ def test_matching_unowned_cursor(tmp_path):
         cursors.prepare(tmp_path, 'mac', {target: target.read_bytes()}, {})
     assert target.read_bytes() == b'personal copy'
     assert not (target.parent / 'outputs.json').exists()
+
+
+def test_linux_publication(tmp_path, monkeypatch):
+    import pack
+
+    root = example(tmp_path)
+    dest = root / 'cursors/linux/windows'
+    publish = cursors.publish_change
+
+    def fail(root, path, old, new):
+        if path.name == 'COPYING':
+            assert (dest / 'install.inf').is_file()
+            raise OSError('disk full')
+        publish(root, path, old, new)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(cursors, 'publish_change', fail)
+        with pytest.raises(OSError, match='disk full'):
+            cursors.build(root, 'linux')
+    with pytest.raises(ValueError, match='linux/windows'):
+        pack.pack(root)
+    command(root, '--theme', 'linux')
+    shipped = REPO / 'cursors/linux/windows'
+    assert {p.name: p.read_bytes() for p in dest.iterdir()} == {p.name: p.read_bytes() for p in shipped.iterdir()}
+    before = {p: p.stat() for p in dest.iterdir()}
+    assert command(root, '--theme', 'linux') == '0 cursor files written'
+    for path in ['cursors/COPYING', 'CREDITS.md']:
+        file = root / path
+        original = file.read_bytes()
+        file.write_text('substitute')
+        command(root, '--theme', 'linux', error=path)
+        file.write_bytes(original)
+    assert all(os.path.samestat(p.stat(), st) and p.stat().st_mtime_ns == st.st_mtime_ns for p, st in before.items())
+
+
+def test_linux_archive(tmp_path, monkeypatch):
+    import release
+    from gitfixtures import git
+
+    import pack
+
+    root = pack_inputs(tmp_path / 'pack')
+    dest = root / 'cursors/linux/windows'
+    pack.pack(root, build=True)
+    record = dest / 'outputs.json'
+    for name in ['COPYING', 'arrow.cur', 'outputs.json', 'AUTHORS.txt']:
+        path = dest / name
+        original = path.read_bytes()
+        path.unlink()
+        with pytest.raises(ValueError, match='linux/windows'):
+            pack.pack(root)
+        path.write_bytes(original)
+        state = json.loads(record.read_bytes())
+        if path == record:
+            state['pending'] = True
+        else:
+            path.write_bytes(b'wrong')
+            state['files']['windows/' + name] = [cursors.digest(b'wrong')]
+        record.write_text(json.dumps(state, indent=2, sort_keys=True) + '\n')
+        with pytest.raises(ValueError, match='linux/windows'):
+            pack.pack(root)
+        path.write_bytes(original)
+        record.write_bytes((REPO / 'cursors/linux/windows/outputs.json').read_bytes())
+    pack.pack(root)
+    dest.rename(tmp_path / 'removed')
+    with pytest.raises(ValueError, match='linux/windows'):
+        pack.pack(root)
+    git(root, 'init', '-b', 'main')
+    git(root, 'add', '.')
+    git(root, 'commit', '-m', 'missing export')
+    monkeypatch.setattr(release, 'ROOT', root)
+    with pytest.raises(ValueError, match='linux/windows'):
+        release.verify_archive('HEAD', 'HEAD')
+
+
+def test_pre_linux_archive():
+    import release
+    release.verify_archive('2da3ad0781ead81e9d8f55c1e32177a602903637', 'HEAD')

@@ -1,0 +1,5 @@
+Adwaita cursors by the GNOME Project
+https://gitlab.gnome.org/GNOME/adwaita-icon-theme
+LGPL-3.0 or CC BY-SA 3.0 US. See COPYING.
+Impossible Brand adjusted the vertical hotspots of copy and no-drop
+and converted the theme to Windows cursor formats.

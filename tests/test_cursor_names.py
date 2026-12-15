@@ -110,7 +110,7 @@ def test_production_check_refuses_relabelled_diagonals(tmp_path):
 
     for folder in ('tools', 'parts', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
         shutil.copytree(ROOT / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
-    for file in ('LICENSE', 'defaults.json', 'palette.json'):
+    for file in ('CREDITS.md', 'LICENSE', 'defaults.json', 'palette.json'):
         shutil.copyfile(ROOT / file, tmp_path / file)
     path = tmp_path / 'cursors/names.json'
     names = pack.read(path)
@@ -174,7 +174,7 @@ def test_adwaita_with_fourth_theme(tmp_path):
     shutil.copytree(ROOT / 'pack', tmp_path / 'pack')
     shutil.copy(ROOT / 'CREDITS.md', tmp_path)
     (base / 'extra').mkdir()
-    (base / 'linux/windows').mkdir(parents=True)
+    assert (base / 'linux/windows').is_dir()
     path = base / 'themes.json'
     registry = pack.read(path)
     registry['themes'].append(pack.cursor_entry('extra'))

@@ -229,7 +229,7 @@ def theme_drawings(root, theme, names, spec, *, historical=False):
 
 
 def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, before_categories=False, status=None,
-            before_themes=False, archive_aliases=None):
+            before_themes=False, archive_aliases=None, verify_windows=False):
     # Match git archive release verification before following any input path.
     for folder in pack_inputs.DIRECTORIES:
         for path in (root / folder, *(root / folder).rglob('*')):
@@ -248,6 +248,9 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
         assets.extend(inventory(root, spec['sizes'], errors, before_categories=before_categories, status=status))
     defaults = read(root / 'defaults.json')
     names, registered = cursor_catalogue(root, before_themes=before_themes, archive_aliases=archive_aliases)
+    if verify_windows:
+        from cursors import verify_linux
+        verify_linux(root, names, registered)
     catalogue = read(root / 'design/wallpapers.json')
     pairs = catalogue['pairs']
     if set(catalogue['status']) != set(pairs):
@@ -326,22 +329,22 @@ def publish(path, data):
         raise OSError(f'{path}: write verification failed')
 
 
-def pack(root, build=False, *, subset=False, snapshot=None, before_categories=False, before_themes=False, archive_aliases=None):
-    if build and (before_themes or archive_aliases is not None):
+def pack(root, build=False, *, subset=False, snapshot=None, before_categories=False, before_themes=False, archive_aliases=None, before_linux=False):
+    if build and (before_linux or before_themes or archive_aliases is not None):
         raise ValueError('historical themes are for archive verification only')
     if build:
         from render import render_lock
         with render_lock(root):
-            return _pack(root, build, subset, snapshot, before_categories, before_themes, archive_aliases)
-    return _pack(root, build, subset, snapshot, before_categories, before_themes, archive_aliases)
+            return _pack(root, build, subset, snapshot, before_categories, before_themes, archive_aliases, before_linux)
+    return _pack(root, build, subset, snapshot, before_categories, before_themes, archive_aliases, before_linux)
 
 
-def _pack(root, build, subset, snapshot, before_categories, before_themes, archive_aliases):
+def _pack(root, build, subset, snapshot, before_categories, before_themes, archive_aliases, before_linux):
     errors = []
     try:
         files = outputs(root, FrameCache(root, publish) if build else None, subset=subset,
                         errors=None if build else errors, snapshot=snapshot, before_categories=before_categories,
-                        before_themes=before_themes, archive_aliases=archive_aliases)
+                        before_themes=before_themes, archive_aliases=archive_aliases, verify_windows=not before_linux)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
         if errors:
             raise ValueError('\n'.join([*errors, str(exc)])) from exc

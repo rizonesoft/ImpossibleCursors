@@ -20,7 +20,9 @@ Rerun the command after editing the sources. The preview records resolved inputs
 
 ## How do I build Windows cursors?
 
-Run `python3 tools/cursors.py build` for all registered themes or add `--theme mac`, `--theme windows-11` or `--theme linux` for one. After changing source art, run `python3 tools/pack.py build` to refresh the OS manifest. That manifest continues to import only Xcursors. The Windows folders are separate exports. Ship the Linux theme with `cursors/COPYING`.
+Run `python3 tools/cursors.py build` for all registered themes or add `--theme mac`, `--theme windows-11` or `--theme linux` for one. After changing source art, run `python3 tools/pack.py build` to refresh the OS manifest. That manifest continues to import only Xcursors. The Windows folders are separate exports. Distribute [the Linux export](../cursors/linux/windows/) as a complete folder. Its installer copies COPYING and AUTHORS.txt beside the 17 role files. The Linux build checks the original 59 files, notice and GNOME credit before publication. Run `python3 tools/pack.py check` to compare the shipped folder and completed inventory with a fresh conversion. Move personal files outside this folder before packaging.
+
+At 48, 64 and 96 px the files carry both PNG and bitmap entries with identical pixels and click positions. Windows can scale the 32 px bitmap when larger sizes have only PNG entries. On the Linux copy cursor that would shift the click two pixels down at 96 px.
 
 Each `cursors/<theme>/windows/` folder contains the 59 aliases plus Windows role names and `install.inf`. The INF registers a selectable scheme with its own destination under Windows Cursors. Building a theme never installs it or selects it. The pen uses the crosshair, alternate selection and location use the arrow, and person selection uses the hand. Busy uses wait, working uses progress. Each step has 24, 32, 48, 64 and 96 px images. Animated rates round the elapsed time to 60 Hz with a minimum of one tick per step.
 

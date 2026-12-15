@@ -2,7 +2,7 @@
 # Alias map reviewed at 7fb01f6, independent of the editable catalogue.
 CURSOR_ALIASES = '790557d45e979b3b67bd310dd89e44e03b70a6f0fb7dab05fa0bd2eac1f50f05'
 DIRECTORIES = ('icons', 'identity', 'contract', 'pack', 'cursors', 'wallpapers', 'design')
-FILES = ('defaults.json', 'LICENSE', 'palette.json')
+FILES = ('CREDITS.md', 'defaults.json', 'LICENSE', 'palette.json')
 INPUTS = DIRECTORIES + FILES
 
 

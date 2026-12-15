@@ -7,6 +7,7 @@ import secrets
 import subprocess
 from pathlib import Path
 
+import adwaita_quality
 import render
 import wincursor
 import xcursor
@@ -22,7 +23,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def windows_files(theme, sources, straight):
+def windows_files(theme, sources, straight, documents=()):
     files, cache, suffixes = {}, {}, {}
     for stem, alias in [*((name, name) for name in sources), *wincursor.ROLES]:
         data = sources[alias]
@@ -38,13 +39,13 @@ def windows_files(theme, sources, straight):
         suffixes[alias] = extension
         files[stem + extension] = payload
     names = [stem + suffixes[alias] for stem, alias in wincursor.ROLES]
-    files['install.inf'] = wincursor.scheme(theme, names)
+    files['install.inf'] = wincursor.scheme(theme, names, documents)
     return files
 
 
 def exports(root, theme, entry, names, spec):
     base = root / 'cursors' / theme
-    files, straight = {}, {}
+    files, straight, documents = {}, {}, {}
     if entry['source'] == 'hand-authored':
         drawings = pack.theme_drawings(root, theme, names, spec)
         pixels = {key: [] for key in drawings}
@@ -57,10 +58,22 @@ def exports(root, theme, entry, names, spec):
             raise ValueError(f'{folder}: unexpected Xcursor entry')
         files.update({folder / name: data for name, data in sources.items()})
     else:
+        documents['COPYING'] = adwaita_quality.attribution(root)
+        documents['AUTHORS.txt'] = (
+            b'Adwaita cursors by the GNOME Project\r\n'
+            b'https://gitlab.gnome.org/GNOME/adwaita-icon-theme\r\n'
+            b'LGPL-3.0 or CC BY-SA 3.0 US. See COPYING.\r\n'
+            b'Impossible Brand adjusted the vertical hotspots of copy and no-drop\r\n'
+            b'and converted the theme to Windows cursor formats.\r\n')
         sources = {name: (root / 'cursors' / name).read_bytes() for name in names}
     for name, data in sources.items():
         xcursor.validate_os(data, name)
-    for name, data in windows_files(theme, sources, straight).items():
+    if documents:
+        mapping = {name: digest(data) for name, data in sources.items()}
+        if digest(json.dumps(mapping, sort_keys=True).encode()) != adwaita_quality.FILES:
+            raise ValueError('cursors: approved Adwaita mapping changed')
+    windows = windows_files(theme, sources, straight, documents)
+    for name, data in (windows | documents).items():
         files[base / 'windows' / name] = data
     return files
 
@@ -77,6 +90,19 @@ def read_file(path):
 
 def inventory(theme, hashes, pending=False):
     return (json.dumps({'theme': theme, 'files': hashes, 'pending': pending}, indent=2, sort_keys=True) + '\n').encode()
+
+
+def verify_linux(root, names, registry):
+    files = exports(root, 'linux', registry['linux'], names, None)
+    base = root / 'cursors/linux'
+    hashes = {path.relative_to(base).as_posix(): [digest(data)] for path, data in files.items()}
+    files[base / 'windows/outputs.json'] = inventory('linux', hashes)
+    for path, data in files.items():
+        if read_file(path) != data:
+            raise ValueError(f'{path}: missing or stale, run python3 tools/cursors.py build --theme linux')
+    for path in (base / 'windows').iterdir():
+        if path not in files:
+            raise ValueError(f'{path}: unexpected Linux export')
 
 
 def prepare(root, theme, files, approved):
@@ -141,7 +167,7 @@ def build(root, theme=None):
             base = root / folder
             if base.is_symlink() or any(p.is_symlink() for p in base.rglob('*')):
                 raise ValueError(f'{base}: linked path')
-        for name in ('palette.json', 'LICENSE', 'build/contract.lock'):
+        for name in ('palette.json', 'LICENSE', 'CREDITS.md', 'build/contract.lock'):
             render.checked(root / name, root)
         names, registry = pack.cursor_catalogue(root)
         if len({key.casefold() for key in registry}) != len(registry):
