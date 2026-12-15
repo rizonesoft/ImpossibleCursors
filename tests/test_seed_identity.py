@@ -300,5 +300,29 @@ def test_system_catalogue(tmp_path, problem):
     guide.write_text(broken)
     with pytest.raises(ValueError, match={'unknown': 'missing.svg', 'continuation': 'unknown', 'detached': 'ghost.svg'}.get(problem, 'computer')):
         promote.check_system_catalogue(tmp_path, sources)
-    guide.write_text(original.replace(row, row + '\n' + note))
+    guide.write_text(original)
     promote.check_system_catalogue(tmp_path, sources)
+
+
+@pytest.mark.parametrize('case', ['before', 'separator', 'false_pass', 'invented'])
+def test_catalogue_boundaries(tmp_path, case):
+    import promote
+
+    guide = tmp_path / 'docs/icons.md'
+    guide.parent.mkdir()
+    text = (REPO / 'docs/icons.md').read_text()
+    header = '| Icon | File | Used for |\n'
+    ghost = '| Ghost | ghost.svg | unused |\n'
+    if case == 'before':
+        text = text.replace(header, ghost + header)
+    elif case == 'separator':
+        text = text.replace(header + '| --- | --- | --- |\n', header + ghost)
+    else:
+        key = 'registry_editor' if case == 'false_pass' else 'computer'
+        row = next(line for line in text.splitlines() if f'`{key}.svg`' in line)
+        count = 13 if case == 'false_pass' else 99
+        text = text.replace(row, row + f'\n| + | {key} | Score {count}/{count} in 1 round, attempt 1 |')
+    guide.write_text(text)
+    with pytest.raises(ValueError, match='ghost.svg|registry_editor|computer'):
+        promote.check_system_catalogue(tmp_path, {p.name for p in (REPO / 'icons/src').glob('*.svg')
+                                                 if p.name.count('.') == 1})

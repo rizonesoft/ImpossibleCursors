@@ -8,7 +8,7 @@ import gallery
 import pytest
 import render
 import score
-from gitfixtures import REPO
+from gitfixtures import REPO, git
 from test_validate import SPEC
 
 
@@ -449,7 +449,12 @@ def test_system_reviews():
     import promote
 
     guide = (REPO / 'docs/icons.md').read_text().splitlines()
-    paths = json.loads((REPO / 'design/system-icons.json').read_bytes())['files']
+    baseline = 'a3d4b88832128ceeed49244a602f9a8b6a078079'
+    paths = json.loads(approved.committed(baseline, 'design/system-icons.json'))['files']
+    live = json.loads((REPO / 'design/system-icons.json').read_bytes())['files']
+    assert all(live.count(path) == 1 for path in paths)
+    assert not git(REPO, 'diff', '--name-only', baseline, '--', *paths)
+    assert all((REPO / path).is_file() for path in paths)
     keys = sorted(Path(path).stem for path in paths if path.count('.') == 1)
     assert len(keys) == 88
     cards = approved.cards((REPO / 'site/icons.html').read_text())
@@ -472,17 +477,63 @@ def test_system_reviews():
         approved.check_card(cards, key, judged, failed)
 
 
-def test_system_rerun(monkeypatch):
-    import approved
+def test_system_rerun(tmp_path, monkeypatch):
+    from test_brand_hooks import make_repo
 
-    def unavailable(*args, **kwargs):
-        raise ValueError('converter timed out')
+    root = make_repo(tmp_path, REPO)
+    for module in (gallery, gallery.engine, render):
+        monkeypatch.setattr(module, 'ROOT', root)
+    key = 'camera'
+    score.run(key)
+    gallery.sheet.run(key)
+    evidence = [root / 'build/icons' / f'{key}.{suffix}' for suffix in ('score.json', 'sheet.png')]
+    evidence.extend([root / 'site/icons.html', root / f'icons/approved/{key}.json'])
+    before = {path: path.read_bytes() for path in evidence}
+    assert all(before.values())
+
+    def fail_first_system(operation):
+        def rerun(subject, *args, **kwargs):
+            if subject == key:
+                raise ValueError('converter timed out')
+            return operation(subject, *args, **kwargs)
+        return rerun
+
+    for module, name in ((gallery.sheet, 'layout'), (score, 'compute')):
+        with monkeypatch.context() as patch:
+            patch.setattr(module, name, fail_first_system(getattr(module, name)))
+            with pytest.raises(ValueError, match='converter timed out'):
+                gallery.verify(SPEC, {})
+        assert all(path.read_bytes() == data for path, data in before.items())
+
+
+@pytest.mark.parametrize('key', ['registry_editor', 'file_font'])
+def test_clear_system_failures(key):
+    import promote
+    import reject
+
+    guide = (REPO / 'docs/icons.md').read_bytes()
+    source = Path('icons/src') / (key + '.svg')
+    rejected = reject.guide_row(guide, key, source, ['Revise the drawing'])
+    result = {'score': {'points': dict.fromkeys(gallery.polish.POINTS)}, 'round': 1, 'attempt': 2}
+    promoted = promote.catalogue(rejected, key, source, result)
+    for data in (rejected, promoted):
+        row = next(line for line in data.decode().splitlines() if f'| `{source.name}` |' in line)
+        assert 'failed:' not in row and 'contrast fails' not in row
+
+
+def test_first_system_sheet(monkeypatch):
+    import icon_engine
+    from PIL import Image
 
     key = 'computer'
-    report = next(approved.reports(SPEC, [key]))[1]
-    monkeypatch.setattr(gallery.sheet, 'layout', unavailable)
-    with pytest.raises(ValueError, match='converter timed out'):
-        gallery.approved_review(key, report, SPEC, {})
-    monkeypatch.setattr(score, 'batch', unavailable)
-    with pytest.raises(ValueError, match='converter timed out'):
-        list(approved.reports(SPEC, [key]))
+    read = gallery.reconcile.read
+    expected = json.loads(read(REPO, 'icons/approved/computer.json'))
+    def first(root, path):
+        return None if str(path) == 'icons/approved/computer.json' else read(root, path)
+    monkeypatch.setattr(gallery.reconcile, 'read', first)
+    def verify(path, previous, data):
+        import io
+        with Image.open(io.BytesIO(data)) as image:
+            assert render.digest(image.convert('RGB').tobytes()) == expected['sheet_pixels']
+    monkeypatch.setattr(icon_engine, 'publish', verify)
+    gallery.sheet.run(key)

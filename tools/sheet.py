@@ -6,6 +6,7 @@ from pathlib import Path
 
 import icon_engine as engine
 import icon_quality
+import os_probe
 import pack_inputs
 import palette
 import render
@@ -219,10 +220,15 @@ def run(key):
         with contract.pinned(root) as (spec, _pin):
             previous = reconcile.read(root, target)
             state = engine.ownership(root).get(key, {}).get('status')
-            paired = (state == 'hand-authored' and key.startswith('app_')) or (
-                state in ('hand-authored', 'generated') and not key.startswith('app_')
-                and reconcile.read(root, f'icons/approved/{key}.json') is not None
-            )
+            paired = state == 'hand-authored' and key.startswith('app_')
+            if state in ('hand-authored', 'generated') and not key.startswith('app_'):
+                manifest = reconcile.read(root, 'design/system-icons.json')
+                if manifest is not None:
+                    try:
+                        approved = os_probe.design_manifest('system-icons', manifest)['files']
+                    except os_probe.NotMet as error:
+                        raise ValueError(str(error)) from error
+                    paired = f'icons/src/{key}.svg' in approved
             inputs = sources(root, key, spec)
             data, closest = compute(key, spec, inputs, paired_root=root if paired else None)
             current = sources(root, key, spec)

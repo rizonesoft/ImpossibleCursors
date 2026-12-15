@@ -73,6 +73,11 @@ def catalogue_rows(lines, key, app):
     end = next((i for i in range(start, len(lines)) if lines[i].startswith(('## ', '# '))), len(lines))
     tables = [i for i in range(start, end) if lines[i].rstrip() in headers]
     require(len(tables) == 1, f'{GUIDE}: expected one catalogue table for {key}')
+    if not app:
+        for line in lines[start:tables[0]]:
+            require(not line.lstrip().startswith('|'), f'{GUIDE}: unexpected row before header {line.strip()}')
+        separator = lines[tables[0] + 1].strip() if tables[0] + 1 < end else ''
+        require(separator == '| --- | --- | --- |', f'{GUIDE}: invalid system separator {separator}')
     extended = app and lines[tables[0]].rstrip() == headers[0]
     for i in range(tables[0] + 2, end):
         if not lines[i].startswith('|'):
@@ -91,10 +96,10 @@ def check_system_catalogue(root, sources):
     for i, fields, _ in catalogue_rows(lines, 'system icons', False):
         label, name, use = (field.strip() for field in fields[1:4])
         if label == '+':
-            note = re.fullmatch(r'Score ([1-9][0-9]*)/\1 in ([1-9]) (rounds?), attempt [1-9][0-9]*', use)
-            require(name == previous and note and int(note[1]) >= len(polish.POINTS)
-                    and int(note[2]) <= polish.CAP and note[3] == ('round' if note[2] == '1' else 'rounds'),
-                    f'{GUIDE}: invalid continuation for {name}')
+            require(name == previous, f'{GUIDE}: invalid continuation for {name}')
+            history = polish.history(name, reconcile.read(root, f'icons/polish/{name}.json'))
+            require(history and not history[-1]['failed'] and use == score_note(history[-1]),
+                    f'{GUIDE}: incorrect promotion score for {name}')
             previous = None
             continue
         if name.startswith('`') and name.endswith('`'):
@@ -102,7 +107,7 @@ def check_system_catalogue(root, sources):
         require(label and use, f'{GUIDE}: missing name or use for {name} at {i + 1}')
         require(name in missing, f'{GUIDE}: duplicate or unknown system icon {name} at {i + 1}')
         missing.remove(name)
-        previous = name.removesuffix('.svg')
+        previous = None if '[failed:' in use or 'contrast fails' in use else name.removesuffix('.svg')
     if missing:
         raise ValueError(f'{GUIDE}: missing system icon rows: {", ".join(sorted(missing))}')
     if sources:
@@ -139,8 +144,9 @@ def catalogue_position(lines, key, source):
 def clear_verdict(lines, key, source):
     """Retire the previous score and its failure annotations at a status change."""
     i = catalogue_position(lines, key, source)
-    if source.parent.name == 'apps':
-        lines[i - 1] = re.sub(r' \[failed: [a-z0-9_,]+\](?= *\|$)', '', lines[i - 1])
+    lines[i - 1] = re.sub(r' \[failed: [a-z0-9_,]+\](?= *\|$)', '', lines[i - 1])
+    if source.parent.name == 'src':
+        lines[i - 1] = re.sub(r' Light contrast fails at [0-9]+(?: and [0-9]+)* px(?= *\|$)', '', lines[i - 1])
     while i < len(lines) and lines[i].startswith(f'| + | {key} |'):
         if lines[i].startswith(f'| + | {key} | Score ') or (
                 source.parent.name == 'apps' and re.fullmatch(r'\| \| \| \[failed: [a-z0-9_,]+\] \|', lines[i].split(key + ' ', 1)[1].strip())):
@@ -150,15 +156,19 @@ def clear_verdict(lines, key, source):
     return i
 
 
+def score_note(result):
+    count = len(result['score']['points'])
+    unit = 'round' if result['round'] == 1 else 'rounds'
+    return f'Score {count}/{count} in {result["round"]} {unit}, attempt {result["attempt"]}'
+
+
 def catalogue(guide, key, source, result):
     polish.annotated(guide, key, filename=source.name)
     before, rows, index, tail = part_new.draft_rows(guide)
     del rows[index[key, False]]
     lines = (before + part_new.HEADER + ''.join(rows) + tail).splitlines(keepends=True)
     i = clear_verdict(lines, key, source)
-    count = len(result['score']['points'])
-    unit = 'round' if result['round'] == 1 else 'rounds'
-    note = f'| + | {key} | Score {count}/{count} in {result["round"]} {unit}, attempt {result["attempt"]} |\n'
+    note = f'| + | {key} | {score_note(result)} |\n'
     if lines[i - 1].count('|') == 6:
         note = note.rstrip() + ' | |\n'
     require(len(note.rstrip()) <= 120, 'score row too long')
