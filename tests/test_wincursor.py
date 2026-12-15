@@ -713,14 +713,13 @@ def test_failed_visual_archive(tmp_path, monkeypatch):
     decision = ('## Approved cursor exception for arrow\n\n```cursor-approval\n'
                 f'Rule=outline\nRevision={good}\nImpact=soft tail at 24 px\n'
                 'Decision=Owner approved retaining the tail\n```')
-    path.write_text(path.read_text().replace('| arrow | Fail |', '| arrow | Owner-approved exception |')
-                    + '\n\n' + decision + '\n')
+    path.write_text(decision + '\n\n' + path.read_text().replace('| arrow | Fail |', '| arrow | Owner-approved exception |'))
     git(repo, 'add', record)
     absent = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', good, '-m', 'no decision').strip()
     with pytest.raises(ValueError, match='section'):
         release.verify_archive(absent, absent)
     (repo / section).parent.mkdir(parents=True)
-    (repo / section).write_text(git(repo, 'show', f'{good}:{section}') + '\n\n' + decision + '\n')
+    (repo / section).write_text(decision + '\n\n' + git(repo, 'show', f'{good}:{section}'))
     git(repo, 'add', section)
     accepted = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', absent, '-m', 'decision').strip()
     release.verify_archive(accepted, accepted)

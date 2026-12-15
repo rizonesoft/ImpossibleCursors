@@ -127,20 +127,21 @@ def verify_record(theme, evidence, record, *, section=""):
         parser = MarkdownIt('commonmark').enable('table')
         tokens = parser.parse(record)
 
-        def decisions(document, drawing):
-            heading = f'Approved cursor exception for {drawing}'
-            blocks = []
-            for index, token in enumerate(document):
-                if token.type != 'heading_open' or token.level or token.tag != 'h2':
-                    continue
-                if document[index + 1].content != heading:
-                    continue
-                block = document[index + 3] if index + 3 < len(document) else None
-                require(block and block.type == 'fence' and block.level == 0 and block.info == 'cursor-approval',
-                        f'invalid exception block for {drawing}')
-                blocks.append(block.content)
-            return blocks
+        def decisions(document):
+            # Only the initial contiguous records are authoritative. Review prose can
+            # contain examples, quoted proposals and HTML enclosing Markdown.
+            prefix = '## Approved cursor exception for '
+            result = {}
+            while document.startswith(prefix):
+                entry, end, document = document.partition('\n```\n')
+                name, start, fields = entry[len(prefix):].partition('\n\n```cursor-approval\n')
+                require(end and start and name in names and name not in result,
+                        'invalid or duplicate section exception')
+                result[name] = fields
+                document = document.lstrip('\n')
+            return result
 
+        approved = decisions(record)
         exceptions = {}
         for token in tokens:
             if token.type == 'table_open':
@@ -156,12 +157,11 @@ def verify_record(theme, evidence, record, *, section=""):
                     if theme == 'windows-11' and cells[0] in ('wait', 'progress'):
                         require('23 to 00' in cells[2], f'missing visual seam result for {cells[0]}')
                     if cells[1] == 'Owner-approved exception':
-                        notes = decisions(tokens, cells[0])
-                        match = len(notes) == 1 and re.fullmatch(
-                            r'Rule=(\S.*)\nRevision=([0-9a-f]{40})\nImpact=(\S.*)\nDecision=Owner approved (\S.*)\n',
-                            notes[0])
+                        note = approved.get(cells[0], "")
+                        match = re.fullmatch(
+                            r'Rule=(\S.*)\nRevision=([0-9a-f]{40})\nImpact=(\S.*)\nDecision=Owner approved (\S.*)', note)
                         require(match, f'missing or incomplete owner exception for {cells[0]}')
-                        require(decisions(parser.parse(section), cells[0]) == notes,
+                        require(decisions(section) == approved,
                                 f'missing or conflicting section decision for {cells[0]}')
                         exceptions[cells[0]] = match[2]
                     reviewed.append(cells[0])
@@ -169,6 +169,7 @@ def verify_record(theme, evidence, record, *, section=""):
                     verdict_table = True
                 cells = None
         require(sorted(reviewed) == sorted(names), f'missing or duplicate {label} visual results')
+        require(approved.keys() == exceptions.keys(), "unused exception record")
         return exceptions
 
 

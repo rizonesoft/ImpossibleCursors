@@ -248,8 +248,10 @@ def test_exception_verdict():
     decision = ('Rule=outline / Revision=66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1 / '
                 'Impact=soft tail at 24 px / Decision=Owner approved retaining the tail')
     section = approval_block('arrow', decision)
-    accepted += '\n\n' + section
-    for missing in ('', '<!-- ' + section + ' -->', section.replace('soft tail', 'sharp tail')):
+    accepted = section + '\n' + accepted
+    for missing in ('', 'Rejected proposal\n\n' + section, section + '\n' + section,
+                    '<details><summary>Rejected</summary>\n\n' + section + '\n</details>',
+                    '<!-- ' + section + ' -->', section.replace('soft tail', 'sharp tail')):
         with pytest.raises(ValueError, match='section'):
             cursor_quality.verify_record('windows-11', evidence, accepted, section=missing)
     cursor_quality.verify_record('windows-11', evidence, accepted, section=section)
@@ -278,7 +280,7 @@ def test_decision_context(wrapper):
     block = approval_block('arrow', note.split('. ', 1)[1])
     proposal = '\n'.join(wrapper + line for line in block.splitlines()) if wrapper else note
     with pytest.raises(ValueError, match='exception|section'):
-        cursor_quality.verify_record('windows-11', evidence, report + '\n\n' + block, section=proposal)
+        cursor_quality.verify_record('windows-11', evidence, block + '\n' + report, section=proposal)
 
 
 def test_mac_decision(tmp_path):
@@ -290,7 +292,7 @@ def test_mac_decision(tmp_path):
     note = ('Exception for alias. Rule=outline / Revision=66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1 / '
             'Impact=soft tail at 24 px / Decision=Owner approved retaining the tail')
     note = approval_block('alias', note.split('. ', 1)[1])
-    (directory / 'mac.md').write_text(report + '\n\n' + note)
+    (directory / 'mac.md').write_text(note + '\n' + report)
     review = tmp_path / 'docs/reviews/05-cursors/D05-T01-s7.md'
     review.parent.mkdir(parents=True)
     review.write_text(note)
