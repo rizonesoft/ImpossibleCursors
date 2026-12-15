@@ -282,7 +282,7 @@ def test_limits(brand, content, reason):
 
 @pytest.mark.parametrize('name,repository', [
     ('Fonts', 'Fonts'), ('Fonts', 'ImpossibleFonts'), ('FontManager', 'FontManager'),
-    ('OldCheckout', 'IMPOSSIBLEFONTS'),
+    ('OldCheckout', 'Fonts'), ('OldCheckout', 'IMPOSSIBLEFONTS'), ('OldCheckout', 'FontManager'),
     ('Fonts', 'FontsArchive'), ('FontManager', 'OldManager'),
 ])
 def test_retired_programs(brand, name, repository):
