@@ -330,27 +330,37 @@ def test_cycle_diagnostics_are_local():
     assert len(set(cycles)) == 100
 
 
-@pytest.mark.parametrize('omission,diagnostic', [
-    ('asset', 'missing: cursor mac/wait'),
-    ('theme', 'missing: cursor theme mac'),
-    ('file', 'cursors/mac/xcursor/wait: missing or stale, run python3 tools/pack.py build'),
-])
-def test_cursor_coverage(tmp_path, capsys, omission, diagnostic):
+@pytest.mark.parametrize('omission', ['asset', 'theme', 'file', 'combined'])
+def test_cursor_coverage(tmp_path, capsys, omission):
     import check
 
     copy_pack(tmp_path)
     manifest = tmp_path / 'pack/manifest.json'
-    wait = tmp_path / 'cursors/mac/xcursor/wait'
     data = json.loads(manifest.read_bytes())
     assert data['defaults'] == json.loads((tmp_path / 'defaults.json').read_bytes())
+    registry = json.loads((tmp_path / 'cursors/themes.json').read_bytes())
+    other = next(row for row in registry['themes'] if row['source'] == 'hand-authored'
+                 and row['name'] != data['defaults']['cursor_theme'])
+    theme = other['name']
+    wait = tmp_path / other['folder'] / 'wait'
+    diagnostic = {
+        'asset': f'missing: cursor {theme}/wait',
+        'theme': f'missing: cursor theme {theme}',
+        'combined': f'missing: cursor theme {theme}',
+        'file': f'{wait.relative_to(tmp_path)}: missing or stale, run python3 tools/pack.py build',
+    }[omission]
     if omission == 'file':
         wait.unlink()
     else:
-        if omission == 'theme':
-            data['themes'] = [row for row in data['themes'] if row['name'] != 'mac']
+        if omission in ('theme', 'combined'):
+            data['themes'] = [row for row in data['themes'] if row['name'] != theme]
         data['assets'] = [a for a in data['assets'] if not (
-            a.get('theme') == 'mac' and (omission == 'theme' or a['name'] == 'wait'))]
+            a.get('theme') == theme and (omission in ('theme', 'combined') or a['name'] == 'wait'))]
         manifest.write_text(json.dumps(data, sort_keys=True, indent=2) + '\n')
+
+    aliases = tmp_path / 'cursors/names.json'
+    if omission == 'combined':
+        aliases.write_bytes(aliases.read_bytes() + b' ')
 
     def snapshot():
         return {path: (path.stat().st_ino, path.stat().st_mtime_ns, hashlib.sha256(path.read_bytes()).digest())
@@ -358,8 +368,13 @@ def test_cursor_coverage(tmp_path, capsys, omission, diagnostic):
 
     before = snapshot()
     assert check.main(tmp_path) == 1
-    assert capsys.readouterr().err.splitlines().count(diagnostic) == 1
+    diagnostics = capsys.readouterr().err.splitlines()
+    assert diagnostics.count(diagnostic) == 1
+    if omission == 'combined':
+        assert 'cursors: cursors/names.json: cursor alias map changed' in diagnostics
     assert snapshot() == before
+    if omission == 'combined':
+        shutil.copyfile(REPO / 'cursors/names.json', aliases)
     path = wait if omission == 'file' else manifest
     shutil.copyfile(REPO / path.relative_to(tmp_path), path)
     assert check.main(tmp_path) == 0, capsys.readouterr()

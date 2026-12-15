@@ -16,10 +16,10 @@ small = pack_fixture
 MANIFEST = 'pack/manifest.json'
 
 
-def archive(root, dest):
+def archive(root, dest, *extra):
     tree = git(root, 'write-tree').strip()
     data = run(root, 'git', 'archive', tree, MANIFEST, 'pack/identity.json', 'icons', 'identity', 'contract',
-               'defaults.json', 'design/apps.json', 'design/system-icons.json')
+               'defaults.json', 'design/apps.json', 'design/system-icons.json', *extra)
     with tarfile.open(fileobj=io.BytesIO(data)) as tar:
         tar.extractall(dest, filter='data')
     return read(dest / MANIFEST)
@@ -124,8 +124,15 @@ def test_metadata(small, tmp_path):
         command(small, 'check', False)
         command(small, 'build')
         git(small, 'add', '.')
-        assert archive(small, tmp_path / key)['defaults'] == defaults
+        folders = ('cursors',) if key == 'cursor_theme' else ()
+        assert archive(small, tmp_path / key, *folders)['defaults'] == defaults
         if key == 'cursor_theme':
+            extracted = tmp_path / key
+            selected = read(extracted / MANIFEST)
+            folder = next(row['folder'] for row in selected['themes']
+                          if row['name'] == selected['defaults']['cursor_theme'])
+            assert (extracted / folder / 'wait').read_bytes() == (small / folder / 'wait').read_bytes()
+            assert read(extracted / 'cursors/themes.json') == read(small / 'cursors/themes.json')
             assert cursors == {p: digest(p) for p in (small / 'cursors').rglob('*') if p.is_file()}
             (small / 'defaults.json').write_bytes(setting)
             command(small, 'check', False)

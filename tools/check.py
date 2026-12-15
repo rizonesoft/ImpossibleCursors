@@ -77,8 +77,11 @@ def verify(root, snapshot, *, website=False, required=None):
     aliases = registered = ()
     try:
         aliases = cursor_names(root, spec)
+    except ERRORS as error:
+        errors.append(f'cursors: {error}')
+    try:
         registry = root / 'cursors/themes.json'
-        if registry.is_symlink() or not registry.is_file():
+        if registry.parent.is_symlink() or registry.is_symlink() or not registry.is_file():
             raise ValueError('cursors/themes.json must be an ordinary file')
         registered = {row['name'] for row in pack.read(registry)['themes']}
     except ERRORS as error:
