@@ -93,6 +93,8 @@ Use `/usr/bin/time -f %e` before the sheet command above, `python3 tools/pack.py
 
 ## Native inspection for the Windows export
 
+Run `sheets=$(mktemp -d) && python3 tools/cursor_quality.py windows-11 --check --extremes --sheets "$sheets"` and open the five PNGs at 100%. The left half is pure white and the right half pure black. The command still verifies the grey CSV and changes only the backgrounds on the sheets.
+
 At 66fffbe I checked all five sizes on pure white and black as well as the two grey grounds above. Each ground showed 355 images at one screen pixel per image pixel. The verdicts cover the full range from 24 to 96 px. Both animations use all 24 frames.
 
 | Drawing | Verdict | Observation |

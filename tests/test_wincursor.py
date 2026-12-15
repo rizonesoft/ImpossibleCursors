@@ -690,3 +690,22 @@ def test_loader_sources(tmp_path, monkeypatch):
         test_windows_loader(None, 'windows-11', tmp_path)
     assert 'unlisted.cur' not in commands[0]
     assert 'person.cur' in commands[0]
+
+
+def test_failed_visual_archive(tmp_path, monkeypatch):
+    import release
+    from gitfixtures import git
+
+    repo = tmp_path / 'history'
+    git(tmp_path, 'clone', '--shared', '--no-checkout', str(REPO), str(repo))
+    good = 'ebc56ea70941fee1ac1a8ec111a6ca503ee3f5ce'
+    git(repo, 'read-tree', good)
+    record = 'docs/quality/windows-11.md'
+    path = repo / record
+    path.parent.mkdir(parents=True)
+    path.write_text(git(repo, 'show', f'{good}:{record}').replace('| arrow | Pass |', '| arrow | Fail |'))
+    git(repo, 'add', record)
+    bad = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', good, '-m', 'failure').strip()
+    monkeypatch.setattr(release, 'ROOT', repo)
+    with pytest.raises(ValueError, match='visual.*arrow'):
+        release.verify_archive(bad, bad)

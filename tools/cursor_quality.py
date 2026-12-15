@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 import struct
 from pathlib import Path
 from time import perf_counter
@@ -45,12 +46,12 @@ def frames(data, drawing, hotspot, pixel_centre=False):
             yield size, i, x, y, delay, image
 
 
-def inspect(root, theme, destination):
+def inspect(root, theme, destination, *, extremes=False, aliases=CURSOR_ALIASES):
     base = root / 'cursors'
     names = json.loads((base / 'names.json').read_bytes())
     # Fingerprint of the reviewed mapping at 7fb01f6, also usable from a source archive.
     mapping = hashlib.sha256((base / 'names.json').read_bytes()).hexdigest()
-    require(mapping == CURSOR_ALIASES,
+    require(mapping == aliases,
             'cursor alias map changed')
     folder = base / theme
     info = json.loads((folder / 'src/hotspots.json').read_bytes())
@@ -88,12 +89,17 @@ def inspect(root, theme, destination):
                 if not destination:
                     continue
                 index = row + i
-                col = index % 6 + 6 * GROUNDS.index(ground)
+                side = GROUNDS.index(ground)
+                col = index % 6 + 6 * side
+                grounds = ('#FFFFFF', '#000000') if extremes else GROUNDS
+                if extremes:
+                    tile = Image.new('RGB', image.size, grounds[side])
+                    flat = Image.composite(image.convert('RGB'), tile, alpha)
                 a, b = col * 104, index // 6 * 120
                 sheet = sheets[size]
-                sheet.paste(ground, (a, b, a+104, b+120))
+                sheet.paste(grounds[side], (a, b, a+104, b+120))
                 sheet.paste(flat, (a+(104-size)//2, b+(96-size)//2))
-                ImageDraw.Draw(sheet).text((a+3, b+99), f'{drawing} {i:02}', fill=GROUNDS[1-GROUNDS.index(ground)])
+                ImageDraw.Draw(sheet).text((a+3, b+99), f'{drawing} {i:02}', fill=grounds[1-side])
         row += i + 1
     require(row == FRAMES_PER_SIZE, f'expected {FRAMES_PER_SIZE} frames per size')
     if destination:
@@ -117,7 +123,11 @@ def verify_record(theme, evidence, record):
         reviewed = []
         verdict_table = False
         cells = None
-        for token in MarkdownIt('commonmark').enable('table').parse(record):
+        tokens = MarkdownIt('commonmark').enable('table').parse(record)
+        decisions = [token.content for i, token in enumerate(tokens)
+                     if token.type == 'inline' and tokens[i-1].type == 'paragraph_open']
+        exceptions = {}
+        for token in tokens:
             if token.type == 'table_open':
                 verdict_table = False
             elif token.type == 'tr_open':
@@ -130,11 +140,26 @@ def verify_record(theme, evidence, record):
                             and cells[2], f'unresolved {label} visual result for {cells[0]}')
                     if theme == 'windows-11' and cells[0] in ('wait', 'progress'):
                         require('23 to 00' in cells[2], f'missing visual seam result for {cells[0]}')
+                    if cells[1] == 'Owner-approved exception':
+                        prefix = f'Exception for {cells[0]}. '
+                        notes = [line[len(prefix):] for line in decisions if line.startswith(prefix)]
+                        match = len(notes) == 1 and re.fullmatch(
+                            r'Rule=(\S.*?) / Revision=([0-9a-f]{40}) / Impact=(\S.*?) / Decision=Owner approved (\S.*)',
+                            notes[0])
+                        require(match, f'missing or incomplete owner exception for {cells[0]}')
+                        exceptions[cells[0]] = match[2]
                     reviewed.append(cells[0])
                 elif cells[:2] == ['Drawing', 'Verdict']:
                     verdict_table = True
                 cells = None
         require(sorted(reviewed) == sorted(names), f'missing or duplicate {label} visual results')
+        return exceptions
+
+
+def verify(root, theme, evidence):
+    directory = root / 'docs/quality'
+    require((directory / f'{theme}.csv').read_text() == evidence, 'missing or stale frame measurements')
+    return verify_record(theme, evidence, (directory / f'{theme}.md').read_text())
 
 
 if __name__ == '__main__':
@@ -142,15 +167,15 @@ if __name__ == '__main__':
     parser.add_argument('theme', choices=['windows-11', 'mac'])
     parser.add_argument('--sheets', type=Path)
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--extremes', action='store_true', help='show white and black in the sheets')
     args = parser.parse_args()
+    if args.extremes and not args.sheets:
+        parser.error('--extremes requires --sheets')
     start = perf_counter()
     try:
-        evidence = inspect(ROOT, args.theme, args.sheets)
+        evidence = inspect(ROOT, args.theme, args.sheets, extremes=args.extremes)
         if args.check:
-            directory = ROOT / 'docs/quality'
-            require((directory / f'{args.theme}.csv').read_text() == evidence, 'missing or stale frame measurements')
-            record = (directory / f'{args.theme}.md').read_text()
-            verify_record(args.theme, evidence, record)
+            verify(ROOT, args.theme, evidence)
             print(f'{args.theme}: {len(evidence.splitlines()) - 1} views verified in {perf_counter()-start:.3f}s')
         else:
             print(evidence, end='')

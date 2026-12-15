@@ -37,6 +37,12 @@ The builder takes the render lock, checks registered destinations and records pe
 - For new colours choose named roles in [the palette](../palette.json) and use the role in the SVG and record it in the design approval. Compare values with the palette at review. The renderer resolves the role before conversion. The approved sets at e1b2c55 use literal paints. Preserve them, including the black and white pointers. Keep upstream Adwaita colours intact.
 - For original themes compare the source inventory and design board with the signed-off drawing. Never trace or copy Microsoft or Apple artwork. Record an exception with the rule, approved source revision, visual impact and decision in the section review. Preserve approved art for owner review if a rule fails.
 
+## How does a release use the visual review?
+
+For Windows 11 the release command reads the quality report and CSV from the proposed Git revision and measures the archived cursors again. Use full Brand history so it can distinguish releases made before the Windows export. Give each drawing one verdict in the Drawing and Verdict table. Include the transition `23 to 00` in each loop observation. A failure holds the release for the design session.
+
+An explicit owner decision can accept a failed rule. Record the decision in the section review. In the quality report give the drawing the verdict `Owner-approved exception` and add one separate paragraph in the form `Exception for <drawing>. Rule=<failed rule> / Revision=<full SHA> / Impact=<visible effect> / Decision=Owner approved <decision>`. Use the approved source commit. Release verification requires that ancestor and unchanged theme sources and alias map since approval. The record documents the decision. The owner supplies the authorization.
+
 ## What distinguishes the themes?
 
 - [Windows 11](../design/cursors-windows-11.json) uses a white pointer with a narrow dark edge. Check the point and tail against white and the body against black. Preserve soft shadows only where the design supplies them. The arrow has no shadow. Distinguish the blue busy ring from the pointer with a progress badge. Run `python3 tools/cursor_quality.py windows-11 --check`.

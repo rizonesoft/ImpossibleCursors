@@ -254,14 +254,29 @@ def test_linked_output(small, tmp_path):
     assert (external / 'arrow').read_bytes() == b'untouched'
 
 
+def release_inputs(small):
+    from gitfixtures import git
+
+    # Make real release boundaries available without copying Brand history.
+    objects = git(ROOT, 'rev-parse', '--path-format=absolute', '--git-path', 'objects')
+    (small / '.git/objects/info/alternates').write_text(objects)
+    # Release checks replay the native measurements of the reviewed artwork.
+    theme = 'windows-11'
+    (small / f'cursors/{theme}').rename(small.parent / theme)
+    shutil.copytree(ROOT / f'cursors/{theme}', small / f'cursors/{theme}')
+    shutil.copy(ROOT / f'design/cursors-{theme}.json', small / 'design')
+    (small / 'docs/quality').mkdir(parents=True)
+    for suffix in ['md', 'csv']:
+        shutil.copy(ROOT / f'docs/quality/{theme}.{suffix}', small / 'docs/quality')
+    run(small, sys.executable, 'tools/pack.py', 'build')
+
+
 def test_release(small, tmp_path, monkeypatch):
     from gitfixtures import git
     remote = tmp_path / 'origin'
     git(tmp_path, 'init', '--bare', '-b', 'main', str(remote))
     git(small, 'init', '-b', 'main')
-    # Make real release boundaries available without copying Brand history.
-    objects = git(ROOT, 'rev-parse', '--path-format=absolute', '--git-path', 'objects')
-    (small / '.git/objects/info/alternates').write_text(objects)
+    release_inputs(small)
     git(small, 'remote', 'add', 'origin', str(remote))
     git(small, 'commit', '--allow-empty', '-m', 'before pack')
     git(small, 'tag', 'invalid')
@@ -551,14 +566,12 @@ def test_two_cursor_approvals(small, monkeypatch):
 
     monkeypatch.setattr(release, 'ROOT', small)
     git(small, 'init', '-b', 'main')
-    # Make real release boundaries available without copying Brand history.
-    objects = git(ROOT, 'rev-parse', '--path-format=absolute', '--git-path', 'objects')
-    (small / '.git/objects/info/alternates').write_text(objects)
+    release_inputs(small)
     names = small / 'cursors/names.json'
     registry = small / 'cursors/themes.json'
 
     def save(reason):
-        git(small, 'add', 'tools/pack_inputs.py', 'contract', 'design', 'icons', 'cursors', 'pack', 'identity',
+        git(small, 'add', 'tools/pack_inputs.py', 'docs/quality', 'contract', 'design', 'icons', 'cursors', 'pack', 'identity',
             'CREDITS.md', 'LICENSE', 'wallpapers', 'defaults.json', 'palette.json')
         git(small, 'commit', '-m', reason)
         return git(small, 'rev-parse', 'HEAD').strip()
@@ -580,6 +593,7 @@ def test_two_cursor_approvals(small, monkeypatch):
             digest = remap(approved)
             pins.write_text(pins.read_text().replace(original, digest))
             monkeypatch.setattr(pack_inputs, 'CURSOR_ALIASES', digest)
+            run(small, sys.executable, 'tools/cursors.py', 'build', '--theme', 'windows-11')
             run(small, sys.executable, 'tools/pack.py', 'build')
             second = save('Second approval')
             release.verify_archive(old, second)
