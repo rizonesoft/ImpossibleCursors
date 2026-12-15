@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Text;
 using System.Runtime.InteropServices;
 public static class CursorProbe {
     [StructLayout(LayoutKind.Sequential)]
@@ -27,17 +29,51 @@ public static class CursorProbe {
     static extern bool SetupGetSourceFileLocationW(IntPtr inf, IntPtr context, string name, out uint disk,
         System.Text.StringBuilder dir, int length, out uint needed);
     [DllImport("setupapi")] static extern void SetupCloseInfFile(IntPtr inf);
-    public static void CheckSources(string path, string[] names) {
+    [StructLayout(LayoutKind.Sequential)]
+    struct Context { public IntPtr inf, current; public uint section, line; }
+    [DllImport("setupapi", CharSet=CharSet.Unicode)]
+    static extern bool SetupGetLineByIndexW(IntPtr inf, string section, uint index, out Context context);
+    [DllImport("setupapi", CharSet=CharSet.Unicode)]
+    static extern bool SetupGetStringFieldW(ref Context context, uint field, StringBuilder text, int length, out uint needed);
+    [DllImport("setupapi", CharSet=CharSet.Unicode)]
+    static extern bool SetupGetTargetPathW(IntPtr inf, IntPtr context, string section, StringBuilder path, int length, out uint needed);
+
+    static string Field(IntPtr inf, string section, uint row, uint field) {
+        Context context;
+        uint needed;
+        var value = new StringBuilder(4096);
+        if (!SetupGetLineByIndexW(inf,section,row,out context) ||
+            !SetupGetStringFieldW(ref context,field,value,value.Capacity,out needed))
+            throw new Exception("Cannot resolve " + section);
+        return value.ToString();
+    }
+
+    public static void CheckSources(string path, string[] names, string sandbox) {
         uint line, disk, needed;
         IntPtr inf = SetupOpenInfFileW(path,null,2,out line);
         if (inf == new IntPtr(-1)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         try {
-            foreach (string name in names) {
+            var target = new StringBuilder(1024);
+            string expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                                           "Cursors", Path.GetFileName(sandbox));
+            if (!SetupGetTargetPathW(inf,IntPtr.Zero,"CursorFiles",target,target.Capacity,out needed) ||
+                !String.Equals(target.ToString(),expected,StringComparison.OrdinalIgnoreCase))
+                throw new Exception("Incorrect cursor destination " + target);
+            string[] slots = Field(inf,"CursorScheme",0,5).Split(',');
+            if (slots.Length != 17) throw new Exception("Incorrect scheme length");
+            for (uint i = 0; i < names.Length; ++i) {
+                string name = Field(inf,"CursorFiles",i,1);
+                if (name != names[i] || name != Path.GetFileName(name))
+                    throw new Exception("Unexpected copy name");
+                if (i < slots.Length && slots[i] != Path.Combine(target.ToString(), name))
+                    throw new Exception("Incorrect scheme path " + slots[i]);
                 var dir = new System.Text.StringBuilder(260);
                 if (!SetupGetSourceFileLocationW(inf,IntPtr.Zero,name,out disk,dir,260,out needed) ||
                     disk != 1 || dir.Length != 0 ||
                     !System.IO.File.Exists(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path),name)))
                     throw new Exception("Missing INF source: " + name);
+                // Redirect the resolved copy into the disposable test directory.
+                File.Copy(Path.Combine(Path.GetDirectoryName(path),name), Path.Combine(sandbox,name));
             }
         } finally { SetupCloseInfFile(inf); }
     }

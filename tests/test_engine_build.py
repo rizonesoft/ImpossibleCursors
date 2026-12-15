@@ -2,16 +2,16 @@
 import hashlib
 import io
 import json
+from pathlib import Path
 import shutil
 import sys
-from pathlib import Path
 
-import palette
-import pytest
-import render
-from gitfixtures import REPO, git, run_tree
 from PIL import Image
+import pytest
 
+from gitfixtures import REPO, git, run_tree
+import palette
+import render
 from tools.parts import Part, compose
 
 EDIT = 'move this change into the definition, or mark the icon hand-authored'
@@ -61,16 +61,16 @@ def fixture(root):
         (path / f'{name}.24.svg').write_bytes(drawing('paper.white'))
         hand = name in ('manual', 'browser')
         key = 'app_browser' if name == 'browser' else name
-        status[key] = {'status': 'hand-authored' if hand else 'generated', 'category': 'app' if folder == 'apps' else 'system',
-                           'requested_by': ['desktop']}
+        status[key] = dict(status='hand-authored' if hand else 'generated', category='app' if folder == 'apps' else 'system',
+                           requested_by=['desktop'])
         if hand:
             (path / f'{name}.svg').write_bytes(drawing('blue.050'))
         else:
-            part = {'name': 'drive' if name == 'disk' else 'monitor'}
-            definition = {'status': 'generated', 'parts': [part]}
+            part = dict(name='drive' if name == 'disk' else 'monitor')
+            definition = dict(status='generated', parts=[part])
             if name == 'network':
-                part['params'] = {'network': True}
-                definition['overlays'] = [{'name': 'badge', 'params': {'corner': 'bottom_left'}}]
+                part['params'] = dict(network=True)
+                definition['overlays'] = [dict(name='badge', params=dict(corner='bottom_left'))]
             save(icons / f'defs/{name}.json', definition)
     save(icons / 'status.json', status)
     return root
@@ -447,7 +447,7 @@ def test_index_independence(repo):
 def test_definition_bin(repo):
     path = repo / 'icons/status.json'
     state = load(path)
-    state[BIN] = {'status': 'generated', 'category': 'system', 'requested_by': []}
+    state[BIN] = dict(status='generated', category='system', requested_by=[])
     save(path, state)
     for suffix in ('.16', '.24'):
         drawing_path = f'icons/src/{BIN}{suffix}.svg'

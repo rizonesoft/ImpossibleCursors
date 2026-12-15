@@ -112,7 +112,7 @@ def test_import(tmp_path):
         assert asset['status'] in ('hand-authored', 'generated', 'draft')
 
 
-def pack_inputs(root):
+def pack_inputs(root, *, shipped=True):
     root.mkdir()
     shutil.copytree(ROOT / 'tools', root / 'tools', ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copytree(ROOT / 'contract', root / 'contract')
@@ -131,7 +131,8 @@ def pack_inputs(root):
         shutil.copy(ROOT / f'icons/color/{size}/notepad.png', folder)
     hashes = (ROOT / 'icons/color/SOURCES.sha256').read_text().splitlines(keepends=True)
     (root / 'icons/color/SOURCES.sha256').write_text(''.join(line for line in hashes if '/notepad.' in line))
-    shutil.copytree(ROOT / 'cursors/linux', root / 'cursors/linux')
+    if shipped:
+        shutil.copytree(ROOT / 'cursors/linux', root / 'cursors/linux')
     for f in ('CREDITS.md', 'defaults.json', 'palette.json', 'LICENSE', 'cursors/COPYING', 'cursors/arrow'):
         (root / f).parent.mkdir(exist_ok=True)
         shutil.copy(ROOT / f, root / f)

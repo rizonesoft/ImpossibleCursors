@@ -71,7 +71,7 @@ def command(root, *args, error=None):
 
 
 def example(tmp_path):
-    root = pack_inputs(tmp_path / 'brand')
+    root = pack_inputs(tmp_path / 'brand', shipped=False)
     (root / 'cursors').rename(tmp_path / 'synthetic')
     shutil.copytree(REPO / 'cursors', root / 'cursors', ignore=shutil.ignore_patterns('windows', 'xcursor', 'linux'))
     return root
@@ -109,9 +109,9 @@ def test_installer_and_aliases(built, theme):
     end = 11 + len(copies)
     assert lines[11:end] == copies
     if theme == 'linux':
-        installed = {name: (dest / name).read_bytes() for name in lines[11:end]}
-        assert installed['COPYING'] == (REPO / 'cursors/COPYING').read_bytes()
-        assert b'GNOME Project' in installed['AUTHORS.txt'] and b'adwaita-icon-theme' in installed['AUTHORS.txt']
+        documents = {name: (dest / name).read_bytes() for name in lines[11:end]}
+        assert documents['COPYING'] == (REPO / 'cursors/COPYING').read_bytes()
+        assert b'GNOME Project' in documents['AUTHORS.txt'] and b'adwaita-icon-theme' in documents['AUTHORS.txt']
     paths = ','.join(f'%10%\\{folder}\\{name}' for name in expected)
     assert lines[end:end+5] == ['', '[SourceDisksNames]', '1="Impossible cursors",,,', '', '[SourceDisksFiles]']
     assert lines[end+5:end+5+len(copies)] == [name + '=1' for name in copies]
@@ -150,7 +150,7 @@ def test_installer_and_aliases(built, theme):
 
 
 @pytest.mark.parametrize('theme', ['mac', 'linux'])
-def test_windows_loader(built, theme):
+def test_windows_loader(built, theme, tmp_path):
     shell = shutil.which('pwsh.exe') or shutil.which('powershell.exe')
     if not shell:
         pytest.skip('Windows PowerShell unavailable')
@@ -164,17 +164,20 @@ def test_windows_loader(built, theme):
         return "'" + name.strip().replace("'", "''") + "'"
 
     folder = built / theme / 'windows'
+    destination = tmp_path / 'Cursors' / ('Impossible-' + theme)
+    destination.mkdir(parents=True)
     names = (folder / 'install.inf').read_text().splitlines()[11:30 if theme == 'linux' else 28]
     sources = ','.join("'" + name + "'" for name in names)
     probes = ['arrow', 'copy', 'no-drop'] if theme == 'linux' else ['arrow']
     script = (f"$ErrorActionPreference='Stop'; Add-Type -Path {native(REPO / 'tests/CursorProbe.cs')}; "
-              f"[CursorProbe]::CheckSources({native(folder / 'install.inf')},@({sources})); "
+              f"[CursorProbe]::CheckSources({native(folder / 'install.inf')},@({sources}),{native(destination)}); "
               f"[CursorProbe]::Check({native(folder / 'arrow.cur')},$false); "
               f"[CursorProbe]::Check({native(folder / 'busy.ani')},$true); "
               + '; '.join(f"foreach ($n in 24,32,48,64,96) {{ [CursorProbe]::Check({native(folder / (key + '.cur'))},$false,$n) }}"
                           for key in probes))
     status, out, err = run_tree([shell, '-NoProfile', '-NonInteractive', '-Command', script])
     assert status == 0, err
+    assert {p.name: p.read_bytes() for p in destination.iterdir()} == {name: (folder / name).read_bytes() for name in names}
     assert [int(line.split()[0]) for line in out.splitlines()[2:]] == list(SIZES)*len(probes)
     for name, line in zip(('arrow', 'wait', *(key for key in probes for _ in SIZES)), out.splitlines(), strict=True):
         size, x, y = map(int, line.split())
@@ -267,7 +270,7 @@ def test_animation():
 
 
 def test_concurrent_change_before_completion(tmp_path, monkeypatch):
-    root = pack_inputs(tmp_path / 'brand')
+    root = pack_inputs(tmp_path / 'brand', shipped=False)
     dest = root / 'cursors/mac/windows'
     publish = cursors.publish_change
 
@@ -284,7 +287,7 @@ def test_concurrent_change_before_completion(tmp_path, monkeypatch):
 
 
 def test_warm_render_count(tmp_path, monkeypatch):
-    root = pack_inputs(tmp_path / 'brand')
+    root = pack_inputs(tmp_path / 'brand', shipped=False)
     cursors.build(root, 'mac')
     calls = []
     original = xcursor.subprocess.check_output
@@ -314,7 +317,7 @@ def test_empty_linux(tmp_path):
 
 
 def test_linked_license(tmp_path):
-    root = pack_inputs(tmp_path / 'brand')
+    root = pack_inputs(tmp_path / 'brand', shipped=False)
     license_file = root / 'LICENSE'
     license_file.rename(tmp_path / 'original')
     license_file.symlink_to(tmp_path / 'original')
@@ -323,7 +326,7 @@ def test_linked_license(tmp_path):
 
 
 def test_case_collision(tmp_path):
-    root = pack_inputs(tmp_path / 'brand')
+    root = pack_inputs(tmp_path / 'brand', shipped=False)
     registry = root / 'cursors/themes.json'
     doc = json.loads(registry.read_bytes())
     doc['themes'].append(cursors.pack.cursor_entry('Mac'))
@@ -342,7 +345,7 @@ def test_png_end():
 
 @pytest.mark.parametrize('stop', [True, False])
 def test_save_during_exchange(tmp_path, stop):
-    root = pack_inputs(tmp_path / 'brand')
+    root = pack_inputs(tmp_path / 'brand', shipped=False)
     folder = root / 'cursors/mac/xcursor'
     folder.mkdir()
     path = folder / 'arrow'
@@ -455,14 +458,61 @@ def test_linux_archive(tmp_path, monkeypatch):
     dest.rename(tmp_path / 'removed')
     with pytest.raises(ValueError, match='linux/windows'):
         pack.pack(root)
-    git(root, 'init', '-b', 'main')
-    git(root, 'add', '.')
-    git(root, 'commit', '-m', 'missing export')
-    monkeypatch.setattr(release, 'ROOT', root)
+    # Borrow the actual objects, and put the damaged descendant in a disposable repository.
+    repo = tmp_path / 'history'
+    git(tmp_path, 'clone', '--shared', '--no-checkout', str(REPO), str(repo))
+    cutoff = 'bda63ad0ee74f86e566b8f1f0aa033fd0ac68524'
+    first = '8faaa48622cafaab9c6dfe282d73252c0dec3df5'
+    git(repo, 'read-tree', first)
+    git(repo, 'rm', '-r', '--cached', 'cursors/linux')
+    damaged = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', first, '-m', 'missing export').strip()
+    monkeypatch.setattr(release, 'ROOT', repo)
+    release.verify_archive('2da3ad0781ead81e9d8f55c1e32177a602903637', damaged)
+    release.verify_archive(cutoff, damaged)
+    checked = []
+    verify = cursors.verify_linux
+
+    def observe(*args):
+        verify(*args)
+        checked.append(True)
+
+    monkeypatch.setattr(cursors, 'verify_linux', observe)
+    release.verify_archive(first, damaged)
+    assert checked == [True]
     with pytest.raises(ValueError, match='linux/windows'):
-        release.verify_archive('HEAD', 'HEAD')
+        release.verify_archive(damaged, damaged)
 
 
-def test_pre_linux_archive():
-    import release
-    release.verify_archive('2da3ad0781ead81e9d8f55c1e32177a602903637', 'HEAD')
+def test_checker_dependencies():
+    script = "import sys; sys.modules['markdown_it'] = None; import pack; from cursors import verify_linux"
+    code, _, error = run_tree([sys.executable, '-B', '-c', script], cwd=REPO / 'tools')
+    assert not code, error
+
+
+def test_oversized_export(tmp_path, monkeypatch):
+    root = pack_inputs(tmp_path / 'brand')
+    dest = root / 'cursors/linux/windows/arrow.cur'
+    with dest.open('wb') as stream:
+        stream.truncate(1 << 24)
+    opened = Path.open
+    limit = (REPO / 'cursors/linux/windows/arrow.cur').stat().st_size + 1
+
+    class Oversized(io.BytesIO):
+        def read(self, size=-1):
+            assert 0 <= size <= limit, 'unbounded read of oversized file'
+            return super().read(size)
+
+    def bounded(path, *args, **kwargs):
+        if path == dest:
+            return Oversized(bytes(limit))
+        return opened(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'open', bounded)
+    names, registry = cursors.pack.cursor_catalogue(root)
+    with pytest.raises(ValueError, match='arrow.cur'):
+        cursors.verify_linux(root, names, registry)
+
+
+def test_fresh_inputs(tmp_path):
+    example(tmp_path)
+    assert not list(tmp_path.rglob('outputs.json'))

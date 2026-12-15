@@ -8,13 +8,11 @@ import subprocess
 from pathlib import Path
 
 import adwaita_quality
-import render
 import wincursor
 import xcursor
 
 import contract
 import pack
-import reconcile
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -78,14 +76,15 @@ def exports(root, theme, entry, names, spec):
     return files
 
 
-def read_file(path):
+def read_file(path, *, limit=None):
     if path.is_symlink():
         raise ValueError(f'{path}: linked cursor output')
     if not path.exists():
         return None
     if not path.is_file() or path.stat().st_nlink != 1:
         raise ValueError(f'{path}: expected independent cursor file')
-    return path.read_bytes()
+    with path.open('rb') as stream:
+        return stream.read(-1 if limit is None else limit + 1)
 
 
 def inventory(theme, hashes, pending=False):
@@ -98,7 +97,7 @@ def verify_linux(root, names, registry):
     hashes = {path.relative_to(base).as_posix(): [digest(data)] for path, data in files.items()}
     files[base / 'windows/outputs.json'] = inventory('linux', hashes)
     for path, data in files.items():
-        if read_file(path) != data:
+        if read_file(path, limit=len(data)) != data:
             raise ValueError(f'{path}: missing or stale, run python3 tools/cursors.py build --theme linux')
     for path in (base / 'windows').iterdir():
         if path not in files:
@@ -146,6 +145,10 @@ def prepare(root, theme, files, approved):
 
 
 def publish_change(root, path, before, data):
+    import render
+
+    import reconcile
+
     # Stage outside the strict cursor inventory, including during a process stop.
     with render.anchored(path, root) as target, render.anchored(root / 'build/swap', root) as staging:
         if read_file(target) != before:
@@ -162,6 +165,8 @@ def publish_change(root, path, before, data):
 
 
 def build(root, theme=None):
+    import render
+
     with render.render_lock(root):
         for folder in ('cursors', 'contract', 'pack'):
             base = root / folder
