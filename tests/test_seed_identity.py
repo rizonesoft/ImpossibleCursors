@@ -51,15 +51,17 @@ def inventory_root(request, tmp_path_factory):
     root = tmp_path_factory.mktemp('extended')
     copy_pack(root)
     # Exercise a later generated family using existing art only in this fixture.
-    name = 'folder_fixture'
     icons = root / 'icons'
-    shutil.copy2(icons / 'defs/folder_closed.json', icons / f'defs/{name}.json')
-    for size in (16, 24):
-        shutil.copy2(icons / f'src/folder_closed.{size}.svg', icons / f'src/{name}.{size}.svg')
     records = read(icons / 'status.json')
-    records[name] = {'status': 'generated', 'category': 'folder', 'requested_by': ['fixture']}
+    for name, mode, layer in [('folder_fixture', 'generated', 'all'), ('front_fixture', 'draft', 'front')]:
+        definition = read(icons / 'defs/folder_closed.json')
+        definition['parts'][0]['params'] = {'layer': layer}
+        (icons / f'defs/{name}.json').write_text(json.dumps(definition))
+        for size in (16, 24):
+            shutil.copy2(icons / f'src/folder_closed.{size}.svg', icons / f'src/{name}.{size}.svg')
+        records[name] = {'status': mode, 'category': 'folder', 'requested_by': ['fixture']}
     (icons / 'status.json').write_text(json.dumps(records))
-    assert invoke(root).splitlines()[0] == 'generated: folder_fixture'
+    assert invoke(root).splitlines()[0] == 'generated: folder_fixture, front_fixture'
     invoke(root, 'tools/pack.py', 'build')
     return root
 
@@ -101,8 +103,10 @@ def test_inventory(tmp_path, inventory_root):
     assert published == sorted(rebuilt, key=lambda a: a['name'])
     generated = {key for key, record in current.items() if record['status'] == 'generated'}
     assert generated & expected.keys() == NAMES
-    assert set(read(inventory_root / 'icons/fingerprints.json')) == generated
-    assert {p.stem for p in (inventory_root / 'icons/defs').glob('*.json')} == generated
+    drafts = {key for key, record in current.items() if record['status'] == 'draft'}
+    definitions = {p.stem for p in (inventory_root / 'icons/defs').glob('*.json')}
+    assert generated <= definitions <= generated | drafts
+    assert set(read(inventory_root / 'icons/fingerprints.json')) == definitions
 
 
 def copy_inputs(root, inventory_root=REPO):
@@ -174,10 +178,24 @@ def check_family_edits(root):
         after = assets(root)
         assert after.keys() == before.keys()
         changed = {p for p, data in before.items() if after[p] != data}
-        assert {p for p in changed if p.suffix == '.svg'} == {
-            Path(f'icons/src/{name}.svg') for name in dependents}
-        assert {(p.stem, int(p.parent.name)) for p in changed if p.suffix == '.png'} == {
-            (name, size) for name in dependents for size in (32, 48, 64, 72, 96, 128, 256)}
+        # A changed dependency requires recomposition. Its changed layer
+        # need not occur in every drawing that uses the part.
+        expected = {Path(f'icons/src/{name}.svg') for name in names}
+        expected.update(Path(f'icons/color/{size}/{name}.png')
+                        for name in names for size in (32, 48, 64, 72, 96, 128, 256))
+        later = dependents - NAMES
+        if later:
+            clean = root.parent / f'replay-{file}'
+            copy_inputs(clean, root)
+            invoke(clean)
+            replay = assets(clean)
+            assert replay == after
+            assert read(clean / 'icons/fingerprints.json') == read(root / 'icons/fingerprints.json')
+            for name in later:
+                paths = [Path(f'icons/src/{name}.svg')]
+                paths.extend(Path(f'icons/color/{size}/{name}.png') for size in (32, 48, 64, 72, 96, 128, 256))
+                expected.update(p for p in paths if replay[p] != before[p])
+        assert {p for p in changed if p.suffix in ('.svg', '.png')} == expected
 
 
 @pytest.fixture
