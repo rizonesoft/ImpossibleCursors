@@ -24,8 +24,8 @@ def test_catalogue():
     start = guide.index(HEADER + '\n') + 2
     registry = json.loads((REPO / 'consumers.json').read_bytes())['consumers']
     expected = {row['name'] for row in registry if row['kind'] == 'program'}
-    os_owner, = (row['name'] for row in registry if row['kind'] == 'os')
-    expected.add(os_owner)
+    assert [row['remote'].lower() for row in registry if row['kind'] == 'os'] == ['rizonesoft/impossible-os']
+    expected.add('OS')
     files = set()
     found = []
     status = json.loads((REPO / 'icons/status.json').read_bytes())
@@ -45,7 +45,7 @@ def test_catalogue():
             assert (name, path) == ('heliograph', 'brand/icon/icon.svg')
             assert 'app_heliograph' not in status
             continue
-        stem = 'fonts' if program == os_owner else program.lower()
+        stem = 'fonts' if program == 'OS' else program.lower()
         assert name == 'app_' + stem
         assert path == f'icons/apps/{stem}.svg'
         assert status[name]['category'] == 'app'
