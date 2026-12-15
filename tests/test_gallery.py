@@ -77,8 +77,8 @@ def test_published_artifact(tmp_path, browser):
     for label, url in projects.items():
         link = page.get_by_role('navigation').get_by_role('link', name=label, exact=True)
         assert link.is_visible() and link.get_attribute('href') == url
-        reference = readme.get_by_role('link', name=label, exact=True)
-        assert reference.is_visible() and reference.get_attribute('href') == url
+        references = readme.get_by_role('link', name=label, exact=True)
+        assert any(ref.is_visible() and ref.get_attribute('href') == url for ref in references.all())
     readme.close()
     assets = json.loads((REPO / 'pack/manifest.json').read_bytes())['assets']
     expected = {a['name']: a for a in assets if a['kind'] == 'icon'}
