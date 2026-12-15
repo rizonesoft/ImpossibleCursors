@@ -1,5 +1,6 @@
 """Render Brand icons or native cursor previews with per-frame metadata."""
 import argparse
+import ctypes
 import errno
 import fcntl
 import io
@@ -515,8 +516,7 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
         stage = Path(tempfile.mkdtemp(dir=out.parent, prefix='.renders-'))
     else:
         stage = out.parent / ('.renders-' + secrets.token_hex(16))
-        os.setxattr(out.parent, cursor_intent(selected), preview_digest(out.parent, stage.name, b''))
-        stage.mkdir(mode=0o700)
+        create_cursor_directory(stage, selected)
     discard = True
     preserve_original = False
     retirement = None
@@ -586,7 +586,6 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
             (stage / path).unlink(missing_ok=True)
         if retained is not None:
             # Authorise only this transaction's inventory, even before a first preview exists.
-            os.setxattr(stage, CURSOR_STAGE, preview_digest(stage, selected, stage.name.encode()))
             os.setxattr(stage, PREVIEW_MARK, preview_digest(stage, selected, listing))
             # Reserve an inode and blocks for the capture directory, parent growth and attributes.
             reserve_fd = os.open(stage, os.O_RDWR | os.O_TMPFILE, 0o600)
@@ -657,7 +656,8 @@ def publish(selected, out, before, stale, updated, listing, verify_inputs, expor
                 if retained is None:
                     shutil.rmtree(stage)
                 elif retirement is not None:
-                    retire_cursor_stage(stage, retirement)
+                    if claim_retirement(stage, selected, retirement):
+                        retire_cursor_stage(stage, retirement, selected)
                 else:
                     recover_cursor_stage(selected, out, stage)
             except OSError as exc:
@@ -713,7 +713,68 @@ def check_cursor_links(folder, records, retained):
             raise ValueError(f'linked cursor preview entry: {folder / path}')
 
 
-def capture_cursor_file(target, expected):
+def cursor_marker(child, selected):
+    if selected is None:
+        return cursor_pair(child.name, child.parent, child)
+    return preview_digest(child, selected, child.name.encode())
+
+
+def marked(child, selected=None):
+    return (CURSOR_STAGE in os.listxattr(child, follow_symlinks=False)
+            and os.getxattr(child, CURSOR_STAGE, follow_symlinks=False) == cursor_marker(child, selected))
+
+
+@contextmanager
+def creation_watch():
+    # Reuse one queue across all captures in a retirement. Closing an inotify
+    # instance per file adds a kernel grace period to every deletion.
+    fd = ctypes.CDLL(None, use_errno=True).inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
+    if fd < 0:
+        raise OSError(ctypes.get_errno(), 'cannot watch cursor creation')
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def create_cursor_directory(child, selected=None, watch=None):
+    # A move or removal before open vetoes marking a live replacement.
+    # The watch conveys no ownership on a later run.
+    if watch is None:
+        with creation_watch() as queue:
+            return create_cursor_directory(child, selected, queue)
+    moved_from, deleted = 0x40, 0x200
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.inotify_add_watch(watch, os.fsencode(child.parent), moved_from | deleted) < 0:
+        raise OSError(ctypes.get_errno(), 'cannot watch cursor parent')
+    try:
+        os.read(watch, 4096)  # Events from the previous capture precede mkdir.
+    except BlockingIOError:
+        pass
+    child.mkdir(mode=0o700)
+    fd = os.open(child, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+    try:
+        marker = cursor_marker(child, selected)
+        events = select.poll()
+        events.register(watch, select.POLLIN)
+        if (events.poll(0) or os.listdir(fd) or not os.path.samestat(os.fstat(fd), child.lstat())):
+            raise ValueError(f'cursor directory changed during creation: {child}')
+        os.setxattr(fd, CURSOR_STAGE, marker, os.XATTR_CREATE)
+        if not os.path.samestat(os.fstat(fd), child.lstat()):
+            raise ValueError(f'cursor directory changed during creation: {child}')
+    finally:
+        os.close(fd)
+
+
+def expire_attribute(folder, key):
+    try:
+        os.removexattr(folder, key)
+    except OSError as exc:
+        if exc.errno != errno.ENODATA:
+            raise
+
+
+def capture_cursor_file(target, expected, watch=None):
     # Take the name out of the shared namespace before deciding what to delete.
     content = sha256(output_bytes(target)).digest()
     current = target.lstat()
@@ -721,11 +782,8 @@ def capture_cursor_file(target, expected):
     if revision != expected[-1]:
         raise ValueError(f'cursor file changed during cleanup: {target.resolve()}')
     private = target.parent / ('.retire-' + secrets.token_hex(16))
-    # Journal the name before mkdir. Only a marked child may hold captured files.
-    os.setxattr(target.parent, CURSOR_CAPTURE, preview_digest(target.parent, private.name, b''))
-    private.mkdir(mode=0o700)
+    create_cursor_directory(private, watch=watch)
     try:
-        os.setxattr(private, CURSOR_STAGE, cursor_pair(private.name, target.parent, private))
         captured = private / target.name
         rename_atomic(target, captured, RENAME_NOREPLACE)
         try:
@@ -738,85 +796,116 @@ def capture_cursor_file(target, expected):
             rename_atomic(captured, target, RENAME_NOREPLACE)
             raise
     finally:
-        if not any(private.iterdir()):
+        if marked(private) and not any(private.iterdir()):
             private.rmdir()
 
 
 def resume_captures(stage):
     # Interrupted between capture and removal. Restore without replacing a new save.
+    expire_attribute(stage, CURSOR_CAPTURE)
+    for folder in stage.glob('[0-9]*'):
+        if not folder.is_symlink() and folder.is_dir():
+            expire_attribute(folder, CURSOR_CAPTURE)
     for private in [*stage.glob('.retire-*'), *stage.glob('[0-9]*/.retire-*')]:
         if private.is_symlink() or not private.is_dir():
             continue
-        if CURSOR_STAGE not in os.listxattr(private):
-            if (CURSOR_CAPTURE in os.listxattr(private.parent)
-                    and os.getxattr(private.parent, CURSOR_CAPTURE) == preview_digest(private.parent, private.name, b'')):
-                private.rmdir()
-            continue
-        if os.getxattr(private, CURSOR_STAGE) != cursor_pair(private.name, private.parent, private):
+        if not marked(private):
             continue
         for entry in private.iterdir():
             rename_atomic(entry, private.parent / entry.name, RENAME_NOREPLACE)
-        private.rmdir()
+        if marked(private):
+            private.rmdir()
 
 
-def retire_cursor_stage(stage, held):
+def retire_cursor_stage(stage, held, selected, keep=()):
     # Delete only verified entries. A new snapshot may veto cleanup but never authorise it.
-    if snapshot(stage) != held:
+    if not marked(stage, selected) or snapshot(stage) != held:
         raise ValueError(f'cursor stage changed before cleanup: {stage.resolve()}')
     # Pin each parent so a directory replacement cannot redirect a removal.
-    paths = sorted(held.keys() - {Path('.'), Path(LIST)}, reverse=True)
+    paths = sorted(held.keys() - {Path('.'), Path(LIST)} - set(keep), reverse=True)
     if Path(LIST) in held:
         paths.append(Path(LIST))
-    for path in paths:
-        fd = os.open(stage / path.parent, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
-        try:
-            parent = os.fstat(fd)
-            target = Path(f'/proc/self/fd/{fd}') / path.name
-            current = target.lstat()
-            expected = held[path]
-            if ((parent.st_dev, parent.st_ino) != held[path.parent][:2]
-                    or (current.st_dev, current.st_ino) != expected[:2]):
-                raise ValueError(f'cursor entry changed during cleanup: {stage / path}')
-            if expected[-1] is None:
-                target.rmdir()
-            else:
-                capture_cursor_file(target, expected)
-        finally:
-            os.close(fd)
-    stage.rmdir()
+    with creation_watch() as watch:
+        for path in paths:
+            fd = os.open(stage / path.parent, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                parent = os.fstat(fd)
+                target = Path(f'/proc/self/fd/{fd}') / path.name
+                current = target.lstat()
+                expected = held[path]
+                if ((parent.st_dev, parent.st_ino) != held[path.parent][:2]
+                        or (current.st_dev, current.st_ino) != expected[:2]):
+                    raise ValueError(f'cursor entry changed during cleanup: {stage / path}')
+                if expected[-1] is None:
+                    target.rmdir()
+                else:
+                    capture_cursor_file(target, expected, watch)
+            finally:
+                os.close(fd)
+    if not marked(stage, selected):
+        raise ValueError(f'cursor stage changed during cleanup: {stage.resolve()}')
+    if keep:
+        # Only the inspection directories remain. Leave them out of future transactions.
+        expire_attribute(stage, CURSOR_STAGE)
+    else:
+        stage.rmdir()
 
 
 def cursor_intent(selected):
     return 'user.impossible-brand.cursor-intent-' + digest(os.fsencode(selected))
 
 
+def claim_retirement(stage, selected, held):
+    if marked(stage, selected):
+        return True
+    # An exchanged preview has its own inventory marker. Validate it before
+    # installing an independent stage marker that survives removal of LIST.
+    if Path(LIST) not in held:
+        return False
+    fd = os.open(stage, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+    try:
+        info = os.fstat(fd)
+        listing = output_bytes(stage / LIST)
+        if ((info.st_dev, info.st_ino) != held[Path('.')][:2]
+                or os.getxattr(fd, PREVIEW_MARK) != preview_digest(stage, selected, listing)):
+            raise ValueError(f'unowned interrupted preview: {stage.resolve()}')
+        os.setxattr(fd, CURSOR_STAGE, cursor_marker(stage, selected))
+        return True
+    finally:
+        os.close(fd)
+
+
 def recover_cursor_links(selected, out):
     """Retire only a verified partial or exchanged sibling left by this publisher."""
+    expire_attribute(out.parent, cursor_intent(selected))
     for stage in out.parent.glob('.renders-*'):
         if stage.is_symlink() or not stage.is_dir():
             continue
-        intent = cursor_intent(selected)
-        if (intent in os.listxattr(out.parent)
-                and os.getxattr(out.parent, intent) == preview_digest(out.parent, stage.name, b'')
-                and not any(stage.iterdir())):
-            stage.rmdir()
-            continue
-        if (CURSOR_STAGE in os.listxattr(stage)
-                and os.getxattr(stage, CURSOR_STAGE) == preview_digest(stage, selected, stage.name.encode())):
+        if marked(stage, selected):
             recover_cursor_stage(selected, out, stage)
-        elif out.is_dir():
+        elif out.is_dir() and PREVIEW_MARK in os.listxattr(stage):
             pair = cursor_pair(selected, out, stage)
-            if any(CURSOR_PEER in os.listxattr(p) and os.getxattr(p, CURSOR_PEER) == pair
-                   for p in (stage, out)):
+            if (any(CURSOR_PEER in os.listxattr(p) and os.getxattr(p, CURSOR_PEER) == pair
+                    for p in (stage, out)) and claim_retirement(stage, selected, snapshot(stage))):
                 recover_cursor_stage(selected, out, stage)
 
 
 def recover_cursor_stage(selected, out, stage):
+    if not marked(stage, selected):
+        raise ValueError(f'unowned interrupted preview: {stage.resolve()}')
     snapshot(stage)  # Refuse links before descending into interrupted captures.
     resume_captures(stage)
     held = snapshot(stage)
-    if len(held) == 1:
-        stage.rmdir()
+    # Leave unmarked capture directories and their ancestors in place, while
+    # releasing the verified hard links that would block the next render.
+    keep = set()
+    for path, record in held.items():
+        if (record[-1] is None and path.name.startswith('.retire-')
+                and (path.parent == Path('.') or (len(path.parts) == 2 and path.parent.name.isdigit()))
+                and not any((stage / path).iterdir())):
+            keep.update((path, *path.parents))
+    if held.keys() <= keep | {Path('.')}:
+        retire_cursor_stage(stage, held, selected, keep)
         return
     listing = output_bytes(stage / LIST)
     if os.getxattr(stage, PREVIEW_MARK) != preview_digest(stage, selected, listing):
@@ -824,14 +913,14 @@ def recover_cursor_stage(selected, out, stage):
     files = json.loads(listing)['files']
     folders = {Path(p).parent for p in files} | {Path('.')}
     for path, record in held.items():
-        if record[-1] is None and path in folders or path == Path(LIST):
+        if path in keep or (record[-1] is None and path in folders) or path == Path(LIST):
             continue
         if str(path) not in files or digest(output_bytes(stage / path)) != files[str(path)]:
             raise ValueError(f'changed interrupted preview: {stage.resolve() / path}')
     verify_parent(selected, out)
     if snapshot(stage) != held:
         raise ValueError('interrupted cursor preview changed during recovery')
-    retire_cursor_stage(stage, held)
+    retire_cursor_stage(stage, held, selected, keep)
 
 
 def cursor_previous(selected, out, before):
@@ -865,6 +954,11 @@ def cursor_previous(selected, out, before):
         raise ValueError(f'unowned cursor preview {selected}: {error}') from error
 
 
+def expire_publication(out):
+    for key in (CURSOR_PEER, CURSOR_STAGE):
+        expire_attribute(out, key)
+
+
 def render_cursors(theme, executable):
     from xcursor import SIZES as sizes
 
@@ -875,6 +969,8 @@ def render_cursors(theme, executable):
             recover_cursor_links(selected, out)
             before = snapshot(out)
             previous, inputs = cursor_previous(selected, out, before)
+            if previous:
+                expire_publication(out)
             renderer = renderer_key(executable)
             binary = digest(Path(executable).read_bytes())
 
@@ -917,6 +1013,7 @@ def render_cursors(theme, executable):
                 publish(selected, out, before, set(), changed, listing, verify, set(), retained=retained)
                 verify_parent(selected, out)
                 check_cursor_links(out, snapshot(out), set())
+                expire_publication(out)
             else:
                 verify()
                 verify_parent(selected, out)
