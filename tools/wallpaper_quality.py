@@ -88,13 +88,14 @@ def check_jpeg(path):
     with Image.open(path) as image:
         if (image.format != 'JPEG' or image.mode != 'RGB' or image.size != (2560, 1440)
                 or image.info.get('progressive') or 274 in image.getexif()
-                or path.stat().st_size > 32 * 1024 * 1024):
+                or path.stat().st_size > pack_inputs.MAX_JPEG_BYTES):
             raise ValueError(f'{path}: JPEG profile')
         image.load()
 
 
 def inventory(baseline):
-    catalog = json.loads((ROOT / 'design/wallpapers.json').read_bytes())
+    board = 'design/wallpapers.json'
+    catalog = pack_inputs.unique_json(board, (ROOT / board).read_bytes())
     pack_inputs.check_wallpapers(catalog)
     check_board((ROOT / 'README.md').read_text(), catalog.get('board'))
     pack = json.loads((ROOT / 'pack/manifest.json').read_bytes())

@@ -27,6 +27,34 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
+def test_wallpaper_release(monkeypatch):
+    import pack_inputs
+    import release
+
+    # Archived approvals survive changes to the current packer's selection.
+    monkeypatch.setitem(pack_inputs.WALLPAPER_STATUS, 'silk', 'hand-authored')
+    monkeypatch.setitem(pack_inputs.WALLPAPER_HASHES, 'wallpapers/silk-light.jpg', '0' * 64)
+    head = run(ROOT, 'git', 'rev-parse', 'HEAD').decode().strip()
+    for commit in ('5ef7760953ff4903ab7ae70bca354af71a6fff7a', head):
+        release.verify_archive(commit, head, ('wallpaper', 'silk-dark'))
+
+
+def test_wallpaper_catalogue(tmp_path, monkeypatch):
+    import pack_inputs
+    import wallpaper_quality as qa
+
+    catalogue = read(ROOT / 'design/wallpapers.json')
+    path = tmp_path / 'design/wallpapers.json'
+    path.parent.mkdir()
+    path.write_text('{"status": {},' + json.dumps(catalogue)[1:])
+    monkeypatch.setattr(qa, 'ROOT', tmp_path)
+    with pytest.raises(ValueError, match='duplicate field'):
+        qa.inventory({})
+    del catalogue['board']
+    with pytest.raises(ValueError, match='board'):
+        pack_inputs.check_wallpapers(catalogue)
+
+
 def test_wallpaper_archive(tmp_path):
     approval = json.loads(run(ROOT, 'git', 'show', '642c2137ae0017c2c720efa62729865f2b309e94:design/wallpapers.json'))
     with tarfile.open(fileobj=io.BytesIO(run(ROOT, 'git', 'archive', 'HEAD', 'pack/manifest.json',
@@ -47,7 +75,7 @@ def test_wallpaper_archive(tmp_path):
 def check_archived_wallpapers(tmp_path, approval):
     manifest = read(tmp_path / 'pack/manifest.json')
     catalogue = read(tmp_path / 'design/wallpapers.json')
-    for key in ('set', 'approved', 'pairs', 'new_pairs', 'status', 'files'):
+    for key in ('set', 'approved', 'board', 'pairs', 'new_pairs', 'status', 'files'):
         assert catalogue[key] == approval[key]
     assert manifest['wallpapers'] == [
         {'name': pair, **{mode: f'wallpapers/{pair}-{mode}.jpg' for mode in ('light', 'dark')}}
@@ -70,7 +98,7 @@ def test_wallpaper_rebuilt_manifest(small):
     light = small / 'wallpapers/silk-light.jpg'
     dark = small / 'wallpapers/silk-dark.jpg'
     saved = {p: p.read_bytes() for p in (catalogue, manifest, light, dark)}
-    for fault in ('new_pairs', 'status', 'pairs', 'files', 'missing', 'swap', 'approved', 'extra'):
+    for fault in ('new_pairs', 'status', 'pairs', 'files', 'missing', 'swap', 'approved', 'board', 'oversize', 'extra'):
         data, pack = read(catalogue), read(manifest)
         expected = fault
         if fault == 'status':
@@ -88,7 +116,11 @@ def test_wallpaper_rebuilt_manifest(small):
                 if asset['kind'] == 'wallpaper':
                     asset['sha256'] = hashlib.sha256((small / asset['source']).read_bytes()).hexdigest()
             expected = light.name
-        elif fault == 'approved':
+        elif fault == 'oversize':
+            with light.open('ab') as stream:
+                stream.truncate(32 * 1024 * 1024 + 1)
+            expected = '32 MiB'
+        elif fault in ('approved', 'board'):
             del data[fault]
         elif fault == 'extra':
             (small / 'wallpapers/extra.jpg').write_bytes(saved[light])

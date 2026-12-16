@@ -19,20 +19,52 @@ def git(*args):
     return subprocess.check_output(['git', *args], cwd=ROOT, env={**os.environ, 'GIT_NO_REPLACE_OBJECTS': '1'})
 
 
-def archived_aliases(commit):
-    """Read the independent literal pinned by this revision, without executing its code."""
-    data = git('cat-file', 'blob', f'{commit}:tools/pack_inputs.py')
-    try:
-        tree = ast.parse(data)
-    except (SyntaxError, ValueError) as error:
-        raise ValueError('invalid archived cursor approval') from error
+def archived_literal(tree, key, kind):
     values = [node.value for node in tree.body if isinstance(node, ast.Assign)
               and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-              and node.targets[0].id == 'CURSOR_ALIASES']
-    if (len(values) != 1 or not isinstance(values[0], ast.Constant)
-            or not isinstance(values[0].value, str) or not re.fullmatch('[0-9a-f]{64}', values[0].value)):
+              and node.targets[0].id == key]
+    if len(values) != 1:
+        raise ValueError(f'expected one archived {kind} approval for {key} in tools/pack_inputs.py')
+    value = ast.literal_eval(values[0])
+    if isinstance(value, dict) and len(value) != len(values[0].keys):
+        raise ValueError(f'duplicate archived approval key in {key}')
+    return value
+
+
+def archived_inputs(commit):
+    # Read literal pins without executing code from a release.
+    try:
+        return ast.parse(git('cat-file', 'blob', f'{commit}:tools/pack_inputs.py'))
+    except (SyntaxError, ValueError) as error:
+        raise ValueError('invalid archived pack approvals') from error
+
+
+def archived_aliases(commit):
+    value = archived_literal(archived_inputs(commit), 'CURSOR_ALIASES', 'cursor')
+    if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{64}', value):
         raise ValueError('expected one archived cursor approval in tools/pack_inputs.py')
-    return values[0].value
+    return value
+
+
+def archived_wallpapers(commit):
+    # All releases through the first pin share the selection at 642c213.
+    first = '59f1cdcb80fce414865ef26837cf4456c402136e'
+    try:
+        git('merge-base', '--is-ancestor', commit, first)
+    except subprocess.CalledProcessError as error:
+        if error.returncode != 1:
+            raise ValueError(f'fetch full Brand history including {first} to verify wallpapers') from error
+        tree = archived_inputs(commit)
+        date = archived_literal(tree, 'WALLPAPER_DATE', 'wallpaper')
+    else:
+        tree = archived_inputs(first)
+        date = '2026-12-10'
+    status, additions, hashes = (archived_literal(tree, key, 'wallpaper')
+                                 for key in ('WALLPAPER_STATUS', 'NEW_PAIRS', 'WALLPAPER_HASHES'))
+    if not (isinstance(date, str) and isinstance(status, dict) and isinstance(additions, list)
+            and isinstance(hashes, dict) and status and hashes):
+        raise ValueError('invalid archived wallpaper approval')
+    return date, status, additions, hashes
 
 
 def verify_archive(commit, main, required=None):
@@ -85,7 +117,7 @@ def verify_archive(commit, main, required=None):
         root = Path(directory)
         aliases = None if before_themes else archived_aliases(commit)
         pack(root, subset=subset, windows=tuple(windows), before_categories=before_categories,
-             before_themes=before_themes, archive_aliases=aliases)
+             before_themes=before_themes, archive_aliases=aliases, archive_wallpapers=archived_wallpapers(commit))
         for theme in drawn:
             evidence = cursor_quality.inspect(root, theme, None, aliases=aliases)
             for revision in cursor_quality.verify(root, theme, evidence).values():

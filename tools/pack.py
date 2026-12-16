@@ -150,15 +150,6 @@ def cursor_entry(key):
     return {'name': key, 'folder': f'cursors/{key}/xcursor', 'licence': 'LICENSE', 'source': 'hand-authored'}
 
 
-def unique_json(file, data):
-    def unique(pairs):
-        values = dict(pairs)
-        if len(values) != len(pairs):
-            raise ValueError(f'duplicate field in {file}')
-        return values
-    return json.loads(data, object_pairs_hook=unique)
-
-
 def cursor_catalogue(root, *, before_themes=False, archive_aliases=None):
     """Validate every output destination before rendering or publishing any family."""
     base = root / 'cursors'
@@ -169,11 +160,11 @@ def cursor_catalogue(root, *, before_themes=False, archive_aliases=None):
         approved = '790557d45e979b3b67bd310dd89e44e03b70a6f0fb7dab05fa0bd2eac1f50f05'
         registry = {'names_sha256': approved, 'themes': [cursor_entry(k) for k in required]}
     else:
-        registry = unique_json('cursors/themes.json', (base / 'themes.json').read_bytes())
+        registry = pack_inputs.unique_json('cursors/themes.json', (base / 'themes.json').read_bytes())
     if not isinstance(registry, dict) or set(registry) != {'names_sha256', 'themes'} or not isinstance(registry['themes'], list):
         raise ValueError('invalid cursors/themes.json')
     data = (base / 'names.json').read_bytes()
-    names = unique_json('cursors/names.json', data)
+    names = pack_inputs.unique_json('cursors/names.json', data)
     if registry['names_sha256'] != approved or hashlib.sha256(data).hexdigest() != approved:
         raise ValueError('cursors/names.json: cursor alias map changed')
     for alias, drawing in names.items():
@@ -233,7 +224,7 @@ def theme_drawings(root, theme, names, spec, *, historical=False):
 
 
 def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, before_categories=False, status=None,
-            before_themes=False, archive_aliases=None, verify_windows=()):
+            before_themes=False, archive_aliases=None, archive_wallpapers=None, verify_windows=()):
     # Match git archive release verification before following any input path.
     for folder in pack_inputs.DIRECTORIES:
         for path in (root / folder, *(root / folder).rglob('*')):
@@ -250,7 +241,7 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
         except contract.ContractError as error:
             raise ValueError(str(error)) from error
         assets.extend(inventory(root, spec['sizes'], errors, before_categories=before_categories, status=status))
-    defaults = unique_json('defaults.json', (root / 'defaults.json').read_bytes())
+    defaults = pack_inputs.unique_json('defaults.json', (root / 'defaults.json').read_bytes())
     if not isinstance(defaults, dict) or defaults.keys() != {'wallpaper', 'cursor_theme'}:
         raise ValueError('defaults.json must contain only wallpaper and cursor_theme')
     names, registered = cursor_catalogue(root, before_themes=before_themes, archive_aliases=archive_aliases)
@@ -258,8 +249,8 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
         from cursors import verify_linux
         verify_linux(root, names, registered)
     board = 'design/wallpapers.json'
-    catalogue = unique_json(board, (root / board).read_bytes())
-    pack_inputs.check_wallpapers(catalogue)
+    catalogue = pack_inputs.unique_json(board, (root / board).read_bytes())
+    hashes_by_path = pack_inputs.check_wallpapers(catalogue, archive_wallpapers)
     pairs = catalogue['pairs']
     actual = {p.relative_to(root).as_posix() for p in (root / 'wallpapers').glob('*')}
     expected = set(catalogue['files'])
@@ -271,9 +262,9 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
     themes, wallpapers = [], []
     files = {}
 
-    def asset(path, kind, data, status, sizes, **fields):
+    def asset(path, kind, digest, status, sizes, **fields):
         assets.append({'name': path.stem, 'kind': kind, 'source': path.relative_to(root).as_posix(),
-                       'status': status, 'sha256': hashlib.sha256(data).hexdigest()})
+                       'status': status, 'sha256': digest})
         if not subset:
             assets[-1].update(sizes=sizes, requested_by=[], **fields)
 
@@ -287,14 +278,18 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
             path = root / item[mode]
             if not path.is_file():
                 raise ValueError(f'{path}: expected regular JPEG')
-            data = path.read_bytes()
-            if hashlib.sha256(data).hexdigest() != pack_inputs.WALLPAPER_HASHES[item[mode]]:
+            with path.open('rb') as stream:
+                data = stream.read(pack_inputs.MAX_JPEG_BYTES + 1)
+            if len(data) > pack_inputs.MAX_JPEG_BYTES:
+                raise ValueError(f'{path}: JPEG exceeds 32 MiB')
+            digest = hashlib.sha256(data).hexdigest()
+            if digest != hashes_by_path[item[mode]]:
                 raise ValueError(f'{path}: differs from approved master')
             with Image.open(io.BytesIO(data)) as image:
                 if image.format != 'JPEG':
                     raise ValueError(f'{path}: expected JPEG')
                 image.load()
-            asset(path, 'wallpaper', data, status, list(image.size))
+            asset(path, 'wallpaper', digest, status, list(image.size))
         wallpapers.append(item)
 
     for theme, entry in sorted(registered.items()):
@@ -325,7 +320,7 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
             sizes = validate_os(data, path)
             if drawn:
                 files[path] = data
-            asset(path, 'cursor', data, status, sizes, theme=theme)
+            asset(path, 'cursor', hashlib.sha256(data).hexdigest(), status, sizes, theme=theme)
     manifest = {'schema': 1, 'defaults': defaults, 'wallpapers': wallpapers, 'themes': themes, 'assets': assets}
     if not subset:
         manifest['contract'] = pin['commit']
@@ -350,22 +345,24 @@ def publish(path, data):
 
 
 def pack(root, build=False, *, subset=False, snapshot=None, before_categories=False, before_themes=False,
-         archive_aliases=None, windows=WINDOWS_EXPORTS):
-    if build and (windows != WINDOWS_EXPORTS or before_themes or archive_aliases is not None):
-        raise ValueError('historical themes are for archive verification only')
+         archive_aliases=None, archive_wallpapers=None, windows=WINDOWS_EXPORTS):
+    if build and (windows != WINDOWS_EXPORTS or before_themes or archive_aliases is not None
+                  or archive_wallpapers is not None):
+        raise ValueError('historical approvals are for archive verification only')
     if build:
         from render import render_lock
         with render_lock(root):
-            return _pack(root, build, subset, snapshot, before_categories, before_themes, archive_aliases, windows)
-    return _pack(root, build, subset, snapshot, before_categories, before_themes, archive_aliases, windows)
+            return _pack(root, build, subset, snapshot, before_categories, before_themes, archive_aliases, archive_wallpapers, windows)
+    return _pack(root, build, subset, snapshot, before_categories, before_themes, archive_aliases, archive_wallpapers, windows)
 
 
-def _pack(root, build, subset, snapshot, before_categories, before_themes, archive_aliases, windows):
+def _pack(root, build, subset, snapshot, before_categories, before_themes, archive_aliases, archive_wallpapers, windows):
     errors = []
     try:
         files = outputs(root, FrameCache(root, publish) if build else None, subset=subset,
                         errors=None if build else errors, snapshot=snapshot, before_categories=before_categories,
-                        before_themes=before_themes, archive_aliases=archive_aliases, verify_windows=windows)
+                        before_themes=before_themes, archive_aliases=archive_aliases,
+                        archive_wallpapers=archive_wallpapers, verify_windows=windows)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
         if errors:
             raise ValueError('\n'.join([*errors, str(exc)])) from exc

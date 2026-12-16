@@ -1,4 +1,6 @@
 """Pack paths shared by verification and staged change detection, without renderer imports."""
+import json
+
 # Alias map reviewed at 7fb01f6, independent of the editable catalogue.
 CURSOR_ALIASES = '790557d45e979b3b67bd310dd89e44e03b70a6f0fb7dab05fa0bd2eac1f50f05'
 # Ordered approvals at 642c213 and original JPEG bytes at 18dadaa.
@@ -24,13 +26,32 @@ WALLPAPER_HASHES = {
 }
 
 
-def check_wallpapers(catalogue):
-    expected = {'set': 'wallpapers', 'approved': '2026-12-10',
-                'pairs': list(WALLPAPER_STATUS), 'new_pairs': NEW_PAIRS,
-                'status': WALLPAPER_STATUS, 'files': list(WALLPAPER_HASHES)}
+def unique_json(file, data):
+    def unique(pairs):
+        values = dict(pairs)
+        if len(values) != len(pairs):
+            raise ValueError(f'duplicate field in {file}')
+        return values
+    return json.loads(data, object_pairs_hook=unique)
+
+
+MAX_JPEG_BYTES = 32 * 1024 * 1024
+WALLPAPER_DATE = '2026-12-10'
+
+
+def check_wallpapers(catalogue, archived=None):
+    if archived is None:
+        archived = WALLPAPER_DATE, WALLPAPER_STATUS, NEW_PAIRS, WALLPAPER_HASHES
+    date, status, additions, hashes = archived
+    files = [f'wallpapers/{pair}-{mode}.jpg' for pair in status for mode in ('light', 'dark')]
+    if not files or list(hashes) != files:
+        raise ValueError('inconsistent wallpaper approval paths')
+    expected = {'set': 'wallpapers', 'approved': date, 'board': 'README.md#wallpapers',
+                'pairs': list(status), 'new_pairs': additions, 'status': status, 'files': files}
     for key, value in expected.items():
         if not isinstance(catalogue, dict) or catalogue.get(key) != value:
             raise ValueError(f'design/wallpapers.json: {key} differs from approved selection')
+    return hashes
 
 
 DIRECTORIES = ('icons', 'identity', 'contract', 'pack', 'cursors', 'wallpapers', 'design')
