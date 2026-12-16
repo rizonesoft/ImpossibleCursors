@@ -27,6 +27,85 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
+def test_wallpaper_archive(tmp_path):
+    approval = json.loads(run(ROOT, 'git', 'show', '642c2137ae0017c2c720efa62729865f2b309e94:design/wallpapers.json'))
+    with tarfile.open(fileobj=io.BytesIO(run(ROOT, 'git', 'archive', 'HEAD', 'pack/manifest.json',
+                                            'design/wallpapers.json', 'wallpapers'))) as archive:
+        archive.extractall(tmp_path, filter='data')
+    check_archived_wallpapers(tmp_path, approval)
+    light, dark = (tmp_path / f'wallpapers/silk-{mode}.jpg' for mode in ('light', 'dark'))
+    original = light.read_bytes()
+    light.unlink()
+    with pytest.raises(AssertionError, match='silk-light'):
+        check_archived_wallpapers(tmp_path, approval)
+    light.write_bytes(dark.read_bytes())
+    dark.write_bytes(original)
+    with pytest.raises(AssertionError, match='silk-'):
+        check_archived_wallpapers(tmp_path, approval)
+
+
+def check_archived_wallpapers(tmp_path, approval):
+    manifest = read(tmp_path / 'pack/manifest.json')
+    catalogue = read(tmp_path / 'design/wallpapers.json')
+    for key in ('set', 'approved', 'pairs', 'new_pairs', 'status', 'files'):
+        assert catalogue[key] == approval[key]
+    assert manifest['wallpapers'] == [
+        {'name': pair, **{mode: f'wallpapers/{pair}-{mode}.jpg' for mode in ('light', 'dark')}}
+        for pair in approval['pairs']]
+    assets = [a for a in manifest['assets'] if a['kind'] == 'wallpaper']
+    assert sorted(a['source'] for a in assets) == sorted(approval['files'])
+    members = {str(p.relative_to(tmp_path)) for p in (tmp_path / 'wallpapers').iterdir()}
+    assert members == set(approval['files']), members ^ set(approval['files'])
+    for asset in assets:
+        path = asset['source']
+        original = run(ROOT, 'git', 'show', f'18dadaa23e65152ad03c0df06aace869b6fe8152:{path}')
+        assert (tmp_path / path).read_bytes() == original, path
+        assert asset['sha256'] == hashlib.sha256(original).hexdigest()
+        assert asset['status'] == approval['status'][Path(path).stem.rsplit('-', 1)[0]]
+
+
+def test_wallpaper_rebuilt_manifest(small):
+    catalogue = small / 'design/wallpapers.json'
+    manifest = small / 'pack/manifest.json'
+    light = small / 'wallpapers/silk-light.jpg'
+    dark = small / 'wallpapers/silk-dark.jpg'
+    saved = {p: p.read_bytes() for p in (catalogue, manifest, light, dark)}
+    for fault in ('new_pairs', 'status', 'pairs', 'files', 'missing', 'swap', 'approved', 'extra'):
+        data, pack = read(catalogue), read(manifest)
+        expected = fault
+        if fault == 'status':
+            data['status']['silk'] = 'hand-authored'
+            for asset in pack['assets']:
+                if asset['source'] in data['files'][:2]:
+                    asset['status'] = 'hand-authored'
+        elif fault == 'missing':
+            light.unlink()
+            expected = light.name
+        elif fault == 'swap':
+            light.write_bytes(saved[dark])
+            dark.write_bytes(saved[light])
+            for asset in pack['assets']:
+                if asset['kind'] == 'wallpaper':
+                    asset['sha256'] = hashlib.sha256((small / asset['source']).read_bytes()).hexdigest()
+            expected = light.name
+        elif fault == 'approved':
+            del data[fault]
+        elif fault == 'extra':
+            (small / 'wallpapers/extra.jpg').write_bytes(saved[light])
+            expected = 'extra.jpg'
+        else:
+            data[fault].pop()
+        catalogue.write_text(json.dumps(data))
+        manifest.write_text(json.dumps(pack, sort_keys=True, indent=2) + '\n')
+        before = manifest.read_bytes()
+        for command in ('build', 'check'):
+            error = run(small, sys.executable, 'tools/pack.py', command, ok=False)
+            assert expected.encode() in error, error
+            assert manifest.read_bytes() == before
+        for path, content in saved.items():
+            path.write_bytes(content)
+
+
 def test_import(tmp_path):
     tree = run(ROOT, 'git', 'write-tree').decode().strip()
     with tarfile.open(fileobj=io.BytesIO(run(ROOT, 'git', 'archive', tree, 'pack', 'cursors', 'wallpapers', 'LICENSE',
@@ -152,10 +231,8 @@ def pack_inputs(root, *, shipped=True):
     approved = ['icons/apps/notepad.svg', 'icons/apps/notepad.16.svg', 'icons/apps/notepad.24.svg']
     (root / 'design/apps.json').write_text(json.dumps({'files': approved}))
     (root / 'design/system-icons.json').write_text('{"files": []}')
-    (root / 'design/wallpapers.json').write_text('{"pairs":["silk"],"status":{"silk":"generated"}}')
-    (root / 'wallpapers').mkdir()
-    for mode in ('light', 'dark'):
-        Image.new('RGB', (3, 3)).save(root / f'wallpapers/silk-{mode}.jpg')
+    shutil.copy(ROOT / 'design/wallpapers.json', root / 'design')
+    shutil.copytree(ROOT / 'wallpapers', root / 'wallpapers')
     for theme in ('mac', 'windows-11', 'extra'):
         src = root / 'cursors' / theme / 'src'
         (src / 'wait').mkdir(parents=True)

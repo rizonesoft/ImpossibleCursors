@@ -1,6 +1,38 @@
 """Pack paths shared by verification and staged change detection, without renderer imports."""
 # Alias map reviewed at 7fb01f6, independent of the editable catalogue.
 CURSOR_ALIASES = '790557d45e979b3b67bd310dd89e44e03b70a6f0fb7dab05fa0bd2eac1f50f05'
+# Ordered approvals at 642c213 and original JPEG bytes at 18dadaa.
+WALLPAPER_STATUS = {
+    'silk': 'generated',
+    'vesper': 'hand-authored',
+    'tideglass': 'hand-authored',
+    'faultline': 'hand-authored',
+    'strata': 'hand-authored',
+}
+NEW_PAIRS = ['vesper', 'tideglass', 'faultline', 'strata']
+WALLPAPER_HASHES = {
+    'wallpapers/silk-light.jpg': '858d9a67c9eee876a19085d0ac74381c9263adff132a3f1477100f7dbae02f69',
+    'wallpapers/silk-dark.jpg': 'af8261bf3658fd7cec01a1eb12abe57061b743cd83ad265cb5481cbd75b54c77',
+    'wallpapers/vesper-light.jpg': 'd6591e931f8d8e78dad37ec75ede3dc654d495e8f242633e45aab914698f31f7',
+    'wallpapers/vesper-dark.jpg': 'dd9096cc8a51b51f5cd340956c80b80a49ea888936c32ef79b4ac31a836a38d4',
+    'wallpapers/tideglass-light.jpg': '005b296881b527dbff9c1171ad1d629e2574f15aa83be523d35f342eb00db7aa',
+    'wallpapers/tideglass-dark.jpg': '6686c37553112631d28ab90ecdf99a8dcfa3048aa63c31d879a555c874b9a387',
+    'wallpapers/faultline-light.jpg': 'cd3bd52479a04c564573280a70d9168447aa3d1979ec7b85a8d4eec012931f0b',
+    'wallpapers/faultline-dark.jpg': 'a01c570953f27ab014c1bbfc5a7aa990f3898b46ea184bbc890202f8565cf5d7',
+    'wallpapers/strata-light.jpg': '4d4f190405a4d2d0f47ac474c1ba190e44975b6c75f6e8fbbc1c8852121ae937',
+    'wallpapers/strata-dark.jpg': '05e15cafd1a6aeec7b802488ffc2125e9ffcfd2885f6f2b5f2f1bd819f8c1b47',
+}
+
+
+def check_wallpapers(catalogue):
+    expected = {'set': 'wallpapers', 'approved': '2026-12-10',
+                'pairs': list(WALLPAPER_STATUS), 'new_pairs': NEW_PAIRS,
+                'status': WALLPAPER_STATUS, 'files': list(WALLPAPER_HASHES)}
+    for key, value in expected.items():
+        if not isinstance(catalogue, dict) or catalogue.get(key) != value:
+            raise ValueError(f'design/wallpapers.json: {key} differs from approved selection')
+
+
 DIRECTORIES = ('icons', 'identity', 'contract', 'pack', 'cursors', 'wallpapers', 'design')
 FILES = ('CREDITS.md', 'defaults.json', 'LICENSE', 'palette.json')
 INPUTS = DIRECTORIES + FILES

@@ -1,6 +1,7 @@
 """Build or verify the pinned Brand pack."""
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
@@ -256,15 +257,17 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
     if 'linux' in verify_windows:
         from cursors import verify_linux
         verify_linux(root, names, registered)
-    catalogue = read(root / 'design/wallpapers.json')
+    board = 'design/wallpapers.json'
+    catalogue = unique_json(board, (root / board).read_bytes())
+    pack_inputs.check_wallpapers(catalogue)
     pairs = catalogue['pairs']
-    if set(catalogue['status']) != set(pairs):
-        raise ValueError('wallpaper status must cover every pair')
+    actual = {p.relative_to(root).as_posix() for p in (root / 'wallpapers').glob('*')}
+    expected = set(catalogue['files'])
+    if actual != expected:
+        raise ValueError(f'wallpapers: missing {sorted(expected - actual)}, unexpected {sorted(actual - expected)}')
     for key, choices in [('wallpaper', pairs), ('cursor_theme', registered)]:
         if name(defaults[key]) not in choices:
             raise ValueError(f'unknown {key}: {defaults[key]}')
-    if len(set(pairs)) != len(pairs):
-        raise ValueError('duplicate wallpaper pair')
     themes, wallpapers = [], []
     files = {}
 
@@ -282,11 +285,16 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
         for mode in ('light', 'dark'):
             item[mode] = f'wallpapers/{pair}-{mode}.jpg'
             path = root / item[mode]
-            with Image.open(path) as image:
+            if not path.is_file():
+                raise ValueError(f'{path}: expected regular JPEG')
+            data = path.read_bytes()
+            if hashlib.sha256(data).hexdigest() != pack_inputs.WALLPAPER_HASHES[item[mode]]:
+                raise ValueError(f'{path}: differs from approved master')
+            with Image.open(io.BytesIO(data)) as image:
                 if image.format != 'JPEG':
                     raise ValueError(f'{path}: expected JPEG')
                 image.load()
-            asset(path, 'wallpaper', path.read_bytes(), status, list(image.size))
+            asset(path, 'wallpaper', data, status, list(image.size))
         wallpapers.append(item)
 
     for theme, entry in sorted(registered.items()):

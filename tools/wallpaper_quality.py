@@ -13,6 +13,11 @@ from pathlib import Path
 
 from PIL import Image
 
+if __package__:
+    from . import pack_inputs
+else:
+    import pack_inputs
+
 ROOT = Path(__file__).resolve().parents[1]
 BASE = '28501bcabc56def06e733fe313d5d483b0a5308a'
 OS = '35688c5f15258083c4db3c31109294e7f51b884b'
@@ -90,6 +95,7 @@ def check_jpeg(path):
 
 def inventory(baseline):
     catalog = json.loads((ROOT / 'design/wallpapers.json').read_bytes())
+    pack_inputs.check_wallpapers(catalog)
     check_board((ROOT / 'README.md').read_text(), catalog.get('board'))
     pack = json.loads((ROOT / 'pack/manifest.json').read_bytes())
     expected = [{'name': name, **{m: f'wallpapers/{name}-{m}.jpg' for m in ('light', 'dark')}} for name in PAIRS]

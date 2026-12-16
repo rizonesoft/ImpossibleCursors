@@ -110,7 +110,7 @@ def test_decode_once():
 def test_missing_master_path(tmp_path):
     import shutil
     for file in ('README.md', 'defaults.json', 'design/wallpapers.json', 'pack/manifest.json',
-                 'docs/quality/wallpapers.md', 'docs/quality/wallpapers.json', 'tools/wallpaper_quality.py'):
+                 'docs/quality/wallpapers.md', 'docs/quality/wallpapers.json', 'tools/pack_inputs.py', 'tools/wallpaper_quality.py'):
         target = tmp_path / file
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / file, target)
@@ -158,6 +158,7 @@ def committed_file(commit, path):
 def check_default(catalogue, defaults, manifest, data):
     import hashlib
     import io
+
     from PIL import Image
 
     assert catalogue.get('approved') == '2026-12-10', 'approval'
@@ -182,6 +183,7 @@ def check_default(catalogue, defaults, manifest, data):
 def test_committed_default():
     import hashlib
     import json
+
     from gitfixtures import git
 
     commit = git(REPO, 'rev-parse', 'HEAD').strip()
