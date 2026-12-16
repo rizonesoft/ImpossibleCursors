@@ -241,9 +241,7 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
         except contract.ContractError as error:
             raise ValueError(str(error)) from error
         assets.extend(inventory(root, spec['sizes'], errors, before_categories=before_categories, status=status))
-    defaults = pack_inputs.unique_json('defaults.json', (root / 'defaults.json').read_bytes())
-    if not isinstance(defaults, dict) or defaults.keys() != {'wallpaper', 'cursor_theme'}:
-        raise ValueError('defaults.json must contain only wallpaper and cursor_theme')
+    defaults = pack_inputs.defaults(root)
     names, registered = cursor_catalogue(root, before_themes=before_themes, archive_aliases=archive_aliases)
     if 'linux' in verify_windows:
         from cursors import verify_linux

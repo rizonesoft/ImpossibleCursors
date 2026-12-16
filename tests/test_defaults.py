@@ -38,6 +38,13 @@ def test_catalogue_default(small, monkeypatch):
     baseline = read(ROOT / 'docs/quality/wallpapers.json')
     assert len(qa.inventory(baseline)) == 10
     run(small, sys.executable, 'tools/pack.py', 'check')
+    settings = small / 'defaults.json'
+    saved = settings.read_bytes()
+    for invalid in (b'{"wallpaper":"wrong",' + saved[1:], b'{}', b'[]'):
+        settings.write_bytes(invalid)
+        with pytest.raises(ValueError, match='defaults.json'):
+            qa.inventory(baseline)
+    settings.write_bytes(saved)
     for value in ('unknown', '', None, []):
         catalogue.write_text(json.dumps({**selection, 'default': value}))
         with pytest.raises(ValueError, match='default'):
@@ -68,10 +75,12 @@ def test_archive_selection(small, monkeypatch):
 
     selection.pop('default', None)
     fallback = commit('silk', selection)
+    missing = commit('vesper', selection)
     mismatch = commit('vesper', {**selection, 'default': 'silk'})
     alternate = commit('vesper', {**selection, 'default': 'vesper'})
-    with pytest.raises(ValueError, match='default.*silk'):
-        release.verify_archive(mismatch, alternate)
+    for rejected in (missing, mismatch):
+        with pytest.raises(ValueError, match='default.*silk'):
+            release.verify_archive(rejected, alternate)
     release.verify_archive(fallback, alternate, ('wallpaper', 'silk-dark'))
     release.verify_archive(alternate, alternate, ('wallpaper', 'vesper-dark'))
 

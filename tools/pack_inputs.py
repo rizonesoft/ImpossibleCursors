@@ -35,6 +35,13 @@ def unique_json(file, data):
     return json.loads(data, object_pairs_hook=unique)
 
 
+def defaults(root):
+    defaults = unique_json('defaults.json', (root / 'defaults.json').read_bytes())
+    if not isinstance(defaults, dict) or defaults.keys() != {'wallpaper', 'cursor_theme'}:
+        raise ValueError('defaults.json must contain only wallpaper and cursor_theme')
+    return defaults
+
+
 MAX_JPEG_BYTES = 32 * 1024 * 1024
 WALLPAPER_DATE = '2026-12-10'
 

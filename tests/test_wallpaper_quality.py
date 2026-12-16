@@ -181,7 +181,34 @@ def check_default(catalogue, defaults, manifest, data):
         image.load()
 
 
-def test_historical_committed_default():
+def test_committed_default():
+    import hashlib
+    import io
+
+    import pack_inputs
+    from gitfixtures import git
+    from PIL import Image
+
+    commit = git(REPO, 'rev-parse', 'HEAD').strip()
+    catalogue, defaults, manifest = [
+        pack_inputs.unique_json(path, committed_file(commit, path))
+        for path in ('design/wallpapers.json', 'defaults.json', 'pack/manifest.json')]
+    hashes, name = pack_inputs.check_wallpapers(catalogue)
+    assert defaults['wallpaper'] == manifest['defaults']['wallpaper'] == name
+    pair, = [item for item in manifest['wallpapers'] if item['name'] == name]
+    path = f'wallpapers/{name}-dark.jpg'
+    assert pair['dark'] == path
+    asset, = [item for item in manifest['assets'] if item['source'] == path]
+    assert (asset['kind'], asset['name']) == ('wallpaper', name + '-dark')
+    data = committed_file(commit, path)
+    assert hashlib.sha256(data).hexdigest() == asset['sha256'] == hashes[path]
+    with Image.open(io.BytesIO(data)) as image:
+        assert image.format == 'JPEG' and image.size == (2560, 1440)
+        assert list(image.size) == asset['sizes']
+        image.load()
+
+
+def test_original_silk():
     import hashlib
     import json
 
