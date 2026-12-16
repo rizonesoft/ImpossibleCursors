@@ -106,7 +106,8 @@ def test_metadata(small, tmp_path):
         assert next(a[key] for a in read(small / MANIFEST)['assets'] if a['kind'] == 'icon') == value
     git(small, 'init', '-b', 'main')
     alternate = 'windows-11' if read(small / 'defaults.json')['cursor_theme'] == 'mac' else 'mac'
-    for key, value in [('wallpaper', 'vesper'), ('cursor_theme', alternate)]:
+    wallpaper = 'vesper' if read(small / 'defaults.json')['wallpaper'] != 'vesper' else 'silk'
+    for key, value in [('wallpaper', wallpaper), ('cursor_theme', alternate)]:
         defaults = read(small / 'defaults.json')
         if key == 'cursor_theme':
             original = (small / MANIFEST).read_bytes()

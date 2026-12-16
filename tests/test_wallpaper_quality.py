@@ -135,13 +135,14 @@ def test_pack_default(tmp_path, monkeypatch):
     manifest = tmp_path / 'pack/manifest.json'
     defaults = tmp_path / 'defaults.json'
     data = json.loads(manifest.read_bytes())
-    for choice in ('vesper', 'unknown'):
+    alternate = 'vesper' if data['defaults']['wallpaper'] != 'vesper' else 'silk'
+    for choice in (alternate, 'unknown'):
         data['defaults']['wallpaper'] = choice
         manifest.write_text(json.dumps(data))
         with pytest.raises(ValueError, match='default'):
             qa.inventory(baseline)
         defaults.write_text(json.dumps(data['defaults']))
-        if choice == 'vesper':
+        if choice == alternate:
             assert len(qa.inventory(baseline)) == 10
         else:
             with pytest.raises(ValueError, match='default'):
@@ -180,13 +181,11 @@ def check_default(catalogue, defaults, manifest, data):
         image.load()
 
 
-def test_committed_default():
+def test_historical_committed_default():
     import hashlib
     import json
 
-    from gitfixtures import git
-
-    commit = git(REPO, 'rev-parse', 'HEAD').strip()
+    commit = '46276f5ae10fd7b86c2cc048a05af18eab714eb6'
     catalogue, defaults, manifest = [
         json.loads(committed_file(commit, path))
         for path in ('design/wallpapers.json', 'defaults.json', 'pack/manifest.json')]

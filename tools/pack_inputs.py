@@ -51,7 +51,10 @@ def check_wallpapers(catalogue, archived=None):
     for key, value in expected.items():
         if not isinstance(catalogue, dict) or catalogue.get(key) != value:
             raise ValueError(f'design/wallpapers.json: {key} differs from approved selection')
-    return hashes
+    selection = catalogue.get('default', 'silk')
+    if selection not in catalogue['pairs']:
+        raise ValueError(f'design/wallpapers.json: unknown default wallpaper {selection!r}')
+    return hashes, selection
 
 
 DIRECTORIES = ('icons', 'identity', 'contract', 'pack', 'cursors', 'wallpapers', 'design')

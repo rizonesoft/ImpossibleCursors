@@ -106,7 +106,7 @@ def inventory(baseline):
         raise ValueError(f'wallpapers: missing {sorted(set(files) - actual)}, unexpected {sorted(actual - set(files))}')
     selected = json.loads((ROOT / 'defaults.json').read_bytes())['wallpaper']
     if (catalog['pairs'] != list(PAIRS) or catalog['files'] != files or pack['wallpapers'] != expected
-            or catalog['default'] not in PAIRS or selected not in PAIRS or pack['defaults']['wallpaper'] != selected):
+            or selected not in PAIRS or pack['defaults']['wallpaper'] != selected):
         raise ValueError('wallpaper inventory or default')
     assets = [a for a in pack['assets'] if a['kind'] == 'wallpaper']
     if sorted(a['source'] for a in assets) != sorted(files):

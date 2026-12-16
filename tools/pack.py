@@ -250,7 +250,7 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
         verify_linux(root, names, registered)
     board = 'design/wallpapers.json'
     catalogue = pack_inputs.unique_json(board, (root / board).read_bytes())
-    hashes_by_path = pack_inputs.check_wallpapers(catalogue, archive_wallpapers)
+    hashes_by_path, selected = pack_inputs.check_wallpapers(catalogue, archive_wallpapers)
     pairs = catalogue['pairs']
     actual = {p.relative_to(root).as_posix() for p in (root / 'wallpapers').glob('*')}
     expected = set(catalogue['files'])
@@ -259,6 +259,9 @@ def outputs(root, cache=None, *, subset=False, errors=None, snapshot=None, befor
     for key, choices in [('wallpaper', pairs), ('cursor_theme', registered)]:
         if name(defaults[key]) not in choices:
             raise ValueError(f'unknown {key}: {defaults[key]}')
+    # Local builds may preview another pair. Releases must follow the archived selection.
+    if archive_wallpapers is not None and defaults['wallpaper'] != selected:
+        raise ValueError(f'wallpaper default must match design/wallpapers.json: expected {selected}')
     themes, wallpapers = [], []
     files = {}
 
