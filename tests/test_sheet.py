@@ -270,11 +270,12 @@ def test_draft_converters(repo, monkeypatch):
     import icon_engine
     import render
     import sheet
+    import supervised
     floor(repo, 'first_tile')
     monkeypatch.setattr(icon_engine, 'ROOT', repo)
     monkeypatch.setattr(render, 'ROOT', repo)
     launches, checks = [], []
-    supervise, raster = render.supervised, check_icons.render
+    supervise, raster = supervised.supervised, check_icons.render
 
     def trace(command, source, timeout):
         launches.append(command)
@@ -287,7 +288,7 @@ def test_draft_converters(repo, monkeypatch):
         assert len(launches) == before + 1
         return result
 
-    monkeypatch.setattr(render, 'supervised', trace)
+    monkeypatch.setattr(supervised, 'supervised', trace)
     monkeypatch.setattr(check_icons, 'render', inspect)
     sheet.run('first_tile')
     assert checks == [256, 16, 24]
