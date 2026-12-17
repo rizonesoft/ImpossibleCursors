@@ -25,9 +25,13 @@ GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT
            "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
 
 
+# A staged pack check took 115 seconds under concurrent builds on the shared host.
+PACK_TIMEOUT = 180
+
+
 def git(cwd, *args):
     # Fixture commits can run the full staged pack check, as in test_validate.command.
-    timeout = 120 if args[0] == "commit" else 60
+    timeout = PACK_TIMEOUT if args[:1] == ("commit",) else 60
     code, out, err = run_tree(["git", "-C", str(cwd), *args], env={**os.environ, **GIT_ENV}, timeout=timeout)
     assert code == 0, f"git {' '.join(args)}: {err}"
     return out

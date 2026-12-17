@@ -147,11 +147,17 @@ def measure(key, spec, files, families, roles, cache=None):
         resolved = palette.transform(data, lookups[theme], tokens=spec['tokens'], token_theme=theme,
                                      allow_literals=source.parent.name == 'apps')
         if (resolved, size) not in cache:
-            cache[resolved, size] = check_icons.render(resolved.decode(), size)
-            if cache.get('pictures') is not None:
-                from PIL import Image
-                cache['pictures'][resolved, size] = Image.frombytes(
-                    'RGBA', (size, size), b''.join(cache[resolved, size]))
+            pictures = cache.get('pictures')
+            if pictures is not None and (resolved, size) in pictures:
+                data = pictures[resolved, size].tobytes()
+                stride = 4 * size
+                cache[resolved, size] = [data[i:i+stride] for i in range(0, len(data), stride)]
+            else:
+                cache[resolved, size] = check_icons.render(resolved.decode(), size)
+                if pictures is not None:
+                    from PIL import Image
+                    pictures[resolved, size] = Image.frombytes(
+                        'RGBA', (size, size), b''.join(cache[resolved, size]))
         result = [validate.composite(row[i:i+4], GROUNDS[theme])
                   for row in cache[resolved, size] for i in range(0, size*4, 4)]
         if size == 16:

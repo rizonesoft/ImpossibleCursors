@@ -296,7 +296,7 @@ def inputs():
     return engine.inputs() | approval | {path: render.digest(read(path)) for path in paths}
 
 
-def outputs(spec, write_scores=False, validated=None, *, verify_site=False):
+def outputs(spec, write_scores=False, validated=None, *, verify_site=False, raster_cache=None):
     before = inputs()
     scores = {}
     records, paths = inventory()
@@ -306,7 +306,7 @@ def outputs(spec, write_scores=False, validated=None, *, verify_site=False):
         if sorted(keys) != sorted(key.encode() for key in records):
             raise ValueError('stale icon gallery membership, run python3 tools/gallery.py')
     cards = []
-    sheet_cache = {'pictures': {}}
+    sheet_cache = {'pictures': {} if raster_cache is None else raster_cache}
     for key, data in score.batch(spec, sorted(records), validated, pictures=sheet_cache['pictures']):
         record = records[key]
         filename = f'build/icons/{key}.score.json'
@@ -336,8 +336,8 @@ def outputs(spec, write_scores=False, validated=None, *, verify_site=False):
     return result
 
 
-def verify(spec, validated):
-    expected = outputs(spec, validated=validated, verify_site=True)
+def verify(spec, validated, *, raster_cache=None):
+    expected = outputs(spec, validated=validated, verify_site=True, raster_cache=raster_cache)
     site = ROOT / 'site'
     if (
         not site.is_dir()

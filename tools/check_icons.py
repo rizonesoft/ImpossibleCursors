@@ -779,7 +779,7 @@ def symbol_viewport(node, symbol, viewport):
     return transform, (w, h)
 
 
-def check_drawing(text, name, owner, size, others, *, raster=None, captures=None, geometry_only=False, app=False):
+def check_drawing(text, name, owner, size, others, *, raster=None, captures=None, geometry_only=False, app=False, pictures=None):
     """Problems with one drawing. `owner` is its id prefix, `size` its pixel size (None for the main drawing),
     `others` the prefixes this drawing must not use (the small drawings' own)."""
     try:
@@ -968,6 +968,10 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
         try:
             pixels = (render(text, size or 256) if captures is None else
                       render(text, size or 256, captures=captures))
+            if pictures is not None:
+                from PIL import Image
+                width = size or 256
+                pictures[text.encode(), width] = Image.frombytes("RGBA", (width, width), b"".join(pixels))
             painted = any(any(row[3::4]) for row in pixels)
             if app and (problem := app_rule(root, pixels, plates, layers, clipped_outlines)):
                 problems.append(f"{problem} in {name}")

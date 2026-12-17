@@ -9,7 +9,7 @@ import shutil
 
 import palette
 import pytest
-from gitfixtures import GIT_ENV, REPO, commit_files, git, run_probe, run_tree
+from gitfixtures import PACK_TIMEOUT, GIT_ENV, REPO, commit_files, git, run_probe, run_tree
 
 PROFILE = json.loads((REPO / '.conclave/unattended.json').read_text())
 PREFLIGHT = runpy.run_path(str(REPO / 'scripts/unattended-preflight.py'))
@@ -46,7 +46,7 @@ def hook(repo, **extra):
     scratch.mkdir(exist_ok=True)
     env = dict(os.environ, **GIT_ENV, TMPDIR=str(scratch))
     before = git(repo, 'write-tree'), git(repo, 'diff', '--binary')
-    code, out, err = run_tree(['git', 'hook', 'run', 'pre-commit'], cwd=repo, env=env | extra, timeout=120)
+    code, out, err = run_tree(['git', 'hook', 'run', 'pre-commit'], cwd=repo, env=env | extra, timeout=PACK_TIMEOUT)
     assert before == (git(repo, 'write-tree'), git(repo, 'diff', '--binary'))
     assert not list(scratch.iterdir())
     return code, out + err

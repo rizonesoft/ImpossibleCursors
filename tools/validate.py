@@ -161,7 +161,7 @@ def native(root, size, rows, folder_glyph, *, draft=False):
             yield 'glyph: folder mark must be visible in four pixel columns'
 
 
-def family(folder, name, files, spec, lookup, *, native_check=native):
+def family(folder, name, files, spec, lookup, *, native_check=native, pictures=None):
     """Check a published family using only the supplied drawing, palette and pin bytes."""
     glyph = folder == 'src' and decoration(name)
     seen = set()
@@ -182,7 +182,7 @@ def family(folder, name, files, spec, lookup, *, native_check=native):
             others = [] if size else [name + '-16', name + '-24']
             problems, ids = check_icons.check_drawing(
                 svg.decode(), path.name, stem.replace('.', '-'), size, others,
-                app=folder == 'apps' or name.startswith('app_'),
+                app=folder == 'apps' or name.startswith('app_'), pictures=pictures,
                 raster=lambda root, s, rows: native_check(root, s, rows, glyph))
             for error in problems:
                 yield f'{error} in {path}'

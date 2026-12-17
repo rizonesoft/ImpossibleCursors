@@ -9,7 +9,7 @@ import sys
 from PIL import Image
 import pytest
 
-from gitfixtures import REPO, git, run_tree
+from gitfixtures import PACK_TIMEOUT, REPO, git, run_tree
 import palette
 import render
 from tools.parts import Part, compose
@@ -34,7 +34,7 @@ def drawing(color):
 
 def invoke(root, *args, error=None):
     command = args or ('tools/icon_engine.py', 'build')
-    code, out, err = run_tree([sys.executable, '-B', *command], cwd=root, timeout=120)
+    code, out, err = run_tree([sys.executable, '-B', *command], cwd=root, timeout=PACK_TIMEOUT if command[0] == 'tools/check.py' else 120)
     assert code == int(error is not None), (out, err)
     if error:
         assert error in err and 'Traceback' not in err, err

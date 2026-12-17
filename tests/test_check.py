@@ -8,7 +8,7 @@ from pathlib import Path
 
 import palette
 import pytest
-from gitfixtures import REPO, git, run_tree
+from gitfixtures import PACK_TIMEOUT, REPO, git, run_tree
 
 FIX = REPO / 'tests/fixtures/check'
 SVG = '<svg xmlns="http://www.w3.org/2000/svg">{}</svg>'
@@ -52,7 +52,7 @@ def test_staged_token(tmp_path):
 
 
 def test_command():
-    code, out, err = run_tree([sys.executable, 'tools/check.py'], cwd=REPO, timeout=90)
+    code, out, err = run_tree([sys.executable, 'tools/check.py'], cwd=REPO, timeout=PACK_TIMEOUT)
     count = sum(1 for folder in ('apps', 'src') for _ in (REPO / 'icons' / folder).glob('*.svg'))
     assert code == 0 and out.endswith(f': {count} icon drawings\n'), (out, err)
 
@@ -86,7 +86,7 @@ def test_simultaneous_failures_and_recovery(tmp_path):
     (tmp_path / 'contract').rename(tmp_path / 'contract.prev')
     changed.extend(['icons/src/camera.svg', 'icons/color/SOURCES.sha256'])
     before = {p: (tmp_path / p).read_bytes() for p in changed}
-    code, out, err = run_tree([sys.executable, 'tools/check.py'], cwd=tmp_path, timeout=90)
+    code, out, err = run_tree([sys.executable, 'tools/check.py'], cwd=tmp_path, timeout=PACK_TIMEOUT)
     assert code == 1 and 'Traceback' not in out + err, (out, err)
     lines = (out + err).splitlines()
     for expected in ['profile: filter in icons/src/camera.svg', 'camera.24.svg', 'absent.role', 'stroke',
@@ -272,7 +272,7 @@ def test_external_palette(tmp_path):
     for file in ('CREDITS.md', 'LICENSE', 'defaults.json'):
         shutil.copyfile(REPO / file, tmp_path / file)
     (tmp_path / 'palette.json').symlink_to(REPO / 'palette.json')
-    code, _out, err = run_tree([sys.executable, 'tools/check.py'], cwd=tmp_path, timeout=90)
+    code, _out, err = run_tree([sys.executable, 'tools/check.py'], cwd=tmp_path, timeout=PACK_TIMEOUT)
     assert code == 1 and 'palette.json' in err
 
 
@@ -379,7 +379,7 @@ def test_cursor_coverage(tmp_path, capsys, omission):
         env = os.environ.copy()
         for name in ('PYTHONDONTWRITEBYTECODE', 'PYTHONPYCACHEPREFIX'):
             env.pop(name, None)
-        code, out, err = run_tree([sys.executable, 'tools/check.py', *args], cwd=tmp_path, env=env, timeout=120)
+        code, out, err = run_tree([sys.executable, 'tools/check.py', *args], cwd=tmp_path, env=env, timeout=PACK_TIMEOUT)
         assert code == 1 and 'Traceback' not in err, (out, err)
         return err.splitlines()
 

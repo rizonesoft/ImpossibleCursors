@@ -132,8 +132,9 @@ def verify(root, snapshot, *, website=False, required=None):
         promote.check_system_catalogue(root, {f'{name}.svg' for folder, name in families if folder == 'src'})
     except ERRORS as error:
         errors.append(f'catalogue: {error}')
+    pictures = {} if website else None
     for (folder, name), files in families.items():
-        errors.extend(validate.family(folder, name, files, spec, lookup))
+        errors.extend(validate.family(folder, name, files, spec, lookup, pictures=pictures))
     try:
         manifest = pack.read(root / 'pack/manifest.json')
         errors.extend(missing(spec, manifest, aliases, registered))
@@ -148,7 +149,7 @@ def verify(root, snapshot, *, website=False, required=None):
     if website and not errors:
         import gallery
         try:
-            gallery.verify(spec, families)
+            gallery.verify(spec, families, raster_cache=pictures)
         except ERRORS as error:
             errors.append(f'gallery: {error}')
     if errors:

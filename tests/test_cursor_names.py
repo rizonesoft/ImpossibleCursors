@@ -106,7 +106,7 @@ def test_production_check_refuses_relabelled_diagonals(tmp_path):
     import hashlib
     import sys
 
-    from gitfixtures import run_tree
+    from gitfixtures import PACK_TIMEOUT, run_tree
 
     for folder in ('tools', 'parts', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
         shutil.copytree(ROOT / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
@@ -123,7 +123,7 @@ def test_production_check_refuses_relabelled_diagonals(tmp_path):
     catalogue.write_text(json.dumps(registry))
     with pytest.raises(ValueError, match='alias map'):
         pack.cursor_catalogue(tmp_path)
-    code, out, err = run_tree([sys.executable, 'tools/check.py'], cwd=tmp_path, timeout=90)
+    code, out, err = run_tree([sys.executable, 'tools/check.py'], cwd=tmp_path, timeout=PACK_TIMEOUT)
     assert code == 1 and 'cursors/names.json: cursor alias map changed' in err and 'Traceback' not in out + err, (out, err)
 
 
