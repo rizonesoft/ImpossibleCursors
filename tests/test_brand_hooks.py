@@ -1,10 +1,13 @@
 """Exercise the installed project hook and unattended checks in disposable repositories."""
+from collections import Counter
+from hashlib import sha256
 import io
 import json
 import os
 import runpy
 import shutil
 
+import palette
 import pytest
 from gitfixtures import GIT_ENV, REPO, commit_files, git, run_probe, run_tree
 
@@ -43,7 +46,7 @@ def hook(repo, **extra):
     scratch.mkdir(exist_ok=True)
     env = dict(os.environ, **GIT_ENV, TMPDIR=str(scratch))
     before = git(repo, 'write-tree'), git(repo, 'diff', '--binary')
-    code, out, err = run_tree(['git', 'hook', 'run', 'pre-commit'], cwd=repo, env=env | extra, timeout=90)
+    code, out, err = run_tree(['git', 'hook', 'run', 'pre-commit'], cwd=repo, env=env | extra, timeout=120)
     assert before == (git(repo, 'write-tree'), git(repo, 'diff', '--binary'))
     assert not list(scratch.iterdir())
     return code, out + err
@@ -246,10 +249,27 @@ def test_palette_commit_renders_once(repo):
     converter = repo.parent / 'rsvg-convert'
     calls = repo.parent / 'main-renders'
     converter.write_text(f'''#!/bin/sh
-if [ "$2" = 256 ]; then echo main >> "{calls}"; fi
+if [ "$2" = 256 ]; then
+    input=$(mktemp) || exit 1
+    trap 'rm -f "$input"' EXIT
+    cat > "$input"
+    sha256sum < "$input" >> "{calls}"
+    "{shutil.which('rsvg-convert')}" "$@" < "$input"
+    exit $?
+fi
 exec "{shutil.which('rsvg-convert')}" "$@"
 ''')
     converter.chmod(0o755)
     code, out = hook(repo, PATH=f"{repo.parent}:{os.environ['PATH']}")
     assert code == 0, out
-    assert len(calls.read_text().splitlines()) == len(json.loads((repo / 'icons/status.json').read_bytes()))
+    # App layer diagnostics also run at 256px. Count each full drawing by its input bytes.
+    observed = Counter(line.split()[0] for line in calls.read_text().splitlines())
+    lookup = palette.theme_lookup(roles=palette.read(source)['roles'])
+    tokens = json.loads((repo / 'contract/os.json').read_bytes())['tokens']
+    expected = Counter()
+    for key in json.loads((repo / 'icons/status.json').read_bytes()):
+        app = key.startswith('app_')
+        path = repo / 'icons' / ('apps' if app else 'src') / (key.removeprefix('app_') + '.svg')
+        data = palette.transform(path.read_bytes(), lookup, tokens=tokens, token_theme='light', allow_literals=app)
+        expected[sha256(data).hexdigest()] += 1
+    assert {digest: observed[digest] for digest in expected} == expected

@@ -6560,7 +6560,7 @@
       "kind": "identity",
       "name": "impossible-brand/banner-dark.png",
       "requested_by": [],
-      "sha256": "c140c219d23719dbc3c75b243ff5957247aa62daa774c8cf58d0338cb15927a4",
+      "sha256": "bcc6e11e983a1247c7c266627e10f7be7628926d6c3fd07b2a2bfc809a6e7cab",
       "sizes": [
         2560,
         720
@@ -6572,7 +6572,7 @@
       "kind": "identity",
       "name": "impossible-brand/banner-light.png",
       "requested_by": [],
-      "sha256": "7babb74265d4da6ce8b6827190b1035b67e68344aa897e2266593f88cebae4c4",
+      "sha256": "1c6c57a3fab090359e265e8e7ba35efdf38b85dd98a82d64525d7c8ff4ed8727",
       "sizes": [
         2560,
         720
@@ -6718,7 +6718,7 @@
       "kind": "identity",
       "name": "impossible-brand/social-preview.png",
       "requested_by": [],
-      "sha256": "1c137b949bca056c685c0ca8cd529904cd3bbda7d306f125ee39e2f7c75c1167",
+      "sha256": "b6890370c605fbba01f6d2eddca12052799c8836e9eb80a59c97df485db47664",
       "sizes": [
         1280,
         640

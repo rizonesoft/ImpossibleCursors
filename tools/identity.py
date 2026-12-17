@@ -70,9 +70,13 @@ def page(light, width, height, social):
     wall = uri(ROOT / "wallpapers" / f"silk-{'light' if light else 'dark'}.jpg")
     pack = "".join(f'<img src="{uri(ROOT / ("icons/color/64" if social else "icons/color/96") / (n + ".png"))}" width="44" height="44">' for n in PACK)
     word, gap, tag, icon = (64, 26, 24, 230) if social else (58, 22, 22, 250)
+    # Select the exact variable font checked by loaded_fonts, independent of Google's CSS response.
+    font = "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko20yw.woff2"
     return f"""<!doctype html><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
-<style>*{{box-sizing:border-box}}body{{margin:0;width:{width}px;height:{height}px;overflow:hidden;display:flex;align-items:center;
+<style>
+@font-face{{font-family:'Plus Jakarta Sans';font-weight:700;src:url("{font}")}}
+@font-face{{font-family:'Plus Jakarta Sans';font-weight:800;src:url("{font}")}}
+*{{box-sizing:border-box}}body{{margin:0;width:{width}px;height:{height}px;overflow:hidden;display:flex;align-items:center;
 justify-content:space-between;padding:0 {90 if social else 110}px;background:linear-gradient(90deg,{veil}),url({wall}) 100% 45%/cover;
 color:{ink};font-family:'Segoe UI',Selawik,sans-serif;{'flex-direction:column;justify-content:center;gap:34px;text-align:center' if social else ''}}}
 .w{{font-family:'Plus Jakarta Sans';display:flex;align-items:center;gap:{gap * .9:.0f}px;font-weight:700;font-size:{word}px;

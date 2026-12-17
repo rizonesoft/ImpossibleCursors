@@ -7,7 +7,7 @@ from hashlib import sha256
 import part_new
 import pytest
 from test_sheet import floor, write_family
-from test_validate import ENGINE, command, square
+from test_validate import ENGINE, command, square, svg
 from test_validate import repo as source_tree
 
 repo = source_tree
@@ -380,6 +380,11 @@ def test_wrong_drawing_refused(draft):
     assert PART in guide.read_text()
 
 
+def app_revision(n):
+    # A free-standing disc avoids the app rule against rectangular backplates.
+    return svg(f'<circle cx="24" cy="24" r="{18 - n}" fill="palette:logo.blue.mid"/>')
+
+
 def test_app_filename(draft):
     application(draft)
     (draft / GUIDE).write_text(part_new.HEADER + '| app_browser | `browser.svg` | T1 | 2026-12-14 |\n')
@@ -388,7 +393,7 @@ def test_app_filename(draft):
     main = draft / 'icons/apps/browser.svg'
     guide = (draft / GUIDE).read_bytes()
     for n in range(2, 6):
-        main.write_bytes(square().replace(b'36', str(36 - n).encode()))
+        main.write_bytes(app_revision(n))
         prepare(draft, n, key='app_browser')
         polish(draft, key='app_browser')
     capped = (draft / GUIDE).read_bytes()
@@ -444,7 +449,7 @@ def test_interrupted_mirror(draft, key, n, monkeypatch):
         if key == 'first_tile':
             set_tile(draft, key, ('system', 'files', 'tools')[number - 1])
         else:
-            main.write_bytes(square().replace(b'36', str(36 - number).encode()))
+            main.write_bytes(app_revision(number))
 
     canonical = draft / f'icons/polish/{key}.json'
     prefix = draft / 'build/icons'

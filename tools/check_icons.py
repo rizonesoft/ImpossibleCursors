@@ -1036,7 +1036,10 @@ def render(svg, size, *, captures=None):
 
     if "palette:" in svg or "var(" in svg:
         svg = palette.transform(svg.encode(), palette.theme_lookup(), token_theme="light", allow_literals=True).decode()
-    from render import supervised
+    if __package__:
+        from .supervised import supervised
+    else:
+        from supervised import supervised
     data = supervised(["rsvg-convert", "-w", str(size), "-h", str(size)], svg.encode(), 60)
     with Image.open(io.BytesIO(data)) as image:
         if image.format != "PNG" or image.size != (size, size):

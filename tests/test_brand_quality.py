@@ -41,6 +41,13 @@ def test_fallback():
         art.require_face([{'familyName':'Arial','isCustomFont':False}], '700','700')
 
 
+def test_pinned_wordmark_font():
+    html = art.page(True,1280,360,False)
+    assert 'fonts.googleapis.com' not in html
+    for weight in ('700','800'):
+        assert f'font-weight:{weight};src:url("https://fonts.gstatic.com/s/plusjakartasans/v12/' in html
+
+
 def test_icon_resolution():
     for social in (False, True):
         html = art.page(False,1280,640 if social else 360,social)

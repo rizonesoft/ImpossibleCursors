@@ -26,7 +26,9 @@ GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT
 
 
 def git(cwd, *args):
-    code, out, err = run_tree(["git", "-C", str(cwd), *args], env={**os.environ, **GIT_ENV}, timeout=60)
+    # Fixture commits can run the full staged pack check, as in test_validate.command.
+    timeout = 120 if args[0] == "commit" else 60
+    code, out, err = run_tree(["git", "-C", str(cwd), *args], env={**os.environ, **GIT_ENV}, timeout=timeout)
     assert code == 0, f"git {' '.join(args)}: {err}"
     return out
 

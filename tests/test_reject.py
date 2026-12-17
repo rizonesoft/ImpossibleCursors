@@ -29,6 +29,8 @@ def brand(tmp_path):
     git(tmp_path, 'clone', '-q', '--shared', '--no-checkout', str(REPO), 'Brand')
     root = tmp_path / 'Brand'
     git(root, 'read-tree', 'f8c827dd54f11ffa3b78dfe6faabd552737f2750')
+    # Keep the pre-rejection icons but use the cursor catalogue required by today's pack.
+    git(root, 'restore', '--staged', '--source=HEAD', '--', 'cursors')
     git(root, 'checkout-index', '--all')
     shutil.copytree(
         REPO / 'tools', root / 'tools', dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__')
