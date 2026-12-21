@@ -3030,7 +3030,7 @@
           "source": "icons/apps/clock.16.svg"
         },
         "24": {
-          "sha256": "4bf13fe4faa2065e678ff017e9bfcc716df39e908b659c74e144c937d1a0fe57",
+          "sha256": "a9659b1b45b2e06334e3fa4e895db3aec826b29b0accc0a02fc91b2a40936fae",
           "source": "icons/apps/clock.24.svg"
         }
       }
@@ -5172,11 +5172,11 @@
       "status": "generated",
       "variants": {
         "16": {
-          "sha256": "9480efd869762fe650294f0dd86db80b372b6fc3a7f173d02e8b8c7385c8eaad",
+          "sha256": "4816c415f88a4e966169e04d578ed1d2348f321c84c8c178fe2bc2439accb51a",
           "source": "icons/src/folder_downloads.16.svg"
         },
         "24": {
-          "sha256": "197127c0ab1b2458dae800fbe438a140338774279b1df2f00d217d11d0a9ce95",
+          "sha256": "c94ef2df6b30141758a5d16aea5cd26ea649fe1fe5511a03d066b2de0d1de48e",
           "source": "icons/src/folder_downloads.24.svg"
         }
       }
@@ -5491,7 +5491,7 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "fb8c0800c6ab929ede3c67854de2fe41533ce975665b576f0cef4a094bd64ad6",
+          "sha256": "cf9e570ebb4d9cfe609b48c806f1d0b67cc4ec6c3fe15dcb01f126859749f488",
           "source": "icons/src/narrator.16.svg"
         },
         "24": {
@@ -5984,7 +5984,7 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "e08a96c7bb9249d67d8c4b03cb73d35141ee2d425607c904cb817caccf33e88b",
+          "sha256": "820413e3eb14c0f30004e47e4f4b0683938579c75acb849c08c2866aafd4b30a",
           "source": "icons/src/settings_gaming.16.svg"
         },
         "24": {
@@ -6013,7 +6013,7 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "fbe3bae9a239ac6f2a878440741ffd5d9624062fd1c55c8993119a8950f99dcb",
+          "sha256": "34c474799bdecddf0c293c6aef868b3c604c70eebf32318ff88f3cc320af1c96",
           "source": "icons/src/settings_network.16.svg"
         },
         "24": {

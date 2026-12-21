@@ -110,6 +110,20 @@ def test_diagonals_curves_and_gradients_pass(tmp_path, capsys):
     passes(tmp_path, capsys, small16='<path d="M6 6H42V36H6Z" fill="#E3E9F0"/>' + marks)
 
 
+def test_stepped_diagonals_are_refused(tmp_path, capsys):
+    """The 2026-12-21 batch drew a clock hand and arrow heads as pixel stairs."""
+    hand = '<path d="M24 22H28V24H30V26H32V28H34V30H30V28H28V26H26V24H24Z" fill="#253240"/>'
+    head = '<path d="M15 27H33V30H30V33H27V36H21V33H18V30H15Z" fill="#1450C8"/>'
+    refused(tmp_path, capsys, "steps: demo.24.svg", small24=CRISP + hand)
+    refused(tmp_path, capsys, "steps: demo.16.svg", small16=CRISP + head)
+
+
+def test_plain_corners_are_not_steps(tmp_path, capsys):
+    plus = '<path d="M21 15H27V21H33V27H27V33H21V27H15V21H21Z" fill="#000"/>'
+    bracket = '<path d="M9 9H21V12H12V21H9Z" fill="#000"/>'
+    passes(tmp_path, capsys, small16=CRISP + plus + bracket)
+
+
 def test_main_drawing_is_not_held_to_pixels(tmp_path, capsys):
     passes(tmp_path, capsys, main='<path d="M7.3 7.3H40.1V40.1H7.3Z" fill="#000"/>')
 

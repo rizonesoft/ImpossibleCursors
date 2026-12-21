@@ -359,6 +359,31 @@ def edge_problems(subpaths, m, paint, size, name):
     return [p for p in problems if p]
 
 
+def step_problems(subpaths, m, size, name):
+    """A diagonal or curve drawn as pixel stairs: five or more straight edges in a row that alternate between
+    horizontal and vertical and keep one direction on each axis, with steps of at most two pixels between the first
+    and the last. A plus sign turns back after four. Shorter stairs, and stairs built from separate shapes, are not
+    seen here: the reviewer judges those on the sheet."""
+    limit = 2 * 48 / size + 1e-6
+    for sub in subpaths:
+        edges = []
+        for kind, a, b in sub["parts"]:
+            a, b = apply(m, a), apply(m, b)
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            flat, upright = abs(dy) <= 1e-6 < abs(dx), abs(dx) <= 1e-6 < abs(dy)
+            edges.append((0 if flat else 1, dx if flat else dy, a) if kind == "line" and (flat or upright) else None)
+        if sub["closed"]:
+            edges += edges[:4]  # stairs may run through the start point
+        for first in range(len(edges) - 4):
+            run = edges[first:first + 5]
+            if (None not in run and all(run[i][0] != run[i + 1][0] for i in range(4))
+                    and all(run[i][1] * run[i + 2][1] > 0 for i in range(3))
+                    and all(abs(run[i][1]) <= limit for i in (1, 2, 3))):
+                x, y = run[0][2]
+                return [f"steps: {name}: a diagonal is stepped into pixels from {x:g},{y:g}; draw it smooth"]
+    return []
+
+
 def straight_edges(kind, a, b, offsets, unit, size, name):
     if kind != "line" or math.dist(a, b) <= 1e-6:
         return []
@@ -931,6 +956,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                                 layers[-1][1].append((min(xs), min(ys), max(xs), max(ys)))
                 if size:
                     problems.extend(edge_problems(subpaths, m, paint, size, name))
+                    problems.extend(step_problems(subpaths, m, size, name))
                 else:
                     solid_fill = paint["fill"] and alpha * opacity(style.get("fill-opacity", 1)) > FAINT
                     solid_stroke = paint["stroke"] and alpha * opacity(style.get("stroke-opacity", 1)) > FAINT
