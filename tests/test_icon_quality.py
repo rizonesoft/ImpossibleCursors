@@ -153,7 +153,8 @@ def test_live_caption_strokes_form_two_open_letters():
     from PIL import Image
     drawing = (REPO / "icons/src/live_captions.16.svg").read_text()
     image = Image.frombytes("RGBA", (16, 16), b"".join(qa.render(drawing, 16))).convert("L")
-    letters = ["".join("#" if image.getpixel((x, y)) < 128 else "." for x in range(7, 14))
+    # The approved 2026-12-21 bar leaves one clear pixel each side, so the unchanged letters start at column 6.
+    letters = ["".join("#" if image.getpixel((x, y)) < 128 else "." for x in range(6, 13))
                for y in range(6, 10)]
     assert letters == ["###.###", "#...#..", "#...#..", "###.###"]
 
