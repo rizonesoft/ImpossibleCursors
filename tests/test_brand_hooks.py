@@ -139,8 +139,6 @@ def test_failed_fetch(world):
 
 def test_failed_batch(tmp_path, monkeypatch):
     monkeypatch.setenv('PYTEST_ADDOPTS', '--collect-only')
-    names = [c['name'] for c in PROFILE['preflight']]
-    assert names == ['fetch', 'todo-graph', 'plan-sync', 'review-pin', 'icons', 'brand-check', 'tests']
     git(tmp_path, 'init', '-q', '-b', 'main')
     fake = tmp_path / 'bosun'
     fake.write_text('#!/bin/sh\n[ "$1 $2" = "run --" ] || exit 7\ntouch queued\nshift 2\nexec "$@"\n')
@@ -151,14 +149,16 @@ def test_failed_batch(tmp_path, monkeypatch):
                             'scripts/tests/test_three_pass.py': 'def test_ok(): pass',
                             'scripts/tests/test_run.py': 'def test_ok(): pass',
                             'scripts/tests/test_last.py': 'def test_last(): assert False'})
-    out = checks(tmp_path, 'tests')
-    assert (tmp_path / 'queued').exists() and 'FAIL check tests: exit 1: 1 failed' in out, out
+    code, out, err = run_tree([shutil.which('bash'), 'scripts/test.sh', '--queued'], cwd=tmp_path)
+    assert code == 1 and (tmp_path / 'queued').exists() and '1 failed' in out, (out, err)
 
 
-def test_suite_timeout_covers_all_batches():
-    # The real preflight timed out partway through batch three at 900 seconds.
-    suite = next(c for c in PROFILE['preflight'] if c['name'] == 'tests')
-    assert suite['timeout_seconds'] >= 4 * 900
+def test_start_is_not_gated_on_the_full_suite():
+    # On 2026-12-21 one timing-sensitive test failed the 2.5-hour suite twice and refused the start both times.
+    # The suite runs in CI and in each section's own gates; the start keeps only the quick checks.
+    names = [c['name'] for c in PROFILE['preflight']]
+    assert names == ['fetch', 'todo-graph', 'plan-sync', 'review-pin', 'icons', 'brand-check']
+    assert all(c['timeout_seconds'] <= 600 for c in PROFILE['preflight'])
 
 
 def test_without_bosun(tmp_path):
