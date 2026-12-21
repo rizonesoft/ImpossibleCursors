@@ -1,5 +1,6 @@
-"""Real detached worktrees and local Git remotes. Only the GitHub CLI is simulated."""
+"""Real detached worktrees and local Git remotes. Only the GitHub CLI and Heliograph are simulated."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -58,6 +59,38 @@ elif a[:2]==['pr','create']:
 else:
     sys.exit(31)
 """
+# Heliograph's --key makes a repeat send return the request it already opened.
+HELIO = """import hashlib,json,re,sys
+from pathlib import Path
+a=sys.argv[1:]
+if a[:3]==['--json','setup','--check']:
+    # Heliograph's place.c in small: fields at the start of LF lines, spaces trimmed, a positive silent.
+    identity={'project':'','lane':'','repository':''}
+    for line in (Path(a[3])/'helio.conf').read_text().split('\\n'):
+        line=line.removesuffix('\\r')
+        for name in ('project','lane','silent'):
+            if line.startswith(name+':'):
+                value=line[len(name)+1:].strip(' ')
+                if name=='silent':
+                    if not (value.isdigit() and int(value)>0): identity=None
+                elif identity is not None:
+                    if not re.fullmatch('[a-z0-9][a-z0-9-]{0,31}', value) or identity[name]: identity=None
+                    else: identity[name]=value
+        if identity is None: break
+    print(json.dumps(dict(identity=identity)))
+    sys.exit(0)
+body=sys.stdin.read()
+assert a[0]=='ask' and a[a.index('--as')+1]=='impossible/brand' and '--json' in a and body
+key=a[a.index('--key')+1]
+# Heliograph's own refusals: an address word, the broadcast lane, the subject and key limits.
+assert re.fullmatch('impossible/[a-z0-9][a-z0-9-]{0,31}', a[1]) and a[1] != 'impossible/all'
+assert len(a[2].encode()) <= 120 and len(key.encode()) <= 100
+log=Path(__file__).parent/'requests'
+with log.open('a') as out:
+    print(json.dumps(dict(to=a[1],subject=a[2],key=key,body=body)), file=out)
+print(json.dumps(dict(id='1797000000000000-'+hashlib.sha256((a[1]+' '+key).encode()).hexdigest()[:6])))
+"""
+LANES = {'Calc': 'calculator', 'SDK': 'apps'}
 
 
 @pytest.fixture
@@ -67,7 +100,10 @@ def fleet(world):
     entries = [{'name': 'OS', 'kind': 'os', 'remote': 'rizonesoft/impossible-os'}]
     for name, kind in [('Calc', 'program'), ('SDK', 'sdk')]:
         remote = 'rizonesoft/' + ('ImpossibleSDK' if kind == 'sdk' else name)
-        files = {PROMPT: '# Run\n' + RULE + '- End\n'}
+        files = {
+            PROMPT: '# Run\n' + RULE + '- End\n',
+            'helio.conf': f'project: impossible\nlane: {LANES[name]}\n',
+        }
         if kind == 'sdk':
             files[SDK] = sdk_generator(RULE + '- Keep this too.\n')
         bare, work = make_remote(tmp, remote, files)
@@ -82,6 +118,9 @@ def fleet(world):
     gh = tmp / 'gh'
     gh.write_text('#!/bin/sh\nexec "$PYTHON" "$BASE/fake.py" "$@"\n')
     (tmp / 'fake.py').write_text(FAKE)
+    helio = tmp / 'helio'
+    helio.write_text('#!/bin/sh\nexec "$PYTHON" "$BASE/helio.py" "$@"\n')
+    (tmp / 'helio.py').write_text(HELIO)
     shim = tmp / 'git'
     shim.write_text("""#!/bin/sh
 case "$1" in
@@ -92,7 +131,7 @@ case "$1" in
 esac
 exec "$REAL_GIT" "$@"
 """)
-    for item in gh, shim:
+    for item in gh, shim, helio:
         item.chmod(0o755)
     world['env'] = dict(
         os.environ,
@@ -123,6 +162,11 @@ def operations(fleet):
     return [json.loads(row) for row in (fleet['tmp'] / 'operations').read_text().splitlines()]
 
 
+def requests(fleet):
+    log = fleet['tmp'] / 'requests'
+    return [json.loads(row) for row in log.read_text().splitlines()] if log.exists() else []
+
+
 def test_publish_and_accept(fleet):
     root = fleet['brand']
     tmp = fleet['tmp']
@@ -146,8 +190,33 @@ def test_publish_and_accept(fleet):
 
     assert not detect()
     assert launch(fleet, publish=False).count('prepared') == 2
-    assert launch(fleet).count('published') == 2
-    assert launch(fleet).count('open') == 2
+    assert not requests(fleet)
+    published = launch(fleet)
+    assert published.count('published') == 2
+    sent = requests(fleet)
+
+    def receipt(output, url, state, r):
+        number = '1797000000000000-' + hashlib.sha256((r['to'] + ' ' + r['key']).encode()).hexdigest()[:6]
+        line = next(row for row in output.splitlines() if row.startswith(url[19:] + ' '))
+        return line.startswith(url[19:] + f' {state} ' + url + '/pull/1 ') and line.endswith(' request ' + number)
+
+    assert sorted(r['to'] for r in sent) == ['impossible/apps', 'impossible/calculator']
+    for r in sent:
+        url = 'https://github.com/rizonesoft/' + ('Calc' if r['to'].endswith('calculator') else 'ImpossibleSDK')
+        assert r['subject'] == 'Brand pull rule: review and merge ' + url + '/pull/1'
+        digest = hashlib.sha256((url + '/pull/1').encode()).hexdigest()
+        assert r['key'] == 'brand-offer ' + digest and url + '/pull/1' in r['body']
+        assert receipt(published, url, 'published', r)
+    assert published.count(' request 1797000000000000-') == 2
+    assert launch(fleet, publish=False).count('open') == 2
+    assert len(requests(fleet)) == 2
+    repeat = launch(fleet)
+    assert repeat.count('open') == 2
+    again = requests(fleet)[2:]
+    assert sorted(again, key=lambda r: r['to']) == sorted(sent, key=lambda r: r['to'])
+    for r in sent:
+        url = 'https://github.com/rizonesoft/' + ('Calc' if r['to'].endswith('calculator') else 'ImpossibleSDK')
+        assert receipt(repeat, url, 'open', r)
     assert not detect()
     assert git(fleet['Calc'][2], 'show', ':' + PROMPT) == 'concurrent edit'
     assert (fleet['Calc'][2] / PROMPT).read_text() == 'concurrent edit'
@@ -196,9 +265,93 @@ kits(Path('generated.md'))
 def test_interrupted(fleet, when):
     assert 'Calc failed' in launch(fleet, failure=True, interrupt=when)
     before = git(fleet['Calc'][0], 'rev-parse', REF)
+    assert len(requests(fleet)) == 1 and requests(fleet)[0]['to'] == 'impossible/apps'
     assert ('published' if when == 'before' else 'open') in launch(fleet)
+    calc = [r for r in requests(fleet) if r['to'] == 'impossible/calculator']
+    assert len(calc) == 1 and 'https://github.com/rizonesoft/Calc/pull/1' in calc[0]['body']
     assert git(fleet['Calc'][0], 'rev-parse', REF) == before
     assert (fleet['tmp'] / 'gitops').read_text().count('push ') == 2
+
+
+@pytest.mark.skipif(not shutil.which('helio'), reason='the contract check needs an installed Heliograph')
+@pytest.mark.parametrize('conf,lane', [
+    ('project: impossible\nlane: calculator\n', 'calculator'),
+    ('project: impossible\nlane: calculator\nsilent: 0\n', None),
+    ('project: impossible\n# previous lane:\x0blane: wrong\n', None),
+    ('project: impossible\nlane:\tcalculator\n', None),
+])
+def test_real_heliograph_reads_the_lane(conf, lane):
+    """The double above stands in for `helio setup --check`; this holds it to the real parser."""
+    offers_source = offers.source
+    offers.source = lambda *args: conf.encode()
+    try:
+        if lane:
+            assert offers.lane(None, None) == lane
+        else:
+            with pytest.raises(offers.OfferError):
+                offers.lane(None, None)
+    finally:
+        offers.source = offers_source
+
+
+def test_published_then_closed(fleet):
+    """A pull request closed while the publisher checks its refs gets no request to merge it."""
+    shim = fleet['tmp'] / 'git'
+    shim.write_text(shim.read_text().replace('case "$1" in', '''
+if [ "$1" = ls-remote ] && [ -e "$BASE/Calc.json" ]; then
+    "$PYTHON" -c "import json,sys; p=sys.argv[1]; r=json.load(open(p)); r[0]['state']='CLOSED'; json.dump(r,open(p,'w'))" "$BASE/Calc.json"
+fi
+case "$1" in''', 1))
+    out = launch(fleet, failure=True)
+    assert 'Calc failed: cannot verify published offer' in out
+    assert [r['to'] for r in requests(fleet)] == ['impossible/apps']
+
+
+def test_long_repository_name():
+    """A repository name that would overflow Heliograph's limits still gets a request it accepts."""
+    url = 'https://github.com/rizonesoft/' + 'N' * 90 + '/pull/12'
+    seen = []
+    offers_run = offers.run
+    offers.run = lambda folder, *args, data=None: (seen.append((args, data)), b'{"id": "1797000000000000-abcdef"}')[1]
+    try:
+        assert offers.ask(None, 'calculator', url) == '1797000000000000-abcdef'
+    finally:
+        offers.run = offers_run
+    (args, data), = seen
+    assert args[3] == 'Brand pull rule: review and merge pull request #12' and url in data.decode()
+    assert len(args[args.index('--key') + 1].encode()) <= 100
+
+
+def test_lane_moves_while_open(fleet):
+    """A lane moved on main after the offer still gets no second request for the same pull request."""
+    assert 'Calc failed' in launch(fleet, failure=True, interrupt='after')
+    _, work, _ = fleet['Calc']
+    commit_files(work, {'helio.conf': 'project: impossible\nlane: moved\n'})
+    git(work, 'push', 'origin', 'main')
+    out = launch(fleet)
+    assert 'Calc open' in out
+    assert {r['to'] for r in requests(fleet)} == {'impossible/apps', 'impossible/calculator'}
+
+
+def test_closed_before_request(fleet):
+    """A pull request closed while a repeat run verifies it gets no request to merge it."""
+    launch(fleet)
+    file = fleet['tmp'] / 'Calc.json'
+    fake = fleet['tmp'] / 'fake.py'
+    fake.write_text(fake.read_text().replace(
+        "    print(state.read_text() if state.exists() else '[]')",
+        """    calls=base/(name+'.lists')
+    n=int(calls.read_text()) if calls.exists() else 0
+    calls.write_text(str(n+1))
+    if name=='Calc' and n==1:
+        rows=json.loads(state.read_text()); rows[0]['state']='CLOSED'; state.write_text(json.dumps(rows))
+    print(state.read_text() if state.exists() else '[]')""",
+    ))
+    (fleet['tmp'] / 'requests').unlink()
+    out = launch(fleet, failure=True)
+    assert 'Calc failed: offer changed before its request' in out
+    assert [r['to'] for r in requests(fleet)] == ['impossible/apps']
+    assert json.loads(file.read_text())[0]['state'] == 'CLOSED'
 
 
 @pytest.mark.parametrize('state,label', [('CLOSED', 'declined'), ('MERGED', 'revoked')])
@@ -220,6 +373,35 @@ def test_conflicting_branch(fleet):
     assert 'Calc failed' in launch(fleet, failure=True)
     assert git(bare, 'show', REF + ':other') == 'independent'
     assert not (fleet['tmp'] / 'Calc.json').exists()
+
+
+@pytest.mark.parametrize('conf', [
+    None,
+    'project: impossible\n',
+    'project: impossible\nlane: calc\nlane: other\n',
+    'project: impossible\nlane: ../os\n',
+    'project: impossible\nlane: all\n',
+    'project: impossible\nlane: ' + 'a' * 33 + '\n',
+    'project: cadence\nlane: calculator\n',
+    'lane: calculator\n',
+    'project: impossible\n lane: calculator\n',
+    'project: impossible\nlane:\tcalculator\n',
+    'project: impossible\n# previous lane:\x0blane: calculator\n',
+    'project: impossible\nlane: calculator\nsilent: 0\n',
+])
+def test_no_lane(fleet, conf):
+    _, work, _ = fleet['Calc']
+    if conf is None:
+        git(work, 'rm', '-q', 'helio.conf')
+        git(work, 'commit', '-qm', 'drop helio.conf')
+    else:
+        commit_files(work, {'helio.conf': conf})
+    git(work, 'push', 'origin', 'main')
+    assert 'Calc prepared' in launch(fleet, publish=False)
+    out = launch(fleet, failure=True)
+    assert 'Calc failed' in out and 'ImpossibleSDK published' in out
+    assert REF not in git(fleet['Calc'][0], 'show-ref')
+    assert [r['to'] for r in requests(fleet)] == ['impossible/apps']
 
 
 def test_mismatch(fleet):
@@ -381,7 +563,7 @@ def test_cancel(fleet):
     gh.write_text("""#!/bin/sh
 echo $$ > "$BASE/child"
 kill -TERM "$PUBLISHER"
-exec sleep 6
+exec sleep 600
 """)
     script = """import os,runpy,sys
 os.environ['PUBLISHER']=str(os.getpid())
@@ -392,8 +574,8 @@ runpy.run_path('tools/offer_pulls.py',run_name='__main__')
     child = tmp / 'child'
     try:
         code, _, _ = run_tree(
-            [sys.executable, '-c', script], cwd=fleet['brand'], env=fleet['env'], timeout=15
-        )
+            [sys.executable, '-c', script], cwd=fleet['brand'], env=fleet['env'], timeout=60
+        )  # The gh child stalls for 600 s: only the cancel ends the run inside this bound.
         assert code in (-signal.SIGTERM, 128 + signal.SIGTERM)
         assert not Path('/proc', child.read_text().strip()).exists()
         assert not list(tmp.glob('brand-offer-*'))
