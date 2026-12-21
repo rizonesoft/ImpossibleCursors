@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from gitfixtures import GIT_ENV, REPO, clone, commit_files, git, make_remote, run_tree
+from gitfixtures import GIT_ENV, PACK_TIMEOUT, REPO, clone, commit_files, git, make_remote, run_tree
 
 FIRST = 'todo/07-requests/TODO-01-requests.md'
 SECOND = FIRST.replace('01-requests', '02-requests')
@@ -32,9 +32,9 @@ def publish(work, *requests):
     return git(work, 'rev-parse', 'HEAD').strip()
 
 
-def command(root, *args, error=False):
+def command(root, *args, error=False, timeout=80):
     code, out, err = run_tree(
-        [sys.executable, '-B', *args], cwd=root, env={**os.environ, **GIT_ENV}, timeout=80
+        [sys.executable, '-B', *args], cwd=root, env={**os.environ, **GIT_ENV}, timeout=timeout
     )
     assert code == int(error) and 'Traceback' not in err, (out, err)
     return out + err
@@ -391,7 +391,7 @@ parent=os.getpid()
 def stalled(folder,url):
     if folder.name!='Print':
         return
-    child=subprocess.Popen(['sleep','8'],start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    child=subprocess.Popen(['sleep','600'],start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     Path('child').write_text(str(child.pid))
     os.kill(parent,signal.SIGTERM)
     child.wait()
@@ -400,7 +400,9 @@ sys.argv=['requests.py','collect']
 runpy.run_path('tools/requests.py',run_name='__main__')
 """
     try:
-        status, _, _ = run_tree([sys.executable, '-c', code], cwd=root, timeout=5)
+        # The fetch stalls for good (600 s): only the cancel can end this run inside the 60 s bound, which
+        # leaves startup and collection under a loaded full suite their whole margin (a 5 s bound did not).
+        status, _, _ = run_tree([sys.executable, '-c', code], cwd=root, timeout=60)
         assert status in (-signal.SIGTERM, 128 + signal.SIGTERM)
         assert not Path('/proc', pidfile.read_text()).exists()
     finally:
@@ -497,8 +499,8 @@ def test_pending_selection(setup, conditional):
 
 def test_family_check():
     cmd = ['tools/check.py', '--require-asset', 'icon']
-    assert 'missing requested icon' in command(REPO, *cmd, 'absent_fixture_g91', error=True)
-    assert 'Brand pack verified' in command(REPO, *cmd, 'folder_closed')
+    assert 'missing requested icon' in command(REPO, *cmd, 'absent_fixture_g91', error=True, timeout=PACK_TIMEOUT)
+    assert 'Brand pack verified' in command(REPO, *cmd, 'folder_closed', timeout=PACK_TIMEOUT)
 
 
 def test_archived_family():
