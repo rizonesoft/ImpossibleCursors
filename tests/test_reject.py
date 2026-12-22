@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import part_new
 import pytest
 import score
-from gitfixtures import REPO, git, run_tree
+from gitfixtures import PACK_TIMEOUT, REPO, git, run_tree
 from test_polish import GUIDE, polish, prepare
 from test_polish import draft as sample_draft
 from test_promote import PACK, STATUS, promote
@@ -327,7 +327,7 @@ def test_literal(brand, literal):
     parser_exit(brand, [KEY, '-blurry'], 2, 'required: reason')
     parser_exit(brand, [KEY, '--help'], 0, 'reason')
     args = guide_command((REPO / GUIDE).read_text(), literal)
-    code, out, err = run_tree(args, cwd=brand, timeout=120)
+    code, out, err = run_tree(args, cwd=brand, timeout=PACK_TIMEOUT)
     assert code == 0 and 'rejection_1 pending' in out, (out, err)
     assert result(brand, LEDGER)[KEY] == [literal]
     assert result(brand, f'build/icons/{KEY}.score.json')['points']['rejection_1'] == {

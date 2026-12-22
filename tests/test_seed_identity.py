@@ -6,7 +6,7 @@ import tarfile
 from pathlib import Path
 
 import pytest
-from gitfixtures import REPO, git, run_tree
+from gitfixtures import PACK_TIMEOUT, REPO, git, run_tree
 
 BASE = '91df5e2d012e6de48abf1bda845fd9c11d10eb99'
 MONITORS = {'computer', 'network'}
@@ -23,7 +23,7 @@ def read(path):
 
 def invoke(root, *args, error=None):
     code, out, err = run_tree([sys.executable, '-B', *(args or ('tools/icon_engine.py', 'build'))],
-                              cwd=root, timeout=240)
+                              cwd=root, timeout=PACK_TIMEOUT)
     assert code == int(error is not None), (out, err)
     if error:
         assert error in err and 'Traceback' not in err, err

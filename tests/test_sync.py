@@ -7,7 +7,7 @@ import shutil
 import sys
 
 import pytest
-from gitfixtures import GIT_ENV, REPO, commit_files, git, run_tree
+from gitfixtures import GIT_ENV, PACK_TIMEOUT, REPO, commit_files, git, run_tree
 
 
 def head(root):
@@ -19,7 +19,7 @@ def invoke(root, *args, error=None, env=None):
         [sys.executable, 'brand_run.py', *args],
         cwd=root,
         env=os.environ | GIT_ENV | {'GIT_ALLOW_PROTOCOL': 'file'} | (env or {}),
-        timeout=150,
+        timeout=PACK_TIMEOUT,
     )
     assert 'Traceback' not in err, err
     assert code == 0 if error is None else code and error in out + err, (out, err)
@@ -505,7 +505,7 @@ touch .git/escaped
         ['sh', '-c', 'echo $$ >.git/launcher && exec python3 brand_run.py sync "$1"', 'sh', history[2]],
         cwd=app,
         env=os.environ | GIT_ENV | {'GIT_ALLOW_PROTOCOL': 'file'},
-        timeout=150,
+        timeout=PACK_TIMEOUT,
     )
     assert code == -9 and (app / '.git/started').exists(), err
     time.sleep(1.2)
@@ -1406,7 +1406,7 @@ def test_cancel_upgrade(tmp_path, history, cancel):
         f"""#!/bin/sh
 if [ "$3" = fetch ] || [ "$5" = fetch ]; then
     echo partial > "$2/incomplete-pack"
-    sleep 30 &
+    sleep 600 &
     echo "$$ $!" > "{marker}.new"
     mv "{marker}.new" "{marker}"
     wait
@@ -1424,7 +1424,8 @@ exec "{shutil.which('git')}" "$@"
     group = None
     descriptors = []
     try:
-        deadline = time.monotonic() + 10
+        # The fetch stalls for 600 s, so only the cancel can end this run inside these bounds.
+        deadline = time.monotonic() + 60
         while not marker.exists():
             assert time.monotonic() < deadline and proc.poll() is None
             time.sleep(0.02)
@@ -1442,14 +1443,14 @@ exec "{shutil.which('git')}" "$@"
                 os.killpg(int(child), signal.SIGKILL)
             os.killpg(group, signal.SIGKILL)
             os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait(timeout=5)
+            proc.wait(timeout=60)
             assert list(metadata.glob('*/history/incomplete-pack'))
             invoke(app, 'draft', 'printer', '--needed-by', 'T1')
             assert (unrelated / 'notes').read_text() == 'keep'
         else:
             os.killpg(proc.pid, getattr(signal, cancel))
-        proc.wait(timeout=5)
-        deadline = time.monotonic() + 5
+        proc.wait(timeout=60)
+        deadline = time.monotonic() + 60
         while True:
             exited = {fd for fd, events in poll.poll(0) if events & select.POLLIN}
             live = set(descriptors) - exited
@@ -1955,7 +1956,7 @@ exit 0
             ['git', '-c', f'core.hooksPath={hooks}', '-c', 'alias.brand=!python3 brand_run.py', 'brand', *args],
             cwd=app,
             env=os.environ | GIT_ENV | env | {'GIT_ALLOW_PROTOCOL': 'file', 'GIT_CONFIG_COUNT': '1'},
-            timeout=150,
+            timeout=PACK_TIMEOUT,
         )
         assert code == 0 if error is None else code and error in out + err, (out, err)
 

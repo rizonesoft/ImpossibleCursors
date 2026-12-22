@@ -45,7 +45,7 @@ def repo(tmp_path):
 
 
 def command(root, *args, error=None, env=None):
-    code, out, err = run_tree([sys.executable, '-B', *args], cwd=root, timeout=PACK_TIMEOUT if args[0] == CHECK else 120, env=env)
+    code, out, err = run_tree([sys.executable, '-B', *args], cwd=root, timeout=PACK_TIMEOUT, env=env)
     assert code == int(error is not None) and 'Traceback' not in err, (out, err)
     if error:
         assert error in err, err
