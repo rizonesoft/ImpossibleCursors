@@ -48,8 +48,8 @@ def programs():
         if not 6 <= len(fact["strip"]) <= 9:
             raise ValueError(f"{key}: a strip has six to nine pieces, not {len(fact['strip'])}")
         for text, look in fact["strip"]:
-            if not set(look.split()) <= LOOKS:
-                raise ValueError(f"{key}: unknown piece {look}")
+            if not look.split() or not set(look.split()) <= LOOKS:
+                raise ValueError(f"{key}: unknown piece {[text, look]}")
             if look == "scene" and not (PROGRAMS / key / "scenes" / f"{text}.png").is_file():
                 raise ValueError(f"{key}: unknown scene {text}")
     return facts

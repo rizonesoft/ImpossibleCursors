@@ -65,8 +65,9 @@ def test_a_change_without_a_new_render_is_found(family, monkeypatch, change):
 
 @pytest.mark.parametrize('field, value, reason', [
     ('line', '', 'sudoku: needs a name'), ('icon', 'sudokku', 'sudoku: unknown icon sudokku'),
-    ('strip', [['1', 'tile']] * 6, 'sudoku: unknown piece tile'), ('strip', [['rain', 'scene']] * 6, 'sudoku: unknown scene rain'),
+    ('strip', [['1', 'tile']] * 6, "sudoku: unknown piece .'1', 'tile'"), ('strip', [['rain', 'scene']] * 6, 'sudoku: unknown scene rain'),
     ('strip', [['1', 'cell']] * 5, 'sudoku: a strip has six to nine pieces, not 5'), ('strip', [['1', 'cell']] * 10, 'not 10'),
+    ('strip', [['1', '']] * 6, "sudoku: unknown piece .'1', ''"),
     ('strip', [42], 'sudoku: every piece'), ('strip', [['1', 'cell', 'x']] * 6, 'sudoku: every piece')])
 def test_wrong_facts_are_named(tmp_path, monkeypatch, field, value, reason):
     facts = tmp_path / 'facts.json'
