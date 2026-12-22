@@ -9,7 +9,7 @@ import gallery
 import pytest
 import render
 import score
-from gitfixtures import REPO, git, run_tree
+from gitfixtures import PACK_TIMEOUT, REPO, git, run_tree
 from markdown_it import MarkdownIt
 from playwright.sync_api import sync_playwright
 from test_brand_hooks import make_repo
@@ -32,7 +32,7 @@ def test_stale_index(tmp_path):
     git(root, 'add', 'site')
     page.write_bytes(good)
     cmd = [sys.executable, 'tools/check.py', '--staged']
-    code, out, err = run_tree(cmd, cwd=root, timeout=110)
+    code, out, err = run_tree(cmd, cwd=root, timeout=PACK_TIMEOUT)
     assert code == 1 and 'stale icon gallery' in err, (out, err)
     assert page.read_bytes() == good
 
@@ -148,7 +148,7 @@ def fixtures(root):
 
 
 def build(root):
-    code, out, err = run_tree([sys.executable, 'tools/gallery.py'], cwd=root, timeout=120)
+    code, out, err = run_tree([sys.executable, 'tools/gallery.py'], cwd=root, timeout=PACK_TIMEOUT)
     assert code == 0, (out, err)
     return (root / 'site/icons.html').read_bytes()
 
