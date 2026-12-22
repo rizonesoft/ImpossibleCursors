@@ -176,6 +176,12 @@ def arc(p0, rx, ry, rotation, large, sweep, p1, steps=24):
     return out
 
 
+def between(a, b, *controls):
+    """Whether a Bezier curve from a to b is a straight line: every control point lies on the segment."""
+    length = math.dist(a, b)
+    return all(abs(math.dist(a, c) + math.dist(c, b) - length) <= 1e-6 for c in controls)
+
+
 def parse_path(d):
     """Subpaths of SVG path data: each {"parts": [("line", a, b) or ("curve", a, b)], "closed": bool}.
 
@@ -234,16 +240,20 @@ def parse_path(d):
                 current = {"parts": [], "closed": False, "points": [(x, y)]}
                 subpaths.append(current)
             straight = up in "LHV" or (up == "A" and (args[0] == 0 or args[1] == 0))
+            part, ox, oy = len(current["parts"]), *((x, y) if rel else (0.0, 0.0))
             current["parts"].append(("line" if straight else "curve", (x, y), (nx, ny)))
-            ox, oy = (x, y) if rel else (0.0, 0.0)
             if up in "CS":
                 c2 = (args[-4] + ox, args[-3] + oy)
                 c1 = (args[0] + ox, args[1] + oy) if up == "C" else ((2 * x - last_c[0], 2 * y - last_c[1]) if last_c else (x, y))
                 current["points"] += bezier((x, y), c1, c2, (nx, ny))
+                if between((x, y), (nx, ny), c1, c2):
+                    current["parts"][part] = ("line", (x, y), (nx, ny))
                 last_c, last_q = c2, None
             elif up in "QT":
                 q = (args[0] + ox, args[1] + oy) if up == "Q" else ((2 * x - last_q[0], 2 * y - last_q[1]) if last_q else (x, y))
                 current["points"] += bezier((x, y), ((x + 2 * q[0]) / 3, (y + 2 * q[1]) / 3), ((nx + 2 * q[0]) / 3, (ny + 2 * q[1]) / 3), (nx, ny))
+                if between((x, y), (nx, ny), q):
+                    current["parts"][part] = ("line", (x, y), (nx, ny))
                 last_q, last_c = q, None
             else:
                 if up == "A" and not straight:

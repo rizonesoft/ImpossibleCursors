@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import re
 import zipfile
 
 import import_drawings as batch
@@ -25,10 +26,10 @@ def root(tmp_path):
 
 def archive(tmp_path, items=ITEMS, body='<svg>{}</svg>'):
     data = io.BytesIO()
-    with zipfile.ZipFile(data, 'w') as files:
+    with zipfile.ZipFile(data, 'w', zipfile.ZIP_DEFLATED) as files:
         files.writestr('improved/items.json', json.dumps([{'id': i, 'repo': r} for i, r in items]))
         for ident in {i for i, _ in items}:
-            files.writestr(f'improved/{ident}.svg', body.format(ident))
+            files.writestr(f'improved/{ident}.svg', body if isinstance(body, bytes) else body.format(ident))
     path = tmp_path / 'batch.zip'
     path.write_bytes(data.getvalue())
     return path, hashlib.sha256(data.getvalue()).hexdigest()
@@ -71,10 +72,16 @@ def test_other_bytes_are_not_the_batch(root, tmp_path, capsys):
     assert 'digest differs' in capsys.readouterr().err and drawings(root) == FILES
 
 
-def test_download_metadata_is_refused(root, tmp_path, capsys):
-    path, digest = archive(tmp_path, body='<svg><metadata/>{}</svg>')
+@pytest.mark.parametrize('body', [
+    '<svg><metadata/>{}</svg>',
+    '<svg xmlns:c2pa="http://c2pa.org/manifest">{}</svg>',
+    '<svg xmlns:s="http://www.w3.org/2000/svg"><s:metadata/>{}</svg>',
+    '<?xml version="1.0" encoding="utf-16"?><svg><metadata/>{}</svg>'.encode('utf-16'),
+])
+def test_download_metadata_is_refused(root, tmp_path, capsys, body):
+    path, digest = archive(tmp_path, body=body)
     assert run(root, path, digest, '--copy') == 1
-    assert 'download metadata' in capsys.readouterr().err
+    assert re.search('download metadata|not a UTF-8 drawing', capsys.readouterr().err) and drawings(root) == FILES
 
 
 def test_interrupted_copy_resumes(root, tmp_path, capsys, monkeypatch):
@@ -150,5 +157,25 @@ def test_a_failed_write_keeps_the_old_drawing_whole(root, tmp_path, monkeypatch)
     assert run(root, path, digest, '--copy') == 1
     monkeypatch.undo()
     whole = {r: f'<svg>{i}</svg>' for i, r in ITEMS}
-    assert all(text in (FILES[p], whole[p]) for p, text in drawings(root).items()) and drawings(root) != whole
+    first, *rest = [r for _, r in ITEMS]
+    assert drawings(root) == {first: whole[first], **{p: FILES[p] for p in rest}}
     assert run(root, path, digest, '--copy') == 0 and drawings(root) == whole
+
+
+def test_a_batch_has_one_total_size(root, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(batch, 'ARCHIVE_LIMIT', 1500)
+    path, digest = archive(tmp_path, body='<svg>{}' + ' ' * 600 + '</svg>')
+    assert path.stat().st_size < 1500
+    assert run(root, path, digest) == 1
+    assert 'unpacks to more than' in capsys.readouterr().err
+
+
+def test_a_stalled_git_is_reported(root, tmp_path, capsys, monkeypatch):
+    path, digest = archive(tmp_path)
+
+    def stalled(*args):
+        raise batch.NotMet('git status ran out of time')
+
+    monkeypatch.setattr(batch, 'run_git', stalled)
+    assert run(root, path, digest) == 1
+    assert 'refused: git status ran out of time' in capsys.readouterr().err

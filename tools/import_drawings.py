@@ -15,9 +15,10 @@ import re
 import sys
 import zipfile
 from pathlib import Path, PurePosixPath
+from xml.etree import ElementTree
 
 import reconcile
-from os_probe import run_git
+from os_probe import NotMet, run_git
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 1024 * 1024
@@ -38,7 +39,7 @@ def git(root, *args):
 def archive(path):
     """The archive bytes, never more than the limit, whatever file is named."""
     with path.open('rb') as stream:
-        data = stream.read(ARCHIVE_LIMIT + 1)
+        data = stream.read(min(path.stat().st_size, ARCHIVE_LIMIT) + 1)
     if len(data) > ARCHIVE_LIMIT:
         raise Refused(f'{path}: over {ARCHIVE_LIMIT // LIMIT} MiB, not a batch of drawings')
     return data
@@ -49,6 +50,8 @@ def batch(data, digest):
     if hashlib.sha256(data).hexdigest() != digest:
         raise Refused('the archive is not the approved batch: its digest differs')
     with zipfile.ZipFile(io.BytesIO(data)) as files:
+        if sum(info.file_size for info in files.infolist()) > ARCHIVE_LIMIT:
+            raise Refused(f'the archive unpacks to more than {ARCHIVE_LIMIT} bytes')
         lists = [n for n in files.namelist() if PurePosixPath(n).name == 'items.json']
         if len(lists) != 1:
             raise Refused('expected one items.json')
@@ -64,12 +67,23 @@ def batch(data, digest):
             if item['repo'] in found:
                 raise Refused(f"{item['repo']}: named twice")
             drawing = member(files, str(folder / (item['id'] + '.svg')))
-            if b'<metadata' in drawing or b'xmlns:c2pa' in drawing:
-                raise Refused(f"{item['id']}: carries download metadata")
+            inspect(item['id'], drawing)
             found[item['repo']] = drawing
     if not found:
         raise Refused('the batch is empty')
     return found
+
+
+def inspect(ident, drawing):
+    """Refuse what a download adds, read from the parsed drawing so that no spelling or prefix hides it."""
+    try:
+        text = drawing.decode('utf-8')
+        root = ElementTree.fromstring(text)
+    except (UnicodeDecodeError, ValueError, ElementTree.ParseError):
+        raise Refused(f'{ident}: not a UTF-8 drawing') from None
+    names = [name for node in root.iter() if isinstance(node.tag, str) for name in (node.tag, *node.attrib)]
+    if '<!DOCTYPE' in text or 'c2pa' in text.lower() or any(n.rpartition('}')[2] == 'metadata' for n in names):
+        raise Refused(f'{ident}: carries download metadata')
 
 
 def member(files, name):
@@ -112,7 +126,7 @@ def main(argv=None, root=ROOT):
     try:
         found = batch(archive(args.archive), args.sha256)
         waiting = replace(root, found, args.copy)
-    except (Refused, OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as error:
+    except (Refused, NotMet, OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as error:
         print(f'refused: {error}', file=sys.stderr)
         return 1
     print(f"{len(found)} drawings verified, {len(waiting)} {'replaced' if args.copy else 'to replace'}")

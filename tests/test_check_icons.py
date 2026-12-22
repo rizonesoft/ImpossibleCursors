@@ -123,6 +123,7 @@ def test_stepped_diagonals_are_refused(tmp_path, capsys):
 @pytest.mark.parametrize("d", [
     "M6 6H9H12V9V12H15H18V15V18H21H24V36H6Z",  # extra points inside straight edges
     "M6 6H12V12H12H18V18H24V36H6Z",  # an edge of no length
+    "M6 6Q9 6 12 6Q12 9 12 12C14 12 16 12 18 12Q18 15 18 18Q21 18 24 18V36H6Z",  # curves that are straight
     "M12 12H18V18H24V36H6V6H12",  # a fill closes an open path, and the stairs cross that edge
 ])
 def test_step_spelling_does_not_matter(tmp_path, capsys, d):
