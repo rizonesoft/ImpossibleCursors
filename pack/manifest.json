@@ -6859,7 +6859,7 @@
       "kind": "identity",
       "name": "programs/iodine/banner-dark.png",
       "requested_by": [],
-      "sha256": "ec0866dd078c4c5e22bbbe476afeb87bb96eced294046e56d94929b5f3712147",
+      "sha256": "cb20807528184d3b66402f15a85f212b5f1a03b737062a23f0b94e7de85f70cc",
       "sizes": [
         2560,
         720
@@ -6871,7 +6871,7 @@
       "kind": "identity",
       "name": "programs/iodine/banner-light.png",
       "requested_by": [],
-      "sha256": "bd806a6fe4e3028e18b27c351a33f7ff8b2d3618fd3455ef4a933a531d8666bf",
+      "sha256": "714f5f57e218e6411a2a7c3a09fdb4b60a939fff33aa9d90a3176789c3250570",
       "sizes": [
         2560,
         720
@@ -6883,7 +6883,7 @@
       "kind": "identity",
       "name": "programs/iodine/icon.ico",
       "requested_by": [],
-      "sha256": "6fca8970af5cbff689c5f938523a47209991f65453748b6555b9833345958939",
+      "sha256": "c6d82619150e557e89971714e0b8822fc6f56775a08b648aafeee88313d8766f",
       "sizes": [
         16,
         20,
@@ -6903,7 +6903,7 @@
       "kind": "identity",
       "name": "programs/iodine/icon/icon-small.svg",
       "requested_by": [],
-      "sha256": "aaadf742295a6c98ab71e4a36d6e6c4abec9cc514ce73ccdcb5f9c5ddde0d6ce",
+      "sha256": "f73d4a17df449d1049bf84d0b98f36b0e72a36620abd7a46ff63fe6d9ca3e129",
       "sizes": [],
       "source": "identity/programs/iodine/icon/icon-small.svg",
       "status": "hand-authored"
@@ -6912,7 +6912,7 @@
       "kind": "identity",
       "name": "programs/iodine/icon/icon.svg",
       "requested_by": [],
-      "sha256": "c3235e2089859935191b82df9e953dfb7617b8e0a71afa9eb80ecc69a73c6583",
+      "sha256": "f2b7c45f681d004467ea05499e3a8f047ff95b165b40ae60c0b85bbd512a7db0",
       "sizes": [],
       "source": "identity/programs/iodine/icon/icon.svg",
       "status": "hand-authored"
@@ -6921,7 +6921,7 @@
       "kind": "identity",
       "name": "programs/iodine/png/icon-128.png",
       "requested_by": [],
-      "sha256": "2893997f81cd075ce5dc046429c3f0a9e34165d47c26f0377e71cc30f6ea251a",
+      "sha256": "f238b3f702a26ac75e080d833d0699b8ec7581e8bda8a330f3ea5d9c6c31ed09",
       "sizes": [
         128,
         128
@@ -6933,7 +6933,7 @@
       "kind": "identity",
       "name": "programs/iodine/png/icon-16.png",
       "requested_by": [],
-      "sha256": "e2509399cec78c3675d28aae15dd66b994f0c97eb2d59aa1efd5fc615e3fc52f",
+      "sha256": "45e2e76f1afe0530e55cb1a2f0c3806cc49597b20b9b47d8d40ac7af0a667467",
       "sizes": [
         16,
         16
@@ -6945,7 +6945,7 @@
       "kind": "identity",
       "name": "programs/iodine/png/icon-20.png",
       "requested_by": [],
-      "sha256": "2b0a368dddecca204b6fc2010703d5b189c1d01489fc6457645348d0f472004e",
+      "sha256": "8da93993d8bc0627f11a6ff1fe66ef132db6dade5171aaa241d7ee37c07d8cad",
       "sizes": [
         20,
         20
@@ -6957,7 +6957,7 @@
       "kind": "identity",
       "name": "programs/iodine/png/icon-24.png",
       "requested_by": [],
-      "sha256": "12adcf4a4ceb12748c0e023c3b3ceed1ae4addd0f5b5708f45e5e5b7e87a3b15",
+      "sha256": "0b8f41ef569b1587201df4bbe139ee71acaa4d105dacd1ed8e3ec64587f76a8a",
       "sizes": [
         24,
         24
@@ -6969,7 +6969,7 @@
       "kind": "identity",
       "name": "programs/iodine/png/icon-256.png",
       "requested_by": [],
-      "sha256": "de0df0c177eb48a5623980ea5566e0a5ebd6d09acbfc58e5d05a47b04f7f495c",
+      "sha256": "e1a6a8edbda073630b04923d90956719fbb3e18ae795a7fc4baaae61a396b259",
       "sizes": [
         256,
         256
@@ -6981,7 +6981,7 @@
       "kind": "identity",
       "name": "programs/iodine/png/icon-32.png",
       "requested_by": [],
-      "sha256": "8f94835bf4186de942b9506d794a9eeb643d9253e3f255986aa7beb44aba6d94",
+      "sha256": "e86c627ecf47b03055fe68a59725cec0b4232d0b8d4ae897e4d9a46523da2ef3",
       "sizes": [
         32,
         32
@@ -6993,7 +6993,7 @@
       "kind": "identity",
       "name": "programs/iodine/png/icon-48.png",
       "requested_by": [],
-      "sha256": "bee9eb26b16ae181e03650eca4c4f7fdc0e50c97322ea4d40fae78ced0923da9",
+      "sha256": "e10b9bd5cc44be3695d91f85a3d4b78e02345773a521ba7cd7adde20aa07f66a",
       "sizes": [
         48,
         48
@@ -7005,7 +7005,7 @@
       "kind": "identity",
       "name": "programs/iodine/png/icon-64.png",
       "requested_by": [],
-      "sha256": "f006536422488cc1816cba15007292911443f2e9534d93f282962e0f827ae06a",
+      "sha256": "17df5ef60a8bcbe0525bd0beca1575f2e7200726696b78e984558797735c399d",
       "sizes": [
         64,
         64
@@ -7017,7 +7017,7 @@
       "kind": "identity",
       "name": "programs/iodine/social-preview.png",
       "requested_by": [],
-      "sha256": "278321d3e718db11bc715eecdd9c2f97a8a46316ba395064e17d272093c74000",
+      "sha256": "8a8ab0e3434e8b20ff3f98573c61ff79cceada48fa467c0ca92691250ab1b295",
       "sizes": [
         1280,
         640
@@ -7092,7 +7092,7 @@
       "kind": "identity",
       "name": "programs/iodine/symbols/Home.svg",
       "requested_by": [],
-      "sha256": "620bc5c9f604474202f1954e6747549ac932168a2a6384ccfb81b9052e5fdb62",
+      "sha256": "5465fe6cccda88ac3f2abacdcd32e4ab0cd825bc015ee2828dcd611899a3642c",
       "sizes": [],
       "source": "identity/programs/iodine/symbols/Home.svg",
       "status": "hand-authored"
