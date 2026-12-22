@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -25,7 +26,9 @@ SHAPE = (0.8, 1.25)  # the width to height of the small drawing, over that of th
 COLOUR = 30  # levels of 255, in the channel that differs most
 CENTRE = 1  # px
 SIZE = 0.88  # the least the longer side of the main fills of the live area
-DIGITS = 3  # of a value in icons/exceptions.json. pack.py wants the same renders everywhere, so nothing else may differ
+DIGITS = 3  # of a value in icons/exceptions.json
+RENDERER = 'rsvg-convert version 2.61.3'  # it drew the shipped renders and measured the exceptions
+SLACK = {'margin': 4, 'outline': 0.01, 'shape': 0.01, 'colour': 0.5, 'centre': 0, 'size': 0.005}  # for any other one
 PARTS = {'margin': ('left', 'top', 'right', 'bottom'), 'outline': ('overlap',), 'shape': ('ratio',),
          'colour': ('red', 'green', 'blue'), 'centre': ('across', 'down'), 'size': ('fill',)}  # each rule, and what it reads
 LIMITS = {'margin': 'alpha 0', 'outline': f'at least {OVERLAP}', 'shape': f'{SHAPE[0]} to {SHAPE[1]}',
@@ -147,9 +150,15 @@ def exceptions(records):
     return found
 
 
-def problems(icon, values, accepted):
+def exact():
+    """Whether this machine renders as the shipped files were rendered."""
+    told = subprocess.run(['rsvg-convert', '--version'], capture_output=True, text=True, check=False, timeout=60)
+    return told.stdout.startswith(RENDERER)
+
+
+def problems(icon, values, accepted, same=True):
     """Each part that breaks a rule without an exception or got worse than its exception, and each record that no
-    drawing needs any more."""
+    drawing needs any more. same is exact(): only another renderer gets some slack."""
     for (rule, size), value in values.items():
         at = f'consistency: {icon}: {rule}' + (f' at {size} px' if size else '')
         record = accepted.get((icon, rule, size))
@@ -162,7 +171,7 @@ def problems(icon, values, accepted):
                 yield shown
                 continue
             held, way = excess(rule, record['value'][part]) if part in record['value'] else (None, None)
-            if way != side or round(out, DIGITS) > round(held, DIGITS):
+            if way != side or round(out, DIGITS) > round(held + (0 if same else SLACK[rule]), DIGITS):
                 yield f'{shown}, worse than {EXCEPTIONS} accepts'
 
 
@@ -268,7 +277,8 @@ def main(argv=None, root=ROOT):
             return 0
         accepted = load(root)
         found = [*strays(icons, accepted), *owners(root, accepted)]
-        found += [line for icon, values in measured.items() for line in problems(icon, values, accepted)]
+        same = exact()
+        found += [line for icon, values in measured.items() for line in problems(icon, values, accepted, same)]
     except (OSError, ValueError) as error:
         print(f'consistency: {error}', file=sys.stderr)
         return 1

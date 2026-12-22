@@ -145,6 +145,24 @@ def test_an_exception_covers_only_the_parts_it_names(rule, value, now, faults):
     assert [line.split(': ')[3].split()[0] for line in found] == faults
 
 
+@pytest.mark.parametrize('version, right, code', [('2.61.3', 6, 0), ('2.61.3', 7, 1), ('2.70.0', 7, 0), ('2.70.0', 11, 1)])
+def test_only_another_renderer_gets_slack(version, right, code, checkout, monkeypatch, capsys):
+    def told(command, **options):
+        assert command == ['rsvg-convert', '--version']
+        return subprocess.CompletedProcess(command, 0, f'rsvg-convert version {version} (unknown)\n', '')
+    (checkout / consistency.EXCEPTIONS).write_text(json.dumps([
+        record(icon='app_demo', rule='margin', size=16, value={'right': 6}, owner='D06 T02 §1')]))
+    monkeypatch.setattr(consistency, 'owners', lambda *args: [])
+    monkeypatch.setattr(consistency, 'family', lambda icon, read: {('margin', 16): {'right': right if icon == 'app_demo' else 0, 'top': 0}})
+    monkeypatch.setattr(consistency.subprocess, 'run', told)
+    assert consistency.main([], checkout) == code
+    assert code == 0 or 'margin at 16 px: right ' in capsys.readouterr().out
+
+
+def test_this_renderer_is_the_one_that_drew_the_shipped_files():
+    assert consistency.exact()
+
+
 @pytest.mark.parametrize('records, message', [
     ({}, 'one list'), ([{'icon': 'demo'}], 'exactly'), ([record(note='x')], 'exactly'), ([record(rule='taste')], 'unknown rule'),
     ([record(rule='margin', size=20)], 'unknown rule or size'), ([record(size=16)], 'unknown rule or size'),
