@@ -4,6 +4,7 @@ import json
 import shutil
 from datetime import UTC, datetime
 
+import consistency
 import part_new
 import pytest
 import score
@@ -36,7 +37,19 @@ def brand(tmp_path):
         REPO / 'tools', root / 'tools', dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__')
     )
     shutil.copy2(REPO / 'icons/fingerprints.json', root / 'icons')
+    accept(root)
     return root
+
+
+def accept(root):
+    """Accept the values of drawings that are older than the rules of tools/consistency.py."""
+    records = []
+    for icon in result(root, STATUS):
+        for (rule, size), value in consistency.family(icon, consistency.source(icon, root)).items():
+            if beyond := {part: number for part, number in value.items() if consistency.excess(rule, number)[0] > 0}:
+                records.append({'icon': icon, 'rule': rule, 'size': size, 'value': beyond, 'owner': 'D06 T02 §1',
+                                'reason': 'drawn before the rule'})
+    (root / consistency.EXCEPTIONS).write_text(json.dumps(records))
 
 
 def reject(root, reason, key=KEY, error=None):

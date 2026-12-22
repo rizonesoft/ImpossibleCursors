@@ -26,7 +26,7 @@ def make_repo(tmp_path, source):
     root.mkdir()
     git(root, 'init', '-q', '-b', 'main')
     for name in ('.githooks', 'scripts', 'tools', 'parts', 'design', 'contract', 'pack', 'icons', 'site',
-                 'identity', 'cursors', 'wallpapers', 'defaults.json', 'palette.json', 'LICENSE', 'CREDITS.md', '.gitignore'):
+                 'identity', 'cursors', 'wallpapers', 'todo', 'defaults.json', 'palette.json', 'LICENSE', 'CREDITS.md', '.gitignore'):
         if (source / name).is_symlink():
             raise ValueError(f"linked fixture root {name}")
         if (source / name).is_dir():
@@ -188,7 +188,7 @@ def test_fixture_does_not_copy_external_files(tmp_path):
     external.mkdir()
     (external / 'marker').write_text('outside')
     for name in ('.githooks', 'scripts', 'tools', 'parts', 'design', 'contract', 'pack', 'icons', 'site',
-                 'identity', 'cursors', 'wallpapers', 'defaults.json', 'palette.json', 'LICENSE', 'CREDITS.md', '.gitignore'):
+                 'identity', 'cursors', 'wallpapers', 'todo', 'defaults.json', 'palette.json', 'LICENSE', 'CREDITS.md', '.gitignore'):
         (source / name).mkdir(parents=True)
     (source / 'docs').mkdir()
     (source / 'docs/icons.md').write_text('fixture')
