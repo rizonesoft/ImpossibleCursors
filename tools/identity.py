@@ -16,6 +16,7 @@ rendering, as Impossible SDK's banners are.
 import base64
 import glob
 from hashlib import sha256
+from html import escape
 from functools import cache
 import json
 import os
@@ -64,11 +65,12 @@ def uri(path):
     return f"data:{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
 
 
-def page(light, width, height, social):
+def page(light, width, height, social, name="Brand", line=TAG, icon_file=None, strip=None, looks=""):
     ink, fill, text = ("#1B1B1B", "linear-gradient(#0067C0,#005FB8)", "#FFFFFF") if light else ("#F5F8FF", "linear-gradient(#66D0FF,#60CDFF)", "#000000")
     veil = "rgba(243,246,252,.92),rgba(243,246,252,.4) 62%,rgba(243,246,252,.2)" if light else "rgba(4,10,30,.85),rgba(4,10,30,.45) 62%,rgba(4,10,30,.25)"
     wall = uri(ROOT / "wallpapers" / f"silk-{'light' if light else 'dark'}.jpg")
-    pack = "".join(f'<img src="{uri(ROOT / ("icons/color/64" if social else "icons/color/96") / (n + ".png"))}" width="44" height="44">' for n in PACK)
+    art = icon_file or HERE / "icon" / "icon.svg"
+    pack = strip or "".join(f'<img src="{uri(ROOT / ("icons/color/64" if social else "icons/color/96") / (n + ".png"))}" width="44" height="44">' for n in PACK)
     word, gap, tag, icon = (64, 26, 24, 230) if social else (58, 22, 22, 250)
     # Select the exact variable font checked by loaded_fonts, independent of Google's CSS response.
     font = "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko20yw.woff2"
@@ -84,10 +86,10 @@ letter-spacing:-.012em;line-height:1;white-space:nowrap;{'justify-content:center
 .w span{{font-size:{word * .72:.0f}px;font-weight:800;letter-spacing:.01em;background:{fill};color:{text};padding:{word * .15:.0f}px {word * .27:.0f}px;
 border-radius:{word * .13:.0f}px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.22)}}
 p{{font-size:{tag}px;margin:{gap}px 0 {gap + 4}px;opacity:.86}}.p{{display:flex;gap:14px;{'justify-content:center' if social else ''}}}
-.i{{width:{icon}px;height:{icon}px;flex:none}}</style>
-{'<img class="i" src="' + uri(HERE / "icon" / "icon.svg") + '">' if social else ''}
-<div><div class="w">Impossible<span>Brand</span></div><p>{TAG}</p><div class="p">{pack}</div></div>
-{'' if social else '<img class="i" src="' + uri(HERE / "icon" / "icon.svg") + '">'}"""
+.i{{width:{icon}px;height:{icon}px;flex:none}}{looks}</style>
+{'<img class="i" src="' + uri(art) + '">' if social else ''}
+<div><div class="w">Impossible<span>{escape(name)}</span></div><p>{escape(line)}</p><div class="p">{pack}</div></div>
+{'' if social else '<img class="i" src="' + uri(art) + '">'}"""
 
 
 def require_face(faces, actual, wanted):
@@ -106,7 +108,7 @@ def loaded_fonts(weights,responses):
         raise ValueError('unexpected Plus Jakarta Sans font file')
 
 
-def shoot(browser, html, out, width, height, scale):
+def shoot(browser, html, out, width, height, scale, pieces=len(PACK)):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         engine = pw.chromium.launch(executable_path=browser, args=[f'--force-device-scale-factor={scale}'])
@@ -134,14 +136,16 @@ def shoot(browser, html, out, width, height, scale):
                 if selector != 'p':
                     require_face(faces,actual,weight)
                 result[selector] = [faces[0]['familyName'],actual]
-            result['boxes'] = tab.evaluate("""() => [...document.querySelectorAll('.i,.w,.w span,p,.p img')].map(el=>{
+            result['boxes'] = tab.evaluate("""() => [...document.querySelectorAll('.i,.w,.w span,p,.p>*')].map(el=>{
                 let {x,y,right,bottom}=el.getBoundingClientRect()
                 return [x,y,right,bottom]
             })""")
-            if len(result['boxes']) != 10 or any(x < 0 or y < 0 or r > width or b > height or x>=r or y>=b
+            if len(result['boxes']) != 4+pieces or any(x < 0 or y < 0 or r > width or b > height or x>=r or y>=b
                                                  for x,y,r,b in result['boxes']):
                 raise ValueError(f'{out.name}: missing or clipped element')
             tab.screenshot(path=str(out))
+            tab.add_style_tag(content='body>*,.p>*{visibility:hidden!important}')
+            result['ground'] = tab.screenshot()
             return result
         finally:
             engine.close()
@@ -246,19 +250,20 @@ def validate(path, size, mode):
                     raise ValueError(f'{path.name}: incomplete region {box}')
 
 
-def publish(folder):
+def publish(folder, home=None):
+    home = home or HERE
     # Stage both the new bytes and recovery links before touching any live path.
-    tmp = Path(tempfile.mkdtemp(dir=HERE.parent))
+    tmp = Path(tempfile.mkdtemp(dir=home.parent))
     changes = []
     installed = []
     try:
         for source in sorted(folder.rglob('*')):
             if not source.is_file():
                 continue
-            dest = HERE/source.relative_to(folder)
+            dest = home/source.relative_to(folder)
             if dest.is_file() and dest.read_bytes() == source.read_bytes():
                 continue
-            dest.parent.mkdir(exist_ok=True)
+            dest.parent.mkdir(parents=True,exist_ok=True)
             staged = tmp/f'new-{len(changes)}'
             backup = tmp/f'old-{len(changes)}'
             shutil.copyfile(source,staged)
