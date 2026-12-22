@@ -30,7 +30,8 @@ PARTS = {'margin': ('left', 'top', 'right', 'bottom'), 'outline': ('overlap',), 
          'colour': ('red', 'green', 'blue'), 'centre': ('across', 'down'), 'size': ('fill',)}  # each rule, and what it reads
 LIMITS = {'margin': 'alpha 0', 'outline': f'at least {OVERLAP}', 'shape': f'{SHAPE[0]} to {SHAPE[1]}',
           'colour': f'at most {COLOUR}', 'centre': f'at most {CENTRE}', 'size': f'at least {SIZE}'}
-OWNER = re.compile(r'D\d{2} T\d{2} §[1-9]\d*')
+POSSIBLE = {'margin': (0, 255), 'outline': (0, 1), 'shape': (1 / 48, 48), 'colour': (-255, 255), 'centre': (-12, 12), 'size': (0, 1.2)}
+OWNER = re.compile(r'D(\d{2}) T(\d{2}) §([1-9]\d*)')
 
 
 def image(svg, size):
@@ -67,7 +68,7 @@ def edges(picture):
     return {side: max(alpha.crop(where).tobytes()) for side, where in zip(PARTS['margin'], sides)}
 
 
-def measure(main, small):
+def measure(main, small, image=image):
     """{(rule, size): {part: value}}, from the light drawings: main is an SVG, small maps 16 and 24 to theirs."""
     big = image(main, MAIN)
     bounds = box(big)
@@ -108,9 +109,20 @@ def worst(rule, value):
     return max((excess(rule, number)[0], part) for part, number in value.items())
 
 
-def exceptions(raw):
+def parsed(path):
+    try:
+        return json.loads(path.read_bytes())
+    except (OSError, ValueError) as error:  # a decoding error is a ValueError too
+        raise ValueError(f'{path.parent.name}/{path.name}: {error}') from error
+
+
+def load(root):
+    return exceptions(parsed(root / EXCEPTIONS))
+
+
+def exceptions(records):
     """{(icon, rule, size): record}. Every record is judged, also those of icons that are not measured now."""
-    records, found = json.loads(raw), {}
+    found = {}
     if not isinstance(records, list):
         raise ValueError(f'{EXCEPTIONS}: holds one list of records')
     for record in records:
@@ -118,11 +130,13 @@ def exceptions(raw):
             raise ValueError(f'{EXCEPTIONS}: a record has exactly icon, rule, size, value, owner and reason: {record}')
         icon, rule, size, value = (record[key] for key in ('icon', 'rule', 'size', 'value'))
         label = f'{EXCEPTIONS}: {icon}, {rule}'
-        if not isinstance(icon, str) or rule not in PARTS or size not in ((None,) if rule == 'size' else SMALL):
+        if not isinstance(icon, str) or not isinstance(rule, str) or rule not in PARTS or type(size) not in (int, type(None)) \
+                or size not in ((None,) if rule == 'size' else SMALL):
             raise ValueError(f'{label}: unknown rule or size')
         if not isinstance(value, dict) or not value or not value.keys() <= set(PARTS[rule]) \
-                or any(type(number) not in (int, float) or not excess(rule, number)[0] > 0 for number in value.values()):
-            raise ValueError(f'{label}: the value names each part beyond the limit with its measured number')
+                or any(type(number) not in (int, float) or not excess(rule, number)[0] > 0
+                       or not POSSIBLE[rule][0] <= number <= POSSIBLE[rule][1] for number in value.values()):
+            raise ValueError(f'{label}: the value names each part beyond the limit with a number that a drawing can have')
         if not isinstance(record['owner'], str) or not OWNER.fullmatch(record['owner']):
             raise ValueError(f'{label}: the owner is a section, such as D06 T02 §17')
         if not isinstance(record['reason'], str) or not record['reason'].strip():
@@ -147,14 +161,23 @@ def problems(icon, values, accepted):
             if not record:
                 yield shown
                 continue
-            held = excess(rule, record['value'][part]) if part in record['value'] else (0, side)
-            if held[1] != side or out > held[0] + SLACK[rule]:
+            held, way = excess(rule, record['value'][part]) if part in record['value'] else (None, None)
+            if way != side or out > held + SLACK[rule]:  # a part without a value of its own has no slack either
                 yield f'{shown}, worse than {EXCEPTIONS} accepts'
 
 
 def strays(icons, accepted):
     """Records of icons that do not exist."""
     return [f'{EXCEPTIONS}: {icon}: no such icon' for icon in sorted({icon for icon, _, _ in accepted} - set(icons))]
+
+
+def owners(root, accepted):
+    """Records whose owner is no section of the plan."""
+    for owner in sorted({record['owner'] for record in accepted.values()}):
+        domain, file, section = OWNER.fullmatch(owner).groups()
+        if not any(re.search(rf'^## {section}[.] ', path.read_text(encoding='utf-8'), re.M)
+                   for path in (root / 'todo').glob(f'{domain}-*/TODO-{file}-*.md')):
+            yield f'{EXCEPTIONS}: {owner}: no such section in todo/'
 
 
 def inventory(icons, names):
@@ -165,10 +188,10 @@ def inventory(icons, names):
             for name in sorted(wanted ^ set(names))]
 
 
-def family(icon, read):
-    """measure() for one icon; read(name) gives a drawing, for example read('clock.16.svg')."""
+def family(icon, read, image=image):
+    """measure() for one icon; read(name) gives a drawing, for example read('clock.16.svg'), and image() renders it."""
     name = icon.removeprefix('app_')
-    return measure(read(f'{name}.svg'), {size: read(f'{name}.{size}.svg') for size in SMALL})
+    return measure(read(f'{name}.svg'), {size: read(f'{name}.{size}.svg') for size in SMALL}, image)
 
 
 def source(icon, root=ROOT):
@@ -203,17 +226,19 @@ def sheet(icon, target, root=ROOT):
 
 
 def table(measured):
-    """The rows of docs/quality/consistency.md: for each rule and size, how many are outside and which come close."""
-    yield '| Rule | Limit | Outside | Farthest | Nearest outside | Nearest inside |'
-    yield '| --- | --- | --- | --- | --- | --- |'
+    """The two tables of docs/quality/consistency.md: the limits, then for each rule and size how many are outside and
+    which come close."""
+    yield from ('| Rule | Limit |', '| --- | --- |', *(f'| {rule} | {limit} |' for rule, limit in LIMITS.items()), '')
+    yield '| Rule | Outside | Farthest | Nearest outside | Nearest inside |'
+    yield '| --- | --- | --- | --- | --- |'
     for rule in PARTS:
         for size in (None,) if rule == 'size' else SMALL:
             rows = sorted(((*worst(rule, values[rule, size]), icon) for icon, values in measured.items()), reverse=True)
             count = sum(row[0] > 0 for row in rows)
-            cells = [f'{icon}, {part} {measured[icon][rule, size][part]:.3f}'.replace('.000', '') if row else 'none'
+            cells = [f"{icon}, {'' if len(PARTS[rule]) == 1 else part + ' '}{round(measured[icon][rule, size][part], 3):g}" if row else 'none'
                      for row in (rows[0] if count else None, rows[count - 1] if count else None, *(rows[count:count + 1] or [None]))
                      for _, part, icon in [row or (0, '', '')]]
-            yield f"| {rule}{f' at {size} px' if size else ''} | {LIMITS[rule]} | {count} | {' | '.join(cells)} |"
+            yield f"| {rule}{f' at {size} px' if size else ''} | {count} | {' | '.join(cells)} |"
 
 
 def main(argv=None, root=ROOT):
@@ -222,8 +247,10 @@ def main(argv=None, root=ROOT):
     mode.add_argument('--table', action='store_true')
     mode.add_argument('--sheet', metavar='KEY')
     args = parser.parse_args(argv)
-    icons = json.loads((root / 'icons/status.json').read_text(encoding='utf-8'))
     try:
+        icons = parsed(root / 'icons/status.json')
+        if not isinstance(icons, dict):
+            raise ValueError('icons/status.json: holds one object of icons')
         if args.sheet:
             if args.sheet not in icons:
                 raise ValueError(f'{args.sheet}: no such icon')
@@ -239,8 +266,8 @@ def main(argv=None, root=ROOT):
         if args.table:
             print(*table(measured), sep='\n')
             return 0
-        accepted = exceptions((root / EXCEPTIONS).read_bytes())
-        found = strays(icons, accepted)
+        accepted = load(root)
+        found = [*strays(icons, accepted), *owners(root, accepted)]
         found += [line for icon, values in measured.items() for line in problems(icon, values, accepted)]
     except (OSError, ValueError) as error:
         print(f'consistency: {error}', file=sys.stderr)

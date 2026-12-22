@@ -12,7 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import consistency  # noqa: E402
-from gitfixtures import APPROVED_ART, git, run_tree  # noqa: E402
+from gitfixtures import APPROVED_ART, PACK_TIMEOUT, git, run_tree  # noqa: E402
 
 
 def svg(body, size=48):
@@ -130,6 +130,7 @@ def test_an_exception_is_held_to_its_value():
 
 @pytest.mark.parametrize('rule, value, now, faults', [
     ('margin', {'left': 80}, {'left': 80, 'right': 9}, ['right']),  # a new part under an old worst one
+    ('margin', {'right': 6, 'bottom': 6}, {'top': 1, 'right': 6, 'bottom': 6}, ['top']),  # the faintest one has no slack
     ('margin', {'left': 80, 'right': 9}, {'left': 0, 'right': 9}, []),  # one of two repaired
     ('margin', {'left': 80}, {'left': 90, 'right': 0}, ['left']),
     ('colour', {'red': 44}, {'red': 44, 'green': 0, 'blue': -31}, ['blue']),
@@ -137,7 +138,7 @@ def test_an_exception_is_held_to_its_value():
     ('shape', {'ratio': 1.4}, {'ratio': .7}, ['ratio']),
     ('centre', {'across': 1.5}, {'across': 1.5, 'down': 1.5}, ['down'])])
 def test_an_exception_covers_only_the_parts_it_names(rule, value, now, faults):
-    accepted = consistency.exceptions(json.dumps([record(rule=rule, size=16, value=value)]))
+    accepted = consistency.exceptions([record(rule=rule, size=16, value=value)])
     found = list(consistency.problems('demo', {(rule, 16): now}, accepted))
     assert [line.split(': ')[3].split()[0] for line in found] == faults
 
@@ -148,23 +149,26 @@ def test_an_exception_covers_only_the_parts_it_names(rule, value, now, faults):
     ([record(icon=7)], 'unknown rule or size'), ([record(value=0.7)], 'names each part'), ([record(value={})], 'names each part'),
     ([record(value={'fill': '0.7'})], 'names each part'), ([record(value={'fill': True})], 'names each part'),
     ([record(value={'fill': 0.9})], 'names each part'), ([record(value={'left': 80})], 'names each part'),
+    ([record(rule='margin', size=16, value={'right': 999})], 'a drawing can have'),
+    ([record(rule='colour', size=16, value={'red': -256})], 'a drawing can have'), ([record(value={'fill': -1})], 'a drawing can have'),
+    ([record(rule=[])], 'unknown rule or size'), ([record(rule='margin', size=[16])], 'unknown rule or size'),
     ([record(owner='later')], 'owner is a section'), ([record(owner=None)], 'owner is a section'),
     ([record(reason=' ')], 'reason is empty'), ([record(), record()], 'named twice')])
 def test_a_malformed_exception_is_refused(records, message):
     with pytest.raises(ValueError, match=message):
-        consistency.exceptions(json.dumps(records))
+        consistency.exceptions(records)
 
 
 def test_an_exception_for_no_icon_is_refused():
-    accepted = consistency.exceptions(json.dumps([record(icon='gone')]))
+    accepted = consistency.exceptions([record(icon='gone')])
     assert consistency.strays(['demo'], accepted) == ['icons/exceptions.json: gone: no such icon']
 
 
 def test_every_owner_is_a_section_of_the_plan():
-    for accepted in consistency.exceptions((ROOT / consistency.EXCEPTIONS).read_bytes()).values():
-        domain, file, section = accepted['owner'].replace('§', '').split()
-        plan, = (ROOT / 'todo').glob(f'{domain[1:]}-*/TODO-{file[1:]}-*.md')
-        assert f'\n## {section}. ' in plan.read_text(encoding='utf-8'), accepted
+    assert list(consistency.owners(ROOT, consistency.load(ROOT))) == []
+    for owner in ('D99 T99 §999', 'D06 T02 §999', 'D06 T99 §1'):
+        line, = consistency.owners(ROOT, consistency.exceptions([record(owner=owner)]))
+        assert line == f'icons/exceptions.json: {owner}: no such section in todo/'
 
 
 @pytest.fixture
@@ -183,15 +187,22 @@ def test_the_command(checkout, capsys):
     assert consistency.main([], checkout) == 0
     assert '2 icons, 0 exceptions, 0 problems' in capsys.readouterr().out
     assert consistency.main(['--table'], checkout) == 0
-    assert '| size | at least 0.88 | 0 | none | none | other, fill 1' in capsys.readouterr().out
+    assert '| size | 0 | none | none | other, 1' in capsys.readouterr().out
     (checkout / 'icons/apps/demo.svg').write_text(disc(r=14))
     assert consistency.main([], checkout) == 1
     assert 'consistency: app_demo: size: fill 0.7' in capsys.readouterr().out
     (checkout / 'icons/src/other.svg').write_text(disc(r=13))
     assert consistency.main(['--table'], checkout) == 0
-    assert '| size | at least 0.88 | 2 | other, fill 0.65' in (out := capsys.readouterr().out) and out.rstrip().endswith('| none |')
-    (checkout / consistency.EXCEPTIONS).write_text('[')
+    assert '| size | 2 | other, 0.65' in (out := capsys.readouterr().out) and out.rstrip().endswith('| none |')
+
+
+@pytest.mark.parametrize('name', ['status.json', 'exceptions.json'])
+@pytest.mark.parametrize('text', ['[', '7', '\udcff', None])
+def test_a_broken_file_is_named(name, text, checkout, capsys):
+    path = checkout / 'icons' / name
+    path.unlink() if text is None else path.write_bytes(text.encode(errors='surrogateescape'))
     assert consistency.main([], checkout) == 1
+    assert f'icons/{name}: ' in capsys.readouterr().err
 
 
 @pytest.mark.parametrize('name', ['apps/demo.16.svg', 'src/other.24.svg', 'src/other.svg'])
@@ -245,7 +256,7 @@ def test_a_picture_of_no_icon_writes_nothing(checkout, capsys):
 def small_pack(tmp_path):
     """A repository of its own with the tools and the clock, enough for the drawings to be judged from the index."""
     root = tmp_path / 'pack'
-    for folder in ('tools', 'parts', 'contract'):
+    for folder in ('tools', 'parts', 'contract', 'todo'):
         shutil.copytree(ROOT / folder, root / folder, ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copyfile(ROOT / 'palette.json', root / 'palette.json')
     (root / 'icons/apps').mkdir(parents=True)
@@ -258,10 +269,72 @@ def small_pack(tmp_path):
     return root
 
 
-def staged(root, tool='tools/check.py', *args):
-    _, out, err = run_tree([sys.executable, tool, *(args or ('--staged',))], cwd=root, timeout=600)
+@pytest.fixture(scope='module')
+def whole_pack(tmp_path_factory):
+    """Every tracked file as it is now, in a repository of its own."""
+    root = tmp_path_factory.mktemp('whole') / 'pack'
+    names = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split('\0')
+    for name in names[:-1]:
+        if (ROOT / name).is_file():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / name, root / name)
+    git(root, 'init', '-q', '-b', 'main')
+    git(root, 'add', '-f', '.')
+    git(root, 'commit', '-q', '-m', 'start')
+    return root
+
+
+def checked(root, tool='tools/check.py', *args):
+    """The exit status, and every line that was printed."""
+    code, out, err = run_tree([sys.executable, tool, *(args or ('--staged',))], cwd=root, timeout=PACK_TIMEOUT)
     assert 'Traceback' not in out + err, err
-    return [line for line in (out + err).splitlines() if 'consistency' in line or 'exceptions.json' in line]
+    return code, (out + err).splitlines()
+
+
+def staged(root, *args):
+    """What a check of the small pack says about its drawings. It always fails, for all that the pack leaves out."""
+    code, lines = checked(root, *args)
+    assert code == 1
+    return [line for line in lines if 'consistency' in line or 'exceptions.json' in line]
+
+
+def test_the_exit_status_of_the_hook_follows_the_index(whole_pack):
+    path = whole_pack / consistency.EXCEPTIONS
+    before = path.read_text(encoding='utf-8')
+    path.write_text(before + '\n', encoding='utf-8')
+    git(whole_pack, 'add', '.')
+    drawing, sound = shift(whole_pack)
+    code, lines = checked(whole_pack)
+    assert code == 0, lines
+    drawing.write_text(sound, encoding='utf-8')
+    records = json.loads(before)
+    gone = records.pop()
+    path.write_text(json.dumps(records), encoding='utf-8')
+    git(whole_pack, 'add', '.')
+    path.write_text(before, encoding='utf-8')
+    code, lines = checked(whole_pack)
+    assert code == 1 and lines and all(line.startswith(f"consistency: {gone['icon']}: {gone['rule']}") for line in lines), lines
+
+
+def test_a_consumer_archive_is_not_judged(whole_pack):
+    path = whole_pack / consistency.EXCEPTIONS
+    kept = path.read_bytes()
+    path.unlink()
+    try:
+        command = f"import sys; sys.path.insert(0, {str(ROOT / 'tools')!r}); import check; from pathlib import Path; sys.exit(check.main(Path('.')))"
+        code, lines = checked(whole_pack, '-c', command)
+        assert code == 0, lines
+    finally:
+        path.write_bytes(kept)
+
+
+def test_a_check_renders_no_drawing_twice(small_pack, monkeypatch, capsys):
+    import check
+    shift(small_pack)
+    monkeypatch.setattr(check, 'ROOT', small_pack)
+    monkeypatch.setattr(consistency, 'image', lambda *args: pytest.fail('rendered again'))
+    assert check.main(small_pack) == 1
+    assert 'app_clock: centre at 24 px' in capsys.readouterr().err
 
 
 def shift(root):
@@ -287,29 +360,28 @@ def test_the_hook_judges_the_staged_drawing_not_the_working_copy(small_pack):
 
 def test_the_hook_judges_the_staged_exceptions(small_pack):
     path = small_pack / consistency.EXCEPTIONS
-    path.write_text(json.dumps([record(icon='app_clock')]))
+    path.write_text(json.dumps([record(icon='app_clock', owner='D99 T99 §999')]))
     git(small_pack, 'add', '.')
     path.write_text('[]\n')
-    assert any('app_clock: size: keeps the rule now' in line for line in staged(small_pack))
+    lines = staged(small_pack)
+    assert any('app_clock: size: keeps the rule now' in line for line in lines)
+    assert 'icons/exceptions.json: D99 T99 §999: no such section in todo/' in lines
     path.unlink()
     git(small_pack, 'add', '.')
     assert any('No such file' in line and 'exceptions.json' in line for line in staged(small_pack))
 
 
-def test_a_tree_without_git_is_judged_and_a_consumer_archive_is_not(small_pack):
+def test_a_tree_without_git_is_judged(small_pack):
     shift(small_pack)
     shutil.rmtree(small_pack / '.git')
     assert any('app_clock: centre at 24 px' in line for line in staged(small_pack, 'tools/check.py', '--require-asset', 'icon', 'clock'))
-    (small_pack / consistency.EXCEPTIONS).unlink()
-    command = f"import sys; sys.path.insert(0, {str(ROOT / 'tools')!r}); import check; from pathlib import Path; check.main(Path('.'))"
-    assert staged(small_pack, '-c', command) == []
 
 
 def test_the_limits_and_the_measured_rows_are_in_the_record_and_in_the_rules():
     icons = json.loads((ROOT / 'icons/status.json').read_text(encoding='utf-8'))
     record = (ROOT / 'docs/quality/consistency.md').read_text(encoding='utf-8')
     for row in consistency.table({icon: consistency.family(icon, consistency.source(icon)) for icon in icons}):
-        assert row in record
+        assert row in record and len(row) <= 120
     rules = (ROOT / 'docs/icons.md').read_text(encoding='utf-8').partition('### Do the three drawings look like one icon?')[2]
     low, high = consistency.SHAPE
     for text in (f'at least {consistency.OVERLAP} of what', f'{low} to {high} times', f'within {consistency.COLOUR} of 255',

@@ -21,6 +21,7 @@ from validate import drawing
 
 import contract
 
+PLANS = ("todo/*/TODO-*.md",)  # read beside the inputs, for the owners that icons/exceptions.json names
 INPUTS = (*PACK_INPUTS, "docs/icons.md", "parts", "tools/*.py", "tools/gallery.*", "site")
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,10 +135,15 @@ def verify(root, snapshot, *, website=False, required=None):
     except ERRORS as error:
         errors.append(f'catalogue: {error}')
     pictures = {} if website else None
+
+    def picture(svg, size):  # validate.family has rendered it already
+        text = palette.transform(svg.encode(), lookup, tokens=spec['tokens'], token_theme='light', allow_literals=True)
+        return pictures.get((text, size)) or consistency.image(svg, size)
     accepted = {}
     if website:  # the author's checkout, or the staged copy of it
         try:
-            accepted = consistency.exceptions((root / consistency.EXCEPTIONS).read_bytes())
+            accepted = consistency.load(root)
+            errors.extend(consistency.owners(root, accepted))
             errors.extend(consistency.strays((('app_' if folder == 'apps' else '') + name for folder, name in families), accepted))
         except ERRORS as error:
             errors.append(f'consistency: {error}')
@@ -146,7 +152,7 @@ def verify(root, snapshot, *, website=False, required=None):
         if website and not found:  # a family that is broken otherwise says so first
             icon = ('app_' if folder == 'apps' else '') + name
             try:
-                found = list(consistency.problems(icon, consistency.family(icon, lambda file: files[file].decode()), accepted))
+                found = list(consistency.problems(icon, consistency.family(icon, lambda file: files[file].decode(), picture), accepted))
             except ERRORS as error:
                 found = [f'consistency: {icon}: {error}']
         errors.extend(found)
@@ -177,7 +183,7 @@ def verify(root, snapshot, *, website=False, required=None):
 
 def materialize(root, target):
     """Use raw index blobs, independent of working-tree attributes and checkout filters."""
-    listing = subprocess.run(['git', '--no-replace-objects', 'ls-files', '--stage', '-z', '--', *INPUTS], cwd=root,
+    listing = subprocess.run(['git', '--no-replace-objects', 'ls-files', '--stage', '-z', '--', *INPUTS, *PLANS], cwd=root,
                              stdout=subprocess.PIPE, check=True).stdout
     files = []
     for entry in listing.split(b'\0')[:-1]:
