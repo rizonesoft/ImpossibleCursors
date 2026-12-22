@@ -4,6 +4,8 @@ import importlib.util
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("check_icons", ROOT / "tools" / "check_icons.py")
 assert spec and spec.loader
@@ -116,6 +118,15 @@ def test_stepped_diagonals_are_refused(tmp_path, capsys):
     head = '<path d="M15 27H33V30H30V33H27V36H21V33H18V30H15Z" fill="#1450C8"/>'
     refused(tmp_path, capsys, "steps: demo.24.svg", small24=CRISP + hand)
     refused(tmp_path, capsys, "steps: demo.16.svg", small16=CRISP + head)
+
+
+@pytest.mark.parametrize("d", [
+    "M6 6H9H12V9V12H15H18V15V18H21H24V36H6Z",  # extra points inside straight edges
+    "M6 6H12V12H12H18V18H24V36H6Z",  # an edge of no length
+    "M12 12H18V18H24V36H6V6H12",  # a fill closes an open path, and the stairs cross that edge
+])
+def test_step_spelling_does_not_matter(tmp_path, capsys, d):
+    refused(tmp_path, capsys, "steps: demo.16.svg", small16=f'<path d="{d}" fill="#1B74E2"/>')
 
 
 def test_plain_corners_are_not_steps(tmp_path, capsys):

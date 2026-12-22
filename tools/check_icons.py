@@ -359,20 +359,32 @@ def edge_problems(subpaths, m, paint, size, name):
     return [p for p in problems if p]
 
 
-def step_problems(subpaths, m, size, name):
+def step_problems(subpaths, m, paint, size, name):
     """A diagonal or curve drawn as pixel stairs: five or more straight edges in a row that alternate between
     horizontal and vertical and keep one direction on each axis, with steps of at most two pixels between the first
     and the last. A plus sign turns back after four. Shorter stairs, and stairs built from separate shapes, are not
     seen here: the reviewer judges those on the sheet."""
     limit = 2 * 48 / size + 1e-6
     for sub in subpaths:
-        edges = []
-        for kind, a, b in sub["parts"]:
-            a, b = apply(m, a), apply(m, b)
+        parts = [(kind, apply(m, a), apply(m, b)) for kind, a, b in sub["parts"]]
+        closed = sub["closed"] or paint["fill"]  # a fill closes an open path to its start
+        if closed and parts and parts[-1][2] != parts[0][1]:
+            parts.append(("line", parts[-1][2], parts[0][1]))
+        edges = []  # [axis, signed length, start], or None where the outline is not horizontal or vertical
+        for kind, a, b in parts:
             dx, dy = b[0] - a[0], b[1] - a[1]
-            flat, upright = abs(dy) <= 1e-6 < abs(dx), abs(dx) <= 1e-6 < abs(dy)
-            edges.append((0 if flat else 1, dx if flat else dy, a) if kind == "line" and (flat or upright) else None)
-        if sub["closed"]:
+            if kind == "line" and abs(dx) <= 1e-6 and abs(dy) <= 1e-6:
+                continue
+            axis = 1 if abs(dx) <= 1e-6 else 0 if abs(dy) <= 1e-6 else None
+            edge = None if kind != "line" or axis is None else [axis, (dx, dy)[axis], a]
+            if edge and edges and edges[-1] and runs_on(edges[-1], edge):
+                edges[-1][1] += edge[1]
+            else:
+                edges.append(edge)
+        if closed and len(edges) > 1 and edges[0] and edges[-1] and runs_on(edges[-1], edges[0]):
+            last = edges.pop()
+            edges[0] = [last[0], last[1] + edges[0][1], last[2]]
+        if closed:
             edges += edges[:4]  # stairs may run through the start point
         for first in range(len(edges) - 4):
             run = edges[first:first + 5]
@@ -382,6 +394,11 @@ def step_problems(subpaths, m, size, name):
                 x, y = run[0][2]
                 return [f"steps: {name}: a diagonal is stepped into pixels from {x:g},{y:g}; draw it smooth"]
     return []
+
+
+def runs_on(edge, after):
+    """Whether one straight edge continues another in the same direction."""
+    return edge[0] == after[0] and edge[1] * after[1] > 0
 
 
 def straight_edges(kind, a, b, offsets, unit, size, name):
@@ -956,7 +973,7 @@ def check_drawing(text, name, owner, size, others, *, raster=None, captures=None
                                 layers[-1][1].append((min(xs), min(ys), max(xs), max(ys)))
                 if size:
                     problems.extend(edge_problems(subpaths, m, paint, size, name))
-                    problems.extend(step_problems(subpaths, m, size, name))
+                    problems.extend(step_problems(subpaths, m, paint, size, name))
                 else:
                     solid_fill = paint["fill"] and alpha * opacity(style.get("fill-opacity", 1)) > FAINT
                     solid_stroke = paint["stroke"] and alpha * opacity(style.get("stroke-opacity", 1)) > FAINT
