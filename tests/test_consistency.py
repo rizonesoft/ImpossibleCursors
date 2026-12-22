@@ -132,7 +132,9 @@ def test_an_exception_is_held_to_its_value():
     ('margin', {'left': 80}, {'left': 80, 'right': 9}, ['right']),  # a new part under an old worst one
     ('margin', {'right': 6, 'bottom': 6}, {'top': 1, 'right': 6, 'bottom': 6}, ['top']),  # the faintest one has no slack
     ('margin', {'left': 80, 'right': 9}, {'left': 0, 'right': 9}, []),  # one of two repaired
-    ('margin', {'left': 80}, {'left': 90, 'right': 0}, ['left']),
+    ('margin', {'left': 80}, {'left': 81, 'right': 0}, ['left']), ('margin', {'left': 80}, {'left': 80, 'right': 0}, []),
+    ('outline', {'overlap': .7}, {'overlap': .699}, ['overlap']), ('outline', {'overlap': .7}, {'overlap': .69996}, []),
+    ('shape', {'ratio': .7}, {'ratio': .699}, ['ratio']), ('colour', {'red': 44}, {'red': 44.001}, ['red']),
     ('colour', {'red': 44}, {'red': 44, 'green': 0, 'blue': -31}, ['blue']),
     ('colour', {'red': 44}, {'red': -40, 'green': 0, 'blue': 0}, ['red']),  # the other direction is another fault
     ('shape', {'ratio': 1.4}, {'ratio': .7}, ['ratio']),
@@ -314,6 +316,12 @@ def test_the_exit_status_of_the_hook_follows_the_index(whole_pack):
     path.write_text(before, encoding='utf-8')
     code, lines = checked(whole_pack)
     assert code == 1 and lines and all(line.startswith(f"consistency: {gone['icon']}: {gone['rule']}") for line in lines), lines
+    git(whole_pack, 'reset', '-q', '--hard')
+    drawing, sound = shift(whole_pack)
+    git(whole_pack, 'add', '.')
+    drawing.write_text(sound, encoding='utf-8')
+    code, lines = checked(whole_pack)
+    assert code == 1 and any('app_clock: centre at 24 px: across 1.5,' in line for line in lines), lines
 
 
 def test_a_consumer_archive_is_not_judged(whole_pack):

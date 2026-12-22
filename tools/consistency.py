@@ -25,7 +25,7 @@ SHAPE = (0.8, 1.25)  # the width to height of the small drawing, over that of th
 COLOUR = 30  # levels of 255, in the channel that differs most
 CENTRE = 1  # px
 SIZE = 0.88  # the least the longer side of the main fills of the live area
-SLACK = {'margin': 4, 'outline': 0.01, 'shape': 0.01, 'colour': 0.5, 'centre': 0, 'size': 0.005}  # another rsvg-convert
+DIGITS = 3  # of a value in icons/exceptions.json. pack.py wants the same renders everywhere, so nothing else may differ
 PARTS = {'margin': ('left', 'top', 'right', 'bottom'), 'outline': ('overlap',), 'shape': ('ratio',),
          'colour': ('red', 'green', 'blue'), 'centre': ('across', 'down'), 'size': ('fill',)}  # each rule, and what it reads
 LIMITS = {'margin': 'alpha 0', 'outline': f'at least {OVERLAP}', 'shape': f'{SHAPE[0]} to {SHAPE[1]}',
@@ -162,7 +162,7 @@ def problems(icon, values, accepted):
                 yield shown
                 continue
             held, way = excess(rule, record['value'][part]) if part in record['value'] else (None, None)
-            if way != side or out > held + SLACK[rule]:  # a part without a value of its own has no slack either
+            if way != side or round(out, DIGITS) > round(held, DIGITS):
                 yield f'{shown}, worse than {EXCEPTIONS} accepts'
 
 
@@ -235,7 +235,7 @@ def table(measured):
         for size in (None,) if rule == 'size' else SMALL:
             rows = sorted(((*worst(rule, values[rule, size]), icon) for icon, values in measured.items()), reverse=True)
             count = sum(row[0] > 0 for row in rows)
-            cells = [f"{icon}, {'' if len(PARTS[rule]) == 1 else part + ' '}{round(measured[icon][rule, size][part], 3):g}" if row else 'none'
+            cells = [f"{icon}, {'' if len(PARTS[rule]) == 1 else part + ' '}{round(measured[icon][rule, size][part], DIGITS):g}" if row else 'none'
                      for row in (rows[0] if count else None, rows[count - 1] if count else None, *(rows[count:count + 1] or [None]))
                      for _, part, icon in [row or (0, '', '')]]
             yield f"| {rule}{f' at {size} px' if size else ''} | {count} | {' | '.join(cells)} |"
