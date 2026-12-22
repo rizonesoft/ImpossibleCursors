@@ -122,21 +122,33 @@ def test_the_40_repaired_faults_stay_repaired():
 
 
 def frame_contrast(drawing):
-    """The contrast of the Sudoku frame with the light window it was reported faint on."""
+    """The faintest pixel of the straight sides of the Sudoku frame against the light window it was reported faint on."""
     image = consistency.image(drawing, 16)
     ground = (238, 244, 250)
-    red, green, blue, alpha = image.getpixel((2, 8))
 
     def luminance(colour):
         linear = [c / 3294.6 if c <= 10.31 else ((c / 255 + .055) / 1.055) ** 2.4 for c in colour]
         return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2]
-    seen = [(c * alpha + g * (255 - alpha)) / 255 for c, g in zip((red, green, blue), ground)]
-    return (luminance(ground) + .05) / (luminance(seen) + .05)
+
+    def contrast(point):
+        *colour, alpha = image.getpixel(point)
+        seen = [(c * alpha + g * (255 - alpha)) / 255 for c, g in zip(colour, ground)]
+        return (luminance(ground) + .05) / (luminance(seen) + .05)
+    left, top, right, bottom = image.getchannel('A').getbbox()
+    sides = [point for y in range(top + 1, bottom - 1) for point in ((left, y), (right - 1, y))]
+    sides += [point for x in range(left + 1, right - 1) for point in ((x, top), (x, bottom - 1))]
+    return min(map(contrast, sides))
 
 
 def test_the_sudoku_frame_shows_on_a_light_window():
+    now = (ROOT / 'icons/apps/sudoku.16.svg').read_text()
     assert frame_contrast(at(FAULTY_ART, 'sudoku.16.svg', 'icons/apps')) < 2
-    assert frame_contrast((ROOT / 'icons/apps/sudoku.16.svg').read_text()) >= 2
+    assert frame_contrast(now) >= 2
+    frame = 'fill="none" stroke="#8A98AA" stroke-width="3"/>'
+    assert now.count(frame) == 1
+    for broken in ('fill="none"/><path d="M6 24h3v3h-3z" fill="#8A98AA"/>',
+                   'fill="none" stroke="#8A98AA" stroke-width="3" stroke-dasharray="100 30"/>'):
+        assert frame_contrast(now.replace(frame, broken)) < 2
 
 
 def test_a_main_drawing_at_70_percent_is_refused():

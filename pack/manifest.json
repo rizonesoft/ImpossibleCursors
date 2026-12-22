@@ -3606,11 +3606,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "1599a656516b5c89182a320f67ab3788e985a0aab0bd911781f5a0cf2d4105d6",
+          "sha256": "d63a5e3aa121ab727ad45ca89611a8eb2d8aebb25955bdc9c828d55e2a28f637",
           "source": "icons/apps/perihelion.16.svg"
         },
         "24": {
-          "sha256": "0f8a3e2a8fe9ba6de9ed2ec20507a1c26f398a9509c7a4e8af220b101c868e54",
+          "sha256": "3ffebf8b192d90a327ecc056af0287f094fc726aadbfb3142284692d4d56ce20",
           "source": "icons/apps/perihelion.24.svg"
         }
       }
@@ -3925,11 +3925,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "23e509e66ecf6ecb429c22dd067c5d77b149b08926269507c98a27cfff8ba10f",
+          "sha256": "57a41159dba3010d82c108bcc956b1a9e44c89f03f281db41b220fbc71c2a221",
           "source": "icons/apps/weather.16.svg"
         },
         "24": {
-          "sha256": "6bbec5b73b4da256acf8a053ccff0783dc5e4bb2c54a2f34faf5560e30bbabe1",
+          "sha256": "2b8a711ee41618df78c9eb3b47fa92b68794b0f8b45a005e8c493596154feef0",
           "source": "icons/apps/weather.24.svg"
         }
       }
