@@ -19,7 +19,7 @@ def invoke(root, *args, error=None, env=None):
         [sys.executable, 'brand_run.py', *args],
         cwd=root,
         env=os.environ | GIT_ENV | {'GIT_ALLOW_PROTOCOL': 'file'} | (env or {}),
-        timeout=PACK_TIMEOUT,
+        timeout=2 * PACK_TIMEOUT,  # a sync prepares the pack, then its commit has a whole limit of its own
     )
     assert 'Traceback' not in err, err
     assert code == 0 if error is None else code and error in out + err, (out, err)
@@ -488,6 +488,16 @@ def test_commit_hook(app, history):
     hook.chmod(0o755)
     invoke(app, 'sync', history[2])
     assert (app / '.git/checked').is_file()
+
+
+def test_commit_allows_a_whole_check(tmp_path, monkeypatch):
+    import brand_run
+    import render
+
+    limits = []
+    monkeypatch.setattr(render, 'supervised', lambda command, source, limit, **options: limits.append(limit))
+    brand_run.git(tmp_path, 'commit', '-q', '-m', 'sync', '--only', '--', 'brand.json')
+    assert len(limits) == 1 and limits[0] >= PACK_TIMEOUT
 
 
 def test_cancel_during_commit(app, history):
@@ -1383,6 +1393,10 @@ def test_cancel_upgrade(tmp_path, history, cancel):
     git(remote, 'fetch', '-q', '--depth=2', source, target)
     git(remote, 'update-ref', 'refs/heads/main', first)
     app = consumer(tmp_path / 'app', first)
+    # Only the cancel may end the stalled fetch, so its own limit moves out of the way of this test.
+    launcher = (app / 'brand_run.py').read_text()
+    assert launcher.count('GIT_LIMIT = 90\n') == 1
+    commit_files(app, {'brand_run.py': launcher.replace('GIT_LIMIT = 90\n', 'GIT_LIMIT = 7200\n')})
     env = (
         os.environ
         | GIT_ENV
@@ -1407,7 +1421,7 @@ def test_cancel_upgrade(tmp_path, history, cancel):
         f"""#!/bin/sh
 if [ "$3" = fetch ] || [ "$5" = fetch ]; then
     echo partial > "$2/incomplete-pack"
-    sleep 600 &
+    sleep 7200 &
     echo "$$ $!" > "{marker}.new"
     mv "{marker}.new" "{marker}"
     wait
@@ -1425,13 +1439,12 @@ exec "{shutil.which('git')}" "$@"
     group = None
     descriptors = []
     try:
-        # The fetch stalls for 600 s and the git watchdog kills it after 90 s. Everything after the cancel shares
-        # one deadline, 60 s from the start of the fetch, so neither can stand in for a cancel that leaks.
-        deadline = time.monotonic() + 60
+        # The fetch stalls for two hours and git may run as long, so only the cancel can end this run in time.
+        deadline = time.monotonic() + 1800
         while not marker.exists():
             assert time.monotonic() < deadline and proc.poll() is None
             time.sleep(0.02)
-        deadline = marker.stat().st_mtime + 60 - time.time() + time.monotonic()
+        deadline = time.monotonic() + 1800
         pids = [int(pid) for pid in marker.read_text().split()]
         group = os.getpgid(pids[0])
         poll = select.poll()
@@ -1446,7 +1459,7 @@ exec "{shutil.which('git')}" "$@"
                 os.killpg(int(child), signal.SIGKILL)
             os.killpg(group, signal.SIGKILL)
             os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait(timeout=60)
+            proc.wait(timeout=1800)
             assert list(metadata.glob('*/history/incomplete-pack'))
             invoke(app, 'draft', 'printer', '--needed-by', 'T1')
             assert (unrelated / 'notes').read_text() == 'keep'

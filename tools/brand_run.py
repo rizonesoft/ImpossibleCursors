@@ -20,6 +20,11 @@ from pathlib import Path
 
 REMOTE = 'https://github.com/rizonesoft/ImpossibleBrand.git'
 
+# Seconds before a git call counts as hung. A commit runs the program's own hooks, which may check its whole build:
+# on a busy machine one such check took over ten minutes, so a commit has an hour.
+GIT_LIMIT = 90
+COMMIT_LIMIT = 3600
+
 
 def git(repo, *args, optional=False, index=None, data=None, private_history=False):
     env = {
@@ -52,7 +57,7 @@ def git(repo, *args, optional=False, index=None, data=None, private_history=Fals
         import render
 
         try:
-            return render.supervised(['git', '-C', str(repo), *args], b'', 120, env=env)
+            return render.supervised(['git', '-C', str(repo), *args], b'', COMMIT_LIMIT, env=env)
         except (subprocess.TimeoutExpired, ValueError) as error:
             raise ValueError('Brand git commit failed') from error
     # A separate interpreter can safely supervise Git even from a worker thread.
@@ -101,7 +106,7 @@ def supervise(source, *command):
     try:
         done = os.pidfd_open(child.pid)
         poll.register(done, select.POLLIN)
-        finished = (done, select.POLLIN) in poll.poll(90000)
+        finished = (done, select.POLLIN) in poll.poll(GIT_LIMIT * 1000)
     finally:
         try:
             os.killpg(child.pid, signal.SIGKILL)
