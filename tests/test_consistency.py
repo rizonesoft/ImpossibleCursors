@@ -15,6 +15,10 @@ import consistency  # noqa: E402
 from gitfixtures import APPROVED_ART, PACK_TIMEOUT, git, run_tree  # noqa: E402
 
 
+# The last commit with the 40 faults that D06 T02 §17 repaired.
+FAULTY_ART = 'db10449'
+
+
 def svg(body, size=48):
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}">{body}</svg>'
 
@@ -23,8 +27,8 @@ def disc(x=24, y=24, r=20, fill='#1B74E2'):
     return svg(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{fill}"/>')
 
 
-def at(revision, name):
-    return subprocess.run(['git', 'show', f'{revision}:icons/src/{name}'], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+def at(revision, name, folder='icons/src'):
+    return subprocess.run(['git', 'show', f'{revision}:{folder}/{name}'], cwd=ROOT, check=True, capture_output=True, text=True).stdout
 
 
 def said(main=None, accepted=(), **small):
@@ -101,9 +105,38 @@ def test_one_channel_is_enough_in_either_direction(channel, fill):
 
 
 def test_a_missing_arc_is_found_before_any_exception():
-    found = said(at(APPROVED_ART, 'settings_network.svg'), small16=at(APPROVED_ART, 'settings_network.16.svg'),
-                 small24=at(APPROVED_ART, 'settings_network.24.svg'))
+    found = said(at(FAULTY_ART, 'settings_network.svg'), small16=at(FAULTY_ART, 'settings_network.16.svg'),
+                 small24=at(FAULTY_ART, 'settings_network.24.svg'))
     assert 'consistency: demo: outline at 16 px: overlap 0.39' in '\n'.join(found)
+
+
+def ledger(text, owner=None):
+    return {(r['icon'], r['rule'], r['size']) for r in json.loads(text) if owner in (None, r['owner'])}
+
+
+def test_the_40_repaired_faults_stay_repaired():
+    """Giving a record another owner does not close it: the drawing has to pass."""
+    before = ledger(at(FAULTY_ART, 'exceptions.json', 'icons'), 'D06 T02 §17')
+    assert len(before) == 40
+    assert not before & ledger((ROOT / 'icons/exceptions.json').read_text())
+
+
+def frame_contrast(drawing):
+    """The contrast of the Sudoku frame with the light window it was reported faint on."""
+    image = consistency.image(drawing, 16)
+    ground = (238, 244, 250)
+    red, green, blue, alpha = image.getpixel((2, 8))
+
+    def luminance(colour):
+        linear = [c / 3294.6 if c <= 10.31 else ((c / 255 + .055) / 1.055) ** 2.4 for c in colour]
+        return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2]
+    seen = [(c * alpha + g * (255 - alpha)) / 255 for c, g in zip((red, green, blue), ground)]
+    return (luminance(ground) + .05) / (luminance(seen) + .05)
+
+
+def test_the_sudoku_frame_shows_on_a_light_window():
+    assert frame_contrast(at(FAULTY_ART, 'sudoku.16.svg', 'icons/apps')) < 2
+    assert frame_contrast((ROOT / 'icons/apps/sudoku.16.svg').read_text()) >= 2
 
 
 def test_a_main_drawing_at_70_percent_is_refused():

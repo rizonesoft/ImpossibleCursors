@@ -2881,11 +2881,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "92560d3ec6931c1b60b5a00a9fe1f0a3770403641d9aabe28a7e302c9b8299f4",
+          "sha256": "399f5ab80aa5edcb074d143921797b2dec48b044624ccd3613f48a6cb68e82cf",
           "source": "icons/apps/calculator.16.svg"
         },
         "24": {
-          "sha256": "614be40d183071f7fd221e0bc562acfc4ee6cf523602fbd5b6b5abd5f6990b84",
+          "sha256": "c9c0c3a9ddb908829c165c10bb819f74a67b7006ffee7b14efcc010a6c6119e4",
           "source": "icons/apps/calculator.24.svg"
         }
       }
@@ -2910,7 +2910,7 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "62635b281876a3965b089bd5c93b883039aa5c7d21fd5087b6bb7062ba58947f",
+          "sha256": "cdcdb3d57940b96777780040e3b9973d5ae0809533588eebc7a4d66d6dc45ab3",
           "source": "icons/apps/calendar.16.svg"
         },
         "24": {
@@ -2968,11 +2968,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "b9aec0f5a130344e8f77533d8a310f564d94d7a136fb710b246fd152624d4b91",
+          "sha256": "91c9b3c6af025b200b20fac414bd248b2e62ffd65cba38255813a5d9c17e1e19",
           "source": "icons/apps/chat.16.svg"
         },
         "24": {
-          "sha256": "75804455d0846b6e0fbdf4487ef248e6667ad062dba2e0b2e202b4650177a2a0",
+          "sha256": "d48800f3716e1ed1980028cea237d5adc1f369a4f4754aee02599fa8aa080806",
           "source": "icons/apps/chat.24.svg"
         }
       }
@@ -2981,7 +2981,7 @@
       "kind": "icon",
       "name": "app_chess",
       "requested_by": [],
-      "sha256": "a3d418871da88572d21e08ce706d86142d7c97d7c6d3f74399ea76f15c4f33f3",
+      "sha256": "78198fdcce798613faa17ce81ba1c45f683af7303490f8344efa92866626a847",
       "sizes": [
         16,
         24,
@@ -3229,11 +3229,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "af1dfcabf08a5ccd7ff88ef830c643b44b01e45e2bcf2acbdf205682c637c3e7",
+          "sha256": "70d534658f833611be3b8fd28f5cf92bc7dccf4a1b7376036658e155eb6b414e",
           "source": "icons/apps/ftp.16.svg"
         },
         "24": {
-          "sha256": "acb8e5f70fdaa050c3c4118e94c76623dd3d918de91c1318ba56299d4aa2ad4a",
+          "sha256": "6a03560f8eac4dc9df9e30448281739e5ae8fd031eb432b45f2a499a565f4916",
           "source": "icons/apps/ftp.24.svg"
         }
       }
@@ -3300,7 +3300,7 @@
       "kind": "icon",
       "name": "app_magnifier",
       "requested_by": [],
-      "sha256": "c09f54975c89b8055a6cf4ec9f8585be38eccbc4834fc6f0d724be153087077d",
+      "sha256": "d720d82217f3523e4862e67a4b1109e13270b0c7d11018c2afbfa3af243dd933",
       "sizes": [
         16,
         24,
@@ -3316,11 +3316,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "7931624d573b4b0de82ceaec92ab03eb860fb2225b83ca115cd3a83207c9a222",
+          "sha256": "bea3f263c044bdd191f0e20479fef4939b19b6c8fa5a12010e64804872f867a6",
           "source": "icons/apps/magnifier.16.svg"
         },
         "24": {
-          "sha256": "76bba232211711946146f787a55654d4972e86033b78a15e5b90c75359839b20",
+          "sha256": "30fdd437b22be6b42d9b8347a052e559045d15895bada115b2712d99812dd8c2",
           "source": "icons/apps/magnifier.24.svg"
         }
       }
@@ -3519,7 +3519,7 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "847dab0b2f37c862ff418c17e4d4473a4f392f433ab31283563d61a3c0121e1a",
+          "sha256": "7d4cc16b33c5178a561e911334401f9875a2f5c9fe97b2c81c02a41c7e88723b",
           "source": "icons/apps/notepad.16.svg"
         },
         "24": {
@@ -3577,11 +3577,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "f73e9189d0d0ba49f008be0e8fed3d00bdaad445be45c10f40c60a761d63660f",
+          "sha256": "8598ff3487e72c7efae65952888f9755a3571a1eed4717c1f95fa46b2e3d4a3b",
           "source": "icons/apps/paint.16.svg"
         },
         "24": {
-          "sha256": "41babbeaa34264317aa411fc79108c2fdd17d51cbdfa69cfc503f4130a498b4c",
+          "sha256": "e1a14f1d578170b145b631c451a18be1ffe5cda2ab26ef7b97c73aa60c59a381",
           "source": "icons/apps/paint.24.svg"
         }
       }
@@ -3590,7 +3590,7 @@
       "kind": "icon",
       "name": "app_perihelion",
       "requested_by": [],
-      "sha256": "7528d71ebcc02aa6d4eed710b21dbf85b1b70b17dc783cb13f8a6fd697aa0acc",
+      "sha256": "df025b1e1340f6f13072e0494449ce15e015c57ba3a00096b0877622816b30ba",
       "sizes": [
         16,
         24,
@@ -3606,11 +3606,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "90651dbe8ca282307635dbf269d2934b4840dcb3e9ee552d735e0f18a5187c9d",
+          "sha256": "1599a656516b5c89182a320f67ab3788e985a0aab0bd911781f5a0cf2d4105d6",
           "source": "icons/apps/perihelion.16.svg"
         },
         "24": {
-          "sha256": "3eef281b5002981825efa1f9424fcdf10a19bf7d79dfa0d6aa6cbc7fdf17fd0e",
+          "sha256": "0f8a3e2a8fe9ba6de9ed2ec20507a1c26f398a9509c7a4e8af220b101c868e54",
           "source": "icons/apps/perihelion.24.svg"
         }
       }
@@ -3693,11 +3693,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "75766e2d97999a0415fba8d62591d6e697fa3bf8a986a8437658ce93bda4cd3f",
+          "sha256": "e26ac58c259293e8a1a90e7801f4c89bf20c1b79c616a467c3e3afa39d3feed4",
           "source": "icons/apps/rename.16.svg"
         },
         "24": {
-          "sha256": "40a9cb56364c32d218cc11cb7de2011790fa97764c17435f3a7ca3637d57ad99",
+          "sha256": "dee6586f06e3d88efb124783408e71a20520025cecf2533317ba5b7f373e5319",
           "source": "icons/apps/rename.24.svg"
         }
       }
@@ -3764,7 +3764,7 @@
       "kind": "icon",
       "name": "app_soundrecorder",
       "requested_by": [],
-      "sha256": "c7e583f55fe91e98bf366a80fb8656a69dfe0bc4d79e89fe130a137568a08472",
+      "sha256": "7ea6f1d646dd95be1cb37854949bda6a6cb3f06a4dccaa33ac8b28b4fb7b457e",
       "sizes": [
         16,
         24,
@@ -3780,11 +3780,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "1d0278e0c2a9895cba1ae314dd148d43d1506317d21c4abd17cd880c9d8cfb43",
+          "sha256": "82c0e794fca2e918c2b5efb930c32bb1bc31175e7efe8c222d1f51fc105aac65",
           "source": "icons/apps/soundrecorder.16.svg"
         },
         "24": {
-          "sha256": "9b5cd554e50ef7a627109bc305e6d59b9fbbe605142153a680d09712d52fea94",
+          "sha256": "e82f3fdd4dcaedd1f394e2610b8a5440fac12fdee8ca56ccc06fc7ee0995c69b",
           "source": "icons/apps/soundrecorder.24.svg"
         }
       }
@@ -3896,11 +3896,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "70bf7b539b9ce55603ddbac3d968643d5c2aaeb04eb7f9c5f42971bd65042e25",
+          "sha256": "f97ff39358fc4a0bd2810f1ff61f2ebd5e8d6d4b42b251e1c25401e87235c4f3",
           "source": "icons/apps/sudoku.16.svg"
         },
         "24": {
-          "sha256": "275adaa785d316f3d317852a722d0900efb34465e0ccdb5d8359a3b433954ef2",
+          "sha256": "8b135c1946780bbded3603d05774499203093b6b58804a484a94f5e42a7298ab",
           "source": "icons/apps/sudoku.24.svg"
         }
       }
@@ -3925,11 +3925,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "78db434156914243e77103ffd8078f34af302b1df81ed6180c85672b6bfedcbf",
+          "sha256": "23e509e66ecf6ecb429c22dd067c5d77b149b08926269507c98a27cfff8ba10f",
           "source": "icons/apps/weather.16.svg"
         },
         "24": {
-          "sha256": "a3ce383e9a88ec4f83da9e30b87beb366bc822b760f777042de5fc5b1525f332",
+          "sha256": "6bbec5b73b4da256acf8a053ccff0783dc5e4bb2c54a2f34faf5560e30bbabe1",
           "source": "icons/apps/weather.24.svg"
         }
       }
@@ -4199,7 +4199,7 @@
       "kind": "icon",
       "name": "device_keyboard",
       "requested_by": [],
-      "sha256": "2aec1b7248c33891ab48d0a35b3dc824133ec36af3bbfd8235a3e0bc57f8716e",
+      "sha256": "7bbde87c828faaca108bba4f770e8569446fc4070f46b0d8e1884fc2633a8fa8",
       "sizes": [
         16,
         24,
@@ -4273,7 +4273,7 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "a92970abecd5d48083e6fe5064f601fb9368688ad3385b2006956e4bef7b5f69",
+          "sha256": "5d660eaaf64f03dea70ffd0c9652fdec27ad2be8bd7d4a2eb6e7f594eab8c611",
           "source": "icons/src/device_mouse.16.svg"
         },
         "24": {
@@ -5259,11 +5259,11 @@
       "status": "generated",
       "variants": {
         "16": {
-          "sha256": "4849df030fb5faccf87c469b8c80554c19877631d487f05fef50e6e2fc9eb738",
+          "sha256": "f4296b17671e98338766a20b942c61347cd1bc4195c9b65d9c3267b52233df66",
           "source": "icons/src/folder_open.16.svg"
         },
         "24": {
-          "sha256": "0cc3ad256bc1e8fd5d096f2a36855a861a4edea37a184780c5d626853f604605",
+          "sha256": "b16dcf2c703697428e818d7f5529293134d75751c35c2c703ca175da918b1eb1",
           "source": "icons/src/folder_open.24.svg"
         }
       }
@@ -5446,7 +5446,7 @@
       "kind": "icon",
       "name": "live_captions",
       "requested_by": [],
-      "sha256": "03f9ea05610325847d5c27a2da95c757aaa9c9a731018f3c2e3188eacd68d526",
+      "sha256": "328fe401a1e5ff84303823a40cb2b003d173655f70faf442861faddaf0029b74",
       "sizes": [
         16,
         24,
@@ -5562,7 +5562,7 @@
       "kind": "icon",
       "name": "network_share",
       "requested_by": [],
-      "sha256": "dbedddea1b8c4003d0420941c67e49c2a7ba32837847a24a281df5676cfcf948",
+      "sha256": "dc5a363328baaa01b2377d2d486ff19f6e576f628ce032e0c48230bc97e46382",
       "sizes": [
         16,
         24,
@@ -5578,11 +5578,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "1cda1d8970b61e6c27d661148bf4a431aec097db5bebdcc46302f251bb76f432",
+          "sha256": "915614a4bc7a83b9ccc144ad001dad1f13db3b8e68dc95618eb8c67ca4802db2",
           "source": "icons/src/network_share.16.svg"
         },
         "24": {
-          "sha256": "9b285f14d18f59f3cb461f5029f797d02812e0ad9ade2bb139d50dcd7e0ceee2",
+          "sha256": "59aec855e7c23cffdce0d619fd6094ef3e308877faed79c8af9e9e8b719f9b1e",
           "source": "icons/src/network_share.24.svg"
         }
       }
@@ -5723,11 +5723,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "1e8a1d61724a3d953a25bbaadb4de94b9c6d72efd6a614a58361a0e15589ee51",
+          "sha256": "f5438c60ff62cf51e48d029618bc6991cb052752e8470dba10fb7749e000699c",
           "source": "icons/src/registry_editor.16.svg"
         },
         "24": {
-          "sha256": "e7abf4c9b85a58e216e2bdc2da147138652621f5bd0d5f43d66c21205e053b0c",
+          "sha256": "cde18a65f347f16d3b1013381de072bfd36f87aadbfb1e855035d98142f528cb",
           "source": "icons/src/registry_editor.24.svg"
         }
       }
@@ -5839,11 +5839,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "9e7dc267c050d181448354b8894b363a9489aae0e9a95cf3386d65e52412b32d",
+          "sha256": "79ff2f0cdf134b75b9f5a91dfaf9429a056d82e4f7c519e93c9e4c4cc8035b8b",
           "source": "icons/src/settings.16.svg"
         },
         "24": {
-          "sha256": "e20da1ba7d0d02699e176ea2386e32bd044357f9d29100656fd5186bf94f074e",
+          "sha256": "24a89359d1623338bd1ee710c9f27edffa59658d4c1c7b478e2e684ff1267d97",
           "source": "icons/src/settings.24.svg"
         }
       }
@@ -5939,7 +5939,7 @@
       "kind": "icon",
       "name": "settings_devices",
       "requested_by": [],
-      "sha256": "4b07b137b7535d0b60e33d79a6139459cfb40a6aaf166d259e74801374d6f55c",
+      "sha256": "749da2a99666a9d5ee0e1da71b63c64b52b9e5ca05dc438409d93a5af57e03a8",
       "sizes": [
         16,
         24,
@@ -5955,11 +5955,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "2ea5560dac962caf21f987f9c899d0ed11c17c7d5ea805a7eced123eb29b2c22",
+          "sha256": "91142b023e29ca716c8832b43cf2d507bf8cb9a4b420a7e36eaf6fc9c6210084",
           "source": "icons/src/settings_devices.16.svg"
         },
         "24": {
-          "sha256": "90254656727f60911b3de1978d14b915c81dc4e1862443fafe803384e9833355",
+          "sha256": "b1e34443573a77e4c988dd93ffe46659d52ee60efb101dd1b80c34f78bb02865",
           "source": "icons/src/settings_devices.24.svg"
         }
       }
@@ -5968,7 +5968,7 @@
       "kind": "icon",
       "name": "settings_gaming",
       "requested_by": [],
-      "sha256": "ae2803ffa2539eb7b66c776223f5effff686633e9057f01089af88cb163a417e",
+      "sha256": "4e6172e2eff0231ec2609ab3f1d4f79b28efc19795990b12246f85d904575e71",
       "sizes": [
         16,
         24,
@@ -5997,7 +5997,7 @@
       "kind": "icon",
       "name": "settings_network",
       "requested_by": [],
-      "sha256": "ae0e9a2a2c66107d2cd740846c9d3c26bc7b9c109db393f8ee8c47fe58845977",
+      "sha256": "58ab07fe3021d6fe67902bce99df66e46436a6872f369af302ad24d9dfd3d9b5",
       "sizes": [
         16,
         24,
@@ -6013,11 +6013,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "34c474799bdecddf0c293c6aef868b3c604c70eebf32318ff88f3cc320af1c96",
+          "sha256": "8ef7b815fdb70a17083887719d30b2f4c265eeb5e25a64a608982c7223facc8f",
           "source": "icons/src/settings_network.16.svg"
         },
         "24": {
-          "sha256": "d0e8b0878d0425c3cfcbe4ca54b3e968840e874cba9472d8acd1cb6532eed900",
+          "sha256": "43716764a9a3e0ef2b8a803c253f8b74a5854f6fe429196b6d9961edf132daf0",
           "source": "icons/src/settings_network.24.svg"
         }
       }
@@ -6142,7 +6142,7 @@
       "kind": "icon",
       "name": "settings_update",
       "requested_by": [],
-      "sha256": "cb9c235bf05b315ee5be948eb656b166635f0616e3a00c67eec5ab9b13390a33",
+      "sha256": "a86632b58581fbfabe775e277f6a7533ff6b94f73ed396175d710e551d7b9901",
       "sizes": [
         16,
         24,
@@ -6158,11 +6158,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "9836b687367a56af449aa91d5f346ecfbb501480f7f2267d0b83bea788aadc73",
+          "sha256": "704965efb8cf63fa5e26c189c37bf81116e120cb28a734bd3d2da5f27f404d17",
           "source": "icons/src/settings_update.16.svg"
         },
         "24": {
-          "sha256": "cd8f9928ff502f64a37492a9d151abe5f3d41400e6d15d6ca6f63dfdf912ef1c",
+          "sha256": "b5ac4db3e123de3ad7bd471482480d86d04116b74fb3c507e46caad2335a7e52",
           "source": "icons/src/settings_update.24.svg"
         }
       }
