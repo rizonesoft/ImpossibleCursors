@@ -140,7 +140,7 @@ def test_immutable_read(tmp_path, monkeypatch):
 
 def test_stable_check(capsys):
     import approved
-    approved.verify("2eba27688dd70797e40090dc714d06ff02b5bff0", ["notepad"], SPEC)
+    approved.verify(APPROVED_ART, ["notepad"], SPEC)
     assert "app_notepad: hand-authored" in capsys.readouterr().out
 
 
@@ -152,7 +152,7 @@ def test_unstable_check(monkeypatch, capsys):
         calls.append(1)
         return before() | {'icons/apps/notepad.16.svg': len(calls)}
     monkeypatch.setattr(gallery, 'inputs', inputs)
-    base = '2eba27688dd70797e40090dc714d06ff02b5bff0'
+    base = APPROVED_ART
     with pytest.raises(ValueError, match='changed'):
         approved.verify(base, ['notepad'], SPEC)
     assert 'hand-authored' not in capsys.readouterr().out
@@ -307,7 +307,7 @@ def test_omitted_game(monkeypatch, capsys):
     import approved
     monkeypatch.setattr(score, 'batch', lambda spec, keys: [])
     with pytest.raises(ValueError, match='app_perihelion'):
-        approved.verify('ae9b5ad23a6f4cfe22425e097d655f0849102909', ['perihelion'], SPEC)
+        approved.verify(APPROVED_ART, ['perihelion'], SPEC)
     assert 'hand-authored' not in capsys.readouterr().out
 
 
@@ -342,7 +342,7 @@ def test_app_table_boundary(monkeypatch):
     read = gallery.read
     monkeypatch.setattr(gallery, 'read', lambda path: damaged if str(path) == 'docs/icons.md' else read(path))
     with pytest.raises(ValueError, match=key):
-        approved.verify('ae9b5ad23a6f4cfe22425e097d655f0849102909', ['perihelion'], SPEC)
+        approved.verify(APPROVED_ART, ['perihelion'], SPEC)
 
 
 def test_consistent_score_notes():
@@ -413,7 +413,7 @@ def test_only_local_export(monkeypatch):
         return original(ref, path)
     monkeypatch.setattr(approved, 'committed', committed)
     with pytest.raises(ValueError, match=bad):
-        approved.verify('2eba27688dd70797e40090dc714d06ff02b5bff0', ['notepad'], SPEC)
+        approved.verify(APPROVED_ART, ['notepad'], SPEC)
 
 
 def test_continuation_placement():
