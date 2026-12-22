@@ -83,19 +83,21 @@ def member(files, name):
 
 
 def replace(root, found, copy):
-    """Check every destination, then write. Returns the destinations that still differ from the batch."""
+    """Check every destination, then write. Returns the destinations that still differ from the batch.
+
+    Each replacement expects the bytes read before the check, so an edit saved meanwhile is kept and stops the copy."""
     tracked = set(git(root, 'ls-files', '--', 'icons/src', 'icons/apps').splitlines())
-    waiting = []
+    waiting = {}
     for path, drawing in found.items():
         target = root / path
         if path not in tracked or target.is_symlink() or not target.is_file():
             raise Refused(f'{path}: not a tracked drawing')
-        if target.read_bytes() != drawing:
-            waiting.append(path)
+        if (before := target.read_bytes()) != drawing:
+            waiting[path] = before
     if waiting and (dirty := git(root, 'status', '--porcelain', '--', *waiting)):
         raise Refused('uncommitted edits: ' + ', '.join(line[3:] for line in dirty.splitlines()))
-    for path in waiting if copy else []:
-        reconcile.publish(root / path, found[path], (root / path).read_bytes())
+    for path, before in waiting.items() if copy else ():
+        reconcile.publish(root / path, found[path], before)
         if (root / path).read_bytes() != found[path]:
             raise Refused(f'{path}: readback differs')
     return waiting

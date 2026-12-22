@@ -116,3 +116,39 @@ def test_an_oversized_file_is_not_read_whole(root, tmp_path, capsys):
     finally:
         tracemalloc.stop()
     assert 'over 64 MiB' in capsys.readouterr().err
+
+
+def test_an_edit_during_the_copy_survives(root, tmp_path, capsys, monkeypatch):
+    path, digest = archive(tmp_path)
+    publish = batch.reconcile.publish
+
+    def edited(target, data, before):
+        if target.name == 'bin.24.svg':
+            target.write_text('saved meanwhile')
+        publish(target, data, before)
+
+    monkeypatch.setattr(batch.reconcile, 'publish', edited)
+    assert run(root, path, digest, '--copy') == 1
+    assert (root / 'icons/src/bin.24.svg').read_text() == 'saved meanwhile'
+    monkeypatch.undo()
+    assert run(root, path, digest, '--copy') == 1
+    assert 'uncommitted edits: icons/src/bin.24.svg' in capsys.readouterr().err
+
+
+def test_a_failed_write_keeps_the_old_drawing_whole(root, tmp_path, monkeypatch):
+    path, digest = archive(tmp_path)
+    write, calls = batch.Path.write_bytes, []
+
+    def full_disk(target, data):
+        calls.append(target)
+        if len(calls) == 2:
+            write(target, data[:3])
+            raise OSError('No space left on device')
+        return write(target, data)
+
+    monkeypatch.setattr(batch.Path, 'write_bytes', full_disk)
+    assert run(root, path, digest, '--copy') == 1
+    monkeypatch.undo()
+    whole = {r: f'<svg>{i}</svg>' for i, r in ITEMS}
+    assert all(text in (FILES[p], whole[p]) for p, text in drawings(root).items()) and drawings(root) != whole
+    assert run(root, path, digest, '--copy') == 0 and drawings(root) == whole
