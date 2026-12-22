@@ -1,0 +1,111 @@
+"""Copy an approved batch of drawings from its archive over the drawings it replaces.
+
+    python3 tools/import_drawings.py batch.zip --sha256 <digest>          verify and list
+    python3 tools/import_drawings.py batch.zip --sha256 <digest> --copy   verify, then replace
+
+The archive holds one items.json, a list of {"id", "repo"}, beside one <id>.svg for each entry. An id is the drawing
+name with its size, such as clock.16, or clock.main for the main drawing, and names exactly one destination. Every
+byte written comes from the verified archive. Rerun the same command after an interruption: a drawing already
+replaced is skipped, and any other uncommitted edit refuses the whole batch before a write."""
+import argparse
+import hashlib
+import io
+import json
+import re
+import sys
+import zipfile
+from pathlib import Path, PurePosixPath
+
+import reconcile
+from os_probe import run_git
+
+ROOT = Path(__file__).resolve().parents[1]
+LIMIT = 1024 * 1024
+
+
+class Refused(ValueError):
+    pass
+
+
+def git(root, *args):
+    code, out = run_git(list(args), root, 30)[:2]
+    if code:
+        raise Refused(f'git {args[0]} failed')
+    return out.decode()
+
+
+def batch(data, digest):
+    """{destination: drawing bytes} from the archive bytes that match the approved digest."""
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise Refused('the archive is not the approved batch: its digest differs')
+    with zipfile.ZipFile(io.BytesIO(data)) as files:
+        lists = [n for n in files.namelist() if PurePosixPath(n).name == 'items.json']
+        if len(lists) != 1:
+            raise Refused('expected one items.json')
+        folder = PurePosixPath(lists[0]).parent
+        found = {}
+        for item in json.loads(member(files, lists[0])):
+            match = re.fullmatch(r'([a-z0-9_]+)\.(16|24|main)', item['id'])
+            if not match:
+                raise Refused(f"{item['id']}: not a drawing id")
+            name = match[1] + ('' if match[2] == 'main' else '.' + match[2]) + '.svg'
+            if item['repo'] not in (f'icons/src/{name}', f'icons/apps/{name}'):
+                raise Refused(f"{item['id']}: {item['repo']} is not its drawing")
+            if item['repo'] in found:
+                raise Refused(f"{item['repo']}: named twice")
+            drawing = member(files, str(folder / (item['id'] + '.svg')))
+            if b'<metadata' in drawing or b'xmlns:c2pa' in drawing:
+                raise Refused(f"{item['id']}: carries download metadata")
+            found[item['repo']] = drawing
+    if not found:
+        raise Refused('the batch is empty')
+    return found
+
+
+def member(files, name):
+    try:
+        info = files.getinfo(name)
+    except KeyError:
+        raise Refused(f'{name}: missing from the archive') from None
+    if info.file_size > LIMIT:
+        raise Refused(f'{name}: over 1 MiB')
+    return files.read(info)
+
+
+def replace(root, found, copy):
+    """Check every destination, then write. Returns the destinations that still differ from the batch."""
+    tracked = set(git(root, 'ls-files', '--', 'icons/src', 'icons/apps').splitlines())
+    waiting = []
+    for path, drawing in found.items():
+        target = root / path
+        if path not in tracked or target.is_symlink() or not target.is_file():
+            raise Refused(f'{path}: not a tracked drawing')
+        if target.read_bytes() != drawing:
+            waiting.append(path)
+    if waiting and (dirty := git(root, 'status', '--porcelain', '--', *waiting)):
+        raise Refused('uncommitted edits: ' + ', '.join(line[3:] for line in dirty.splitlines()))
+    for path in waiting if copy else []:
+        reconcile.publish(root / path, found[path], (root / path).read_bytes())
+        if (root / path).read_bytes() != found[path]:
+            raise Refused(f'{path}: readback differs')
+    return waiting
+
+
+def main(argv=None, root=ROOT):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('archive', type=Path)
+    parser.add_argument('--sha256', required=True)
+    parser.add_argument('--copy', action='store_true')
+    args = parser.parse_args(argv)
+    try:
+        found = batch(args.archive.read_bytes(), args.sha256)
+        waiting = replace(root, found, args.copy)
+    except (Refused, OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as error:
+        print(f'refused: {error}', file=sys.stderr)
+        return 1
+    print(f"{len(found)} drawings verified, {len(waiting)} {'replaced' if args.copy else 'to replace'}")
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
