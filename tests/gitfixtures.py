@@ -25,9 +25,10 @@ GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT
            "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
 
 
-# A hang guard for any command that builds, checks or syncs a pack, not a speed limit: one took 115 s under concurrent builds on the shared
-# host, and 155 s (42 s of CPU) at a load average of 33 on 6 cores (2026-12-21).
-PACK_TIMEOUT = 600
+# A hang guard for any command that builds, checks or syncs a pack, never a speed limit. One check needs about 42 s
+# of CPU. It took 155 s at a load average of 33 on 6 cores, and over 600 s when other runs left it 4 percent of a
+# CPU (2026-12-22), so the bound is an hour: long enough that only a real hang meets it.
+PACK_TIMEOUT = 3600
 
 
 def git(cwd, *args):
