@@ -675,20 +675,22 @@ def test_full_rim_uses_one_gradient():
 
 
 def caption_letters(image, size):
-    """The dark runs of the CC badge: over the full height of the letters, and in their middle row alone."""
+    """The dark runs of the CC badge in the upper half of the letters, in their middle row and in the lower half."""
     left, right, top, bottom = (round(v * size / 48) for v in (21, 40, 18.8, 29.2))
+    middle = size // 2
+
     def runs(rows):
-        dark = "".join("#" if min(image.getpixel((x, y)) for y in rows) < 140 else " " for x in range(left, right))
+        dark = "".join("#" if min(image.getpixel((x, y)) for y in rows) < 126 else " " for x in range(left, right))
         return [run.span() for run in re.finditer("#+", dark)]
-    return runs(range(top, bottom)), runs([size // 2])
+    return runs(range(top, middle)), runs([middle]), runs(range(middle + 1, bottom))
 
 
 def two_open_letters(image, size):
-    """Two letters with a clear gap, each with its middle row open to the right of its stem."""
-    letters, stems = caption_letters(image, size)
-    return len(letters) == len(stems) == 2 and all(
-        abs(stem[0] - letter[0]) <= size / 32 and 2 * (stem[1] - stem[0]) <= letter[1] - letter[0]
-        for stem, letter in zip(stems, letters))
+    """Two letters with a clear gap: a stem at the left, and an arm to the right of it both above and below."""
+    upper, stems, lower = caption_letters(image, size)
+    return len(upper) == len(stems) == len(lower) == 2 and all(
+        abs(stem[0] - arm[0]) <= size / 32 and 2 * (stem[1] - stem[0]) <= arm[1] - arm[0]
+        for arms in (upper, lower) for stem, arm in zip(stems, arms))
 
 
 @pytest.mark.parametrize("n", qa.FAMILIES["system-main"])
@@ -705,6 +707,13 @@ def test_main_caption_separate(n):
     mirrored = image.copy()
     mirrored.paste(image.crop(box).transpose(qa.Image.Transpose.FLIP_LEFT_RIGHT), box)
     assert not two_open_letters(mirrored, n)
+    left, top, right, bottom = box
+    stems = image.crop((left, n // 2, right, n // 2 + 1))
+    for rows in (range(top, n // 2), range(n // 2 + 1, bottom)):
+        armless = image.copy()
+        for y in rows:
+            armless.paste(stems, (left, y))
+        assert not two_open_letters(armless, n)
 
 
 def test_replaced_main_observation():
