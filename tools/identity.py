@@ -76,11 +76,12 @@ def page(light, width, height, social, name="Brand", line=TAG, icon_file=None, s
     font = "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko20yw.woff2"
     return f"""<!doctype html><meta charset="utf-8">
 <style>
+@font-face{{font-family:'Plus Jakarta Sans';font-weight:400;src:url("{font}")}}
 @font-face{{font-family:'Plus Jakarta Sans';font-weight:700;src:url("{font}")}}
 @font-face{{font-family:'Plus Jakarta Sans';font-weight:800;src:url("{font}")}}
 *{{box-sizing:border-box}}body{{margin:0;width:{width}px;height:{height}px;overflow:hidden;display:flex;align-items:center;
 justify-content:space-between;padding:0 {90 if social else 110}px;background:linear-gradient(90deg,{veil}),url({wall}) 100% 45%/cover;
-color:{ink};font-family:'Segoe UI',Selawik,sans-serif;{'flex-direction:column;justify-content:center;gap:34px;text-align:center' if social else ''}}}
+color:{ink};font-family:'Plus Jakarta Sans';{'flex-direction:column;justify-content:center;gap:34px;text-align:center' if social else ''}}}
 .w{{font-family:'Plus Jakarta Sans';display:flex;align-items:center;gap:{gap * .9:.0f}px;font-weight:700;font-size:{word}px;
 letter-spacing:-.012em;line-height:1;white-space:nowrap;{'justify-content:center' if social else ''}}}
 .w span{{font-size:{word * .72:.0f}px;font-weight:800;letter-spacing:.01em;background:{fill};color:{text};padding:{word * .15:.0f}px {word * .27:.0f}px;
@@ -99,7 +100,7 @@ def require_face(faces, actual, wanted):
 
 
 def loaded_fonts(weights,responses):
-    for weight in ('700','800'):
+    for weight in ('400','700','800'):
         if weight not in weights:
             raise ValueError(f'Plus Jakarta Sans {weight} not loaded')
     expected = '153fc85b70298beeb1d61a5f723331649e7f23bb77302a66e61cb3e2fbdb5e79'
@@ -133,9 +134,14 @@ def shoot(browser, html, out, width, height, scale, pieces=len(PACK)):
                 node = session.send('DOM.querySelector', dict(nodeId=root,selector=selector))
                 faces = session.send('CSS.getPlatformFontsForNode',node)['fonts']
                 actual = tab.locator(selector).evaluate('el => getComputedStyle(el).fontWeight')
-                if selector != 'p':
-                    require_face(faces,actual,weight)
+                require_face(faces,actual,weight)
                 result[selector] = [faces[0]['familyName'],actual]
+            # Every other word, such as a key or a card: a font of this computer would draw it differently elsewhere.
+            for node in session.send('DOM.querySelectorAll', dict(nodeId=root,selector='.p *'))['nodeIds']:
+                other = [f['familyName'] for f in session.send('CSS.getPlatformFontsForNode',dict(nodeId=node))['fonts']
+                         if not f['isCustomFont'] or f['familyName'] != 'Plus Jakarta Sans']
+                if other:
+                    raise ValueError(f'{out.name}: a piece is drawn in {other[0]}, not in Plus Jakarta Sans')
             result['boxes'] = tab.evaluate("""() => [...document.querySelectorAll('.i,.w,.w span,p,.p>*')].map(el=>{
                 let {x,y,right,bottom}=el.getBoundingClientRect()
                 return [x,y,right,bottom]

@@ -44,7 +44,8 @@ def test_fallback():
 def test_pinned_wordmark_font():
     html = art.page(True,1280,360,False)
     assert 'fonts.googleapis.com' not in html
-    for weight in ('700','800'):
+    assert 'Segoe' not in html and 'sans-serif' not in html
+    for weight in ('400','700','800'):
         assert f'font-weight:{weight};src:url("https://fonts.gstatic.com/s/plusjakartasans/v12/' in html
 
 
@@ -132,7 +133,7 @@ def test_partial(tmp_path):
 
 def test_loaded():
     with pytest.raises(ValueError,match='800'):
-        art.loaded_fonts(['700'],[])
+        art.loaded_fonts(['400','700'],[])
 
 
 def test_no_unverified_record(monkeypatch):

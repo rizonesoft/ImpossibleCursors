@@ -6560,7 +6560,7 @@
       "kind": "identity",
       "name": "impossible-brand/banner-dark.png",
       "requested_by": [],
-      "sha256": "bcc6e11e983a1247c7c266627e10f7be7628926d6c3fd07b2a2bfc809a6e7cab",
+      "sha256": "33af48927ea3d282d1d71cc5478921e4c637d18b983c8ce94ed4f7180a186408",
       "sizes": [
         2560,
         720
@@ -6572,7 +6572,7 @@
       "kind": "identity",
       "name": "impossible-brand/banner-light.png",
       "requested_by": [],
-      "sha256": "1c6c57a3fab090359e265e8e7ba35efdf38b85dd98a82d64525d7c8ff4ed8727",
+      "sha256": "1c69d7dc7ded771c2f061cfb8a97619389357fe397568ec032b099128efd8922",
       "sizes": [
         2560,
         720
@@ -6718,7 +6718,7 @@
       "kind": "identity",
       "name": "impossible-brand/social-preview.png",
       "requested_by": [],
-      "sha256": "b6890370c605fbba01f6d2eddca12052799c8836e9eb80a59c97df485db47664",
+      "sha256": "45f5027d365bfc21b6bd7e9cff88e9012200f1c1abd31569fb36139545fa5dd1",
       "sizes": [
         1280,
         640
@@ -6823,7 +6823,7 @@
       "kind": "identity",
       "name": "programs/calculator/banner-dark.png",
       "requested_by": [],
-      "sha256": "bc3edb1ebefbd13bf9394a248b5fe99a46037f9a35567af5a1e9664e8a73d7c0",
+      "sha256": "f037f9145926a116b10e3faec92d881646fc4743e0082dc895b9ab1462cda3cc",
       "sizes": [
         2560,
         720
@@ -6835,7 +6835,7 @@
       "kind": "identity",
       "name": "programs/calculator/banner-light.png",
       "requested_by": [],
-      "sha256": "5404403046d31805e188a732975085e40b94b0d8ca780de5c0d3956f304cce4a",
+      "sha256": "5b49688ee4938eb4ac8aa69b443dc3471adda5aaa5c309c86da2d623705b6a32",
       "sizes": [
         2560,
         720
@@ -6847,7 +6847,7 @@
       "kind": "identity",
       "name": "programs/calculator/social-preview.png",
       "requested_by": [],
-      "sha256": "e5ac05e4ce4cd4dcf686500419fe09a31f4aa19e301fd133d79810a009441910",
+      "sha256": "37ab8c50c3584bd4ba6fcf7f293bbd8861dae13c4162f59ef07913cb452fbe64",
       "sizes": [
         1280,
         640
@@ -7164,7 +7164,7 @@
       "kind": "identity",
       "name": "programs/minesweeper/banner-dark.png",
       "requested_by": [],
-      "sha256": "7d70e41015b43f2d6a91ecd69794c8d95c441ba85b17c405d232cf9680c790fb",
+      "sha256": "0abd233bdee7492e90504788ea53522ba5bb7e9ed27a3edb2dfb1cfdfc0580c0",
       "sizes": [
         2560,
         720
@@ -7176,7 +7176,7 @@
       "kind": "identity",
       "name": "programs/minesweeper/banner-light.png",
       "requested_by": [],
-      "sha256": "dd1e9371601a143e0010b60975f710e758043611df503b68860abde7680674a6",
+      "sha256": "65d827cfc6097c6e853e7784b28e4f624359397b7e2a23b423d3ba3f7d9074a2",
       "sizes": [
         2560,
         720
@@ -7188,7 +7188,7 @@
       "kind": "identity",
       "name": "programs/minesweeper/social-preview.png",
       "requested_by": [],
-      "sha256": "3596ea158fdd149c3c1ccdb04e4c76cad69aef136ac2d4778c05812924d34535",
+      "sha256": "2a73825698406bf8b0ba6e7125a981fc6c348f32fe7b20381984262da0fd04a1",
       "sizes": [
         1280,
         640
@@ -7200,7 +7200,7 @@
       "kind": "identity",
       "name": "programs/screensavers/banner-dark.png",
       "requested_by": [],
-      "sha256": "16d8e45064ab0f7f7adb0079823e8f8c8da27c5772615792f0a1cda2eac0463d",
+      "sha256": "900ae7bd3afdd9db7e543828344f468043dc8bf9dfab99a7ab4119ba777c83e1",
       "sizes": [
         2560,
         720
@@ -7212,7 +7212,7 @@
       "kind": "identity",
       "name": "programs/screensavers/banner-light.png",
       "requested_by": [],
-      "sha256": "9ae7d93716eacda8b03fc3d910a6bd75875afc61b70fd6096d5c57cffa08ba05",
+      "sha256": "7dc84311e81181b914b5380645ef10cc98503d73dfdac595b180796a4138f1e5",
       "sizes": [
         2560,
         720
@@ -7296,7 +7296,7 @@
       "kind": "identity",
       "name": "programs/screensavers/social-preview.png",
       "requested_by": [],
-      "sha256": "f9e622994514ad8d6f7faaaa8f4fd3b5eff133bcbd18282059fe2ec0708eb241",
+      "sha256": "bf141010521335dc18472836ca320d9136ed157eafc7e73e4171e19729a9b04b",
       "sizes": [
         1280,
         640
@@ -7308,7 +7308,7 @@
       "kind": "identity",
       "name": "programs/sudoku/banner-dark.png",
       "requested_by": [],
-      "sha256": "fd48149c0101e3c19b62322fca5727c373121f60118950f1b78af66c344075df",
+      "sha256": "0dfa596e6f6465f19f1a71db11add30f6c7df70f61b378b511f1cbe44f32e0f9",
       "sizes": [
         2560,
         720
@@ -7320,7 +7320,7 @@
       "kind": "identity",
       "name": "programs/sudoku/banner-light.png",
       "requested_by": [],
-      "sha256": "b1dddf61967035367ffb2a6878fc0cc89d6bede3666af2d1497dcbdc9bcd356c",
+      "sha256": "dbcdccfbe5ba4dde35a92ae7c4249e363f331a001cbd891350841c30205c469e",
       "sizes": [
         2560,
         720
@@ -7332,7 +7332,7 @@
       "kind": "identity",
       "name": "programs/sudoku/social-preview.png",
       "requested_by": [],
-      "sha256": "f22ec5d9bd0cbf39297b6595d69ddc97b64087e4be9ef6ca67313d77b2f749ba",
+      "sha256": "58c7e294ebb8fce28a550098a2f27f006e576d5aad170118cab0b8a5f634fac7",
       "sizes": [
         1280,
         640

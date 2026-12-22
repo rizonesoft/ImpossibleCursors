@@ -27,6 +27,9 @@ RECORD = art.ROOT / "docs" / "quality" / "program-banners.json"
 FACTS = art.ROOT / "design" / "program-banners.json"
 NUMBER = {"1": ("#0063A8", "#60CDFF"), "2": ("#18703A", "#6CDB93"), "3": ("#B3261E", "#FF8A80")}
 FLAG = '<svg width="22" height="22" viewBox="0 0 22 22"><path fill="currentColor" d="M4 2h2.4v1h11.6l-3 4.5 3 4.5H6.4v8H4z"/></svg>'
+# The pinned font has no root sign.
+ROOT = ('<svg width="13" height="19" viewBox="0 0 13 19"><path fill="none" stroke="currentColor" stroke-width="2" '
+        'stroke-linejoin="round" stroke-linecap="round" d="M1 10.5l2.2-1L6 17.5L10 1.5H12.5"/></svg>')
 
 
 def programs():
@@ -77,7 +80,7 @@ def strip(key, fact, light):
             out.append(f'<img class="scene" src="{art.uri(PROGRAMS / key / "scenes" / (text + ".png"))}">')
             continue
         ink = f' style="color:{NUMBER[text][0 if light else 1]}!important"' if "open" in look and text in NUMBER else ""
-        out.append(f'<b class="{look}"{ink}>{FLAG if text == "flag" else escape(text)}</b>')
+        out.append(f'<b class="{look}"{ink}>{FLAG if text == "flag" else escape(text).replace('√', ROOT)}</b>')
     row = "".join(out)
     return f'<div class="cells">{row}</div>' if fact["strip"][0][1].startswith("cell") else row
 

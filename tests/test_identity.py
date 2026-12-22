@@ -183,3 +183,12 @@ def test_a_second_run_draws_nothing(monkeypatch):
     before = snapshot(banners.PROGRAMS)
     banners.main([])
     assert snapshot(banners.PROGRAMS) == before
+
+
+@pytest.mark.parametrize('strip, line, reason', [
+    ('<b class="key">√</b>', 'A line.', 'a piece is drawn in'), ('<b class="key">1</b>', 'A line with √.', 'Plus Jakarta Sans 400 unavailable'),
+    ('<b class="key" style="font-family:monospace">1</b>', 'A line.', 'a piece is drawn in')])
+def test_a_font_of_this_computer_stops_the_render(tmp_path, strip, line, reason):
+    html = art.page(True, 1280, 360, False, 'Test', line, strip=strip, looks=banners.pieces(True))
+    with pytest.raises(ValueError, match=reason):
+        art.shoot(art.chrome(), html, tmp_path / 'banner-light.png', 1280, 360, 1, 1)
