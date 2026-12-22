@@ -1,5 +1,6 @@
 """Icon quality checks use real drawings and the shipped export format."""
 import hashlib
+import re
 import shutil
 
 import pytest
@@ -678,14 +679,16 @@ def caption_letters(image, size):
     left, right, top, bottom = (round(v * size / 48) for v in (21, 40, 18.8, 29.2))
     def runs(rows):
         dark = "".join("#" if min(image.getpixel((x, y)) for y in rows) < 140 else " " for x in range(left, right))
-        return [len(run) for run in dark.split()]
+        return [run.span() for run in re.finditer("#+", dark)]
     return runs(range(top, bottom)), runs([size // 2])
 
 
 def two_open_letters(image, size):
     """Two letters with a clear gap, each with its middle row open to the right of its stem."""
     letters, stems = caption_letters(image, size)
-    return len(letters) == len(stems) == 2 and all(2 * stem <= letter for stem, letter in zip(stems, letters))
+    return len(letters) == len(stems) == 2 and all(
+        abs(stem[0] - letter[0]) <= size / 32 and 2 * (stem[1] - stem[0]) <= letter[1] - letter[0]
+        for stem, letter in zip(stems, letters))
 
 
 @pytest.mark.parametrize("n", qa.FAMILIES["system-main"])
@@ -698,6 +701,10 @@ def test_main_caption_separate(n):
     joined = image.copy()
     joined.paste(0, tuple(round(v * n / 48) for v in (22, 27, 39, 29)))
     assert not two_open_letters(joined, n)
+    box = tuple(round(v * n / 48) for v in (21, 18.8, 40, 29.2))
+    mirrored = image.copy()
+    mirrored.paste(image.crop(box).transpose(qa.Image.Transpose.FLIP_LEFT_RIGHT), box)
+    assert not two_open_letters(mirrored, n)
 
 
 def test_replaced_main_observation():
