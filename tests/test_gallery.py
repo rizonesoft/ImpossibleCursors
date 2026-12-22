@@ -32,7 +32,7 @@ def test_stale_index(tmp_path):
     git(root, 'add', 'site')
     page.write_bytes(good)
     cmd = [sys.executable, 'tools/check.py', '--staged']
-    code, out, err = run_tree(cmd, cwd=root, timeout=110)
+    code, out, err = run_tree(cmd, cwd=root, timeout=PACK_TIMEOUT)
     assert code == 1 and 'stale icon gallery' in err, (out, err)
     assert page.read_bytes() == good
 

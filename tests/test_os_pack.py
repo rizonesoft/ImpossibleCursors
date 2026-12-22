@@ -11,14 +11,14 @@ import tarfile
 from pathlib import Path
 
 import pytest
-from gitfixtures import run_tree
+from gitfixtures import PACK_TIMEOUT, run_tree
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def run(root, *args, ok=True, **kwargs):
-    code, out, err = run_tree(args, cwd=root, text=False, timeout=60, **kwargs)
+    code, out, err = run_tree(args, cwd=root, text=False, timeout=PACK_TIMEOUT, **kwargs)
     assert (code == 0) == ok, (args, out, err)
     return out if ok else err
 

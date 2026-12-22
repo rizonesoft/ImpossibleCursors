@@ -483,7 +483,8 @@ def test_archive_buffers(history, monkeypatch):
 
 def test_commit_hook(app, history):
     hook = app / '.git/hooks/pre-commit'
-    hook.write_text('#!/bin/sh\ntimeout 60 python3 brand_run.py check || exit 1\necho checked >.git/checked\n')
+    # brand_run bounds the whole commit, hook included, so the hook sets no shorter limit of its own.
+    hook.write_text('#!/bin/sh\npython3 brand_run.py check || exit 1\necho checked >.git/checked\n')
     hook.chmod(0o755)
     invoke(app, 'sync', history[2])
     assert (app / '.git/checked').is_file()
@@ -1424,11 +1425,13 @@ exec "{shutil.which('git')}" "$@"
     group = None
     descriptors = []
     try:
-        # The fetch stalls for 600 s, so only the cancel can end this run inside these bounds.
+        # The fetch stalls for 600 s and the git watchdog kills it after 90 s. Everything after the cancel shares
+        # one deadline, 60 s from the start of the fetch, so neither can stand in for a cancel that leaks.
         deadline = time.monotonic() + 60
         while not marker.exists():
             assert time.monotonic() < deadline and proc.poll() is None
             time.sleep(0.02)
+        deadline = marker.stat().st_mtime + 60 - time.time() + time.monotonic()
         pids = [int(pid) for pid in marker.read_text().split()]
         group = os.getpgid(pids[0])
         poll = select.poll()
@@ -1449,8 +1452,7 @@ exec "{shutil.which('git')}" "$@"
             assert (unrelated / 'notes').read_text() == 'keep'
         else:
             os.killpg(proc.pid, getattr(signal, cancel))
-        proc.wait(timeout=60)
-        deadline = time.monotonic() + 60
+        proc.wait(timeout=max(0, deadline - time.monotonic()))
         while True:
             exited = {fd for fd, events in poll.poll(0) if events & select.POLLIN}
             live = set(descriptors) - exited
