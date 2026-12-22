@@ -6859,7 +6859,7 @@
       "kind": "identity",
       "name": "programs/iodine/banner-dark.png",
       "requested_by": [],
-      "sha256": "36573be094dd35835b8e1f5d271f6b2dc786d8ba88918a707a5908182e0ed3d6",
+      "sha256": "ec0866dd078c4c5e22bbbe476afeb87bb96eced294046e56d94929b5f3712147",
       "sizes": [
         2560,
         720
@@ -6871,7 +6871,7 @@
       "kind": "identity",
       "name": "programs/iodine/banner-light.png",
       "requested_by": [],
-      "sha256": "68cb8cb85fb1ab00befac7511f190d53c9311c40b815643e3b7d3b85e04c1283",
+      "sha256": "bd806a6fe4e3028e18b27c351a33f7ff8b2d3618fd3455ef4a933a531d8666bf",
       "sizes": [
         2560,
         720
@@ -7017,7 +7017,7 @@
       "kind": "identity",
       "name": "programs/iodine/social-preview.png",
       "requested_by": [],
-      "sha256": "7d22ce002d1bff80b8510bee56df280898488c371d378aba725b23aec7c97ce5",
+      "sha256": "278321d3e718db11bc715eecdd9c2f97a8a46316ba395064e17d272093c74000",
       "sizes": [
         1280,
         640

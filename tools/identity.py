@@ -109,7 +109,8 @@ def loaded_fonts(weights,responses):
         raise ValueError('unexpected Plus Jakarta Sans font file')
 
 
-def shoot(browser, html, out, width, height, scale, pieces=len(PACK)):
+def shoot(browser, html, out, width, height, scale, pieces=len(PACK), ground=False):
+    """Draw one picture. With ground, the result also holds the picture without its elements."""
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         engine = pw.chromium.launch(executable_path=browser, args=[f'--force-device-scale-factor={scale}'])
@@ -142,7 +143,7 @@ def shoot(browser, html, out, width, height, scale, pieces=len(PACK)):
                          if not f['isCustomFont'] or f['familyName'] != 'Plus Jakarta Sans']
                 if other:
                     raise ValueError(f'{out.name}: a piece is drawn in {other[0]}, not in Plus Jakarta Sans')
-            result['boxes'] = tab.evaluate("""() => [...document.querySelectorAll('.i,.w,.w span,p,.p>*')].map(el=>{
+            result['boxes'] = tab.evaluate("""() => [...document.querySelectorAll('.i,.w,.w span,p,.p>*:not(.cells),.cells>*')].map(el=>{
                 let {x,y,right,bottom}=el.getBoundingClientRect()
                 return [x,y,right,bottom]
             })""")
@@ -150,8 +151,9 @@ def shoot(browser, html, out, width, height, scale, pieces=len(PACK)):
                                                  for x,y,r,b in result['boxes']):
                 raise ValueError(f'{out.name}: missing or clipped element')
             tab.screenshot(path=str(out))
-            tab.add_style_tag(content='body>*,.p>*{visibility:hidden!important}')
-            result['ground'] = tab.screenshot()
+            if ground:
+                tab.add_style_tag(content='body>*,.p>*{visibility:hidden!important}')
+                result['ground'] = tab.screenshot()
             return result
         finally:
             engine.close()

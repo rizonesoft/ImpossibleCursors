@@ -11,6 +11,7 @@ from hashlib import sha256
 from html import escape
 import io
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -36,10 +37,16 @@ def programs():
     """The facts of every program banner, checked: a name, a line, an approved icon and a strip of known pieces."""
     facts = json.loads(FACTS.read_bytes())
     for key, fact in facts.items():
+        if not re.fullmatch("[a-z][a-z0-9-]*", key):
+            raise ValueError(f"{key}: a program is named in small letters, digits and hyphens")
         if set(fact) != {"name", "line", "icon", "strip"} or not all(fact.values()):
             raise ValueError(f"{key}: needs a name, a line, an icon and a strip")
         if not (art.ROOT / "icons" / "apps" / f"{fact['icon']}.svg").is_file():
             raise ValueError(f"{key}: unknown icon {fact['icon']}")
+        if not all(isinstance(piece, list) and len(piece) == 2 and all(isinstance(v, str) for v in piece) for piece in fact["strip"]):
+            raise ValueError(f"{key}: every piece of the strip is a text and a look")
+        if not 6 <= len(fact["strip"]) <= 9:
+            raise ValueError(f"{key}: a strip has six to nine pieces, not {len(fact['strip'])}")
         for text, look in fact["strip"]:
             if not set(look.split()) <= LOOKS:
                 raise ValueError(f"{key}: unknown piece {look}")
@@ -123,8 +130,7 @@ def draw(key, fact, folder):
         light = name == "banner-light.png"
         html = art.page(light, width, height, name == "social-preview.png", fact["name"], fact["line"],
                         art.ROOT / "icons" / "apps" / f"{fact['icon']}.svg", strip(key, fact, light), pieces(light))
-        count = 1 if fact["strip"][0][1].startswith("cell") else len(fact["strip"])
-        result = art.shoot(art.chrome(), html, folder / name, width, height, scale, count)
+        result = art.shoot(art.chrome(), html, folder / name, width, height, scale, len(fact["strip"]), ground=True)
         with Image.open(folder / name, formats=["PNG"]) as image:
             if image.size != (width * scale, height * scale) or image.mode != "RGB":
                 raise ValueError(f"{key}/{name}: invalid render")
@@ -145,6 +151,9 @@ def main(arguments=None):
         if wrong:
             raise SystemExit(f"error: stale banners: {', '.join(wrong)}; run python3 tools/program_banners.py")
         return
+    lost = [key for key in wrong if key not in facts and any((PROGRAMS / key / name).exists() for name in art.PROMOS)]
+    if lost:
+        raise SystemExit(f"error: {', '.join(lost)}: pictures without facts; restore the facts, or delete identity/programs/{lost[0]}")
     with tempfile.TemporaryDirectory() as tmp:
         fresh = Path(tmp) / "programs"
         fresh.mkdir()
@@ -155,9 +164,11 @@ def main(arguments=None):
         record = {key: saved[key] for key in facts if key in saved}
         art.publish(fresh, PROGRAMS)
     # The record comes last: a run killed before it leaves an old record, which --check finds and the next run mends.
-    draft = RECORD.with_suffix(".tmp")
-    draft.write_text(json.dumps(record, indent=1) + "\n")
-    draft.replace(RECORD)
+    text = json.dumps(record, indent=1) + "\n"
+    if not RECORD.is_file() or RECORD.read_text() != text:
+        draft = RECORD.with_suffix(".tmp")
+        draft.write_text(text)
+        draft.replace(RECORD)
 
 
 if __name__ == "__main__":

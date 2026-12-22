@@ -65,7 +65,9 @@ def test_a_change_without_a_new_render_is_found(family, monkeypatch, change):
 
 @pytest.mark.parametrize('field, value, reason', [
     ('line', '', 'sudoku: needs a name'), ('icon', 'sudokku', 'sudoku: unknown icon sudokku'),
-    ('strip', [['1', 'tile']], 'sudoku: unknown piece tile'), ('strip', [['rain', 'scene']], 'sudoku: unknown scene rain')])
+    ('strip', [['1', 'tile']] * 6, 'sudoku: unknown piece tile'), ('strip', [['rain', 'scene']] * 6, 'sudoku: unknown scene rain'),
+    ('strip', [['1', 'cell']] * 5, 'sudoku: a strip has six to nine pieces, not 5'), ('strip', [['1', 'cell']] * 10, 'not 10'),
+    ('strip', [42], 'sudoku: every piece'), ('strip', [['1', 'cell', 'x']] * 6, 'sudoku: every piece')])
 def test_wrong_facts_are_named(tmp_path, monkeypatch, field, value, reason):
     facts = tmp_path / 'facts.json'
     facts.write_text(json.dumps({'sudoku': FACTS['sudoku'] | {field: value}}))
@@ -88,7 +90,7 @@ def test_a_failed_render_leaves_the_old_pictures(tmp_path, monkeypatch, failed):
     shutil.copytree(banners.PROGRAMS, home)
     before = snapshot(home)
 
-    def shoot(browser, html, out, width, height, scale, pieces):
+    def shoot(browser, html, out, width, height, scale, pieces, ground):
         if out.name == failed:
             raise ValueError(failed)
         Image.new('RGB', (width * scale, height * scale), 'red').save(out)
@@ -165,24 +167,52 @@ def test_a_piece_that_changes_no_pixel_is_refused(tmp_path, ground, drawn):
 
 
 @pytest.mark.parametrize('count', [6, 7, 8, 9])
-def test_the_strip_sets_the_number_of_pieces(tmp_path, monkeypatch, count):
-    seen = []
+def test_every_length_of_a_strip_is_drawn_whole(tmp_path, count):
+    """The widest pieces, in all three pictures: the renderer refuses one that is clipped or missing."""
+    fact = FACTS['screensavers'] | dict(strip=(FACTS['screensavers']['strip'] * 2)[:count])
+    banners.draw('screensavers', fact, tmp_path / 'demo')
+    assert {p.name for p in (tmp_path / 'demo').iterdir()} == set(art.PROMOS)
 
-    def shoot(browser, html, out, width, height, scale, pieces):
-        seen.append(pieces)
-        raise ValueError('stop')
-    monkeypatch.setattr(art, 'shoot', shoot)
-    monkeypatch.setattr(art, 'chrome', lambda: 'none')
-    with pytest.raises(ValueError, match='stop'):
-        banners.draw('demo', FACTS['calculator'] | dict(strip=[['1', 'key']] * count), tmp_path / 'demo')
-    assert seen == [count]
+
+def test_drawing_twice_gives_the_same_pictures(tmp_path):
+    for run in 'ab':
+        banners.draw('sudoku', FACTS['sudoku'], tmp_path / run)
+    assert [p.read_bytes() for p in sorted((tmp_path / 'a').iterdir())] == [p.read_bytes() for p in sorted((tmp_path / 'b').iterdir())]
+
+
+def test_a_missing_cell_of_a_row_is_refused(tmp_path, monkeypatch):
+    looks = banners.pieces
+    monkeypatch.setattr(banners, 'pieces', lambda light: looks(light) + '.cell:nth-child(4){visibility:hidden}')
+    with pytest.raises(ValueError, match='nothing drawn'):
+        banners.draw('sudoku', FACTS['sudoku'], tmp_path / 'demo')
+
+
+@pytest.mark.parametrize('key', ['/tmp/elsewhere', '../elsewhere', 'Sudoku', ''])
+def test_a_name_that_is_a_path_is_refused(tmp_path, monkeypatch, key):
+    facts = tmp_path / 'facts.json'
+    facts.write_text(json.dumps({key: FACTS['sudoku']}))
+    monkeypatch.setattr(banners, 'FACTS', facts)
+    with pytest.raises(ValueError, match='small letters'):
+        banners.programs()
+
+
+def test_a_program_dropped_from_the_facts_is_not_repaired_away(tmp_path, monkeypatch):
+    facts, record = tmp_path / 'facts.json', tmp_path / 'record.json'
+    facts.write_text(json.dumps({k: v for k, v in FACTS.items() if k != 'sudoku'}))
+    record.write_bytes(banners.RECORD.read_bytes())
+    monkeypatch.setattr(banners, 'FACTS', facts)
+    monkeypatch.setattr(banners, 'RECORD', record)
+    for arguments, reason in ([], 'sudoku: pictures without facts'), (['--check'], 'stale banners: sudoku'):
+        with pytest.raises(SystemExit, match=reason):
+            banners.main(arguments)
+    assert record.read_bytes() == (art.ROOT / 'docs/quality/program-banners.json').read_bytes()
 
 
 def test_a_second_run_draws_nothing(monkeypatch):
     monkeypatch.setattr(banners, 'draw', lambda *_: pytest.fail('drew a current program'))
-    before = snapshot(banners.PROGRAMS)
+    before, written = snapshot(banners.PROGRAMS), banners.RECORD.stat().st_mtime_ns
     banners.main([])
-    assert snapshot(banners.PROGRAMS) == before
+    assert snapshot(banners.PROGRAMS) == before and banners.RECORD.stat().st_mtime_ns == written
 
 
 @pytest.mark.parametrize('strip, line, reason', [
