@@ -673,17 +673,31 @@ def test_full_rim_uses_one_gradient():
         assert abs(image.getpixel((x, 65))[0] - image.getpixel((x, 67))[0]) < 15
 
 
-def test_main_caption_separate():
-    for n in qa.FAMILIES["system-main"]:
-        image = qa.Image.open(REPO / f"icons/color/{n}/live_captions.png").convert("L")
-        top, bottom = round(20*n/48), round(28*n/48)
-        columns = [min(image.getpixel((x, y)) for y in range(top, bottom)) < 140
-                   for x in range(round(28*n/48), round(40*n/48))]
-        assert len("".join("#" if ink else " " for ink in columns).split()) == 2, (n, columns)
-        if n == 32:
-            rows = ["".join("#" if image.getpixel((x, y)) < 140 else "." for x in range(19, 26))
-                    for y in range(14, 18)]
-            assert rows == ["###.###", "#...#..", "#...#..", "###.###"]
+def caption_letters(image, size):
+    """The dark runs of the CC badge: over the full height of the letters, and in their middle row alone."""
+    left, right, top, bottom = (round(v * size / 48) for v in (21, 40, 18.8, 29.2))
+    def runs(rows):
+        dark = "".join("#" if min(image.getpixel((x, y)) for y in rows) < 140 else " " for x in range(left, right))
+        return [len(run) for run in dark.split()]
+    return runs(range(top, bottom)), runs([size // 2])
+
+
+def two_open_letters(image, size):
+    """Two letters with a clear gap, each with its middle row open to the right of its stem."""
+    letters, stems = caption_letters(image, size)
+    return len(letters) == len(stems) == 2 and all(2 * stem <= letter for stem, letter in zip(stems, letters))
+
+
+@pytest.mark.parametrize("n", qa.FAMILIES["system-main"])
+def test_main_caption_separate(n):
+    image = qa.Image.open(REPO / f"icons/color/{n}/live_captions.png").convert("L")
+    assert two_open_letters(image, n), caption_letters(image, n)
+    closed = image.copy()
+    closed.paste(0, tuple(round(v * n / 48) for v in (22, 23, 30, 25)))
+    assert not two_open_letters(closed, n)
+    joined = image.copy()
+    joined.paste(0, tuple(round(v * n / 48) for v in (22, 27, 39, 29)))
+    assert not two_open_letters(joined, n)
 
 
 def test_replaced_main_observation():
@@ -691,7 +705,7 @@ def test_replaced_main_observation():
     data = path.read_bytes()
     report = path.with_suffix(".md").read_text()
     previous = "Two open Cs fit tightly against the right of the yellow plate"
-    changed = report.replace("Two open Cs separated by yellow", previous)
+    changed = report.replace("Two open Cs on a wide yellow badge", previous)
     assert changed != report
     with pytest.raises(ValueError, match="live_captions light"):
         qa.verify(qa.inventory(REPO, "system-main"), data, data, changed, qa.FAMILIES["system-main"])
