@@ -1,149 +1,590 @@
 {
- "scripts/tests/test_document.py::ReadmeTest::test_the_file_table_names_exactly_the_kits_files": "the Conclave SDK kit source",
- "scripts/tests/test_launchers.py::ShowTests::test_powershell_reads_the_profile_back_through_convertfrom_json": "PowerShell 7",
- "scripts/tests/test_launchers.py::WindowlessTest::test_the_kit_file_list_is_complete_in_the_kit_itself": "the Conclave SDK kit source",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_declared_link_dropped_from_the_profile_goes_with_its_icon_and_the_rest_stay": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_declared_run_link_in_wsl_runs_its_command_through_wsl_and_holds_a_failure": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_declared_run_link_on_a_windows_drive_runs_in_the_project_and_waits_on_a_failure": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_declared_url_link_opens_through_rundll32_and_is_never_started_here": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_failed_render_or_move_keeps_every_earlier_link_and_icon": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_folder_spelled_another_way_still_writes_and_keeps_its_links": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_link_the_profile_no_longer_names_is_removed_with_its_icon": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_linux_path_needs_a_distro": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_linux_path_with_a_space_and_a_quote_reaches_wsl_whole": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_malformed_profile_is_refused_with_the_loaders_message": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_name_another_project_holds_is_refused_and_left_alone": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_project_folder_that_does_not_exist_is_refused": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_windows_project_opens_in_windows_terminal_in_its_folder": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_wsl_folder_wsl_does_not_have_is_refused": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_wsl_project_opens_in_windows_terminal_with_an_interactive_login_shell": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_composed_and_decomposed_unicode_wsl_paths_stay_distinct_across_all_checks": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_declared_icons_are_each_the_renderer_output_for_their_own_mark": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_every_form_runs_the_agent_with_the_flag_only_when_asked": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_foreign_link_placed_during_staging_is_not_overwritten_and_restores_cleanly": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_icon_dir_provider_refuses_non_filesystem_and_accepts_provider_qualified_filesystem": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_inspect_includes_hidden_owned_link_and_excludes_hidden_foreign_link": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_missing_shelllink_refuses_create_inspect_and_remove_and_recovers_on_restore": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_one_path_in_two_distros_is_two_projects_and_each_spelling_is_one": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_ownership_scan_skips_unrelated_corrupt_and_refuses_corrupt_destination_or_locked_link": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_relative_icon_dir_resolves_against_powershell_location": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_remove_needs_no_profile_icon_python_or_wsl_and_runs_twice": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_remove_refuses_when_icon_folder_denies_read_and_attributes_and_recovers_on_restore": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_remove_takes_this_projects_links_and_icons_and_nothing_else": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_the_declared_bash_command_runs_whole_in_a_real_bash_with_an_apostrophe_in_its_label": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_the_flags_are_the_ones_the_unattended_run_passes": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_the_permission_flag_is_added_only_when_the_profile_asks": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_two_linux_paths_that_differ_in_case_are_two_projects": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_unicode_title_and_fields_persist_rerun_cleanup_rollback_and_remove": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_windows_8_3_short_path_shares_identity_and_upgrades_legacy_short_marks": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_without_windows_terminal_powershell_runs_wsl_and_holds_its_failure": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_without_windows_terminal_powershell_starts_the_agent_in_the_project": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_wscript_created_everyday_link_upgrades_cleanly": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_wsl_marked_run_entry_uses_wsl_on_windows_drive_and_wsl_checkouts_and_refuses_without_wsl": "Windows with PowerShell 7 and the .NET Framework compiler",
- "scripts/tests/test_review_census.py::CensusTests::test_a_dangling_todo_junction_is_refused": "Windows junctions",
- "scripts/tests/test_review_dispatch.py::Dispatch::test_a_findings_file_by_its_short_name_takes_the_same_lock": "Windows short names",
- "scripts/tests/test_review_dispatch.py::Dispatch::test_a_job_that_cannot_be_configured_is_no_review": "Windows job objects",
- "scripts/tests/test_review_dispatch.py::Dispatch::test_a_job_that_cannot_be_created_is_no_review": "Windows job objects",
- "scripts/tests/test_review_dispatch.py::Dispatch::test_a_reviewer_that_cannot_be_assigned_to_the_job_is_no_review": "Windows job objects",
- "scripts/tests/test_review_dispatch.py::Dispatch::test_a_reviewer_that_cannot_be_resumed_is_no_review": "Windows job objects",
- "scripts/tests/test_review_dispatch.py::Dispatch::test_each_job_step_that_fails_is_exit_1_through_the_dispatchers_entry_point": "Windows job objects",
- "scripts/tests/test_review_dispatch.py::Dispatch::test_find_cli_on_windows_paths": "Windows path rules",
- "scripts/tests/test_review_dispatch.py::RepositoryPin::test_the_pins_severity_stop_is_the_stamps_cutoff": "a repository on the rotation review schedule",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_badge_another_distros_old_link_shows_on_the_users_desktop_stays": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_dropped_runner_takes_its_link_and_badge_and_keeps_the_others": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_failed_run_whose_temporary_link_is_held_keeps_its_journal": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_failure_on_the_second_runner_leaves_the_previous_set_whole": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_foreign_link_named_like_a_badge_is_never_taken_by_recovery": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_hidden_or_oddly_named_link_is_still_this_projects": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_journal_naming_another_projects_file_as_its_temporary_file_holds_every_change": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_journal_naming_another_projects_file_at_a_moved_in_name_holds_every_change": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_journal_naming_files_outside_the_projects_links_is_not_played": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_journal_of_a_run_still_going_is_left_alone": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_journal_that_cannot_be_read_holds_every_change": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_journal_whose_id_windows_gave_another_process_is_played": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_link_another_installer_writes_while_this_one_works_is_kept": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_link_held_open_stops_the_run_before_anything_changes": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_link_held_open_while_the_set_is_replaced_leaves_the_previous_set": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_lock_that_cannot_be_opened_is_said_as_it_is": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_locked_stale_link_leaves_the_previous_set_and_a_retry_writes_the_new_one": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_moved_in_link_held_open_keeps_the_journal_until_it_can_go": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_name_held_by_another_file_is_refused_and_a_retry_writes_the_whole_set": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_project_by_its_short_name_is_the_same_project_as_by_its_own": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_project_named_outside_the_ansi_code_page_keeps_its_links_its_own": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_provider_qualified_project_is_named_by_its_plain_path": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_recovery_stopped_part_way_is_finished_by_the_next_run": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_refused_profile_or_a_missing_loader_changes_nothing_and_says_why": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_removal_kept_by_a_held_file_never_comes_back": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_remove_stopped_after_its_first_move_is_put_back_by_the_next_run": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_rename_with_a_provider_qualified_icon_writes_the_titled_set_and_nothing_else": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_renamed_link_is_still_this_projects": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_retry_that_fails_after_a_stop_leaves_the_previous_set": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_rollback_that_cannot_put_an_original_back_keeps_its_journal": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_run_stopped_after_its_swap_is_finished": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_run_stopped_while_swapping_is_rolled_back_whole": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_same_named_badge_in_another_icon_folder_is_not_this_ones": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_second_run_of_the_project_waits_for_the_first": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_stopped_remove_of_a_hidden_link_is_finished_by_the_next_run": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_stopped_run_is_found_whatever_icon_folder_the_next_run_is_given": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_stopped_runs_journal_under_this_runs_own_id_is_played": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_temporary_link_held_open_keeps_the_journal_and_fails_remove": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_install_waits_while_a_stopped_run_is_not_finished": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_key_badge_another_link_shows_stays": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_key_badge_held_during_a_migration_fails_it_whole_and_goes_later": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_key_badge_stays_while_another_distro_has_the_path_in_another_case": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_key_badge_stays_while_another_distro_has_the_same_linux_path": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_key_badge_stays_while_this_distro_has_the_path_spelt_otherwise_too": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_key_badge_stays_while_wsl_cannot_say_whether_another_distro_has_the_path": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_linux_path_mark_of_another_distro_is_never_this_projects": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_unset_title_keeps_the_folders_name": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_links_and_badges_under_the_old_mark_and_key_are_replaced": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_linux_paths_that_differ_only_in_case_are_two_projects": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_one_linux_path_in_two_distros_is_two_projects": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_one_unreadable_journal_holds_a_valid_one_too": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_recovery_never_restores_another_projects_link": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_recovery_never_takes_a_link_another_project_put_at_a_vacated_name": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_remove_discards_a_stopped_run_and_nothing_comes_back": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_remove_in_one_distro_leaves_an_old_key_badge_another_distros_link_shows": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_remove_keeps_the_journal_it_wrote_while_a_file_it_moved_aside_is_held": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_remove_with_an_old_key_badge_held_keeps_its_link_and_finishes_later": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_remove_with_an_original_held_open_says_so_and_fails": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_remove_works_with_the_launcher_profile_broken_or_its_loader_gone": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_the_default_icon_folder_is_named_by_the_folder_never_the_title": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_the_title_names_the_links_exactly_whatever_its_script": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::CampaignTitleTest::test_without_the_link_code_nothing_is_written_or_removed": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ProcessTreeTest::test_a_scratch_file_another_program_holds_is_waited_for_then_named": "Windows file locking",
- "scripts/tests/test_shortcut.py::ProcessTreeTest::test_a_scratch_file_our_child_holds_fails_at_once_naming_it": "Windows file locking",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_a_failure_of_wsl_itself_is_said_and_waits_for_enter": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_a_link_is_kept_when_its_replacement_cannot_be_made": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_a_project_in_another_distro_is_refused": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_a_project_in_wsl_starts_from_its_linux_path": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_a_reader_that_does_not_answer_keeps_the_record_and_the_badges": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_a_record_that_cannot_be_read_is_left_as_it_is": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_a_record_that_cannot_be_written_leaves_the_links_in_place_and_says_so": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_a_refresh_that_waited_for_the_lock_sees_the_record_as_it_now_is": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_check_makes_no_state_folder_and_takes_no_lock": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_check_names_a_stopped_run_and_plays_no_journal": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_check_plays_no_journal_a_stopped_run_leaves_after_its_scan": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_check_reads_the_links_themselves_and_writes_nothing": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_every_damaged_record_is_kept_and_holds_the_badges": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_links_from_before_the_record_are_named_with_the_command_that_writes_them_again": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_one_link_per_runner_hands_wsl_the_start_command_of_that_runner": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_refresh_rewrites_the_links_a_kit_update_left_behind_and_status_names_them": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_remove_takes_this_projects_links_whatever_the_setup_now_is": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_the_script_reads_only_the_record_it_writes": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_the_script_reads_the_record_with_the_runners_reader": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_the_script_refuses_a_file_strict_json_refuses": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_the_script_refuses_a_file_that_is_not_strict_utf8": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_two_folders_keep_a_set_each": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_watch_and_stop_hand_wsl_their_commands_with_their_badges": "Windows with PowerShell 7",
- "scripts/tests/test_shortcut.py::ShortcutTest::test_what_cannot_make_a_working_link_is_refused_before_anything_is_written": "Windows with PowerShell 7",
- "scripts/tests/test_three_pass.py::Chain::test_a_dispatcher_killed_on_windows_takes_its_reviewer_down_and_frees_the_lock": "Windows job objects",
- "scripts/tests/test_three_pass.py::SectionPin::test_a_respelled_findings_path_is_still_the_sections_on_windows": "a Windows file system",
- "scripts/tests/test_unattended.py::LoadProfileTest::test_the_seed_prompt_names_no_project_and_says_what_a_run_must_do": "the Conclave SDK kit source",
- "scripts/tests/test_unattended.py::LoadProfileTest::test_the_shipped_template_unchanged_names_the_three_to_set": "the Conclave SDK kit source",
- "scripts/tests/test_unattended.py::LoadProfileTest::test_the_template_set_for_a_project_loads": "the Conclave SDK kit source",
- "scripts/tests/test_unattended.py::WindowlessTest::test_the_kit_file_list_is_complete_in_the_kit_itself": "the Conclave SDK kit source",
- "tests/test_wincursor.py::test_windows_loader[linux]": "Windows PowerShell; .github/workflows/cursor-install.yml covers the real loader",
- "tests/test_wincursor.py::test_windows_loader[mac]": "Windows PowerShell; .github/workflows/cursor-install.yml covers the real loader",
- "tests/test_wincursor.py::test_windows_loader[windows-11]": "Windows PowerShell; .github/workflows/cursor-install.yml covers the real loader"
+ "scripts/tests/test_document.py::ReadmeTest::test_the_file_table_names_exactly_the_kits_files": {
+  "host": "the Conclave SDK kit source",
+  "reason": "Skipped: the README is the kit's own, beside its templates"
+ },
+ "scripts/tests/test_launchers.py::ShowTests::test_powershell_reads_the_profile_back_through_convertfrom_json": {
+  "host": "PowerShell 7",
+  "reason": "Skipped: no PowerShell on this host"
+ },
+ "scripts/tests/test_launchers.py::WindowlessTest::test_the_kit_file_list_is_complete_in_the_kit_itself": {
+  "host": "the Conclave SDK kit source",
+  "reason": "Skipped: an installed copy: scripts/ holds other kits' files too"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_declared_link_dropped_from_the_profile_goes_with_its_icon_and_the_rest_stay": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_declared_run_link_in_wsl_runs_its_command_through_wsl_and_holds_a_failure": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_declared_run_link_on_a_windows_drive_runs_in_the_project_and_waits_on_a_failure": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_declared_url_link_opens_through_rundll32_and_is_never_started_here": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_failed_render_or_move_keeps_every_earlier_link_and_icon": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_folder_spelled_another_way_still_writes_and_keeps_its_links": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_link_the_profile_no_longer_names_is_removed_with_its_icon": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_linux_path_needs_a_distro": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_linux_path_with_a_space_and_a_quote_reaches_wsl_whole": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_malformed_profile_is_refused_with_the_loaders_message": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_name_another_project_holds_is_refused_and_left_alone": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_project_folder_that_does_not_exist_is_refused": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_windows_project_opens_in_windows_terminal_in_its_folder": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_wsl_folder_wsl_does_not_have_is_refused": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_a_wsl_project_opens_in_windows_terminal_with_an_interactive_login_shell": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_composed_and_decomposed_unicode_wsl_paths_stay_distinct_across_all_checks": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_declared_icons_are_each_the_renderer_output_for_their_own_mark": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_every_form_runs_the_agent_with_the_flag_only_when_asked": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_foreign_link_placed_during_staging_is_not_overwritten_and_restores_cleanly": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_icon_dir_provider_refuses_non_filesystem_and_accepts_provider_qualified_filesystem": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_inspect_includes_hidden_owned_link_and_excludes_hidden_foreign_link": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_missing_shelllink_refuses_create_inspect_and_remove_and_recovers_on_restore": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_one_path_in_two_distros_is_two_projects_and_each_spelling_is_one": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_ownership_scan_skips_unrelated_corrupt_and_refuses_corrupt_destination_or_locked_link": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_relative_icon_dir_resolves_against_powershell_location": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_remove_needs_no_profile_icon_python_or_wsl_and_runs_twice": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_remove_refuses_when_icon_folder_denies_read_and_attributes_and_recovers_on_restore": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_remove_takes_this_projects_links_and_icons_and_nothing_else": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_the_declared_bash_command_runs_whole_in_a_real_bash_with_an_apostrophe_in_its_label": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_the_flags_are_the_ones_the_unattended_run_passes": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_the_permission_flag_is_added_only_when_the_profile_asks": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_two_linux_paths_that_differ_in_case_are_two_projects": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_unicode_title_and_fields_persist_rerun_cleanup_rollback_and_remove": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_windows_8_3_short_path_shares_identity_and_upgrades_legacy_short_marks": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_without_windows_terminal_powershell_runs_wsl_and_holds_its_failure": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_without_windows_terminal_powershell_starts_the_agent_in_the_project": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_wscript_created_everyday_link_upgrades_cleanly": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_project_shortcuts.py::ProjectShortcutsTest::test_wsl_marked_run_entry_uses_wsl_on_windows_drive_and_wsl_checkouts_and_refuses_without_wsl": {
+  "host": "Windows with PowerShell 7 and the .NET Framework compiler",
+  "reason": "Skipped: a .lnk link, WScript.Shell, PowerShell 7 and the .NET Framework compiler are Windows's"
+ },
+ "scripts/tests/test_review_census.py::CensusTests::test_a_dangling_todo_junction_is_refused": {
+  "host": "Windows junctions",
+  "reason": "Skipped: junctions are a Windows link"
+ },
+ "scripts/tests/test_review_dispatch.py::Dispatch::test_a_findings_file_by_its_short_name_takes_the_same_lock": {
+  "host": "Windows short names",
+  "reason": "Skipped: an 8.3 short name is Windows's"
+ },
+ "scripts/tests/test_review_dispatch.py::Dispatch::test_a_job_that_cannot_be_configured_is_no_review": {
+  "host": "Windows job objects",
+  "reason": "Skipped: job objects are Windows only; POSIX uses a process group"
+ },
+ "scripts/tests/test_review_dispatch.py::Dispatch::test_a_job_that_cannot_be_created_is_no_review": {
+  "host": "Windows job objects",
+  "reason": "Skipped: job objects are Windows only; POSIX uses a process group"
+ },
+ "scripts/tests/test_review_dispatch.py::Dispatch::test_a_reviewer_that_cannot_be_assigned_to_the_job_is_no_review": {
+  "host": "Windows job objects",
+  "reason": "Skipped: job objects are Windows only; POSIX uses a process group"
+ },
+ "scripts/tests/test_review_dispatch.py::Dispatch::test_a_reviewer_that_cannot_be_resumed_is_no_review": {
+  "host": "Windows job objects",
+  "reason": "Skipped: job objects are Windows only; POSIX uses a process group"
+ },
+ "scripts/tests/test_review_dispatch.py::Dispatch::test_each_job_step_that_fails_is_exit_1_through_the_dispatchers_entry_point": {
+  "host": "Windows job objects",
+  "reason": "Skipped: job objects are Windows only; POSIX uses a process group"
+ },
+ "scripts/tests/test_review_dispatch.py::Dispatch::test_find_cli_on_windows_paths": {
+  "host": "Windows path rules",
+  "reason": "Skipped: drive-relative paths, PATHEXT and extensionless lookups are Windows rules"
+ },
+ "scripts/tests/test_review_dispatch.py::RepositoryPin::test_the_pins_severity_stop_is_the_stamps_cutoff": {
+  "host": "a repository on the rotation review schedule",
+  "reason": "Skipped: the repository pin has no rotation [schedule]"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_badge_another_distros_old_link_shows_on_the_users_desktop_stays": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_dropped_runner_takes_its_link_and_badge_and_keeps_the_others": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_failed_run_whose_temporary_link_is_held_keeps_its_journal": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_failure_on_the_second_runner_leaves_the_previous_set_whole": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_foreign_link_named_like_a_badge_is_never_taken_by_recovery": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_hidden_or_oddly_named_link_is_still_this_projects": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_journal_naming_another_projects_file_as_its_temporary_file_holds_every_change": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_journal_naming_another_projects_file_at_a_moved_in_name_holds_every_change": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_journal_naming_files_outside_the_projects_links_is_not_played": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_journal_of_a_run_still_going_is_left_alone": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_journal_that_cannot_be_read_holds_every_change": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_journal_whose_id_windows_gave_another_process_is_played": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_link_another_installer_writes_while_this_one_works_is_kept": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_link_held_open_stops_the_run_before_anything_changes": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_link_held_open_while_the_set_is_replaced_leaves_the_previous_set": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_lock_that_cannot_be_opened_is_said_as_it_is": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_locked_stale_link_leaves_the_previous_set_and_a_retry_writes_the_new_one": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_moved_in_link_held_open_keeps_the_journal_until_it_can_go": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_name_held_by_another_file_is_refused_and_a_retry_writes_the_whole_set": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_project_by_its_short_name_is_the_same_project_as_by_its_own": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_project_named_outside_the_ansi_code_page_keeps_its_links_its_own": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_provider_qualified_project_is_named_by_its_plain_path": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_recovery_stopped_part_way_is_finished_by_the_next_run": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_refused_profile_or_a_missing_loader_changes_nothing_and_says_why": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_removal_kept_by_a_held_file_never_comes_back": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_remove_stopped_after_its_first_move_is_put_back_by_the_next_run": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_rename_with_a_provider_qualified_icon_writes_the_titled_set_and_nothing_else": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_renamed_link_is_still_this_projects": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_retry_that_fails_after_a_stop_leaves_the_previous_set": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_rollback_that_cannot_put_an_original_back_keeps_its_journal": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_run_stopped_after_its_swap_is_finished": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_run_stopped_while_swapping_is_rolled_back_whole": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_same_named_badge_in_another_icon_folder_is_not_this_ones": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_second_run_of_the_project_waits_for_the_first": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_stopped_remove_of_a_hidden_link_is_finished_by_the_next_run": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_stopped_run_is_found_whatever_icon_folder_the_next_run_is_given": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_stopped_runs_journal_under_this_runs_own_id_is_played": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_a_temporary_link_held_open_keeps_the_journal_and_fails_remove": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_install_waits_while_a_stopped_run_is_not_finished": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_key_badge_another_link_shows_stays": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_key_badge_held_during_a_migration_fails_it_whole_and_goes_later": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_key_badge_stays_while_another_distro_has_the_path_in_another_case": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_key_badge_stays_while_another_distro_has_the_same_linux_path": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_key_badge_stays_while_this_distro_has_the_path_spelt_otherwise_too": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_key_badge_stays_while_wsl_cannot_say_whether_another_distro_has_the_path": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_old_linux_path_mark_of_another_distro_is_never_this_projects": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_an_unset_title_keeps_the_folders_name": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_links_and_badges_under_the_old_mark_and_key_are_replaced": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_linux_paths_that_differ_only_in_case_are_two_projects": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_one_linux_path_in_two_distros_is_two_projects": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_one_unreadable_journal_holds_a_valid_one_too": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_recovery_never_restores_another_projects_link": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_recovery_never_takes_a_link_another_project_put_at_a_vacated_name": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_remove_discards_a_stopped_run_and_nothing_comes_back": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_remove_in_one_distro_leaves_an_old_key_badge_another_distros_link_shows": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_remove_keeps_the_journal_it_wrote_while_a_file_it_moved_aside_is_held": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_remove_with_an_old_key_badge_held_keeps_its_link_and_finishes_later": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_remove_with_an_original_held_open_says_so_and_fails": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_remove_works_with_the_launcher_profile_broken_or_its_loader_gone": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_the_default_icon_folder_is_named_by_the_folder_never_the_title": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_the_title_names_the_links_exactly_whatever_its_script": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::CampaignTitleTest::test_without_the_link_code_nothing_is_written_or_removed": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ProcessTreeTest::test_a_scratch_file_another_program_holds_is_waited_for_then_named": {
+  "host": "Windows file locking",
+  "reason": "Skipped: an open file blocks its removal on Windows only"
+ },
+ "scripts/tests/test_shortcut.py::ProcessTreeTest::test_a_scratch_file_our_child_holds_fails_at_once_naming_it": {
+  "host": "Windows file locking",
+  "reason": "Skipped: an open file blocks its removal on Windows only"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_a_failure_of_wsl_itself_is_said_and_waits_for_enter": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_a_link_is_kept_when_its_replacement_cannot_be_made": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_a_project_in_another_distro_is_refused": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_a_project_in_wsl_starts_from_its_linux_path": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_a_reader_that_does_not_answer_keeps_the_record_and_the_badges": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_a_record_that_cannot_be_read_is_left_as_it_is": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_a_record_that_cannot_be_written_leaves_the_links_in_place_and_says_so": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_a_refresh_that_waited_for_the_lock_sees_the_record_as_it_now_is": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_check_makes_no_state_folder_and_takes_no_lock": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_check_names_a_stopped_run_and_plays_no_journal": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_check_plays_no_journal_a_stopped_run_leaves_after_its_scan": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_check_reads_the_links_themselves_and_writes_nothing": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_every_damaged_record_is_kept_and_holds_the_badges": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_links_from_before_the_record_are_named_with_the_command_that_writes_them_again": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_one_link_per_runner_hands_wsl_the_start_command_of_that_runner": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_refresh_rewrites_the_links_a_kit_update_left_behind_and_status_names_them": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_remove_takes_this_projects_links_whatever_the_setup_now_is": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_the_script_reads_only_the_record_it_writes": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_the_script_reads_the_record_with_the_runners_reader": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_the_script_refuses_a_file_strict_json_refuses": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_the_script_refuses_a_file_that_is_not_strict_utf8": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_two_folders_keep_a_set_each": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_watch_and_stop_hand_wsl_their_commands_with_their_badges": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_shortcut.py::ShortcutTest::test_what_cannot_make_a_working_link_is_refused_before_anything_is_written": {
+  "host": "Windows with PowerShell 7",
+  "reason": "Skipped: a .lnk shortcut and IShellLinkW are Windows's (PowerShell 7)"
+ },
+ "scripts/tests/test_three_pass.py::Chain::test_a_dispatcher_killed_on_windows_takes_its_reviewer_down_and_frees_the_lock": {
+  "host": "Windows job objects",
+  "reason": "Skipped: the kill-on-close job is Windows only"
+ },
+ "scripts/tests/test_three_pass.py::SectionPin::test_a_respelled_findings_path_is_still_the_sections_on_windows": {
+  "host": "a Windows file system",
+  "reason": "Skipped: only Windows opens a differently cased path as the same file"
+ },
+ "scripts/tests/test_unattended.py::LoadProfileTest::test_the_seed_prompt_names_no_project_and_says_what_a_run_must_do": {
+  "host": "the Conclave SDK kit source",
+  "reason": "Skipped: checks the shipped template; a project's profile is its own"
+ },
+ "scripts/tests/test_unattended.py::LoadProfileTest::test_the_shipped_template_unchanged_names_the_three_to_set": {
+  "host": "the Conclave SDK kit source",
+  "reason": "Skipped: checks the shipped template; a project's profile is its own"
+ },
+ "scripts/tests/test_unattended.py::LoadProfileTest::test_the_template_set_for_a_project_loads": {
+  "host": "the Conclave SDK kit source",
+  "reason": "Skipped: checks the shipped template; a project's profile is its own"
+ },
+ "scripts/tests/test_unattended.py::WindowlessTest::test_the_kit_file_list_is_complete_in_the_kit_itself": {
+  "host": "the Conclave SDK kit source",
+  "reason": "Skipped: an installed copy: scripts/ holds other kits' files too"
+ },
+ "tests/test_wincursor.py::test_windows_loader[linux]": {
+  "host": "Windows PowerShell; .github/workflows/cursor-install.yml covers the real loader",
+  "reason": "Skipped: Windows PowerShell unavailable"
+ },
+ "tests/test_wincursor.py::test_windows_loader[mac]": {
+  "host": "Windows PowerShell; .github/workflows/cursor-install.yml covers the real loader",
+  "reason": "Skipped: Windows PowerShell unavailable"
+ },
+ "tests/test_wincursor.py::test_windows_loader[windows-11]": {
+  "host": "Windows PowerShell; .github/workflows/cursor-install.yml covers the real loader",
+  "reason": "Skipped: Windows PowerShell unavailable"
+ }
 }
