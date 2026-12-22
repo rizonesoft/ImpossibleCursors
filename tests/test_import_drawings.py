@@ -101,3 +101,18 @@ def test_an_independent_edit_stops_the_batch(root, tmp_path, capsys):
     assert run(root, path, digest, '--copy') == 1
     assert 'uncommitted edits: icons/src/bin.24.svg' in capsys.readouterr().err
     assert drawings(root) == FILES | {'icons/src/bin.24.svg': 'my edit'}
+
+
+def test_an_oversized_file_is_not_read_whole(root, tmp_path, capsys):
+    import tracemalloc
+
+    path = tmp_path / 'other.zip'
+    with path.open('wb') as stream:
+        stream.truncate(1 << 32)
+    tracemalloc.start()
+    try:
+        assert run(root, path, '0' * 64) == 1
+        assert tracemalloc.get_traced_memory()[1] < 3 * batch.ARCHIVE_LIMIT
+    finally:
+        tracemalloc.stop()
+    assert 'over 64 MiB' in capsys.readouterr().err

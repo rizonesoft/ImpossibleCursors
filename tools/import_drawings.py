@@ -21,6 +21,7 @@ from os_probe import run_git
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 1024 * 1024
+ARCHIVE_LIMIT = 64 * LIMIT  # the 2026-12-21 batch of 24 drawings with its pictures is under half a MiB
 
 
 class Refused(ValueError):
@@ -32,6 +33,15 @@ def git(root, *args):
     if code:
         raise Refused(f'git {args[0]} failed')
     return out.decode()
+
+
+def archive(path):
+    """The archive bytes, never more than the limit, whatever file is named."""
+    with path.open('rb') as stream:
+        data = stream.read(ARCHIVE_LIMIT + 1)
+    if len(data) > ARCHIVE_LIMIT:
+        raise Refused(f'{path}: over {ARCHIVE_LIMIT // LIMIT} MiB, not a batch of drawings')
+    return data
 
 
 def batch(data, digest):
@@ -98,7 +108,7 @@ def main(argv=None, root=ROOT):
     parser.add_argument('--copy', action='store_true')
     args = parser.parse_args(argv)
     try:
-        found = batch(args.archive.read_bytes(), args.sha256)
+        found = batch(archive(args.archive), args.sha256)
         waiting = replace(root, found, args.copy)
     except (Refused, OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as error:
         print(f'refused: {error}', file=sys.stderr)
