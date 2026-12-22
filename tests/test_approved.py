@@ -8,7 +8,7 @@ import gallery
 import pytest
 import render
 import score
-from gitfixtures import REPO, git
+from gitfixtures import APPROVED_ART, REPO, git
 from test_validate import SPEC
 
 
@@ -449,7 +449,7 @@ def test_system_reviews():
     import promote
 
     guide = (REPO / 'docs/icons.md').read_text().splitlines()
-    baseline = 'a3d4b88832128ceeed49244a602f9a8b6a078079'
+    baseline = APPROVED_ART
     paths = json.loads(approved.committed(baseline, 'design/system-icons.json'))['files']
     live = json.loads((REPO / 'design/system-icons.json').read_bytes())['files']
     assert all(live.count(path) == 1 for path in paths)

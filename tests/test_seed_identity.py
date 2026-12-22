@@ -1,4 +1,4 @@
-"""Rebuild without approved mains or exports and compare the full pre-migration tree."""
+"""Rebuild without approved mains or exports and compare the full approved tree."""
 import json
 import shutil
 import sys
@@ -6,9 +6,8 @@ import tarfile
 from pathlib import Path
 
 import pytest
-from gitfixtures import REPO, git, run_tree
+from gitfixtures import APPROVED_ART, REPO, git, run_tree
 
-BASE = '91df5e2d012e6de48abf1bda845fd9c11d10eb99'
 MONITORS = {'computer', 'network'}
 DRIVES = {'drive_system', 'drive_removable'}
 FOLDERS = {'folder_' + name for name in ['closed', 'open', 'desktop', 'documents', 'downloads', 'music', 'pictures', 'videos']}
@@ -37,7 +36,7 @@ def assets(root):
 
 def baseline(root):
     archive = root / 'approved.tar'
-    git(REPO, 'archive', '-o', str(archive), BASE, 'icons', 'pack/manifest.json')
+    git(REPO, 'archive', '-o', str(archive), APPROVED_ART, 'icons', 'pack/manifest.json')
     with tarfile.open(archive) as files:
         files.extractall(root, filter='data')
 

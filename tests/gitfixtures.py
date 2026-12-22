@@ -25,6 +25,9 @@ GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT
            "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
 
 
+# The commit that holds the art the operator last approved. Tests compare every icon source, export and manifest
+# entry with it byte for byte, so move it only to a commit whose drawings were approved and reviewed.
+APPROVED_ART = '66bfdc73ba49e7cc0e12d2be00ebbe2aff477b68'
 # A hang guard for a full pack check, not a speed limit: one took 115 s under concurrent builds on the shared
 # host, and 155 s (42 s of CPU) at a load average of 33 on 6 cores (2026-12-21).
 PACK_TIMEOUT = 600
