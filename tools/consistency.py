@@ -27,7 +27,7 @@ COLOUR = 30  # levels of 255, in the channel that differs most
 CENTRE = 1  # px
 SIZE = 0.88  # the least the longer side of the main fills of the live area
 DIGITS = 3  # of a value in icons/exceptions.json
-RENDERER = 'rsvg-convert version 2.61.3'  # it drew the shipped renders and measured the exceptions
+RENDERER = '2.61.3'  # the version of rsvg-convert that drew the shipped renders and measured the exceptions
 SLACK = {'margin': 4, 'outline': 0.01, 'shape': 0.01, 'colour': 0.5, 'centre': 0, 'size': 0.005}  # for any other one
 PARTS = {'margin': ('left', 'top', 'right', 'bottom'), 'outline': ('overlap',), 'shape': ('ratio',),
          'colour': ('red', 'green', 'blue'), 'centre': ('across', 'down'), 'size': ('fill',)}  # each rule, and what it reads
@@ -153,7 +153,7 @@ def exceptions(records):
 def exact():
     """Whether this machine renders as the shipped files were rendered."""
     told = subprocess.run(['rsvg-convert', '--version'], capture_output=True, text=True, check=False, timeout=60)
-    return told.stdout.startswith(RENDERER)
+    return told.stdout.split()[2:3] == [RENDERER]  # rsvg-convert version 2.61.3
 
 
 def problems(icon, values, accepted, same=True):
