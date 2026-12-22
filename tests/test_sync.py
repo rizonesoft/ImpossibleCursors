@@ -19,7 +19,7 @@ def invoke(root, *args, error=None, env=None):
         [sys.executable, 'brand_run.py', *args],
         cwd=root,
         env=os.environ | GIT_ENV | {'GIT_ALLOW_PROTOCOL': 'file'} | (env or {}),
-        timeout=PACK_TIMEOUT,
+        timeout=2 * PACK_TIMEOUT,  # a sync prepares the pack, then its commit has a whole limit of its own
     )
     assert 'Traceback' not in err, err
     assert code == 0 if error is None else code and error in out + err, (out, err)
@@ -490,10 +490,14 @@ def test_commit_hook(app, history):
     assert (app / '.git/checked').is_file()
 
 
-def test_commit_allows_a_whole_check():
+def test_commit_allows_a_whole_check(tmp_path, monkeypatch):
     import brand_run
+    import render
 
-    assert brand_run.COMMIT_LIMIT >= PACK_TIMEOUT
+    limits = []
+    monkeypatch.setattr(render, 'supervised', lambda command, source, limit, **options: limits.append(limit))
+    brand_run.git(tmp_path, 'commit', '-q', '-m', 'sync', '--only', '--', 'brand.json')
+    assert len(limits) == 1 and limits[0] >= PACK_TIMEOUT
 
 
 def test_cancel_during_commit(app, history):

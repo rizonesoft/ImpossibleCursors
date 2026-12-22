@@ -506,8 +506,8 @@ def test_family_check():
 def test_archived_family():
     cmd = ['tools/release.py', '--verify-asset', 'icon', 'folder_closed']
     subset = 'af7c950bb7df5cd99cf09cdf842ed39026b303e9'
-    assert 'missing requested icon folder_closed' in command(REPO, *cmd, subset, error=True)
-    assert git(REPO, 'rev-parse', 'HEAD').strip() in command(REPO, *cmd, 'HEAD')
+    assert 'missing requested icon folder_closed' in command(REPO, *cmd, subset, error=True, timeout=PACK_TIMEOUT)
+    assert git(REPO, 'rev-parse', 'HEAD').strip() in command(REPO, *cmd, 'HEAD', timeout=PACK_TIMEOUT)
 
 
 def test_pending_exact_main(setup):
