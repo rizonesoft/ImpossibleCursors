@@ -27,6 +27,7 @@
  "tests/test_brand_quality.py": 4,
  "tests/test_check.py": 352,
  "tests/test_check_icons.py": 23,
+ "tests/test_consistency.py": 40,
  "tests/test_consumers.py": 16,
  "tests/test_contract.py": 32,
  "tests/test_cursor_names.py": 22,

@@ -12,6 +12,7 @@ if __name__ == '__main__':
     # A cold verification must leave the source checkout unchanged.
     sys.dont_write_bytecode = True
 
+import consistency
 import palette
 import validate
 from pack_inputs import CURSOR_ALIASES
@@ -133,8 +134,22 @@ def verify(root, snapshot, *, website=False, required=None):
     except ERRORS as error:
         errors.append(f'catalogue: {error}')
     pictures = {} if website else None
+    accepted = {}
+    if website:  # the author's checkout, or the staged copy of it
+        try:
+            accepted = consistency.exceptions((root / consistency.EXCEPTIONS).read_bytes())
+            errors.extend(consistency.strays((('app_' if folder == 'apps' else '') + name for folder, name in families), accepted))
+        except ERRORS as error:
+            errors.append(f'consistency: {error}')
     for (folder, name), files in families.items():
-        errors.extend(validate.family(folder, name, files, spec, lookup, pictures=pictures))
+        found = list(validate.family(folder, name, files, spec, lookup, pictures=pictures))
+        if website and not found:  # a family that is broken otherwise says so first
+            icon = ('app_' if folder == 'apps' else '') + name
+            try:
+                found = list(consistency.problems(icon, consistency.family(icon, lambda file: files[file].decode()), accepted))
+            except ERRORS as error:
+                found = [f'consistency: {icon}: {error}']
+        errors.extend(found)
     try:
         manifest = pack.read(root / 'pack/manifest.json')
         errors.extend(missing(spec, manifest, aliases, registered))
