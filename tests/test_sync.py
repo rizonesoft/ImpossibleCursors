@@ -1440,11 +1440,11 @@ exec "{shutil.which('git')}" "$@"
     descriptors = []
     try:
         # The fetch stalls for two hours and git may run as long, so only the cancel can end this run in time.
-        deadline = time.monotonic() + 1800
+        deadline = time.monotonic() + 600
         while not marker.exists():
             assert time.monotonic() < deadline and proc.poll() is None
             time.sleep(0.02)
-        deadline = time.monotonic() + 1800
+        deadline = time.monotonic() + 600
         pids = [int(pid) for pid in marker.read_text().split()]
         group = os.getpgid(pids[0])
         poll = select.poll()
@@ -1459,7 +1459,7 @@ exec "{shutil.which('git')}" "$@"
                 os.killpg(int(child), signal.SIGKILL)
             os.killpg(group, signal.SIGKILL)
             os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait(timeout=1800)
+            proc.wait(timeout=600)
             assert list(metadata.glob('*/history/incomplete-pack'))
             invoke(app, 'draft', 'printer', '--needed-by', 'T1')
             assert (unrelated / 'notes').read_text() == 'keep'
