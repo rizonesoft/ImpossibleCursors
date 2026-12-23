@@ -225,9 +225,11 @@ def copy(folder, found):
 def publish(site, made):
     """Give the folder of the pages its new pages in one step. A whole new folder is written beside it, then both change
     their names at once, so whatever stops a run, the visible pages are all old or all new and each is whole."""
+    drafts = site.parent / "build"
+    for left in drafts.glob("site.*"):  # by a run that was killed
+        shutil.rmtree(left)
     if all((site / name).is_file() and (site / name).read_bytes() == data for name, data in made.items()):
         return
-    drafts = site.parent / "build"
     drafts.mkdir(exist_ok=True)
     site.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="site.", dir=drafts) as draft:

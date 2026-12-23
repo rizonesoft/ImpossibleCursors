@@ -164,6 +164,9 @@ showcase.publish(showcase.ROOT / 'site', dict.fromkeys(showcase.PAGES, b'new'))"
     for when, text in (('before', 'old'), ('after', 'new')):
         assert subprocess.run([sys.executable, '-c', code, when]).returncode == 9
         assert {old_site()[name] for name in showcase.PAGES} == {text}
+        assert len(list((tmp_path / 'build').iterdir())) == 1  # nothing was left to clean up, and each run takes away what the last one left
+    showcase.main([])
+    assert not list((tmp_path / 'build').iterdir())
 
 
 def test_a_refused_exchange_is_told(old_site, monkeypatch, tmp_path):
@@ -336,21 +339,30 @@ def test_each_control_has_a_name(visit, path):
     assert page.evaluate('[...document.querySelectorAll("img")].every(i => i.hasAttribute("alt"))')
 
 
+SEEN = '''() => [...document.querySelectorAll("li[data-kind]")].filter(card => {
+        const all = card.getBoundingClientRect(), links = [...card.querySelectorAll(".take a")];
+        if (all.top < 0 || all.bottom > innerHeight || all.width < 100 || all.height < 100 || links.length !== 2) return false;
+        return links.every(link => {
+            const box = link.getBoundingClientRect();
+            return box.width >= 15 && box.height >= 15 && box.left >= all.left && box.right <= all.right && box.top >= all.top && box.bottom <= all.bottom &&
+                link.checkVisibility({visibilityProperty: true, opacityProperty: true, contentVisibilityAuto: true});
+        });
+    }).map(card => card.id)'''
+
+
 @pytest.mark.parametrize('path', ['', 'assets.html'])
 def test_the_list_works_without_javascript(visit, path):
     page = visit(path, java_script_enabled=False)
     assert page.locator('li[data-kind]').count() == len(MANIFEST) and not page.locator('#filters').is_visible()
-    # Each card has its size and both of its links theirs, inside the card.
-    page.evaluate('''() => document.querySelectorAll("li[data-kind], section").forEach(e => e.style.contentVisibility = "visible")''')  # a card far below is laid out as well
-    lost = page.locator('li[data-kind]').evaluate_all('''cards => cards.filter(card => {
-        const all = card.getBoundingClientRect(), links = [...card.querySelectorAll(".take a")];
-        const good = links.filter(link => {
-            const box = link.getBoundingClientRect();
-            return box.width >= 15 && box.height >= 15 && box.left >= all.left && box.right <= all.right && box.top >= all.top && box.bottom <= all.bottom &&
-                link.checkVisibility({visibilityProperty: true, opacityProperty: true});
-        });
-        return all.width < 100 || all.height < 100 || links.length !== 2 || good.length !== 2;
-    }).map(card => card.id)''')
+    # The visitor scrolls down. Each card that comes into view has its size and both of its links theirs, inside the card.
+    lost, bottom = {asset['address'] for asset in FOUND}, page.evaluate('document.documentElement.scrollHeight')
+    step = page.viewport_size['height'] // 2
+    for top in range(0, 10 * bottom, step):
+        page.evaluate('top => scrollTo(0, top)', top)
+        page.screenshot()  # draws what came into view, as the visitor's browser does
+        lost -= set(page.evaluate(SEEN))
+        if top >= page.evaluate('document.documentElement.scrollHeight'):  # it grows while cards get their true size
+            break
     assert not lost
     if not path:
         assert page.locator('.wall').is_visible() and page.locator('#desk p').is_visible()
@@ -393,15 +405,19 @@ def test_the_list_by_keyboard(visit):
 
 def test_the_list_by_touch(visit):
     page = visit('assets.html', viewport=dict(width=390, height=844), has_touch=True, is_mobile=True)
-    # The menu that a phone opens for a select is its own, outside the page: the tap has to reach the field, and it gives the choice.
+    # The menu that a phone opens for a select is its own, outside the page: the tap has to open it, and it gives the choice.
     every = page.locator('li[data-kind]:visible').count()
     for field, value in (('#kind', 'cursor'), ('#theme', 'mac')):
         page.locator(field).tap()
-        assert page.evaluate('document.activeElement.id') == field[1:]
+        assert page.locator(f'{field}:open').count() == 1
         page.keyboard.press('Escape')
+        assert page.locator(f'{field}:open').count() == 0
         page.locator(field).select_option(value)
         assert 0 < page.locator('li[data-kind]:visible').count() < every
         every = page.locator('li[data-kind]:visible').count()
+    with page.expect_download() as taken:
+        page.locator('li[data-kind]:visible .take a').first.tap()
+    assert sha256(Path(taken.value.path()).read_bytes()).hexdigest() in {a['sha256'] for a in MANIFEST if a['kind'] == 'cursor' and a['theme'] == 'mac'}
     page.get_by_role('button', name='Reset').tap()
     page.locator('#q').tap()
     page.keyboard.type('folder music')
