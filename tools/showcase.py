@@ -50,7 +50,7 @@ def assets():
         if kind not in KINDS or (kind == "cursor") != (theme in THEMES):
             raise ValueError(f"{item['name']}: no place on the website for {kind} {theme or ''}")
         group = records[item["name"]]["category"] if kind == "icon" else theme or kind
-        found.append(dict(item, group=group, title=records[item["name"]].get("label") or words(item["name"]) if kind == "icon" else words(Path(item["name"].removeprefix("programs/")).with_suffix("").as_posix() if kind == "identity" else item["name"]),
+        found.append(dict(item, group=group, title=records[item["name"]]["label"] if kind == "icon" else words(Path(item["name"].removeprefix("programs/")).with_suffix("").as_posix() if kind == "identity" else item["name"]),
                           address=re.sub(r"[^A-Za-z0-9_-]+", "-", "-".join(filter(None, (kind, theme, item["name"])))),
                           licence=licences.get(theme, "LICENSE")))
     order = [*FOLDERS, *THEMES, *KINDS]

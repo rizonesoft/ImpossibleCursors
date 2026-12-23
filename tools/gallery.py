@@ -65,12 +65,10 @@ def inventory():
     guide = read('docs/icons.md')
     lines = guide.decode().splitlines()
     for key, source in paths.items():
-        if source.parent.name == 'apps':
-            position = promote.catalogue_position(lines, key, source)
-            label = lines[position - 1].split('|')[1].strip()
-            if not label:
-                raise ValueError(f'{key}: missing app display name')
-            records[key] = dict(records[key], label=label)
+        label = lines[promote.catalogue_position(lines, key, source) - 1].split('|')[1].strip()
+        if not label:
+            raise ValueError(f'{key}: missing display name')
+        records[key] = dict(records[key], label=label)
     _, rows, index, _ = part_new.draft_rows(guide)
     for path in sorted((ROOT / 'icons/drafts').glob('*.svg')):
         key = path.stem

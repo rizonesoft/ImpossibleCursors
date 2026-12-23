@@ -139,6 +139,9 @@ def fixtures(root):
             Image.new('RGBA', (size, size), 'blue').save(png)
     (root / 'pack').mkdir(exist_ok=True)
     (root / 'pack/manifest.json').write_text(json.dumps({'assets': assets, 'themes': []}))
+    guide = root / 'docs/icons.md'
+    rows = ''.join(f'| {key.title()} | `{key}.svg` | Test |\n' for key in records)
+    guide.write_text(guide.read_text().split('\n## The set\n')[0] + f'\n## The set\n\n| Icon | File | Used for |\n| --- | --- | --- |\n{rows}')
     shutil.copy2(REPO / 'defaults.json', root / 'defaults.json')
     mark = 'identity/png/os_logo_32.png'
     (root / mark).parent.mkdir(parents=True, exist_ok=True)

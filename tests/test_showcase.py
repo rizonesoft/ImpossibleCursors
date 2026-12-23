@@ -148,6 +148,11 @@ def test_a_run_that_stops_between_the_pages_puts_the_first_back(tmp_path, monkey
     assert {path.name: path.read_text() for path in (tmp_path / 'site').iterdir()} == dict.fromkeys(there, 'old')
 
 
+def test_an_icon_has_the_name_of_the_catalogue():
+    titles = {a['name']: a['title'] for a in FOUND if a['kind'] == 'icon'}
+    assert [titles[name] for name in ('folder_closed', 'folder_desktop', 'obbrowse', 'exe_default', 'app_diskmap')] == ['Folder', 'Desktop', 'ObBrowse', 'Application', 'Disk Map']
+
+
 def test_a_failed_run_changes_neither_page(tmp_path, monkeypatch):
     (tmp_path / 'site').mkdir()
     for name in showcase.PAGES:
@@ -373,7 +378,7 @@ def test_the_list_by_touch(visit):
     card = page.locator('li[data-kind]:visible')
     assert card.count() == 1
     with page.expect_download() as taken:
-        card.get_by_role('link', name='SVG of Folder music').tap()
+        card.get_by_role('link', name='SVG of Music', exact=True).tap()
     assert sha256(Path(taken.value.path()).read_bytes()).hexdigest() == next(a['sha256'] for a in MANIFEST if a['name'] == 'folder_music')
     page.get_by_role('button', name='Reset').tap()
     page.wait_for_function(f'document.querySelectorAll("li[data-kind]:not([hidden])").length === {len(MANIFEST)}')
