@@ -9,9 +9,11 @@ Every asset of pack/manifest.json has one card with one address. Nothing about a
 pack/ hold the bytes that the manifest names, checked while they are copied; smaller previews are made beside them.
 """
 import argparse
+import ctypes
 from hashlib import sha256
 from html import escape
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -220,6 +222,25 @@ def copy(folder, found):
                 small(preview(asset)[0], image, quality=88)
 
 
+def publish(site, made):
+    """Give the folder of the pages its new pages in one step. A whole new folder is written beside it, then both change
+    their names at once, so whatever stops a run, the visible pages are all old or all new and each is whole."""
+    if all((site / name).is_file() and (site / name).read_bytes() == data for name, data in made.items()):
+        return
+    drafts = site.parent / "build"
+    drafts.mkdir(exist_ok=True)
+    site.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="site.", dir=drafts) as draft:
+        whole = Path(draft) / "site"
+        shutil.copytree(site, whole)
+        for name, data in made.items():
+            (whole / name).write_bytes(data)
+        libc = ctypes.CDLL(None, use_errno=True)
+        here, exchange = -100, 2  # AT_FDCWD and RENAME_EXCHANGE of renameat2(2)
+        if libc.renameat2(here, os.fsencode(whole), here, os.fsencode(site), exchange):
+            raise OSError(ctypes.get_errno(), f"{site} did not get its new pages: {os.strerror(ctypes.get_errno())}")
+
+
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true")
@@ -246,21 +267,7 @@ def main(arguments=None):
                 (whole / name).write_text(text, encoding="utf-8")
             whole.rename(options.out)  # the folder gets its name when it is whole
         return
-    drafts, old = {name: site / f".{name}.tmp" for name in made}, {}
-    try:
-        for name, draft in drafts.items():
-            draft.write_text(made[name], encoding="utf-8")
-        for name, draft in drafts.items():  # both are written whole before the first page changes
-            before = (site / name).read_bytes() if (site / name).exists() else None
-            draft.replace(site / name)
-            old[name] = before
-    except BaseException:
-        for name, before in old.items():
-            (site / name).write_bytes(before) if before is not None else (site / name).unlink()
-        raise
-    finally:
-        for draft in drafts.values():
-            draft.unlink(missing_ok=True)
+    publish(site, {name: text.encode() for name, text in made.items()})
 
 
 if __name__ == "__main__":

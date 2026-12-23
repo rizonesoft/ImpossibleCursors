@@ -66,6 +66,8 @@ def test_each_project_of_the_family_must_be_listed(tmp_path, name):
 def test_every_byte_outside_the_marks_stays(tmp_path, monkeypatch):
     old = README.replace('[Sudoku]', '[Old]').replace('\n', '\r\n').encode()
     (tmp_path / 'README.md').write_bytes(old)
+    for folder in ('design', 'icons', 'wallpapers', 'identity'):
+        (tmp_path / folder).symlink_to(ROOT / folder)
     monkeypatch.setattr(repository, 'ROOT', tmp_path)
     repository.main([])
     assert (tmp_path / 'README.md').read_bytes() == README.replace('\n', '\r\n').encode()

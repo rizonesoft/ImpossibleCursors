@@ -348,8 +348,9 @@ def verify(spec, validated, *, raster_cache=None):
 def main():
     with render.render_lock(), contract.pinned(ROOT) as (spec, _):
         promote.check_table(ROOT)
-        for path, data in outputs(spec, write_scores=True).items():
-            engine.publish(path, reconcile.read(ROOT, path), data)
+        made = outputs(spec, write_scores=True)
+        import showcase  # it reads the inventory of this module
+        showcase.publish(ROOT / 'site', {Path(path).name: data for path, data in made.items()})
         print('Generated the three pages of site/')
 
 

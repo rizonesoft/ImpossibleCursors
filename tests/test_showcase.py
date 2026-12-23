@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import threading
 from urllib.parse import quote
@@ -120,32 +121,56 @@ def test_a_stopped_copy_leaves_no_website(tmp_path, monkeypatch):
         showcase.main(['--out', str(tmp_path / 'out')])
 
 
-def test_a_page_that_cannot_be_written_stays_the_old_one(tmp_path, monkeypatch):
+@pytest.fixture
+def old_site(tmp_path, monkeypatch):
+    """A website with old pages, and a tool that makes new ones."""
     (tmp_path / 'site').mkdir()
-    (tmp_path / 'site/index.html').write_text('old')
-    monkeypatch.setattr(showcase, 'assets', lambda: FOUND)
-    monkeypatch.setattr(showcase, 'pages', lambda _: {'index.html': 'new'})
-    monkeypatch.setattr(showcase, 'ROOT', tmp_path)
-    monkeypatch.setattr(Path, 'replace', lambda *_: (_ for _ in ()).throw(PermissionError()))
-    with pytest.raises(PermissionError):
-        showcase.main([])
-    assert (tmp_path / 'site/index.html').read_text() == 'old'
-
-
-@pytest.mark.parametrize('there', [showcase.PAGES, showcase.PAGES[1:]])
-@pytest.mark.parametrize('stop', [OSError, KeyboardInterrupt])
-def test_a_run_that_stops_between_the_pages_puts_the_first_back(tmp_path, monkeypatch, there, stop):
-    (tmp_path / 'site').mkdir()
-    for name in there:
+    for name in (*showcase.PAGES, 'icons.html'):
         (tmp_path / 'site' / name).write_text('old')
-    replace = Path.replace
     monkeypatch.setattr(showcase, 'assets', lambda: FOUND)
     monkeypatch.setattr(showcase, 'pages', lambda _: dict.fromkeys(showcase.PAGES, 'new'))
     monkeypatch.setattr(showcase, 'ROOT', tmp_path)
-    monkeypatch.setattr(Path, 'replace', lambda path, to: (_ for _ in ()).throw(stop()) if to.name == showcase.PAGES[1] else replace(path, to))
+    return lambda: {path.name: path.read_text() for path in (tmp_path / 'site').iterdir()}
+
+
+def test_the_pages_become_new_together(old_site, tmp_path):
+    showcase.main([])
+    assert old_site() == dict.fromkeys(showcase.PAGES, 'new') | {'icons.html': 'old'} and not list((tmp_path / 'build').iterdir())
+
+
+@pytest.mark.parametrize('where', ['Path.write_bytes', 'shutil.copytree', 'ctypes.CDLL'])
+@pytest.mark.parametrize('stop', [OSError, KeyboardInterrupt])
+def test_a_run_that_stops_leaves_every_page_old(old_site, tmp_path, monkeypatch, where, stop):
+    monkeypatch.setattr(f'showcase.{where}', lambda *_, **__: (_ for _ in ()).throw(stop()))
     with pytest.raises(stop):
         showcase.main([])
-    assert {path.name: path.read_text() for path in (tmp_path / 'site').iterdir()} == dict.fromkeys(there, 'old')
+    assert old_site() == dict.fromkeys((*showcase.PAGES, 'icons.html'), 'old') and not list((tmp_path / 'build').iterdir())
+
+
+def test_a_killed_run_never_shows_two_versions(old_site, tmp_path):
+    """The process ends without any clean-up right before and right after the one step that shows the pages."""
+    code = f"""import os, sys
+from pathlib import Path
+sys.path.insert(0, {str(ROOT / 'tools')!r})
+import showcase
+showcase.ROOT = Path({str(tmp_path)!r})
+real = showcase.ctypes.CDLL(None, use_errno=True)
+class Libc:
+    def renameat2(self, *arguments):
+        if sys.argv[1] == 'after': real.renameat2(*arguments)
+        os._exit(9)
+showcase.ctypes.CDLL = lambda *_, **__: Libc()
+showcase.publish(showcase.ROOT / 'site', dict.fromkeys(showcase.PAGES, b'new'))"""
+    for when, text in (('before', 'old'), ('after', 'new')):
+        assert subprocess.run([sys.executable, '-c', code, when]).returncode == 9
+        assert {old_site()[name] for name in showcase.PAGES} == {text}
+
+
+def test_a_refused_exchange_is_told(old_site, monkeypatch, tmp_path):
+    monkeypatch.setattr(showcase.shutil, 'copytree', lambda *_: Path(_[1]).mkdir())
+    monkeypatch.setattr(showcase.os, 'fsencode', lambda _: b'/nowhere')
+    with pytest.raises(OSError, match='did not get its new pages'):
+        showcase.main([])
 
 
 def test_an_icon_has_the_name_of_the_catalogue():
@@ -329,9 +354,18 @@ def test_each_control_has_a_name(visit, path):
 def test_the_list_works_without_javascript(visit, path):
     page = visit(path, java_script_enabled=False)
     assert page.locator('li[data-kind]').count() == len(MANIFEST) and not page.locator('#filters').is_visible()
-    seen = page.locator('li[data-kind], li[data-kind] .take a').evaluate_all('''all => all.filter(e => {
-        const box = e.closest("li").getBoundingClientRect(); return box.height > 100 && box.width > 100 && e.checkVisibility({visibilityProperty: true, opacityProperty: true})}).length''')
-    assert seen == 3 * len(MANIFEST)
+    # Each card has its size and both of its links theirs, inside the card.
+    page.evaluate('''() => document.querySelectorAll("li[data-kind], section").forEach(e => e.style.contentVisibility = "visible")''')  # a card far below is laid out as well
+    lost = page.locator('li[data-kind]').evaluate_all('''cards => cards.filter(card => {
+        const all = card.getBoundingClientRect(), links = [...card.querySelectorAll(".take a")];
+        const good = links.filter(link => {
+            const box = link.getBoundingClientRect();
+            return box.width >= 15 && box.height >= 15 && box.left >= all.left && box.right <= all.right && box.top >= all.top && box.bottom <= all.bottom &&
+                link.checkVisibility({visibilityProperty: true, opacityProperty: true});
+        });
+        return all.width < 100 || all.height < 100 || links.length !== 2 || good.length !== 2;
+    }).map(card => card.id)''')
+    assert not lost
     if not path:
         assert page.locator('.wall').is_visible() and page.locator('#desk p').is_visible()
 
@@ -373,6 +407,16 @@ def test_the_list_by_keyboard(visit):
 
 def test_the_list_by_touch(visit):
     page = visit('assets.html', viewport=dict(width=390, height=844), has_touch=True, is_mobile=True)
+    # The menu that a phone opens for a select is its own, outside the page: the tap has to reach the field, and it gives the choice.
+    every = page.locator('li[data-kind]:visible').count()
+    for field, value in (('#kind', 'cursor'), ('#theme', 'mac')):
+        page.locator(field).tap()
+        assert page.evaluate('document.activeElement.id') == field[1:]
+        page.keyboard.press('Escape')
+        page.locator(field).select_option(value)
+        assert 0 < page.locator('li[data-kind]:visible').count() < every
+        every = page.locator('li[data-kind]:visible').count()
+    page.get_by_role('button', name='Reset').tap()
     page.locator('#q').tap()
     page.keyboard.type('folder music')
     card = page.locator('li[data-kind]:visible')
