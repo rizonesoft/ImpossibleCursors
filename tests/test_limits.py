@@ -162,6 +162,20 @@ def test_a_file_that_is_gone_weighs_nothing(tree):
     assert write(lambda file: file['shipped'].update(all=1))[0].startswith('limits: shipped.all: ')
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason='nothing is closed to root')
+def test_a_folder_that_cannot_be_read_is_an_error(tree):
+    root, _ = tree
+    folder = root / 'wallpapers/closed'
+    folder.mkdir()
+    (folder / 'large').write_bytes(b'x' * 90000)
+    folder.chmod(0)
+    try:
+        found = list(limits.problems(root))
+    finally:
+        folder.chmod(0o700)
+    assert len(found) == 1 and 'Permission denied' in found[0] and 'wallpapers/closed' in found[0]
+
+
 def test_an_exception_without_its_drawing_is_an_error(tree):
     root, _ = tree
     (root / 'icons/src/large.svg').unlink()

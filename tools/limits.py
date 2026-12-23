@@ -137,7 +137,12 @@ def drawing(path):
 
 
 def weight(place):
-    return sum(path.lstat().st_size for path in (place.rglob("*") if place.is_dir() else [place]) if not path.is_dir())
+    """The bytes of a file, or of every file below a folder. A folder that cannot be read is an error."""
+    def refuse(error):
+        raise error
+    if not place.is_dir():
+        return place.lstat().st_size
+    return sum(os.lstat(os.path.join(folder, name)).st_size for folder, _, names in os.walk(place, onerror=refuse) for name in names)
 
 
 def problems(root):
