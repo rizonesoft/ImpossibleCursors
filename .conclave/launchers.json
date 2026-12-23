@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "title": "Impossible Cursors",
+  "icon": "identity/icon.ico",
+  "agents": [
+    "claude"
+  ],
+  "skip_permissions": false,
+  "links": []
+}

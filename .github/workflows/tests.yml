@@ -1,0 +1,81 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:   # drift.yml, for the commit it repaired
+    inputs:
+      commit:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.commit }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python3 -m pip install --quiet -r requirements.txt
+      - name: The project's own tests
+        run: python3 -m unittest tests.test_site tools.common.test_common
+      - name: The plan
+        run: |
+          python3 scripts/todo-graph.py validate
+          python3 scripts/todo-graph.py plan --check
+
+  # The tests of the drawings and their tools. The image is the distribution whose librsvg drew the pointers, so
+  # tools/check.py compares them byte for byte.
+  pointers:
+    name: pointers ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the tools the tests run
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends \
+            ca-certificates curl fonts-dejavu-core gcc git imagemagick libc6-dev librsvg2-bin nodejs procps psmisc python3 python3-pip util-linux xz-utils
+          rsvg-convert --version | grep '^rsvg-convert version 2\.61\.3$'
+          python3 -m pip install --break-system-packages --quiet \
+            markdown==3.10.2 markdown-it-py==3.0.0 numpy==2.3.5 pillow==13.0.0 playwright==1.65.2 pytest==9.0.2 pyyaml==6.0.3
+          python3 -m playwright install-deps chromium
+      - name: Check out the commit with its whole history
+        env:
+          COMMIT: ${{ inputs.commit || github.sha }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY" .
+          git fetch --quiet origin "$COMMIT"
+          git checkout --quiet -B main "$COMMIT"
+          useradd --create-home tester
+          chown -R tester: .
+          runuser -u tester -- git config --global user.name tester
+          runuser -u tester -- git config --global user.email tester@example.invalid
+          runuser -u tester -- env HOME=/home/tester python3 -m playwright install chromium
+      - name: Run part ${{ matrix.part }}
+        run: |
+          python3 - > /tmp/files <<'PY'
+          import json, pathlib
+          times = json.loads(pathlib.Path("tests/test-times.json").read_text())
+          files = sorted(map(str, pathlib.Path("tests").glob("test_*.py")), key=lambda f: (-times.get(f, 60), f))
+          print("\n".join(files[${{ matrix.part }}::6]))
+          PY
+          xargs -a /tmp/files runuser -u tester -- env HOME=/home/tester LANG=C.UTF-8 python3 -m pytest -q -p no:cacheprovider

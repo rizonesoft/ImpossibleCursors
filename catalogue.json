@@ -1,0 +1,36 @@
+{
+ "schema_version": 1,
+ "sets": {
+  "windows-11": {"title": "Windows 11", "line": "White with a thin dark edge and a blue ring that turns.", "licence": "MIT"},
+  "mac": {"title": "Mac", "line": "Black with a white edge, white hands and a wheel of six colours.", "licence": "MIT"},
+  "linux": {"title": "Linux", "line": "Adwaita, the pointers of the GNOME desktop.", "licence": "CC BY-SA 3.0 or LGPL 3.0, GNOME Project"}
+ },
+ "groups": [["point", "Point and choose"], ["drag", "Drag and drop"], ["wait", "Wait and refuse"], ["text", "Text and tables"], ["size", "Move and resize"], ["look", "Look closer"]],
+ "cursors": {
+  "arrow": {"title": "Arrow", "css": "default", "group": "point", "says": "Choose something here."},
+  "hand": {"title": "Hand", "css": "pointer", "group": "point", "says": "This opens something."},
+  "help": {"title": "Help", "css": "help", "group": "point", "says": "A click explains this."},
+  "context-menu": {"title": "Menu", "css": "context-menu", "group": "point", "says": "A menu opens here."},
+  "grab": {"title": "Open hand", "css": "grab", "group": "drag", "says": "You can take this and move it."},
+  "grabbing": {"title": "Closed hand", "css": "grabbing", "group": "drag", "says": "You hold it now."},
+  "copy": {"title": "Copy", "css": "copy", "group": "drag", "says": "Let go, and a copy lands here."},
+  "alias": {"title": "Shortcut", "css": "alias", "group": "drag", "says": "Let go, and a shortcut lands here."},
+  "no-drop": {"title": "Not here", "css": "no-drop", "group": "drag", "says": "It cannot land here."},
+  "progress": {"title": "Working", "css": "progress", "group": "wait", "says": "The computer works, and you can go on."},
+  "wait": {"title": "Busy", "css": "wait", "group": "wait", "says": "Please wait."},
+  "not-allowed": {"title": "Not allowed", "css": "not-allowed", "group": "wait", "says": "This does not work now."},
+  "text": {"title": "Text", "css": "text", "group": "text", "says": "Click to write or select."},
+  "vertical-text": {"title": "Vertical text", "css": "vertical-text", "group": "text", "says": "Select lines that run down."},
+  "cell": {"title": "Cell", "css": "cell", "group": "text", "says": "Select cells of a table."},
+  "col-resize": {"title": "Column width", "css": "col-resize", "group": "text", "says": "Drag the line between two columns."},
+  "row-resize": {"title": "Row height", "css": "row-resize", "group": "text", "says": "Drag the line between two rows."},
+  "move": {"title": "Move", "css": "move", "group": "size", "says": "Drag it to another place."},
+  "ns-resize": {"title": "Height", "css": "ns-resize", "group": "size", "says": "Drag up or down."},
+  "ew-resize": {"title": "Width", "css": "ew-resize", "group": "size", "says": "Drag left or right."},
+  "nwse-resize": {"title": "Corner, falling", "css": "nwse-resize", "group": "size", "says": "Drag the top left or bottom right corner."},
+  "nesw-resize": {"title": "Corner, rising", "css": "nesw-resize", "group": "size", "says": "Drag the top right or bottom left corner."},
+  "crosshair": {"title": "Crosshair", "css": "crosshair", "group": "look", "says": "Mark an exact point."},
+  "zoom-in": {"title": "Larger", "css": "zoom-in", "group": "look", "says": "A click shows it larger."},
+  "zoom-out": {"title": "Smaller", "css": "zoom-out", "group": "look", "says": "A click shows it smaller."}
+ }
+}

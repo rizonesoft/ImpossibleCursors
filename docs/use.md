@@ -1,0 +1,48 @@
+# Install and use the pointers
+
+Choose a set on [the website](https://cursors.impossibleos.co/) and try it before you take it. Every set can be removed again.
+
+## How do I install a set in Windows?
+
+1. Download "For Windows" and extract the whole folder.
+2. Right-click `install.inf` and choose "Install". Windows 11 shows it under "Show more options".
+3. Open "Mouse Properties" (press Start and type `main.cpl`), go to "Pointers" and choose the scheme, for example "Impossible windows-11".
+4. Press "Apply".
+
+To go back, choose "Windows Default" in the same place.
+
+## How do I install a set in Linux?
+
+```
+mkdir -p ~/.local/share/icons
+tar xzf windows-11-linux.tar.gz -C ~/.local/share/icons
+gsettings set org.gnome.desktop.interface cursor-theme Impossible-Windows-11
+```
+
+The last line is for GNOME. In KDE Plasma open "System Settings", "Cursors" and choose the set. Some programs notice it only after you sign in again.
+
+## Can I install them on a Mac?
+
+No. macOS shows its own pointers everywhere and lets you change only their size and colours. The pointers of a program or a website are their own choice, so there you can use them.
+
+## How do I use one on a website?
+
+Every pointer has a page with the line to copy. The two numbers are the point that clicks:
+
+```css
+.map { cursor: url(crosshair.png) 16 16, crosshair; }
+```
+
+The word at the end is what the browser shows when it cannot load the picture. Browsers refuse a picture larger than 128 pixels, and some show one larger than 32 only inside the page.
+
+For a sharp pointer on every screen give two pictures:
+
+```css
+.map { cursor: image-set(url(crosshair-32.png) 1x, url(crosshair-64.png) 2x) 16 16, crosshair; }
+```
+
+## How do I use one in a program?
+
+Windows programs load the CUR or ANI file. Each holds 24, 32, 48, 64 and 96 pixels, so Windows takes the right one at every scale. The archive "Pictures" holds PNG files and `hotspots.json` with the point that clicks for every size.
+
+Do not work the point out by scaling: it is chosen for each size.

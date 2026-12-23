@@ -1,0 +1,92 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="identity/banner-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="identity/banner-light.png">
+  <img alt="Impossible Cursors: pointers for Windows, Mac and Linux. Below it a row of the pointers." src="identity/banner-light.png" width="100%">
+</picture>
+
+# Impossible Cursors
+
+**The mouse pointers of Impossible OS.**<br>Three complete sets for Windows, Mac and Linux, sharp at every size.
+
+<!-- made:badges -->
+[![Tests](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml)
+[![Site](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml)
+[![Drift](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml)
+[![Sets: 3](https://img.shields.io/badge/Sets-3-0078D4)](https://cursors.impossibleos.co/)
+[![Pointers: 25 in each set](https://img.shields.io/badge/Pointers-25%20in%20each%20set-0078D4)](https://cursors.impossibleos.co/)
+[![Sizes: 24 to 96 px](https://img.shields.io/badge/Sizes-24%20to%2096%20px-0078D4)](https://cursors.impossibleos.co/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+<!-- /made:badges -->
+
+<!-- made:family -->
+[Impossible OS](https://impossibleos.co/) · [Impossible SDK](https://sdk.impossibleos.co/) · [Impossible Brand](https://brand.impossibleos.co/) · [Impossible Fonts](https://fonts.impossibleos.co/) · [Impossible Iodine](https://iodine.impossibleos.co/) · [Impossible Icons](https://icons.impossibleos.co/) · [Impossible Wallpapers](https://wallpapers.impossibleos.co/) · [Impossible Sounds](https://sounds.impossibleos.co/)
+<!-- /made:family -->
+
+</div>
+
+## Where can I try them?
+
+**[cursors.impossibleos.co](https://cursors.impossibleos.co/)** puts the set you choose on your own pointer. Drag a letter to a folder, pull a window by its edges, select words, and feel whether the pointer is right before you take it.
+
+<a href="https://cursors.impossibleos.co/"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/site-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/site-light.png">
+  <img alt="The website: a choice of three sets and five sizes above a small desktop with folders and a window." src="docs/images/site-light.png" width="100%">
+</picture></a>
+
+## Which sets are there?
+
+<!-- made:counts -->
+**3 sets, 25 pointers in each.** Every pointer comes in 24, 32, 48, 64 and 96 pixels, and answers to 59 names that programs ask for.
+<!-- /made:counts -->
+
+<!-- made:sets -->
+| Set | Looks like | Licence |
+| --- | --- | --- |
+| **[Windows 11](https://cursors.impossibleos.co/?set=windows-11)** | White with a thin dark edge and a blue ring that turns. | MIT |
+| **[Mac](https://cursors.impossibleos.co/?set=mac)** | Black with a white edge, white hands and a wheel of six colours. | MIT |
+| **[Linux](https://cursors.impossibleos.co/?set=linux)** | Adwaita, the pointers of the GNOME desktop. | CC BY-SA 3.0 or LGPL 3.0, GNOME Project |
+<!-- /made:sets -->
+
+<!-- made:cursors -->
+| For | Pointers |
+| --- | --- |
+| **Point and choose** | [Arrow](https://cursors.impossibleos.co/cursors/arrow/), [Hand](https://cursors.impossibleos.co/cursors/hand/), [Help](https://cursors.impossibleos.co/cursors/help/), [Menu](https://cursors.impossibleos.co/cursors/context-menu/) |
+| **Drag and drop** | [Open hand](https://cursors.impossibleos.co/cursors/grab/), [Closed hand](https://cursors.impossibleos.co/cursors/grabbing/), [Copy](https://cursors.impossibleos.co/cursors/copy/), [Shortcut](https://cursors.impossibleos.co/cursors/alias/), [Not here](https://cursors.impossibleos.co/cursors/no-drop/) |
+| **Wait and refuse** | [Working](https://cursors.impossibleos.co/cursors/progress/), [Busy](https://cursors.impossibleos.co/cursors/wait/), [Not allowed](https://cursors.impossibleos.co/cursors/not-allowed/) |
+| **Text and tables** | [Text](https://cursors.impossibleos.co/cursors/text/), [Vertical text](https://cursors.impossibleos.co/cursors/vertical-text/), [Cell](https://cursors.impossibleos.co/cursors/cell/), [Column width](https://cursors.impossibleos.co/cursors/col-resize/), [Row height](https://cursors.impossibleos.co/cursors/row-resize/) |
+| **Move and resize** | [Move](https://cursors.impossibleos.co/cursors/move/), [Height](https://cursors.impossibleos.co/cursors/ns-resize/), [Width](https://cursors.impossibleos.co/cursors/ew-resize/), [Corner, falling](https://cursors.impossibleos.co/cursors/nwse-resize/), [Corner, rising](https://cursors.impossibleos.co/cursors/nesw-resize/) |
+| **Look closer** | [Crosshair](https://cursors.impossibleos.co/cursors/crosshair/), [Larger](https://cursors.impossibleos.co/cursors/zoom-in/), [Smaller](https://cursors.impossibleos.co/cursors/zoom-out/) |
+<!-- /made:cursors -->
+
+## How do I install one?
+
+1. Download a set for Windows or Linux on [the website](https://cursors.impossibleos.co/#take).
+2. Follow [the steps for your system](docs/use.md). Windows needs a right-click and "Install", Linux one command.
+3. For a website or a program take one pointer from its own page, with the line of code to copy.
+
+## What makes them different?
+
+- **The point that clicks is exact.** It is set for every size and read back from every file. One pixel beside it is a fault.
+- **Seen on every ground.** Each picture is checked on white, black and two greys, at every size.
+- **Drawn, not enlarged.** 96 pixels are as sharp as 24, for screens at 300 percent.
+- **Installed before you do.** GitHub installs each set on a clean Windows machine and checks every file.
+
+## What is in this repository?
+
+| Path | What it holds |
+| --- | --- |
+| [`cursors/windows-11/`](cursors/windows-11/), [`cursors/mac/`](cursors/mac/) | Our own sets: the drawings, the Linux files and the Windows files |
+| [`cursors/linux/`](cursors/linux/), the files in [`cursors/`](cursors/) | Adwaita of the GNOME Project, for Windows and for Linux |
+| [`cursors/names.json`](cursors/names.json) | Which drawing serves which name |
+| [`catalogue.json`](catalogue.json) | Titles, groups and what each pointer says |
+| [`tools/`](tools/) | The renderer, the checks and the website |
+| [`identity/`](identity/) | Icon and banners, from [Impossible Brand](https://github.com/rizonesoft/ImpossibleBrand) |
+
+What each project of the family takes from another, and whether it is up to date, stands on [the page of the family](https://sdk.impossibleos.co/docs/family.html).
+
+## Licence
+
+The Windows 11 set, the Mac set and the code are under [MIT](LICENSE). The Linux set is the work of the GNOME Project under [CC BY-SA 3.0 or LGPL 3.0](cursors/COPYING). What else came from elsewhere stands in [CREDITS.md](CREDITS.md).

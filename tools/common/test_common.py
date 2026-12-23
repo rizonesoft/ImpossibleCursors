@@ -1,0 +1,113 @@
+"""The site kit itself, the same tests in each of its four repositories. tests/test_site.py runs them."""
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from common import drift, readme, shell
+
+
+class Pages(unittest.TestCase):
+    """A repository gives build = the build() of its tools/website.py."""
+    build = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.site = shell.Site(commit="0" * 40)
+        type(cls).__dict__.get("build")
+        cls.__dict__["build"].__func__(cls.site)
+        cls.files = dict(cls.site.finish())
+
+    def test_a_second_build_is_the_same(self):
+        again = shell.Site(commit="0" * 40)
+        type(self).__dict__["build"].__func__(again)
+        self.assertEqual(again.finish(), self.files)
+
+    def test_the_list_names_every_file(self):
+        self.assertEqual(set(json.loads(self.files[shell.MARK])["files"]) | {shell.MARK}, set(self.files))
+
+    def test_every_page_has_a_title_a_description_and_one_heading(self):
+        for path, content in self.files.items():
+            if path.endswith(".html"):
+                text = content.decode()
+                self.assertEqual(len(re.findall(r"<h1\b", text)), 1, path)
+                self.assertTrue(20 <= len(re.search(r'<meta name="description" content="([^"]*)"', text)[1]) <= 200, path)
+
+    def test_nothing_comes_from_another_host(self):
+        for path, content in self.files.items():
+            if path.endswith((".html", ".css")):
+                self.assertNotRegex(content.decode(), r'(?:src="|url\(["\']?|rel="stylesheet" href=")https?:', path)
+
+    def test_a_dead_link_stops_the_build(self):
+        site = shell.Site(commit="0" * 40)
+        site.page("x/", "x", "x", '<a href="/nowhere/">x</a>')
+        with self.assertRaisesRegex(shell.Refused, "x/index.html: /nowhere/"):
+            site.links()
+
+    def test_a_folder_of_somebody_else_is_never_replaced(self):
+        with tempfile.TemporaryDirectory() as place:
+            (Path(place) / "mine.txt").write_text("mine")
+            with self.assertRaises(shell.Refused):
+                shell.write({"a": b"a"}, Path(place))
+            self.assertEqual((Path(place) / "mine.txt").read_text(), "mine")
+
+    def test_the_readme_is_renewed(self):
+        self.assertEqual(subprocess.run([sys.executable, "tools/readme.py"], cwd=shell.ROOT).returncode, 0)
+        old = "<!-- made:x -->\nold\n<!-- /made:x -->\n"
+        self.assertEqual(readme.renew(old, {"x": "new"}), old.replace("old", "new"))
+
+
+class Drift(unittest.TestCase):
+    def setUp(self):
+        self.place = tempfile.TemporaryDirectory()
+        self.addCleanup(self.place.cleanup)
+        self.root = Path(self.place.name)
+        there = {"art/a.svg": b"new", "art/b.svg": b"b"}
+        for p in (mock.patch.object(drift, "ROOT", self.root), mock.patch.object(drift, "tree", lambda o: ("c" * 40, {k: drift.blob(v) for k, v in there.items()})),
+                  mock.patch.object(drift, "get", lambda url, **_: there.get(url.split("c" * 40 + "/")[-1]))):
+            p.start()
+            self.addCleanup(p.stop)
+        (self.root / "mine").mkdir()
+        (self.root / "mine/a.svg").write_bytes(b"old")
+        (self.root / "mine/gone.svg").write_bytes(b"gone")
+        self.row = {"name": "art", "kind": "copy", "owner": "x/y", "folders": {"mine": "art"}}
+
+    def test_an_old_a_missing_and_a_dropped_file_are_found_and_repaired(self):
+        faults, done = drift.copy(self.row, False)
+        self.assertEqual((len(faults), done, (self.root / "mine/a.svg").read_bytes()), (3, [], b"old"))
+        faults, done = drift.copy(self.row, True)
+        self.assertEqual((len(faults), len(done)), (3, 3))
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, {"a.svg": b"new", "b.svg": b"b"})
+        self.assertEqual(drift.copy(self.row, False), ([], []))
+
+    def test_a_source_that_is_gone_deletes_nothing(self):
+        row = self.row | {"folders": {"mine": "nowhere"}}
+        self.assertEqual(drift.copy(row, True), (["its source is gone"], []))
+        self.assertTrue((self.root / "mine/a.svg").exists())
+
+    def test_a_value_of_the_owner_is_kept(self):
+        row = {"owner": "x/y", "source": "p.json", "here": "p.json", "under": "roles"}
+        (self.root / "p.json").write_text('{"roles": {"blue": "#00f", "red": "#f00"}}')
+        for theirs, faults in ((b'{"roles": {"blue": "#00f", "red": "#f00", "new": "#fff"}}', []),
+                               (b'{"roles": {"blue": "#00e"}}', ["blue: #00f here, and the owner has #00e", "red: #f00 here, and the owner has it no more"]),
+                               (None, ["its source is gone"])):
+            with mock.patch.object(drift, "get", lambda url, **_: theirs):
+                self.assertEqual(drift.values(row), faults)
+
+    def test_the_live_site_is_compared_file_by_file(self):
+        built = self.root / "built"
+        listed = {"index.html": b"page", "a.js": b"script"}
+        for name, content in listed.items():
+            (built / name).parent.mkdir(exist_ok=True)
+            (built / name).write_bytes(content)
+        (built / shell.MARK).write_text(json.dumps({"files": {k: shell.digest(v) for k, v in listed.items()}}))
+        served = {"": b"page", "a.js": b"an older script", shell.MARK: (built / shell.MARK).read_bytes()}
+        home = shell.facts()["about"]["homepage"]
+        with mock.patch.object(drift, "facts", shell.facts), mock.patch.object(drift, "get", lambda url, **_: served.get(url.partition("?")[0].removeprefix(home + "/"))):
+            self.assertEqual(drift.live({}, built), ["1 of 3 files are not the built ones: a.js"])
+            served["a.js"] = b"script"
+            self.assertEqual(drift.live({}, built), [])

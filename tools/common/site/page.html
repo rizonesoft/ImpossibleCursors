@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-commit="{{seven}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<meta name="theme-color" content="#f5f8fd" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#0a0f1c" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="/icon.ico" sizes="32x32">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-256.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{name}}">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:image" content="{{home}}/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="{{name}}: {{line}}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css?v={{batch}}">
+<script>try{const t=localStorage.getItem("im-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch{}</script>
+{{head}}<script src="/frame.js?v={{batch}}" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="in"><a class="mark" href="/"><img src="/icon-small.svg" alt="" width="36" height="36">{{name}}</a>
+<button id="menu" class="ib" type="button" aria-label="Menu" aria-expanded="false" aria-controls="tools">{{icon_menu}}</button>
+<div class="tools" id="tools"><nav class="links" aria-label="Main">{{own}}<a href="{{repository}}">GitHub</a><i></i>{{family}}</nav>
+<button id="theme" class="ib" type="button" aria-label="Switch light and dark"><span class="by-day">{{icon_moon}}</span><span class="by-night">{{icon_sun}}</span></button></div></div></header>
+{{main}}
+<footer class="foot"><div class="wrap"><h2>The Impossible family</h2><ul>{{foot}}</ul>
+<p>{{name}} is free to use: {{licence}}. Made from <a href="{{repository}}/commit/{{commit}}">commit {{seven}}</a>. <a href="https://sdk.impossibleos.co/docs/family.html">What each project takes from another</a>.</p></div></footer>
+</body>
+</html>

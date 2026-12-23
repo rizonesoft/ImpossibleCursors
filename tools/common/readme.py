@@ -1,0 +1,50 @@
+"""The parts of README.md that are made from facts, between <!-- made:name --> and <!-- /made:name -->.
+
+    python3 tools/readme.py            say which part is out of date
+    python3 tools/readme.py --write    write them
+"""
+import argparse
+import re
+import sys
+
+from common.shell import ROOT, facts
+
+
+def badge(text, value, colour):
+    clean = lambda s: str(s).replace("-", "--").replace("_", "__").replace(" ", "%20").replace(",", "%2C")
+    return f"https://img.shields.io/badge/{clean(text)}-{clean(value)}-{colour}"
+
+
+def parts(own, root=ROOT):
+    """own: what this repository counts, {"badges": [[text, value, address]], "counts": "a sentence"} and any part of its own."""
+    f = facts(root)
+    repo = "https://github.com/" + f["repository"]
+    flows = [("Tests", "tests"), ("Site", "pages"), ("Drift", "drift")]
+    badges = [f"[![{t}]({repo}/actions/workflows/{w}.yml/badge.svg?branch=main)]({repo}/actions/workflows/{w}.yml)" for t, w in flows]
+    badges += [f"[![{t}: {v}]({badge(t, v, '0078D4')})]({a})" for t, v, a in own["badges"]]
+    badges.append(f"[![License: {f['licence']}]({badge('License', f['licence'], 'blue')})](LICENSE)")
+    family = [m for m in f["links"] if m["kind"] == "family" and m["name"] != f["name"]]
+    return {"badges": "\n".join(badges), "family": " · ".join(f"[{m['name']}]({m['site']})" for m in family)} | {k: v for k, v in own.items() if k != "badges"}
+
+
+def renew(text, made):
+    for name, content in made.items():
+        found = re.search(rf"(<!-- made:{name} -->\n)(?:.*?\n)?(<!-- /made:{name} -->)", text, re.S)
+        if not found:
+            raise SystemExit(f"README.md has no place for {name}")
+        text = text[:found.end(1)] + content + "\n" + text[found.start(2):]
+    return text
+
+
+def main(own):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--write", action="store_true")
+    write, path = parser.parse_args().write, ROOT / "README.md"
+    old = path.read_text()
+    new = renew(old, parts(own))
+    if new != old and write:
+        path.write_text(new)
+    elif new != old:
+        print("README.md is out of date: python3 tools/readme.py --write", file=sys.stderr)
+        return 1
+    return 0

@@ -1,0 +1,35 @@
+{
+  "title": "Impossible Cursors implementation plan",
+  "acceptance": "Every pointer is tried and taken on cursors.impossibleos.co",
+  "phases": {
+    "0": "First version proven",
+    "1": "Releases, sizes and family",
+    "2": "Own Linux set, colours and installers",
+    "3": "Made by the visitor and for programs",
+    "99": "Manual, operator only"
+  },
+  "needs": [
+    "windows-host",
+    "arm64-host",
+    "display-session",
+    "office",
+    "libreoffice",
+    "store-account",
+    "attended",
+    "owner-decision",
+    "third-party",
+    "operator"
+  ],
+  "probes": {
+    "windows-host": [
+      "python3",
+      "tools/windows_host.py",
+      "windows"
+    ],
+    "display-session": [
+      "python3",
+      "tools/windows_host.py",
+      "desktop"
+    ]
+  }
+}

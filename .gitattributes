@@ -8,3 +8,5 @@ scripts/** linguist-vendored
 .agents/** linguist-vendored
 .claude/** linguist-vendored
 .codex/** linguist-vendored
+*.woff2 binary
+*.jpg binary

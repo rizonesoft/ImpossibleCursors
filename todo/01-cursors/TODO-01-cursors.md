@@ -1,0 +1,270 @@
+---
+schema_version: 1
+id: cursors
+domain: 01-cursors
+status: active
+title: "TODO-01 -- Impossible Cursors"
+---
+
+# TODO-01 -- Impossible Cursors
+
+> **Goal:** The pointer of Impossible OS is easy to find, exact to the pixel and sharp on every screen, and anyone may have it on Windows, Linux, a website or in a program.
+
+> **Current state:** Measured 2026-12-23. Three sets of 25 pointers under 59 names at 24, 32, 48, 64 and 96 pixels: Windows 11 and Mac drawn here (`cursors/windows-11/`, `cursors/mac/`), and Adwaita of the GNOME Project (`cursors/linux/` and the files in `cursors/`). Tools render them, write CUR, ANI and Xcursor files and read the points that click back; a workflow installs each set on a clean Windows machine. The website (`site/`, `tools/website.py`), the guides, the README, the drift check and its workflows are there. The history came with them from Impossible Brand, which still holds its copy until every importer has switched. Impossible OS takes the pointers from Impossible Brand today.
+
+## Inputs
+
+- Operator, 2026-12-23: a public repository for the cursors with the treatment of the other repositories, an interactive website, drift protection, and imports by Impossible OS and every program.
+- `design/SPEC.md`: the page and when a pointer is ready.
+- `docs/cursors.md`: the commands, limits and release rules.
+- `cursors/COPYING`: what the GNOME Project asks for the Linux set.
+
+## Outcome
+
+- A person finds the pointer at once and clicks where they look, at every scale of the screen.
+- Anyone tries the sets on `cursors.impossibleos.co` and installs one in one step, or goes back in one step.
+- What Impossible OS, the programs and the websites show is the file that is here.
+
+**Adjacency:** all=not-applicable (pictures, installers and a website; nobody keeps records in it)
+
+**Adjacency rationale:** No user data is kept here. The choice of a pointer is a setting of the system it is installed on; for Impossible OS it is planned there.
+
+## Implementation Order
+
+| Order | Section | Deliverable | Depends On | Status |
+| ----- | ------- | ----------- | ---------- | ------ |
+| 1 | §1 | Outside review of the first version | -- | [ ] |
+| 2 | §2 | Releases with a version and checksums | §1 | [ ] |
+| 3 | §3 | Rows of the family list and proof of every importer | §1 | [ ] |
+| 4 | §4 | Rest of the sizes of Windows | §1 | [ ] |
+| 5 | §5 | Linux set drawn here | §1 | [ ] |
+| 6 | §6 | Pointers for people who lose sight of them | §4 | [ ] |
+| 7 | §7 | Installer that asks once and can be undone | §2 | [ ] |
+| 8 | §8 | Pointer of your own colour, made on the page | §6 | [ ] |
+| 9 | §9 | Pointers for a pen, a touch pad and drawing | §5 | [ ] |
+| 10 | §10 | Picture for shared links on GitHub | -- | [ ] |
+
+## 1. Outside review of the first version
+
+The first version (2026-12-23) was built in one go: the website, the guides, the drift check, the workflows and the copy of the site kit in `tools/common/`. This section has it read by the pinned reviewer and repairs what it finds, before anything is built on it.
+
+**Phase:** 0
+**Needs:** none
+**Surface:** no
+**Threat model:** Linux (WSL and GitHub's runner), Python 3.13 or newer. One run writes at a time; a run killed at any point leaves the old files whole. Files of other repositories and answers of GitHub are input from outside and are checked before use. People who may push here are trusted, but slip.
+
+**Build order:**
+
+1. Review `tools/`, `site/`, `tests/` and `.github/workflows/` with `scripts/review-dispatch.py`. Done when: the findings stand in `docs/reviews/`.
+2. Repair each true finding at its source. Done when: every blocking finding has a test that failed first.
+
+- [ ] Give the reviewer the whole of `tools/website.py`, `tools/readme.py` and `tools/drift.py` with this repository's promises from `README.md`. Done when: each finding is recorded as true or false with its evidence. Cheaper substitute: a review of the last diff alone.
+- [ ] Do the same for `site/` in a browser at 390 and 1280 pixels, light and dark, with `tools/common/browser/check.mjs`. Done when: the pictures of all pages are looked at and each visible fault is a finding. Cheaper substitute: the check alone, without looking.
+- [ ] Break each promise of `family.json` on purpose in a scratch clone: a changed copy, a deleted one, an old README and an old page. Done when: `tools/drift.py` names each and repairs what it may. Cheaper substitute: reading the code.
+- [ ] Prove the workflows of `.github/workflows/` on GitHub: a red test holds the site back, and a planted drift is repaired by `drift.yml`. Done when: the runs are named in the record with their links. Cheaper substitute: a run on this computer.
+- [ ] Commit: `review: faults of the first version repaired`
+
+**Test checkpoint:** `python3 -m pytest -q tests` exits 0, and the new tests fail when their production change is reverted.
+
+## 2. Releases with a version and checksums
+
+Who installs or imports the cursors by hand needs one file with a version. A release on GitHub holds the archives, `SHA256SUMS` and the notes; the website offers the newest one. Importers go on naming a commit.
+
+**Phase:** 1
+**Needs:** none
+**Surface:** no
+**Threat model:** Linux (WSL and GitHub's runner), Python 3.13 or newer. One run writes at a time; a run killed at any point leaves the old files whole. Files of other repositories and answers of GitHub are input from outside and are checked before use. People who may push here are trusted, but slip.
+
+**Build order:**
+
+1. Build the archives with `tools/release.py`. Done when: two builds give the same bytes.
+2. Publish with `.github/workflows/release.yml` on a version tag. Done when: the release and the website offer the same files.
+
+- [ ] Write `tools/release.py --out build/release`: for each set one archive for Windows, one for Linux and one with pictures, each with the licences, and `SHA256SUMS` over all. Done when: two builds of one commit are equal byte by byte and every archive opens on Windows, Mac and Linux. Cheaper substitute: an archive GitHub makes of the whole repository.
+- [ ] Keep the version in `family.json` and the notes in `CHANGELOG.md`; refuse a tag that differs from it in `tools/release.py --check`. Done when: a wrong tag stops the release in a test. Cheaper substitute: a version typed by hand in three places.
+- [ ] Publish from `.github/workflows/release.yml` on a tag, after the tests, and read every file back. Done when: the digests of the published files equal `SHA256SUMS`. Cheaper substitute: an upload that is not read back.
+- [ ] Show version, date and downloads on the front page and in `README.md` through `tools/readme.py`. Done when: the page and the README name the newest release and a stale one is a fault of `tools/drift.py`. Cheaper substitute: a link to the list of releases.
+- [ ] Publish 1.0.0. Done when: it can be downloaded and `sha256sum -c SHA256SUMS` passes on it. Cheaper substitute: a draft.
+- [ ] Commit: `release: archives with a version and checksums`
+
+**Test checkpoint:** `python3 -m unittest tests.test_release` exits 0 and fails when one byte of an archive is changed.
+
+## 3. Rows of the family list and proof of every importer
+
+Impossible SDK keeps the list of what every repository of the family takes from the others (`tools/family_sync.py`, `site/family.json`). This repository has its rows there, and here the website says who uses it and at which commit. It waits until Impossible OS and the programs have switched their imports from Impossible Brand to this repository.
+
+**Phase:** 1
+**Needs:** third-party
+**Surface:** no
+**Threat model:** Linux (WSL and GitHub's runner), Python 3.13 or newer. One run writes at a time; a run killed at any point leaves the old files whole. Files of other repositories and answers of GitHub are input from outside and are checked before use. People who may push here are trusted, but slip.
+
+**Build order:**
+
+1. Read the rows of this repository in Impossible SDK's `site/family.json`. Done when: each row is answered here.
+2. Show the importers on the website. Done when: the page names each with its commit.
+
+- [ ] Compare the rows of `../SDK/site/family.json` about this repository with `family.json` here. Done when: a row that names a file which is not here is a fault of `tools/drift.py`. Cheaper substitute: a list kept twice by hand.
+- [ ] Read in each importer which commit of the cursors it has, and compare its files with that commit in `tools/drift.py`. Done when: a changed copy in an importer is found in a test and sent to its owner with `helio ask`. Cheaper substitute: trusting the commit it names.
+- [ ] Write the page `docs/who-uses-them.md` with the importers, made by `tools/readme.py`. Done when: each stands there with its commit and how far it is behind. Cheaper substitute: a list written once.
+- [ ] Ask Impossible Brand with `helio ask impossible/brand` whether its old copy is gone. Done when: the cursors are in one place only and `docs/who-uses-them.md` says so. Cheaper substitute: two places that may differ.
+- [ ] Commit: `family: every importer named and proven`
+
+**Test checkpoint:** `python3 tools/drift.py` exits 0 and names each importer; a planted change in a copy makes it fail.
+
+## 4. Rest of the sizes of Windows
+
+Windows lets people make the pointer larger in fifteen steps, up to 256 pixels, and at 125 and 150 percent it asks for 40 and 48. Today it enlarges the 96.
+
+**Phase:** 1
+**Needs:** none
+**Surface:** no
+**Threat model:** Linux with Python 3.13, Pillow and `rsvg-convert`; Windows PowerShell where a Windows file is loaded. Drawings are read from this repository only and pass the SVG profile before they are rendered. One run writes at a time and a killed run leaves the old files. Nobody's own pointer is changed by a test.
+
+**Build order:**
+
+1. Render 40, 128, 192 and 256. Done when: each is sharp and its point that clicks is exact.
+2. Put them into CUR, ANI and Xcursor. Done when: Windows and GNOME take them.
+
+- [ ] Add 40, 128, 192 and 256 to the sizes of our two sets in `tools/xcursor.py` and `tools/wincursor.py`. Done when: `python3 tools/check.py` reads the point that clicks back at every size. Cheaper substitute: the 96 enlarged.
+- [ ] Keep each archive under twice its size today, with PNG inside CUR from 128 on. Done when: the limit stands in `contract/limits.json` and a test fails above it. Cheaper substitute: files of 20 MB.
+- [ ] Load every size with `tests/CursorProbe.cs` on Windows at 100, 125, 150, 200 and 300 percent. Done when: the size that Windows loads is the drawn one. Cheaper substitute: a look at the file alone.
+- [ ] Offer the new sizes on the website, with 128 as the largest that a browser shows as a pointer. Done when: the browser check finds them on the page of each pointer. Cheaper substitute: a choice that the browser ignores.
+- [ ] Commit: `cursors: sharp at every step of Windows`
+
+**Test checkpoint:** `python3 tools/check.py` exits 0 and fails when a 256 is replaced by an enlarged 96.
+
+## 5. Linux set drawn here
+
+The Linux set is Adwaita under its own licence. A set of our own, black with a white edge in the manner of that desktop, can be given under MIT and drawn at every size. Adwaita stays beside it, as the GNOME Project made it.
+
+**Phase:** 2
+**Needs:** none
+**Surface:** no
+**Threat model:** Linux with Python 3.13, Pillow and `rsvg-convert`; Windows PowerShell where a Windows file is loaded. Drawings are read from this repository only and pass the SVG profile before they are rendered. One run writes at a time and a killed run leaves the old files. Nobody's own pointer is changed by a test.
+
+**Build order:**
+
+1. Draw the arrow, the hand, the text bar and the busy ring. Done when: they stand beside Adwaita and are clearly another drawing.
+2. Draw the rest. Done when: all 25 are there.
+
+- [ ] Draw the first four in `cursors/desktop/src/` and show them on the page "Impossible Cursors progress". Done when: they are shown beside Adwaita at 24, 32 and 96 and no line is the same. Cheaper substitute: a traced Adwaita.
+- [ ] Draw the other 21 with their points that click, and 24 pictures each for busy and working. Done when: `python3 tools/check.py` exits 0 for the set. Cheaper substitute: fewer names.
+- [ ] Add the set to `cursors/themes.json`, `catalogue.json`, the website and the archives. Done when: the website offers four sets and each wears its own pictures. Cheaper substitute: a set that only the repository has.
+- [ ] Offer it to Impossible OS with `helio ask impossible/watcher`, with a word on which set should be its default there. Done when: the request is answered with a plan section. Cheaper substitute: changing the default here.
+- [ ] Commit: `cursors: a Linux set of our own`
+
+**Test checkpoint:** `python3 tools/check.py` exits 0 with the new set, and `python3 -m pytest -q tests/test_cursor_names.py` fails when one of its 59 names is missing.
+
+## 6. Pointers for people who lose sight of them
+
+Many people cannot find a thin pointer on a bright page. Windows has black, inverted and coloured pointers for them; our sets have one look only.
+
+**Phase:** 2
+**Needs:** none
+**Surface:** no
+**Threat model:** Linux with Python 3.13, Pillow and `rsvg-convert`; Windows PowerShell where a Windows file is loaded. Drawings are read from this repository only and pass the SVG profile before they are rendered. One run writes at a time and a killed run leaves the old files. Nobody's own pointer is changed by a test.
+
+**Build order:**
+
+1. Make the colour a part of the drawing. Done when: one drawing gives any colour.
+2. Make the ready ones. Done when: they can be chosen and installed.
+
+- [ ] Let `tools/xcursor.py` take the fill and the edge of our two sets as named colours. Done when: the default files stay equal byte by byte. Cheaper substitute: a second set of drawings.
+- [ ] Make each set in black, white, yellow, green, pink and orange, each with an edge that passes 3:1 on any ground. Done when: the contrast is measured on white, black and mid grey at every size. Cheaper substitute: a colour without an edge.
+- [ ] Add a thicker edge at 48 pixels and more as the variant `bold`. Done when: the arrow is found on a busy wallpaper in the pictures of `docs/quality/`. Cheaper substitute: the same edge enlarged.
+- [ ] Let the visitor choose the colour on the website, see it on the desktop, and take the set in it. Done when: the browser check downloads a coloured set and reads its colour back. Cheaper substitute: a page that only tells about it.
+- [ ] Commit: `cursors: colours and bold edges for people who need them`
+
+**Test checkpoint:** `python3 tools/check.py` exits 0 for every colour and fails when an edge falls under 3:1.
+
+## 7. Installer that asks once and can be undone
+
+Extracting a folder, finding Install and choosing a scheme are four steps too many. One file should do it and undo it.
+
+**Phase:** 2
+**Needs:** none
+**Surface:** no
+**Threat model:** Windows 11 with PowerShell 5.1 or newer, GNOME 45 and Plasma 6; no administrator rights. The pointers the user has now are remembered and can come back. A name or a file that is already there is never overwritten without a word.
+
+**Build order:**
+
+1. Write the two installers. Done when: each installs, selects and removes.
+2. Prove them on clean machines. Done when: GitHub does it on every push.
+
+- [ ] Write `install/windows.ps1`: copy the set into the user's own folder, register the scheme, select it and tell Windows at once. Done when: the pointer changes without signing out, and `-Remove` brings back exactly what was there. Cheaper substitute: an INF that needs an administrator.
+- [ ] Write `install/linux.sh` for GNOME and Plasma with the same `--remove`. Done when: both desktops show the set in a container and go back. Cheaper substitute: a line to copy.
+- [ ] Run both in `.github/workflows/cursor-install.yml` on clean machines: install, select, compare, remove. Done when: a planted wrong file makes it red. Cheaper substitute: a run on this computer.
+- [ ] Put them into the archives and rewrite `docs/use.md`. Done when: each step was followed once as written. Cheaper substitute: old steps beside new ones.
+- [ ] Commit: `install: one step on, one step back`
+
+**Test checkpoint:** `.github/workflows/cursor-install.yml` is green for all sets on Windows and Linux and red when one file is changed.
+
+## 8. Pointer of your own colour, made on the page
+
+With the colour in the drawing, a visitor can have any colour, not only the ready ones.
+
+**Phase:** 3
+**Needs:** none
+**Surface:** yes
+**Fidelity:** `design/SPEC.md`
+**Job:** make the pointers in a colour and size of their own and take the whole set.
+**Treatment:** the pointer itself is the picture, the page stays quiet around it, light and dark ground
+**Chrome:** family header, choice, desktop, all pointers, take a set
+**Threat model:** Everything runs in the visitor's browser; nothing is sent. The files are built from this website's own drawings only.
+
+**Build order:**
+
+1. Draw the page in `design/SPEC.md`. Done when: both widths and lights are there.
+2. Build it. Done when: a set made there installs in Windows.
+
+- [ ] Build `/make/` in `site/make.js`: set, fill, edge, thickness, tried on the desktop at once. Done when: the page says when a colour is hard to see and offers the nearest that is not. Cheaper substitute: a colour picker without a warning.
+- [ ] Write the CUR and ANI files with the points that click and the install file in the browser. Done when: the archive installs in the workflow of clean machines. Cheaper substitute: pictures alone.
+- [ ] Keep the choice in the address. Done when: the same address shows the same pointers. Cheaper substitute: a page that forgets.
+- [ ] Commit: `site: pointers in your own colour`
+
+**Test checkpoint:** `node tools/common/browser/check.mjs build/site --all` exits 0 and fails when a made CUR loses its point that clicks.
+
+## 9. Pointers for a pen, a touch pad and drawing
+
+Programs of the family that draw and edit need more than the 25: a pen, an eraser, a bucket, a colour picker, a rotating arrow, a hand with a note, a precise dot.
+
+**Phase:** 3
+**Needs:** none
+**Surface:** no
+**Threat model:** Linux with Python 3.13, Pillow and `rsvg-convert`; Windows PowerShell where a Windows file is loaded. Drawings are read from this repository only and pass the SVG profile before they are rendered. One run writes at a time and a killed run leaves the old files. Nobody's own pointer is changed by a test.
+
+**Build order:**
+
+1. Ask the programs what they need. Done when: the list names each program.
+2. Draw them for our sets. Done when: each program can use them.
+
+- [ ] Ask Paint, Icon Editor, Imprint and Impossible OS with `helio ask` which pointers they draw themselves today. Done when: the list stands in `docs/drawing.md` with who asked. Cheaper substitute: a guess.
+- [ ] Draw them in each of our sets, with their points that click. Done when: `python3 tools/check.py` exits 0 and every one is named in `cursors/names.json`. Cheaper substitute: one set alone.
+- [ ] Show them on the website as a group of their own, with a canvas to draw on. Done when: the browser check draws a line with the pen. Cheaper substitute: pictures without a use.
+- [ ] Commit: `cursors: pointers for programs that draw`
+
+**Test checkpoint:** `python3 -m pytest -q tests/test_cursor_names.py` exits 0 and fails when a named pointer has no drawing in one set.
+
+## 10. Picture for shared links on GitHub
+
+GitHub has no way for a program to set the picture that is shown when somebody shares the repository. The operator uploads it once.
+
+**Phase:** 99
+**Needs:** operator
+**Surface:** no
+**Threat model:** Linux (WSL and GitHub's runner), Python 3.13 or newer. One run writes at a time; a run killed at any point leaves the old files whole. Files of other repositories and answers of GitHub are input from outside and are checked before use. People who may push here are trusted, but slip.
+
+**Build order:**
+
+1. Open Settings, General, Social preview of the repository on GitHub and upload `identity/social-preview.png`. Done when: a shared link shows it.
+
+- [ ] Upload `identity/social-preview.png` under Settings, General, Social preview. Done when: `https://github.com/rizonesoft/ImpossibleCursors` shows it as `og:image`.
+- [ ] Commit: `notes: picture for shared links set`
+
+**Test checkpoint:** `curl -s https://github.com/rizonesoft/ImpossibleCursors | grep -c 'repository-images'` prints 1 or more.
+
+## Verification
+
+- Every pointer of `catalogue.json` can be tried and taken on the live website in every set and size.
+- The live website equals a build of `main`, file by file (`python3 tools/drift.py --built build/site --live-only`).
+- `python3 scripts/todo-graph.py validate` and `python3 scripts/todo-graph.py plan --check` pass.
