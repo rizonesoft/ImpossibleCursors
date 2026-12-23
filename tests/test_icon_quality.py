@@ -772,3 +772,13 @@ def test_replaced_main_observation():
     assert changed != report
     with pytest.raises(ValueError, match="live_captions light"):
         qa.verify(qa.inventory(REPO, "system-main"), data, data, changed, qa.FAMILIES["system-main"])
+
+
+def test_the_restore_badge_keeps_its_place_inside_the_canvas():
+    from PIL import Image
+
+    with Image.open(REPO / "icons/color/16/file_recovery.png") as image:
+        pixels = {(x, y): image.convert("RGBA").getpixel((x, y)) for x in range(16) for y in range(16)}
+    green = [at for at, (r, g, b, _) in pixels.items() if g > max(r, b) + 40]
+    assert {f(at[i] for at in green) for f in (min, max) for i in (0, 1)} == {8, 14}
+    assert not any(alpha for (x, y), (*_, alpha) in pixels.items() if 15 in (x, y))
