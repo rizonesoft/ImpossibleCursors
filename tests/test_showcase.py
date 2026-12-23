@@ -229,10 +229,12 @@ def test_search_and_filters(visit):
     page.locator('#kind').select_option('wallpaper')
     assert (page.locator('#theme').input_value(), shown.count()) == ('', sum(a['kind'] == 'wallpaper' for a in MANIFEST))
     page.locator('#q').fill('no such thing')
-    assert shown.count() == 0
+    assert shown.count() == 0 and page.locator('#empty p').text_content().startswith('"no such thing" is not in Wallpapers.')
+    assert page.locator('#filters [type=reset]').is_enabled()
     page.get_by_role('button', name='Clear the search').click()
     page.wait_for_function(f'document.querySelector("output").textContent === "{len(MANIFEST):,} assets"')
     assert shown.count() == len(MANIFEST) and page.evaluate('document.activeElement.id') == 'q'
+    assert page.locator('#filters [type=reset]').is_disabled()
 
 
 @pytest.mark.parametrize('path', ['', 'assets.html'])
@@ -421,6 +423,19 @@ def test_a_window_moves_grows_and_stays_in_reach(visit):
     assert win.count() == 0
 
 
+def test_the_window_in_front_and_its_folder_are_marked(visit):
+    page = visit()
+    explorer, cursors = window(page, 'File Explorer'), window(page, 'Cursors')
+    page.locator('.shortcuts').get_by_role('button', name='Drives').click()
+    drives = explorer.locator('[data-icon]').count()
+    assert explorer.locator('h2').text_content() == 'Drives - File Explorer' and explorer.locator('.status').text_content() == f'{drives} items'
+    page.locator('.taskbar [data-view=cursors]').click()
+    front = lambda: page.locator('.window.active').evaluate_all('all => all.map(e => e.ariaLabel || e.getAttribute("aria-label"))')
+    assert front() == ['Cursors']
+    cursors.get_by_role('button', name='Close Cursors').click()
+    assert front() == ['File Explorer']
+
+
 def test_a_button_that_goes_up_unseen_ends_the_move(visit):
     page = visit()
     win = window(page, 'File Explorer')
@@ -436,6 +451,8 @@ def test_a_button_that_goes_up_unseen_ends_the_move(visit):
 def test_the_desktop_by_touch(visit, width):
     page = visit(viewport=dict(width=width, height=700), has_touch=True, is_mobile=True)
     page.locator('.shortcuts').get_by_role('button', name='Programs').tap()
+    chosen = window(page, 'File Explorer').locator('nav [aria-current]')
+    assert chosen.text_content().startswith('Programs') and 0 <= chosen.bounding_box()['x'] <= width - 100
     window(page, 'File Explorer').locator('[data-icon=clock]').tap()
     sizes = window(page, 'Icon sizes')
     assert sizes.locator('select').input_value() == 'clock'
