@@ -47,7 +47,7 @@ jobs:
           if ($theme -eq 'mac') {
             # A fresh user profile may have no custom schemes.
             if (!(Test-Path -LiteralPath $key)) { New-Item -Path $key | Out-Null }
-            $control = "Brand test $env:GITHUB_RUN_ID"
+            $control = "Cursors test $env:GITHUB_RUN_ID"
             New-ItemProperty -LiteralPath $key -Name $control -Value (',' * 16) | Out-Null
             function Read-Schemes {
               $registry = Get-Item -LiteralPath $key
@@ -61,18 +61,18 @@ jobs:
           }
           $inf = Join-Path $source 'install.inf'
           # Use the same entry point as rundll32 in a noninteractive SetupAPI context.
-          Add-Type -Namespace Brand -Name Setup -MemberDefinition @'
+          Add-Type -Namespace Cursors -Name Setup -MemberDefinition @'
           [DllImport("setupapi.dll")]
           public static extern bool SetupSetNonInteractiveMode(bool enabled);
           [DllImport("setupapi.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
           public static extern void InstallHinfSectionW(IntPtr owner, IntPtr module, string command, int show);
           '@
           function Install-Scheme {
-            $previous = [Brand.Setup]::SetupSetNonInteractiveMode($true)
+            $previous = [Cursors.Setup]::SetupSetNonInteractiveMode($true)
             try {
-              [Brand.Setup]::InstallHinfSectionW([IntPtr]::Zero, [IntPtr]::Zero, "DefaultInstall 128 $inf", 0)
+              [Cursors.Setup]::InstallHinfSectionW([IntPtr]::Zero, [IntPtr]::Zero, "DefaultInstall 128 $inf", 0)
             } finally {
-              [void][Brand.Setup]::SetupSetNonInteractiveMode($previous)
+              [void][Cursors.Setup]::SetupSetNonInteractiveMode($previous)
             }
           }
           Install-Scheme

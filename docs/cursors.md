@@ -11,7 +11,7 @@ Use `python3 -m pytest tests/test_cursor_names.py -q` to check the contract, ind
 
 ## How do I preview a drawn theme?
 
-Run `python3 tools/render.py --kind cursor --theme mac` or `python3 tools/render.py --kind cursor --theme windows-11`. Each registered drawn theme owns its own preview. Linux has no SVG input. Neither `--out` nor `--adopt-preview` is accepted here. The icon command remains `python3 tools/render.py`.
+Run `python3 tools/preview.py --theme mac` or `python3 tools/preview.py --theme windows-11`. Each registered drawn theme owns its own preview. Linux has no SVG input.
 
 Read `build/cursors/<theme>/<size>/frames.json` at each of 24, 32, 48, 64 and 96 px. Look up the drawing key from names.json. Its `hotspot` is [x, y] measured from the upper left of the image with zero-based coordinates. Read `frames` in order. Each `file` is a sibling PNG and `delay_ms` is its duration in milliseconds. Static cursors use a single file with delay 0. At 32 px the Mac arrow entry points to `arrow.png` with hotspot [1, 1]. The first two wait files are `wait.00.png` and `wait.01.png`.
 
@@ -44,7 +44,7 @@ The builder takes the render lock, checks registered destinations and records pe
 
 ## How does a release use the visual review?
 
-For Windows 11 and Mac the release command reads the quality report and CSV from the proposed Git revision and measures the archived cursors again. Use full Brand history so it can distinguish releases made before the Windows export. For Mac include the standalone paragraph `Verdicts cover #FFFFFF, #000000, #F3F3F3 and #202020.` after inspecting all four. Give each drawing one verdict in the Drawing and Verdict table. Include the transition `23 to 00` in each loop observation. A failure holds the release for the design session.
+For Windows 11 and Mac the release command reads the quality report and CSV from the proposed Git revision and measures the archived cursors again. Run it in a full clone, not a shallow one, because it compares each approval with the history since. For Mac include the standalone paragraph `Verdicts cover #FFFFFF, #000000, #F3F3F3 and #202020.` after inspecting all four. Give each drawing one verdict in the Drawing and Verdict table. Include the transition `23 to 00` in each loop observation. A failure holds the release for the design session.
 
 An explicit owner decision can accept a failed rule. Give the drawing the verdict `Owner-approved exception` in the quality report. In both the quality report and the theme's section review (D05 T01 §6 for Windows 11 or §7 for Mac), start at the first byte of each file with a heading `## Approved cursor exception for <drawing>` immediately followed by a fenced `cursor-approval` block. A blank line before the opening fence and the final newline are optional. Give it four lines in order, `Rule=<failed rule>`, `Revision=<full SHA>`, `Impact=<visible effect>` and `Decision=Owner approved <decision>`. Both blocks must match. Put additional decisions directly after the first, separated by a blank line. The first other content ends the decision list. Keep proposals in the review body. Use the approved source commit. Release verification requires that ancestor and unchanged theme sources and alias map since approval. The record documents the decision. The owner supplies the authorization.
 
