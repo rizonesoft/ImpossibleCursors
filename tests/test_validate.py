@@ -35,6 +35,8 @@ def repo(tmp_path):
     for folder in ('tools', 'contract', 'parts'):
         shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copy2(REPO / 'palette.json', tmp_path)
+    (tmp_path / 'design').mkdir()
+    shutil.copy2(REPO / 'design/family.json', tmp_path / 'design')
     for path in ('src', 'apps', 'defs'):
         (tmp_path / 'icons' / path).mkdir(parents=True)
     family(tmp_path)

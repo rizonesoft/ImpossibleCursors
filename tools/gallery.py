@@ -17,6 +17,7 @@ import part_new
 import polish
 import promote
 import render
+import repository
 import score
 import sheet
 from PIL import Image
@@ -278,6 +279,7 @@ def page(cards):
             categories=options(GROUPS),
             states=options(STATES | VERDICTS),
             total=len(cards),
+            family='\n'.join(f'<a href="{e["address"]}">{e["name"]}</a>' for e in sum(repository.family(ROOT), [])),
             sections='\n'.join(sections),
         )
         .encode()
@@ -285,7 +287,7 @@ def page(cards):
 
 
 def inputs():
-    paths = ['pack/manifest.json', 'identity/png/os_logo_32.png', 'docs/icons.md']
+    paths = ['design/family.json', 'pack/manifest.json', 'identity/png/os_logo_32.png', 'docs/icons.md']
     for base, pattern in [('icons', '**/*'), ('tools', 'gallery.*')]:
         for path in (ROOT / base).glob(pattern):
             if path.is_symlink():

@@ -67,11 +67,8 @@ def test_published_artifact(tmp_path, browser):
 
     shutil.copytree(REPO / 'site', tmp_path / 'isolated')
     page, traffic = offline(browser, tmp_path / 'isolated', 1440)
-    projects = {
-        'Impossible OS': 'https://impossibleos.co/',
-        'Impossible SDK': 'https://sdk.impossibleos.co/',
-        'Impossible Fonts': 'https://fonts.impossibleos.co/',
-    }
+    family = json.loads((REPO / 'design/family.json').read_bytes())
+    projects = {entry['name']: entry['address'] for entry in family['links'] + family['programs']}
     readme = browser.new_page(offline=True)
     readme.set_content(MarkdownIt().render((REPO / 'README.md').read_text()))
     navigation = page.get_by_role('navigation', name='Impossible projects', exact=True)
