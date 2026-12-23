@@ -55,6 +55,9 @@ document.querySelector('.all').addEventListener('pointerover', e => { const t = 
 /* Things that can be taken: the letter, the window, and its edges. */
 const box = $('window'), file = $('file');
 function under(e) { const all = document.elementsFromPoint(e.clientX, e.clientY); return all.find(n => n.dataset?.drop); }
+/* Safari would otherwise start its own drag of a picture or a selection, and the page would hear nothing more of the pointer. */
+stage.addEventListener('dragstart', e => e.preventDefault());
+stage.addEventListener('mousedown', e => { if (e.target.closest('[data-side], #file')) e.preventDefault(); });
 stage.addEventListener('pointerdown', e => {
   const side = e.target.closest('[data-side]')?.dataset.side, letter = e.target.closest('#file');
   if (e.button || !(side || letter)) return;
