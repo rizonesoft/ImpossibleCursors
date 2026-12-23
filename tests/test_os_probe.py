@@ -1,5 +1,5 @@
 """tools/os_probe.py against throwaway repositories laid out like this machine: the OS outside the sibling folder,
-programs beside this repository, and HEAD, working trees and origin/main that disagree."""
+other checkouts beside this repository, and HEAD, working trees and origin/main that disagree."""
 import json
 import os
 import shutil
@@ -13,15 +13,12 @@ from gitfixtures import (
     GIT_ENV,
     PROBE,
     REPO,
-    RULE_BRAND,
-    RULE_OS,
     clone,
     commit_files,
     git,
     make_remote,
     run_probe,
     run_tree,
-    sdk_generator,
 )
 
 # locate
@@ -76,22 +73,6 @@ def test_locate_reads_every_origin_form_as_git_does(world, form):
                            env={**os.environ, **GIT_ENV})
     assert seen_by_git[:2] == (0, url + "\n")  # each fixture is a valid form naming the OS, as git reads it
     assert run_probe(world["brand"], "locate") == (0, str(world["os"]))
-
-
-def test_fetch_fails_when_the_head_tree_cannot_be_read(world, monkeypatch, capsys):
-    import os_probe
-    real = os_probe.run_git
-
-    def broken_tree(args, cwd, limit, clock=None, offline=True, extra_env=None):
-        if args[:1] == ["ls-tree"]:
-            return 128, b""
-        if args[:1] == ["fetch"]:
-            return 0, b""
-        return real(args, cwd, limit, clock, offline)
-
-    monkeypatch.setattr(os_probe, "run_git", broken_tree)
-    assert os_probe.fetch(world["brand"]) == 1
-    assert "cannot read this repository's HEAD tree" in capsys.readouterr().out
 
 
 def test_locate_refuses_unreadable_settings_and_config(world):
@@ -171,123 +152,6 @@ def test_contract_reads_origin_main_only(world):
     code, out = run_probe(world["brand"], "contract")
     assert code == 0 and out.startswith("met:")
 
-
-# consumers
-
-def add_consumer(world, name, kind, prompt):
-    files = {"docs/unattended-prompt.md": prompt}
-    if kind == "sdk":
-        files["tools/new_app.py"] = sdk_generator(prompt)
-    bare, _ = make_remote(world["tmp"], f"rizonesoft/{name}", files)
-    clone(bare, world["brand"].parent / name)
-    return {"name": name, "remote": f"rizonesoft/{name}", "kind": kind, "requests": "brand.json"}
-
-
-def write_consumers(world, entries, commit=True):
-    (world["brand"] / "consumers.json").write_text(json.dumps({"schema": 1, "consumers": entries}))
-    if commit:
-        commit_files(world["brand"], {})
-
-
-def test_app_pulls_needs_a_committed_consumers_json(world):
-    code, out = run_probe(world["brand"], "app-pulls")
-    assert code == 1 and "consumers.json is not committed" in out
-    (world["brand"] / "consumers.json").write_text("[")
-    commit_files(world["brand"], {})
-    code, out = run_probe(world["brand"], "app-pulls")
-    assert code == 1 and "consumers.json is invalid" in out
-
-
-def test_an_unknown_consumer_kind_makes_the_list_invalid(world):
-    entries = [add_consumer(world, "Calc", "program", RULE_BRAND), add_consumer(world, "Clock", "progam", RULE_OS)]
-    write_consumers(world, entries)
-    code, out = run_probe(world["brand"], "app-pulls")
-    assert code == 1 and "consumers.json is invalid: Clock has kind 'progam'" in out
-
-
-def test_app_pulls_ignores_an_uncommitted_edit_of_consumers_json(world):
-    entries = [add_consumer(world, "Calc", "program", RULE_BRAND), add_consumer(world, "Clock", "program", RULE_OS)]
-    write_consumers(world, entries)
-    write_consumers(world, entries[:1], commit=False)  # a session drops the failing program without committing
-    code, out = run_probe(world["brand"], "app-pulls")
-    assert code == 1 and "Clock" in out
-
-
-def test_app_pulls_reads_programs_only(world):
-    entries = [add_consumer(world, "Calc", "program", RULE_BRAND), add_consumer(world, "Clock", "program", RULE_BRAND),
-               add_consumer(world, "ImpossibleSDK", "sdk", RULE_OS),
-               {"name": "impossible-os", "remote": "rizonesoft/impossible-os", "kind": "os", "requests": "x"}]
-    write_consumers(world, entries)
-    code, out = run_probe(world["brand"], "app-pulls")
-    assert code == 0, out
-    code, out = run_probe(world["brand"], "sdk-pulls")
-    assert code == 1 and "ImpossibleSDK" in out
-
-
-def test_sdk_pulls_wants_the_operative_rule_line(world):
-    mention = RULE_OS + "- Pull requests from impossible-brand/ are planned.\n"
-    write_consumers(world, [add_consumer(world, "ImpossibleSDK", "sdk", mention)])
-    code, out = run_probe(world["brand"], "sdk-pulls")
-    assert code == 1 and "ImpossibleSDK (its pull rule does not name impossible-brand/)" in out
-
-
-def test_sdk_pulls_met_when_the_sdk_takes_brand_pulls(world):
-    write_consumers(world, [add_consumer(world, "ImpossibleSDK", "sdk", RULE_BRAND),
-                            add_consumer(world, "Calc", "program", RULE_OS)])
-    code, out = run_probe(world["brand"], "sdk-pulls")
-    assert code == 0 and out.startswith("met:")
-    assert run_probe(world["brand"], "app-pulls")[0] == 1
-
-
-def test_a_partial_clone_is_never_fetched_by_a_probe(world):
-    bare, work = make_remote(world["tmp"], "rizonesoft/Lazy", {"README.md": "x\n"})
-    git(bare, "config", "uploadpack.allowFilter", "true")
-    checkout = world["brand"].parent / "Lazy"
-    git(checkout.parent, "clone", "-q", "--filter=blob:none", f"file://{bare}", str(checkout))
-    commit_files(work, {"docs/unattended-prompt.md": RULE_BRAND})
-    git(work, "push", "-q", "origin", "main")
-    git(checkout, "fetch", "-q", "origin")  # the new tree arrives, its blobs do not
-    write_consumers(world, [{"name": "Lazy", "remote": "rizonesoft/Lazy", "kind": "program", "requests": "b"}])
-    code, out = run_probe(world["brand"], "app-pulls")
-    assert code == 1 and "Lazy" in out
-    missing = run_tree(["git", "-C", str(checkout), "cat-file", "-e", "origin/main:docs/unattended-prompt.md"],
-                       env={**os.environ, **GIT_ENV, "GIT_NO_LAZY_FETCH": "1"})[0]
-    assert missing != 0  # the probe did not download the blob
-
-
-def test_app_pulls_wants_the_operative_rule_line(world):
-    mention = RULE_OS + "- Pull requests from impossible-brand/ are planned.\n"
-    entries = [add_consumer(world, "Calc", "program", RULE_BRAND), add_consumer(world, "Clock", "program", mention)]
-    write_consumers(world, entries)
-    code, out = run_probe(world["brand"], "app-pulls")
-    assert code == 1 and "Clock (its pull rule does not name impossible-brand/)" in out and "Calc" not in out
-
-
-def test_app_pulls_names_a_missing_checkout_and_a_wrong_origin(world):
-    entries = [add_consumer(world, "Calc", "program", RULE_BRAND),
-               {"name": "Ghost", "remote": "rizonesoft/Ghost", "kind": "program", "requests": "brand.json"}]
-    entries[0]["remote"] = "rizonesoft/NotCalc"
-    write_consumers(world, entries)
-    code, out = run_probe(world["brand"], "app-pulls")
-    assert code == 1 and "Ghost (no checkout)" in out and "Calc (origin is not rizonesoft/NotCalc)" in out
-
-
-def test_pull_probes_read_origin_main_not_the_working_tree(world):
-    entries = [add_consumer(world, "Calc", "program", RULE_OS), add_consumer(world, "ImpossibleSDK", "sdk", RULE_OS)]
-    write_consumers(world, entries)
-    for name in ("Calc", "ImpossibleSDK"):
-        (world["brand"].parent / name / "docs" / "unattended-prompt.md").write_text(RULE_BRAND)
-    assert run_probe(world["brand"], "app-pulls")[0] == 1
-    assert run_probe(world["brand"], "sdk-pulls")[0] == 1
-
-
-def test_lists_with_no_program_or_sdk_are_not_met(world):
-    write_consumers(world, [])
-    assert run_probe(world["brand"], "app-pulls") == (1, "consumers.json lists no program")
-    assert run_probe(world["brand"], "sdk-pulls") == (1, "consumers.json lists no sdk")
-
-
-# designs
 
 def design(world, name, manifest, files=(), commit=True):
     data = {f: "x\n" for f in files}
@@ -373,6 +237,12 @@ def fake_git(tmp_path, body):
     return {"PATH": f"{bindir}:{os.environ['PATH']}"}
 
 
+def siblings(world, count):
+    """Checkouts beside this repository, which the search for the OS reads before it reaches the OS."""
+    for i in range(count):
+        git(world["brand"].parent, "init", "-q", f"P{i:02d}")
+
+
 def alive(pid):
     try:
         os.kill(pid, 0)
@@ -400,27 +270,6 @@ def test_locate_stops_at_the_deadline(world):
     assert "deadline" in str(caught.value)
 
 
-def test_fetch_skips_a_checkout_of_another_repository(world):
-    entries = [add_consumer(world, "Calc", "program", RULE_BRAND)]
-    entries[0]["remote"] = "rizonesoft/NotCalc"
-    write_consumers(world, entries)
-    code, out = run_probe(world["brand"], "fetch")
-    assert code == 1 and "Calc: origin is not rizonesoft/NotCalc, not fetched" in out
-
-
-def test_fetch_fails_when_the_committed_list_cannot_be_read(world, tmp_path):
-    write_consumers(world, [add_consumer(world, "Calc", "program", RULE_BRAND)])
-    bare = tmp_path / "fx" / "deep" / "brand.git"
-    git(tmp_path, "clone", "-q", "--bare", str(world["brand"]), str(bare))
-    git(bare, "config", "uploadpack.allowFilter", "true")
-    lazy = world["brand"].parent / "BrandLazy"
-    git(lazy.parent, "clone", "-q", "--no-checkout", "--filter=blob:none", f"file://{bare}", str(lazy))
-    (lazy / "tools").mkdir()
-    shutil.copy2(PROBE, lazy / "tools" / "os_probe.py")
-    code, out = run_probe(lazy, "fetch")
-    assert code == 1 and "consumers.json is committed but its content cannot be read" in out
-
-
 def test_fetch_updates_origin_main_in_a_single_branch_checkout(world, tmp_path):
     git(world["os_work"], "push", "-q", "origin", "main:other")
     shutil.rmtree(world["os"])
@@ -434,16 +283,15 @@ def test_fetch_updates_origin_main_in_a_single_branch_checkout(world, tmp_path):
 
 
 def test_the_watchdog_kills_a_git_still_running_when_it_fires(world, tmp_path):
-    """A consumer whose git config read hangs near the deadline: the watchdog ends the probe and its git group."""
+    """A sibling checkout whose git config read hangs near the deadline: the watchdog ends the probe and its git group."""
     real = shutil.which("git")
     pidfile = tmp_path / "late.pid"
-    entries = [add_consumer(world, f"P{i:02d}", "program", RULE_BRAND) for i in range(3)]
-    write_consumers(world, entries)
+    siblings(world, 3)
     body = (f'case "$*" in *P02*get-url*) sleep 300 & echo $! > {pidfile}; wait;; '
             f'*get-url*) sleep 2.4; exec {real} "$@";; *) exec {real} "$@";; esac\n')
     env = fake_git(tmp_path, body)
     start = time.monotonic()
-    code, out = run_probe(world["brand"], "app-pulls", env=env, timeout=20)
+    code, out = run_probe(world["brand"], "locate", env=env, timeout=20)
     assert code == 1 and ("P02" in out or "deadline" in out)
     assert time.monotonic() - start < 8.6
     time.sleep(0.2)
@@ -502,54 +350,12 @@ sys.exit(os_probe.main(["locate"]))
 
 def test_many_slow_calls_stop_at_the_whole_probe_deadline(world, tmp_path):
     real = shutil.which("git")
-    entries = [add_consumer(world, f"P{i:02d}", "program", RULE_BRAND) for i in range(12)]
-    write_consumers(world, entries)
+    siblings(world, 12)
     env = fake_git(tmp_path, f"sleep 1\nexec {real} \"$@\"\n")
     start = time.monotonic()
-    code, out = run_probe(world["brand"], "app-pulls", env=env)
+    code, out = run_probe(world["brand"], "locate", env=env)
     assert code == 1 and "deadline" in out
     assert time.monotonic() - start < 10
-
-
-# the graph's own detect, with the project's probes
-
-def test_detect_lists_needs_only_when_met(world):
-    brand = world["brand"]
-    shutil.copytree(REPO / "scripts", brand / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(REPO / "todo", brand / "todo")
-    commit_files(brand, {})
-
-    def detected():
-        env = {**os.environ, **GIT_ENV}
-        env.pop("CONCLAVE_HAVE", None)
-        code, out, err = run_tree([sys.executable, "scripts/todo-graph.py", "detect"], cwd=brand, env=env, timeout=120)
-        assert code == 0, err
-        return {n for n in out.replace(",", " ").split() if n}
-
-    have = detected()
-    assert "os-contract" not in have and not any(n.startswith("designs-") for n in have)
-    commit_files(world["os_work"], {"docs/design/brand-contract.json": "{}\n"})
-    git(world["os_work"], "push", "-q", "origin", "main")
-    assert "os-contract" not in detected()
-    git(world["os"], "fetch", "-q", "origin", "main")
-    design(world, "apps", GOOD, GOOD["files"])
-    have = detected()
-    assert "os-contract" in have and "designs-apps" in have
-    others = ["system-icons", "cursors-windows-11", "cursors-mac", "wallpapers"]
-    assert not {f"designs-{s}" for s in others} & have
-    ready = {"designs-apps"}
-    for name in others:  # one set at a time: a swapped binding would light the wrong Need
-        design(world, name, {**GOOD, "set": name, "files": [f"{name}/one.svg"]}, [f"{name}/one.svg"])
-        ready.add(f"designs-{name}")
-        assert {n for n in detected() if n.startswith("designs-")} == ready
-    assert not {"app-pulls-brand", "sdk-pulls-brand"} & detected()
-    entries = [add_consumer(world, "Calc", "program", RULE_BRAND), add_consumer(world, "ImpossibleSDK", "sdk", RULE_OS)]
-    write_consumers(world, entries)
-    have = detected()
-    assert "app-pulls-brand" in have and "sdk-pulls-brand" not in have
-    write_consumers(world, [entries[0], add_consumer(world, "Sdk2", "sdk", RULE_BRAND)])
-    have = detected()
-    assert "sdk-pulls-brand" in have and "app-pulls-brand" in have
 
 
 def test_root_is_accepted_after_the_command(world):
@@ -646,29 +452,18 @@ def test_fetch_preserves_non_utf8_destination(world, tmp_path):
     assert status == 0, message
 
 
-def test_fetch_reports_config_io_failure_and_continues(world, monkeypatch, capsys):
+def test_fetch_reports_config_io_failure(world, monkeypatch, capsys):
     import errno
+
     import os_probe
 
-    write_consumers(world, [add_consumer(world, "Calc", "program", RULE_BRAND)])
-    consumer = world["brand"].parent / "Calc"
-    expected = git(consumer, "rev-parse", "origin/main")
-    git(consumer, "update-ref", "-d", "refs/remotes/origin/main")
-    create = os_probe.tempfile.NamedTemporaryFile
-    attempts = []
+    def fail():
+        raise OSError(errno.ENOSPC, "no space")
 
-    def fail_first():
-        attempts.append(True)
-        if len(attempts) == 1:
-            raise OSError(errno.ENOSPC, "no space")
-        return create()
-
-    monkeypatch.setattr(os_probe.tempfile, "NamedTemporaryFile", fail_first)
+    monkeypatch.setattr(os_probe.tempfile, "NamedTemporaryFile", fail)
     assert os_probe.fetch(world["brand"]) == 1
     summary = capsys.readouterr().out
     assert "Impossible OS:" in summary and "no space" in summary
-    assert "fetched 1 of 2 checkouts" in summary
-    assert git(consumer, "rev-parse", "origin/main") == expected
 
 
 def test_probe_does_not_inherit_caller_repository(world):
@@ -829,18 +624,3 @@ def test_transport_expired_before_fetch(tmp_path):
         os_probe.run_git(['fetch', 'origin'], tmp_path, 20, os_probe.Clock(0), offline=False)
 
 
-def test_negative_brand_mention(world):
-    negative = RULE_OS.replace(" that are not from a fork.", " that are not from a fork. Exclude impossible-brand/.")
-    write_consumers(world, [add_consumer(world, "Calc", "program", negative)])
-    assert run_probe(world['brand'], 'app-pulls')[0] == 1
-
-
-@pytest.mark.parametrize("template", [None, RULE_OS, "unused"])
-def test_sdk_requires_effective_template(world, template):
-    files = {"docs/unattended-prompt.md": RULE_BRAND}
-    if template:
-        files["tools/new_app.py"] = 'PULLS = ' + repr(RULE_BRAND) if template == "unused" else sdk_generator(template)
-    bare, _ = make_remote(world["tmp"], "rizonesoft/SDK", files)
-    clone(bare, world["brand"].parent / "SDK")
-    write_consumers(world, [{"name": "SDK", "kind": "sdk", "remote": "rizonesoft/SDK"}])
-    assert run_probe(world['brand'], 'sdk-pulls')[0] == 1

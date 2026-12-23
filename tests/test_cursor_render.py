@@ -4,6 +4,7 @@ import json
 import shutil
 import struct
 import sys
+from pathlib import Path
 
 import pytest
 from gitfixtures import REPO, run_tree
@@ -15,7 +16,7 @@ SIZES = (24, 32, 48, 64, 96)
 
 
 def cli(root, *args, error=None, env=None):
-    code, out, err = run_tree([sys.executable, 'tools/render.py', '--kind', 'cursor', *args],
+    code, out, err = run_tree([sys.executable, 'tools/preview.py', *args],
                               cwd=root, timeout=90, env=env)
     if error:
         assert code and error in err and 'Traceback' not in err, (out, err)
@@ -88,13 +89,11 @@ def test_refusals_and_recovery(small):
     (target / 'unrelated').unlink()
     cli(small, '--theme', 'extra')
     before = tree(target.parent)
-    icons = tree(small / 'icons')
     for args, message in [((), 'theme'), (('--theme', 'linux'), 'linux'), (('--theme', 'absent'), 'absent'),
                           (('--theme', 'extra', '--out', 'build/other'), '--out'),
                           (('--theme', 'extra', '--adopt-preview'), '--adopt-preview')]:
         cli(small, *args, error=message)
     assert not (small / 'build/other').exists()
-    assert tree(small / 'icons') == icons
     info = read(src / 'hotspots.json')
     for file, invalid, message in [
         ('hotspots.json', json.dumps({**info, 'hotspots': {k: v for k, v in info['hotspots'].items() if k != 'wait'}}), 'wait'),
@@ -167,20 +166,6 @@ def test_native_frames(tmp_path, theme):
     assert set(target.rglob('*.png')) == files and len(files) == 355
 
 
-def test_icon_destination_reserves_cursor_outputs(tmp_path):
-    import render
-    for name in ('cursors', 'pack', 'build/cursors', 'build/cursor-frames'):
-        with pytest.raises(ValueError, match='unsafe'):
-            render.destination(render.ROOT / name / 'mac', 'light')
-
-
-def test_full_packs_before_cursor_redraw():
-    import release
-    from gitfixtures import git
-    for pin in ('12439c230d897f125441e672658b8debb5a3a9bd', 'b2eefa4be9e224c2787146bf223f05e8518b89e3'):
-        release.verify_archive(pin, git(REPO, 'rev-parse', 'HEAD').strip(), ('cursor', 'default'))
-
-
 def test_no_palette_fallback(small):
     import pack
 
@@ -192,15 +177,15 @@ def test_no_palette_fallback(small):
 
 @pytest.fixture
 def preview(small, monkeypatch):
-    import render
-    monkeypatch.setattr(render, 'ROOT', small)
+    import safe_files
+    monkeypatch.setattr(safe_files, 'ROOT', small)
     cli(small, '--theme', 'extra')
     return small / 'build/cursors/extra'
 
 
 def test_warm_parent_move(preview, monkeypatch):
-    import render
-    original = render.cursor_inputs
+    import preview as renderer
+    original = renderer.cursor_inputs
     reads = 0
 
     def move(theme):
@@ -211,9 +196,9 @@ def test_warm_parent_move(preview, monkeypatch):
             preview.parent.rename(preview.parent.with_name('moved'))
         return drawings
 
-    monkeypatch.setattr(render, 'cursor_inputs', move)
+    monkeypatch.setattr(renderer, 'cursor_inputs', move)
     with pytest.raises((OSError, ValueError)):
-        render.render_cursors('extra', shutil.which('rsvg-convert'))
+        renderer.render_cursors('extra', shutil.which('rsvg-convert'))
     assert preview.parent.with_name('moved').is_dir()
 
 
@@ -239,8 +224,8 @@ def test_delay_only(preview, small):
 
 
 def test_converter_failure(preview, small, monkeypatch):
-    import render
-    original = render.convert
+    import preview as renderer
+    original = renderer.convert
     before = tree(preview)
     (small / 'cursors/extra/src/wait/01.svg').write_text(drawing('#FFF'))
 
@@ -249,47 +234,48 @@ def test_converter_failure(preview, small, monkeypatch):
             raise ValueError('conversion stopped')
         return original(exe, data, size)
 
-    monkeypatch.setattr(render, 'convert', fail_late)
+    monkeypatch.setattr(renderer, 'convert', fail_late)
     with pytest.raises(ValueError, match=r'wait/01.svg.*96.*conversion stopped'):
-        render.render_cursors('extra', shutil.which('rsvg-convert'))
+        renderer.render_cursors('extra', shutil.which('rsvg-convert'))
     assert tree(preview) == before
 
 
 @pytest.mark.parametrize('operation', ['link', 'exchange', 'mkdir', 'capture', 'cleanup'])
 def test_interrupted_publication(small, preview, operation):
     (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[51,81]}')
-    script = """import os, render, sys
+    script = """import os, preview, preview_stage, sys
+from pathlib import Path
 operation = sys.argv.pop()
 if operation == 'cleanup':
-    original = render.Path.unlink
+    original = Path.unlink
     def interrupt(path, *args, **kwargs):
         original(path, *args, **kwargs)
-        if path.name == render.LIST:
+        if path.name == preview_stage.LIST:
             os._exit(77)
-    render.Path.unlink = interrupt
+    Path.unlink = interrupt
 elif operation == 'mkdir':
     original = os.mkdir
     def interrupt(path, *args, **kwargs):
         original(path, *args, **kwargs)
-        if render.Path(path).name.startswith('.retire-'):
+        if Path(path).name.startswith('.retire-'):
             os._exit(77)
     os.mkdir = interrupt
 elif operation == 'link':
     original = os.link
     def interrupt(*args, **kwargs):
         original(*args, **kwargs)
-        if render.Path(args[0]).stat().st_nlink == 2:
+        if Path(args[0]).stat().st_nlink == 2:
             os._exit(77)
     os.link = interrupt
 else:
-    original = render.rename_atomic
+    original = preview_stage.rename_atomic
     def interrupt(*args, **kwargs):
         original(*args, **kwargs)
         if operation == 'exchange' or args[1].parent.name.startswith('.retire-'):
             os._exit(77)
-    render.rename_atomic = interrupt
-sys.argv = ['render.py', '--kind', 'cursor', '--theme', 'extra']
-sys.exit(render.main())
+    preview_stage.rename_atomic = interrupt
+sys.argv = ['preview.py', '--theme', 'extra']
+sys.exit(preview.main())
 """
     code, out, err = run_tree([sys.executable, '-c', script, operation], cwd=small / 'tools')
     assert code == 77, (out, err)
@@ -318,27 +304,30 @@ sys.exit(render.main())
 
 
 def test_external_link_during_staging(preview, small, monkeypatch):
-    import render
+    import os
+
+    import preview as renderer
     (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[52,82]}')
-    original = render.os.link
+    original = os.link
     held = small / 'held.png'
 
     def add_link(src, dst, **options):
         original(src, dst, **options)
-        if not held.exists() and render.Path(src).stat().st_nlink == 2:
+        if not held.exists() and Path(src).stat().st_nlink == 2:
             original(src, held)
 
-    monkeypatch.setattr(render.os, 'link', add_link)
+    monkeypatch.setattr(os, 'link', add_link)
     before = tree(preview)
     with pytest.raises(ValueError, match='linked'):
-        render.render_cursors('extra', shutil.which('rsvg-convert'))
+        renderer.render_cursors('extra', shutil.which('rsvg-convert'))
     assert held.exists() and tree(preview) == before
 
 
 @pytest.mark.parametrize('replacement', [False, True])
 def test_retirement_keeps_concurrent_file(preview, small, monkeypatch, replacement):
-    import render
-    original = render.retire_cursor_stage
+    import preview as renderer
+    import preview_stage
+    original = preview_stage.retire_cursor_stage
     saved = []
     (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[52,82]}')
 
@@ -348,16 +337,16 @@ def test_retirement_keeps_concurrent_file(preview, small, monkeypatch, replaceme
         saved.append(path.resolve())
         original(stage, *args, **kwargs)
 
-    monkeypatch.setattr(render, 'retire_cursor_stage', edit)
+    monkeypatch.setattr(preview_stage, 'retire_cursor_stage', edit)
     with pytest.raises(ValueError, match='changed'):
-        render.render_cursors('extra', shutil.which('rsvg-convert'))
+        renderer.render_cursors('extra', shutil.which('rsvg-convert'))
     assert saved[0].read_bytes() == b'concurrent edit'
 
 
 def test_content_change_during_retirement(preview, small, monkeypatch):
-    import render
 
-    original = render.Path.unlink
+    import preview as renderer
+    original = Path.unlink
     saved = []
     (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[52,82]}')
 
@@ -369,17 +358,18 @@ def test_content_change_during_retirement(preview, small, monkeypatch):
             target.write_bytes(b'concurrent edit')
             saved.append(target)
 
-    monkeypatch.setattr(render.Path, 'unlink', edit)
+    monkeypatch.setattr(Path, 'unlink', edit)
     with pytest.raises(ValueError, match='changed'):
-        render.render_cursors('extra', shutil.which('rsvg-convert'))
+        renderer.render_cursors('extra', shutil.which('rsvg-convert'))
     assert saved[0].read_bytes() == b'concurrent edit'
 
 
 def test_replacement_at_retirement(preview, small, monkeypatch):
-    import render
+    import preview as renderer
+    import preview_stage
     (small / 'cursors/extra/src/wait/frames.json').write_text('{"delays_ms":[52,82]}')
     saved = []
-    unlink, rename = render.Path.unlink, render.rename_atomic
+    unlink, rename = Path.unlink, preview_stage.rename_atomic
 
     def replace(path):
         target = path.resolve()
@@ -398,19 +388,21 @@ def test_replacement_at_retirement(preview, small, monkeypatch):
         replace(path)
         return rename(path, *args, **kwargs)
 
-    monkeypatch.setattr(render.Path, 'unlink', remove)
-    monkeypatch.setattr(render, 'rename_atomic', move)
+    monkeypatch.setattr(Path, 'unlink', remove)
+    monkeypatch.setattr(preview_stage, 'rename_atomic', move)
     with pytest.raises(ValueError, match='changed'):
-        render.render_cursors('extra', shutil.which('rsvg-convert'))
+        renderer.render_cursors('extra', shutil.which('rsvg-convert'))
     assert saved[0].read_bytes() == b'concurrent save'
 
 
 def test_failed_first_write(small, monkeypatch):
     import errno
 
-    import render
-    monkeypatch.setattr(render, 'ROOT', small)
-    save = render.save_cursor
+    import preview as renderer
+    import preview_stage
+    import safe_files
+    monkeypatch.setattr(safe_files, 'ROOT', small)
+    save = preview_stage.save_cursor
     preview = small / 'build/cursors/extra'
 
     def fail(path, data):
@@ -418,24 +410,24 @@ def test_failed_first_write(small, monkeypatch):
             raise OSError(errno.ENOSPC, 'full')
         save(path, data)
 
-    monkeypatch.setattr(render, 'save_cursor', fail)
+    monkeypatch.setattr(preview_stage, 'save_cursor', fail)
     with pytest.raises(OSError, match='full'):
-        render.render_cursors('extra', shutil.which('rsvg-convert'))
+        renderer.render_cursors('extra', shutil.which('rsvg-convert'))
     assert not preview.exists() and not list(preview.parent.glob('.renders-*'))
     cli(small, '--theme', 'extra')
     assert len(list(preview.rglob('*.png'))) == 130
 
 
 def test_interrupted_first_write(small):
-    script = """import os, render, sys
-save = render.save_cursor
+    script = """import os, preview, preview_stage, sys
+save = preview_stage.save_cursor
 def interrupt(path, data):
     save(path, data)
     if path.suffix == '.png':
         os._exit(77)
-render.save_cursor = interrupt
-sys.argv = ['render.py', '--kind', 'cursor', '--theme', 'extra']
-sys.exit(render.main())
+preview_stage.save_cursor = interrupt
+sys.argv = ['preview.py', '--theme', 'extra']
+sys.exit(preview.main())
 """
     code, out, err = run_tree([sys.executable, '-c', script], cwd=small / 'tools')
     assert code == 77, (out, err)
@@ -448,15 +440,15 @@ sys.exit(render.main())
 
 
 def test_exit_during_png_sync(small):
-    script = """import os, render, sys
+    script = """import os, preview, sys
 sync = os.fsync
 def interrupt(fd):
     if os.path.isfile(f'/proc/self/fd/{fd}') and os.pread(fd, 4, 0) == bytes.fromhex('89504e47'):
         os._exit(77)
     sync(fd)
 os.fsync = interrupt
-sys.argv = ['render.py', '--kind', 'cursor', '--theme', 'extra']
-sys.exit(render.main())
+sys.argv = ['preview.py', '--theme', 'extra']
+sys.exit(preview.main())
 """
     code, out, err = run_tree([sys.executable, '-c', script], cwd=small / 'tools')
     assert code == 77, (out, err)
@@ -471,8 +463,9 @@ def test_inode_exhaustion(small, monkeypatch):
     import errno
     import os
 
-    import render
-    monkeypatch.setattr(render, 'ROOT', small)
+    import preview as renderer
+    import safe_files
+    monkeypatch.setattr(safe_files, 'ROOT', small)
     preview = small / 'build/cursors/extra'
     allocate, mkdir, close = os.open, os.mkdir, os.close
     full = False
@@ -499,22 +492,23 @@ def test_inode_exhaustion(small, monkeypatch):
     monkeypatch.setattr(os, 'close', release)
     monkeypatch.setattr(os, 'mkdir', create)
     with pytest.raises(OSError, match='no inodes'):
-        render.render_cursors('extra', shutil.which('rsvg-convert'))
+        renderer.render_cursors('extra', shutil.which('rsvg-convert'))
     assert not preview.exists() and not list(preview.parent.glob('.renders-*'))
     cli(small, '--theme', 'extra')
 
 
 @pytest.mark.parametrize("replace", [False, True])
 def test_exit_before_stage_mark(small, replace):
-    script = """import os, render, sys
+    script = """import os, preview, sys
+from pathlib import Path
 mkdir = os.mkdir
 def interrupt(path, *args, **kwargs):
     mkdir(path, *args, **kwargs)
-    if render.Path(path).name.startswith('.renders-'):
+    if Path(path).name.startswith('.renders-'):
         os._exit(77)
 os.mkdir = interrupt
-sys.argv = ['render.py', '--kind', 'cursor', '--theme', 'extra']
-sys.exit(render.main())
+sys.argv = ['preview.py', '--theme', 'extra']
+sys.exit(preview.main())
 """
     code, out, err = run_tree([sys.executable, '-c', script], cwd=small / 'tools')
     assert code == 77, (out, err)
@@ -535,8 +529,9 @@ def test_block_exhaustion(small, monkeypatch):
     import errno
     import os
 
-    import render
-    monkeypatch.setattr(render, 'ROOT', small)
+    import preview as renderer
+    import safe_files
+    monkeypatch.setattr(safe_files, 'ROOT', small)
     preview = small / 'build/cursors/extra'
     sync, mkdir, close = os.fsync, os.mkdir, os.close
     full = False
@@ -563,16 +558,17 @@ def test_block_exhaustion(small, monkeypatch):
     monkeypatch.setattr(os, 'close', release)
     monkeypatch.setattr(os, 'mkdir', create)
     with pytest.raises(OSError, match='no blocks'):
-        render.render_cursors('extra', shutil.which('rsvg-convert'))
+        renderer.render_cursors('extra', shutil.which('rsvg-convert'))
     assert not preview.exists() and not list(preview.parent.glob('.renders-*'))
     cli(small, '--theme', 'extra')
 
 
 @pytest.mark.parametrize('failure', ['none', 'mkdir', 'exchange'])
 def test_retired_stage_name(preview, small, monkeypatch, failure):
+    import preview as renderer
     import os
 
-    import render
+    import preview_stage
 
     names = []
     mkdir = os.mkdir
@@ -581,30 +577,30 @@ def test_retired_stage_name(preview, small, monkeypatch, failure):
     source.write_text('{"delays_ms":[52,82]}')
 
     def record(path, *args, **kwargs):
-        if render.Path(path).name.startswith('.renders-'):
-            names.append(preview.parent / render.Path(path).name)
+        if Path(path).name.startswith('.renders-'):
+            names.append(preview.parent / Path(path).name)
             if failure == 'mkdir':
                 raise OSError('creation failed')
         mkdir(path, *args, **kwargs)
 
-    rename = render.rename_atomic
+    rename = preview_stage.rename_atomic
 
     def refuse(*args):
-        if args[2] == render.RENAME_EXCHANGE:
+        if args[2] == preview_stage.RENAME_EXCHANGE:
             raise OSError("exchange failed")
         rename(*args)
 
     with monkeypatch.context() as patch:
         patch.setattr(os, 'mkdir', record)
         if failure == 'exchange':
-            patch.setattr(render, 'rename_atomic', refuse)
+            patch.setattr(preview_stage, 'rename_atomic', refuse)
         if failure == 'none':
-            render.render_cursors('extra', shutil.which('rsvg-convert'))
+            renderer.render_cursors('extra', shutil.which('rsvg-convert'))
         else:
             with pytest.raises(OSError, match='failed'):
-                render.render_cursors('extra', shutil.which('rsvg-convert'))
+                renderer.render_cursors('extra', shutil.which('rsvg-convert'))
             assert tree(preview) == before
-    assert render.cursor_intent(preview) not in os.listxattr(preview.parent)
+    assert preview_stage.cursor_intent(preview) not in os.listxattr(preview.parent)
     sibling, = names
     sibling.mkdir()
     cli(small, '--theme', 'extra')
@@ -612,18 +608,19 @@ def test_retired_stage_name(preview, small, monkeypatch, failure):
     source.write_text('{"delays_ms":[53,83]}')
     cli(small, '--theme', 'extra')
     assert sibling.is_dir()
-    assert render.cursor_intent(preview) not in os.listxattr(preview.parent)
+    assert preview_stage.cursor_intent(preview) not in os.listxattr(preview.parent)
 
 
 @pytest.mark.parametrize('exists', [True, False])
 def test_legacy_stage(preview, small, exists):
     import os
 
-    import render
+    import preview_stage
+    import safe_files
 
     sibling = preview.parent / ('.renders-' + 'f' * 32)
-    key = 'user.impossible-brand.cursor-intent-' + render.digest(os.fsencode(preview))
-    os.setxattr(preview.parent, key, render.preview_digest(preview.parent, sibling.name, b''))
+    key = 'user.impossible-cursors.cursor-intent-' + safe_files.digest(os.fsencode(preview))
+    os.setxattr(preview.parent, key, preview_stage.preview_digest(preview.parent, sibling.name, b''))
     if exists:
         sibling.mkdir()
     cli(small, '--theme', 'extra')
@@ -634,7 +631,7 @@ def test_legacy_stage(preview, small, exists):
 def test_capture_reuse(tmp_path, monkeypatch):
     import os
 
-    import render
+    import preview_stage
 
     target = tmp_path / 'original'
     target.write_bytes(b'data')
@@ -647,32 +644,32 @@ def test_capture_reuse(tmp_path, monkeypatch):
 
     with monkeypatch.context() as patch:
         patch.setattr(os, 'mkdir', record)
-        render.capture_cursor_file(target, render.snapshot(tmp_path)[render.Path(target.name)])
+        preview_stage.capture_cursor_file(target, preview_stage.snapshot(tmp_path)[Path(target.name)])
     private, = names
     private.mkdir()
-    render.resume_captures(tmp_path)
+    preview_stage.resume_captures(tmp_path)
     assert private.is_dir()
-    os.setxattr(tmp_path, render.CURSOR_CAPTURE, render.preview_digest(tmp_path, private.name, b''))
-    render.resume_captures(tmp_path)
-    assert private.is_dir() and render.CURSOR_CAPTURE not in os.listxattr(tmp_path)
+    os.setxattr(tmp_path, preview_stage.CURSOR_CAPTURE, preview_stage.preview_digest(tmp_path, private.name, b''))
+    preview_stage.resume_captures(tmp_path)
+    assert private.is_dir() and preview_stage.CURSOR_CAPTURE not in os.listxattr(tmp_path)
 
 
 def test_transfer_before_inventory(small):
     import os
 
-    import render
+    import preview_stage
 
-    script = """import os, render, sys
-render.save_cursor = lambda *args: os._exit(77)
-sys.argv = ['render.py', '--kind', 'cursor', '--theme', 'extra']
-sys.exit(render.main())
+    script = """import os, preview, preview_stage, sys
+preview_stage.save_cursor = lambda *args: os._exit(77)
+sys.argv = ['preview.py', '--theme', 'extra']
+sys.exit(preview.main())
 """
     code, out, err = run_tree([sys.executable, '-c', script], cwd=small / 'tools')
     assert code == 77, (out, err)
     preview = small / 'build/cursors/extra'
     stage, = preview.parent.glob('.renders-*')
-    assert os.getxattr(stage, render.CURSOR_STAGE) == render.preview_digest(stage, preview, stage.name.encode())
-    assert render.cursor_intent(preview) not in os.listxattr(preview.parent)
+    assert os.getxattr(stage, preview_stage.CURSOR_STAGE) == preview_stage.preview_digest(stage, preview, stage.name.encode())
+    assert preview_stage.cursor_intent(preview) not in os.listxattr(preview.parent)
     cli(small, '--theme', 'extra')
     assert not stage.exists()
 
@@ -681,7 +678,7 @@ sys.exit(render.main())
 def test_replaced_during_creation(tmp_path, monkeypatch, incoming):
     import os
 
-    import render
+    import preview_stage
     mkdir = os.mkdir
     child = tmp_path / '.renders-reused'
     selected = tmp_path / 'extra'
@@ -699,33 +696,33 @@ def test_replaced_during_creation(tmp_path, monkeypatch, incoming):
 
     monkeypatch.setattr(os, 'mkdir', replace)
     with pytest.raises(ValueError, match='changed'):
-        render.create_cursor_directory(child, selected)
+        preview_stage.create_cursor_directory(child, selected)
     assert child.is_dir() and not os.listxattr(child)
-    assert render.cursor_intent(selected) not in os.listxattr(tmp_path)
+    assert preview_stage.cursor_intent(selected) not in os.listxattr(tmp_path)
 
 
 @pytest.mark.parametrize('invalid', [False, True])
 def test_stale_exchange_pair(preview, small, invalid):
     import os
 
-    import render
+    import preview_stage
 
     sibling = preview.parent / ('.renders-' + 'a' * 32)
     sibling.mkdir()
     if invalid:
-        (sibling / render.LIST).write_bytes(b'{"files":{}}')
-        os.setxattr(sibling, render.PREVIEW_MARK, b'invalid')
-    os.setxattr(preview, render.CURSOR_PEER, render.cursor_pair(preview, preview, sibling))
+        (sibling / preview_stage.LIST).write_bytes(b'{"files":{}}')
+        os.setxattr(sibling, preview_stage.PREVIEW_MARK, b'invalid')
+    os.setxattr(preview, preview_stage.CURSOR_PEER, preview_stage.cursor_pair(preview, preview, sibling))
     cli(small, '--theme', 'extra')
     assert sibling.is_dir()
-    assert not {render.CURSOR_PEER, render.CURSOR_STAGE}.intersection(os.listxattr(preview))
+    assert not {preview_stage.CURSOR_PEER, preview_stage.CURSOR_STAGE}.intersection(os.listxattr(preview))
 
 
 @pytest.mark.parametrize('metadata', [False, True])
 def test_pending_name_with_replaced_inode(tmp_path, monkeypatch, metadata):
     import os
 
-    import render
+    import preview_stage
 
     child = tmp_path / '.renders-reused'
     selected = tmp_path / 'extra'
@@ -738,16 +735,16 @@ def test_pending_name_with_replaced_inode(tmp_path, monkeypatch, metadata):
     with monkeypatch.context() as patch:
         patch.setattr(os, 'mkdir', interrupt)
         with pytest.raises(RuntimeError, match='interrupted'):
-            render.create_cursor_directory(child, selected)
-    key = render.cursor_intent(selected)
+            preview_stage.create_cursor_directory(child, selected)
+    key = preview_stage.cursor_intent(selected)
     assert key not in os.listxattr(tmp_path)
-    os.setxattr(tmp_path, key, render.preview_digest(tmp_path, child.name, b'mkdir-v2'))
+    os.setxattr(tmp_path, key, preview_stage.preview_digest(tmp_path, child.name, b'mkdir-v2'))
     child.rename(tmp_path / 'moved')
     child.mkdir(mode=(tmp_path / 'moved').stat().st_mode & 0o7777)
     assert not child.samefile(tmp_path / 'moved')
     if metadata:
         os.setxattr(child, 'user.note', b'preserve')
-    render.recover_cursor_links(selected, selected)
+    preview_stage.recover_cursor_links(selected, selected)
     assert child.is_dir() and key not in os.listxattr(tmp_path)
     if metadata:
         assert os.getxattr(child, 'user.note') == b'preserve'
@@ -756,9 +753,10 @@ def test_pending_name_with_replaced_inode(tmp_path, monkeypatch, metadata):
 def test_legacy_captured_inventory(tmp_path, monkeypatch):
     import os
 
-    import render
+    import preview_stage
+    import safe_files
 
-    monkeypatch.setattr(render, 'ROOT', tmp_path)
+    monkeypatch.setattr(safe_files, 'ROOT', tmp_path)
     out = tmp_path / 'extra'
     out.mkdir()
     stage = tmp_path / '.renders-legacy'
@@ -766,23 +764,23 @@ def test_legacy_captured_inventory(tmp_path, monkeypatch):
     private = stage / '.retire-legacy'
     private.mkdir()
     listing = b'{"files":{}}'
-    (private / render.LIST).write_bytes(listing)
-    os.setxattr(private, render.CURSOR_STAGE, render.cursor_pair(private.name, stage, private))
-    os.setxattr(stage, render.PREVIEW_MARK, render.preview_digest(stage, out, listing))
-    os.setxattr(out, render.CURSOR_PEER, render.cursor_pair(out, out, stage))
-    render.recover_cursor_links(out, out)
+    (private / preview_stage.LIST).write_bytes(listing)
+    os.setxattr(private, preview_stage.CURSOR_STAGE, preview_stage.cursor_pair(private.name, stage, private))
+    os.setxattr(stage, preview_stage.PREVIEW_MARK, preview_stage.preview_digest(stage, out, listing))
+    os.setxattr(out, preview_stage.CURSOR_PEER, preview_stage.cursor_pair(out, out, stage))
+    preview_stage.recover_cursor_links(out, out)
     assert not stage.exists()
 
 
 @pytest.mark.parametrize('capture', [True, False])
 def test_replace_at_directory_removal(tmp_path, monkeypatch, capture):
-    import render
+    import preview_stage
 
     child = tmp_path / ('.retire-original' if capture else '.renders-original')
     selected = tmp_path / 'extra'
-    render.create_cursor_directory(child, None if capture else selected)
-    remove = render.Path.rmdir
-    rename = render.rename_atomic
+    preview_stage.create_cursor_directory(child, None if capture else selected)
+    remove = Path.rmdir
+    rename = preview_stage.rename_atomic
 
     def replace(path):
         if path == child:
@@ -797,13 +795,13 @@ def test_replace_at_directory_removal(tmp_path, monkeypatch, capture):
         replace(path)
         remove(path)
 
-    monkeypatch.setattr(render, 'rename_atomic', move)
-    monkeypatch.setattr(render.Path, 'rmdir', discard)
+    monkeypatch.setattr(preview_stage, 'rename_atomic', move)
+    monkeypatch.setattr(Path, 'rmdir', discard)
     with pytest.raises(ValueError, match='changed'):
         if capture:
-            render.resume_captures(tmp_path)
+            preview_stage.resume_captures(tmp_path)
         else:
-            render.recover_cursor_links(selected, selected)
+            preview_stage.recover_cursor_links(selected, selected)
     assert child.is_dir() and (tmp_path / 'saved').is_dir()
 
 
@@ -811,17 +809,17 @@ def test_replace_at_directory_removal(tmp_path, monkeypatch, capture):
 def test_legacy_after_inventory_unlink(preview, small, replacement):
     import os
 
-    import render
+    import preview_stage
 
     before = tree(preview)
     stage = preview.parent / '.renders-legacy'
     stage.mkdir()
     private = stage / '.retire-legacy'
     private.mkdir()
-    os.setxattr(private, render.CURSOR_STAGE, render.cursor_pair(private.name, stage, private))
-    os.setxattr(stage, render.CURSOR_CAPTURE, render.preview_digest(stage, private.name, b''))
-    os.setxattr(stage, render.PREVIEW_MARK, render.preview_digest(stage, preview, b'{"files":{}}'))
-    os.setxattr(preview, render.CURSOR_PEER, render.cursor_pair(preview, preview, stage))
+    os.setxattr(private, preview_stage.CURSOR_STAGE, preview_stage.cursor_pair(private.name, stage, private))
+    os.setxattr(stage, preview_stage.CURSOR_CAPTURE, preview_stage.preview_digest(stage, private.name, b''))
+    os.setxattr(stage, preview_stage.PREVIEW_MARK, preview_stage.preview_digest(stage, preview, b'{"files":{}}'))
+    os.setxattr(preview, preview_stage.CURSOR_PEER, preview_stage.cursor_pair(preview, preview, stage))
     if replacement:
         private.rename(small / 'moved')
         private.mkdir()
@@ -831,4 +829,4 @@ def test_legacy_after_inventory_unlink(preview, small, replacement):
     assert private.exists() == replacement
     if replacement:
         assert os.path.samestat(identity, private.stat())
-    assert render.CURSOR_CAPTURE not in os.listxattr(stage)
+    assert preview_stage.CURSOR_CAPTURE not in os.listxattr(stage)

@@ -1,98 +1,65 @@
-"""Exercise the Brand command against the real pack and isolated failures."""
+"""Exercise the check command against the real pack and isolated failures."""
 import hashlib
 import json
 import os
 import shutil
 import sys
-from pathlib import Path
 
 import palette
 import pytest
+import svg_profile
 from gitfixtures import PACK_TIMEOUT, REPO, git, run_tree
 
 FIX = REPO / 'tests/fixtures/check'
 SVG = '<svg xmlns="http://www.w3.org/2000/svg">{}</svg>'
 
 
-def test_registry_paint():
-    for source in (REPO / 'icons/src').glob('registry_editor*.svg'):
-        for el in palette.ET.fromstring(source.read_bytes()).iter():
-            for attr in ('fill', 'stroke'):
-                paint = el.get(attr, '')
-                if paint.startswith('url('):
-                    assert paint.endswith(')'), (source, paint)
+def profile(data, spec):
+    """Every refusal of a drawing by the pinned SVG profile."""
+    try:
+        svg_profile.validate_svg(data.decode() if isinstance(data, bytes) else data, spec, paints=palette.theme_lookup())
+    except svg_profile.ProfileErrors as error:
+        return error.errors
+    except ValueError as error:
+        return [str(error)]
+    return []
 
 
-def test_shared_tokens(tmp_path):
-    data = SVG.format('<path fill="var(--accent)" stroke="palette:paper.white" d="M0 0"/>')
-    assert palette.transform(data.encode(), palette.theme_lookup()) == data.replace('palette:paper.white', '#FFFFFF').encode()
-    with pytest.raises(ValueError, match='fill.*absent'):
-        palette.resolve(data.replace('accent', 'absent').encode())
-
-
-def test_staged_token(tmp_path):
-    git(tmp_path, 'init', '-b', 'main')
-    for path in ('contract/os.json', 'palette.json'):
-        (tmp_path / path).parent.mkdir(exist_ok=True)
-        shutil.copy(REPO / path, tmp_path / path)
-    folder = tmp_path / 'icons/src'
-    folder.mkdir(parents=True)
-    for suffix in ('', '.16', '.24'):
-        path = folder / f'x{suffix}.svg'
-        path.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">'
-                        '<path d="M6 6H42V42H6Z" fill="var(--accent)"/></svg>')
-    git(tmp_path, 'add', '.')
-    args = [sys.executable, REPO / 'tools/check_icons.py', '--staged', '--root', tmp_path]
-    path.write_text(path.read_text().replace('accent', 'absent'))
-    code, out, err = run_tree(args)
-    assert code == 0, (out, err)
-    git(tmp_path, 'add', '.')
-    code, out, err = run_tree(args)
-    assert code == 1 and 'fill' in out + err and 'absent' in out + err
+def pinned():
+    return json.loads((REPO / 'contract/os.json').read_bytes())
 
 
 def test_command():
     code, out, err = run_tree([sys.executable, 'tools/check.py'], cwd=REPO, timeout=PACK_TIMEOUT)
-    count = sum(1 for folder in ('apps', 'src') for _ in (REPO / 'icons' / folder).glob('*.svg'))
-    assert code == 0 and out.endswith(f': {count} icon drawings\n'), (out, err)
+    count = len(json.loads((REPO / 'pack/manifest.json').read_bytes())['assets'])
+    assert code == 0 and out.endswith(f': 3 themes, {count} cursors\n'), (out, err)
 
 
 def copy_pack(tmp_path):
-    for folder in ('tools', 'parts', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
+    for folder in ('tools', 'design', 'contract', 'pack', 'cursors'):
         shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
     for file in ('CREDITS.md', 'LICENSE', 'defaults.json', 'palette.json'):
         shutil.copyfile(REPO / file, tmp_path / file)
-    (tmp_path / 'docs').mkdir()
-    shutil.copyfile(REPO / 'docs/icons.md', tmp_path / 'docs/icons.md')
 
 
 def test_simultaneous_failures_and_recovery(tmp_path):
     copy_pack(tmp_path)
     manifest = tmp_path / 'pack/manifest.json'
     data = json.loads(manifest.read_bytes())
-    data['assets'] = [a for a in data['assets'] if a['name'] != 'settings'
-                      and (a.get('theme'), a['name']) != ('mac', 'text')]
+    data['assets'] = [a for a in data['assets'] if (a['theme'], a['name']) != ('mac', 'text')]
     manifest.write_text(json.dumps(data))
-    case = json.loads((FIX / 'recovery.json').read_bytes())
-    changed = list(case['stale'])
-    for file in changed:
-        with (tmp_path / file).open('ab') as stream:
-            stream.write(b' ')
-    folder = tmp_path / 'icons/src'
-    for source, basename in [('paint', 'camera.24'), ('filter', 'camera'), ('prefix', 'x.16')]:
-        shutil.copyfile(FIX / f'{source}.svg', folder / f'{basename}.svg')
-    (folder / 'computer.svg').write_text('<svg')
+    with (tmp_path / 'cursors/names.json').open('ab') as stream:
+        stream.write(b' ')
+    (tmp_path / 'palette.json').write_text('{"roles":null}')
     pin = (tmp_path / 'contract/os.json').read_bytes()
     (tmp_path / 'contract').rename(tmp_path / 'contract.prev')
-    changed.extend(['icons/src/camera.svg', 'icons/color/SOURCES.sha256'])
+    changed = ['pack/manifest.json', 'cursors/names.json', 'palette.json']
     before = {p: (tmp_path / p).read_bytes() for p in changed}
     code, out, err = run_tree([sys.executable, 'tools/check.py'], cwd=tmp_path, timeout=PACK_TIMEOUT)
     assert code == 1 and 'Traceback' not in out + err, (out, err)
     lines = (out + err).splitlines()
-    for expected in ['profile: filter in icons/src/camera.svg', 'camera.24.svg', 'absent.role', 'stroke',
-                     'computer.svg', 'x-24-clip', *changed[:3]]:
-        assert any(expected in line for line in lines), lines
-    for diagnostic in case['expected']:
+    for diagnostic in ['missing: cursor mac/text', 'cursors: cursors/names.json: cursor alias map changed',
+                       'palette: expected a role map']:
         assert lines.count(diagnostic) == 1, lines
     assert (tmp_path / 'contract/os.json').read_bytes() == pin
     assert before == {p: (tmp_path / p).read_bytes() for p in changed}
@@ -103,45 +70,19 @@ def test_coverage():
     spec = json.loads((FIX / 'missing.json').read_bytes())
     pack = {'themes': [{'name': 'linux'}, {'name': 'mac'}], 'assets': [
         {'kind': 'cursor', 'theme': 'mac', 'name': 'arrow'}]}
-    assert list(check.missing(spec, pack)) == [
-        'missing: icon settings', 'missing: icon printer (needed for printing)', 'missing: cursor linux/arrow']
-
-
-@pytest.mark.parametrize('source,body,needle', [
-    ('icons/src/x.svg', '<filter/>', 'profile: filter in icons/src/x.svg'),
-    ('icons/src/x.16.svg', '<linearGradient id="x-g"/><path fill="url(#x-g)"/>', 'x-g'),
-    ('icons/apps/x.svg', '<clipPath id="x-24-g"/>', 'x-24-g'),
-    ('icons/apps/x.24.svg', '<rect fill="var(--absent)"/>', 'fill'),
-    ('identity/logo.svg', '<path stroke="#fff"/>', 'stroke'),
-    ('identity/shortcuts/boot.svg', '<stop stop-color="#fff"/>', 'stop-color'),
-    ('icons/src/x.svg', '<rect stroke="palette:bad.paint"/>', 'stroke'),
-    ('icons/src/x.svg', '<rect fill="url(#x-g) palette:paper.white"/>', 'fill'),
-    ('icons/apps/x.svg', '<path fill="#fff"/>', None),
-    ('icons/src/recycle_bin_full.svg', '<path fill="#FFFFFF"/>', 'literal fill=#FFFFFF'),
-    ('icons/src/x.svg', '<path fill="var(--accent)"/>', None),
-])
-def test_source(source, body, needle):
-    import check
-    spec = json.loads((REPO / 'contract/os.json').read_bytes())
-    result = list(check.drawing(Path(source), SVG.format(body).encode(), spec, palette.theme_lookup()))
-    if needle:
-        assert any(needle in line and source in line for line in result), result
-    else:
-        assert not result
+    assert list(check.missing(spec, pack)) == ['missing: cursor linux/arrow']
 
 
 @pytest.mark.parametrize('bad', json.loads((FIX / 'profile.json').read_bytes()).values())
 def test_profile(bad):
-    import svg_profile
-    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    spec = pinned()
     with pytest.raises(ValueError):
         svg_profile.validate_svg(bad, spec)
 
 
 @pytest.mark.parametrize('key,limit', [('elements', 6), ('nesting', 3), ('path_commands', 6), ('use_depth', 1)])
 def test_pinned_budget(key, limit):
-    import svg_profile
-    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    spec = pinned()
     data = (FIX / 'budget.svg').read_text()
     spec['profile']['limits'][key] = limit
     svg_profile.validate_svg(data, spec)
@@ -150,94 +91,19 @@ def test_pinned_budget(key, limit):
         svg_profile.validate_svg(data, spec)
 
 
-def test_token_pixels():
-    from check_icons import render
-    source = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="var(--accent)"/></svg>'
-    spec = json.loads((REPO / 'contract/os.json').read_bytes())
-    expected = bytes.fromhex(spec['tokens']['values']['accent']['light'][1:] + 'ff')
-    assert b''.join(render(source, 1)) == expected
-
-
-def test_mixed_app():
-    import check
-    spec = json.loads((REPO / 'contract/os.json').read_bytes())
-    data = SVG.format('<rect fill="#123" stroke="palette:paper.white"/>').encode()
-    assert not list(check.drawing(Path('icons/apps/x.svg'), data, spec, palette.theme_lookup()))
-
-
 def test_changed_pin(tmp_path):
-    import check
-
     import contract
     shutil.copytree(REPO / 'contract', tmp_path / 'contract')
-    path = Path('icons/apps/x.16.svg')
-    source = SVG.format('<rect width="1" height="1"/>').encode()
+    source = SVG.format('<rect width="1" height="1"/>')
     spec, receipt = contract.load(tmp_path)
-    assert not list(check.drawing(path, source, spec, {}))
+    assert not profile(source, spec)
     spec['profile']['elements']['rect']['attributes'].remove('width')
     raw = json.dumps(spec).encode()
     receipt.update(commit='1'*40, sha256=hashlib.sha256(raw).hexdigest())
     (tmp_path / 'contract/os.json').write_bytes(raw)
     (tmp_path / 'contract/source.json').write_text(json.dumps(receipt))
     changed, _ = contract.load(tmp_path)
-    assert any('width' in line for line in check.drawing(path, source, changed, {}))
-
-
-def test_contract_only_staged_change(tmp_path):
-    git(tmp_path, 'init', '-b', 'main')
-    for name in ['palette.json', 'contract/os.json']:
-        (tmp_path / name).parent.mkdir(exist_ok=True)
-        shutil.copy(REPO / name, tmp_path / name)
-    folder = tmp_path / 'icons/apps'
-    folder.mkdir(parents=True)
-    for suffix in ('', '.16', '.24'):
-        (folder / f'x{suffix}.svg').write_text(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">'
-            '<path d="M12 24H36" fill="none" stroke="var(--accent)" stroke-width="12"/></svg>')
-    git(tmp_path, 'add', '.')
-    args = [sys.executable, REPO / 'tools/check_icons.py', '--staged', '--root', tmp_path]
-    code, out, err = run_tree(args)
-    assert code == 0, (out, err)
-    git(tmp_path, 'commit', '-m', 'token')
-    file = tmp_path / 'contract/os.json'
-    data = json.loads(file.read_bytes())
-    del data['tokens']['values']['accent']
-    file.write_text(json.dumps(data))
-    git(tmp_path, 'add', '.')
-    shutil.copy(REPO / 'contract/os.json', file)
-    code, out, err = run_tree(args)
-    assert code == 1 and 'stroke' in out + err and 'accent' in out + err
-
-
-@pytest.mark.parametrize('theme', ['light', 'dark', 'contrast'])
-def test_artist_resolution(tmp_path, theme):
-    source = tmp_path / 'artist.svg'
-    source.write_text(SVG.format('<rect width="1" height="1" fill="var(--accent)"/>'))
-    args = [sys.executable, REPO / 'tools/palette.py', 'resolve', source, '--theme', theme]
-    code, out, err = run_tree(args)
-    tokens = json.loads((REPO / 'contract/os.json').read_bytes())['tokens']
-    colors = tokens['values']['accent']
-    expected = colors.get(theme, colors[tokens['fallback_theme']])
-    assert code == 0 and f'fill="{expected}"' in out and 'var(' not in out, (out, err)
-
-
-@pytest.mark.parametrize('body', ['<path style="fill:#fff"/>', '<style>path { fill: #fff }</style><path/>'])
-def test_identity_css(body):
-    import check
-    spec = json.loads((REPO / 'contract/os.json').read_bytes())
-    path = Path('identity/logo.svg')
-    assert any('style' in e and str(path) in e for e in check.drawing(path, SVG.format(body).encode(), spec, {}))
-
-
-def test_standalone_and_combined():
-    import check
-    spec = json.loads((REPO / 'contract/os.json').read_bytes())
-    lookup = palette.theme_lookup()
-    mixed = SVG.format('<filter/><path stroke="#fff"/>').encode()
-    errors = list(check.drawing(Path('icons/src/x.svg'), mixed, spec, lookup))
-    assert len(errors) == 2 and 'filter' in errors[0] and 'stroke' in errors[1]
-    art = b'<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:path fill="palette:paper.white"/></s:svg>'
-    assert not list(check.drawing(Path('identity/logo.svg'), art, spec, lookup))
+    assert any('width' in line for line in profile(source, changed))
 
 
 def test_single_pin(monkeypatch, capsys):
@@ -267,7 +133,7 @@ def test_single_pin(monkeypatch, capsys):
 
 
 def test_external_palette(tmp_path):
-    for folder in ('tools', 'parts', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
+    for folder in ('tools', 'design', 'contract', 'pack', 'cursors'):
         shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
     for file in ('CREDITS.md', 'LICENSE', 'defaults.json'):
         shutil.copyfile(REPO / file, tmp_path / file)
@@ -278,30 +144,27 @@ def test_external_palette(tmp_path):
 
 @pytest.mark.parametrize('paint', ['#fff', 'palette:no.such', 'var(--absent)'])
 def test_independent_geometry_and_paint(paint):
-    import check
-    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    spec = pinned()
     raw = (FIX / 'geometry-and-paint.svg').read_bytes().replace(b'#fff', paint.encode())
-    errors = list(check.drawing(Path('icons/src/x.svg'), raw, spec, palette.theme_lookup()))
-    assert any(e.startswith('palette:') and 'stroke' in e for e in errors)
-    assert 'profile: path data: M with 1 numbers in icons/src/x.svg' in errors
+    errors = profile(raw, spec)
+    assert any('stroke' in e for e in errors)
+    assert 'path data: M with 1 numbers' in errors
 
 
 def test_multiple_profile_errors():
-    import check
-    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    spec = pinned()
     data = (FIX / 'multiple.svg').read_bytes()
-    lines = list(check.drawing(Path('icons/src/x.svg'), data, spec, palette.theme_lookup()))
-    for expected in ['profile: filter in', 'profile: script in', "attribute 'class'", "attribute 'data-absent'",
+    lines = profile(data, spec)
+    for expected in ['filter', 'script', "attribute 'class'", "attribute 'data-absent'",
                      'path data:', 'polygon', 'stroke=#fff', '#absent', '#lost', '#missing']:
-        assert sum(expected in line and 'icons/src/x.svg' in line for line in lines) == 1, lines
+        assert sum(expected in line for line in lines) == 1, lines
 
 
 def test_independent_reference_components():
-    import check
-    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    spec = pinned()
     spec['profile']['limits']['elements'] = 6
     data = (FIX / 'cycles.svg').read_bytes()
-    lines = list(check.drawing(Path('icons/src/x.svg'), data, spec, palette.theme_lookup()))
+    lines = profile(data, spec)
     cycles = [line for line in lines if 'reference cycle' in line]
     assert len(cycles) == 3, lines
     for target in ('#x', '#y', '#clip'):
@@ -315,18 +178,16 @@ def test_independent_reference_components():
     '<use id="x" href="#x"/>',
 ])
 def test_invalid_reference_is_not_an_edge(body):
-    import check
-    spec = json.loads((REPO / 'contract/os.json').read_bytes())
-    lines = list(check.drawing(Path('icons/src/x.svg'), SVG.format(body).encode(), spec, {}))
+    spec = pinned()
+    lines = profile(SVG.format(body), spec)
     assert lines and not any('cycle' in line for line in lines), lines
 
 
 def test_cycle_diagnostics_are_local():
-    import check
-    spec = json.loads((REPO / 'contract/os.json').read_bytes())
+    spec = pinned()
     groups = ''.join(f'<g id="part{i}"><use href="#part{i+1}"/></g>' for i in range(80))
     body = groups + '<g id="part80">' + '<use href="#part0"/>' * 100 + '</g>'
-    lines = list(check.drawing(Path('icons/src/x.svg'), SVG.format(body).encode(), spec, {}))
+    lines = profile(SVG.format(body), spec)
     cycles = [line for line in lines if 'cycle' in line]
     assert len(cycles) == 100
     assert all('#part0' in line and len(line) < 180 for line in cycles)

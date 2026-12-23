@@ -27,134 +27,18 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
-def test_wallpaper_release(monkeypatch):
-    import pack_inputs
-    import release
-
-    # Archived approvals survive changes to the current packer's selection.
-    monkeypatch.setitem(pack_inputs.WALLPAPER_STATUS, 'silk', 'hand-authored')
-    monkeypatch.setitem(pack_inputs.WALLPAPER_HASHES, 'wallpapers/silk-light.jpg', '0' * 64)
-    head = run(ROOT, 'git', 'rev-parse', 'HEAD').decode().strip()
-    for commit in ('5ef7760953ff4903ab7ae70bca354af71a6fff7a', head):
-        release.verify_archive(commit, head, ('wallpaper', 'silk-dark'))
-
-
-def test_wallpaper_catalogue(tmp_path, monkeypatch):
-    import pack_inputs
-    import wallpaper_quality as qa
-
-    catalogue = read(ROOT / 'design/wallpapers.json')
-    path = tmp_path / 'design/wallpapers.json'
-    path.parent.mkdir()
-    path.write_text('{"status": {},' + json.dumps(catalogue)[1:])
-    monkeypatch.setattr(qa, 'ROOT', tmp_path)
-    with pytest.raises(ValueError, match='duplicate field'):
-        qa.inventory({})
-    del catalogue['board']
-    with pytest.raises(ValueError, match='board'):
-        pack_inputs.check_wallpapers(catalogue)
-
-
-def test_wallpaper_archive(tmp_path):
-    approval = json.loads(run(ROOT, 'git', 'show', '642c2137ae0017c2c720efa62729865f2b309e94:design/wallpapers.json'))
-    with tarfile.open(fileobj=io.BytesIO(run(ROOT, 'git', 'archive', 'HEAD', 'pack/manifest.json',
-                                            'design/wallpapers.json', 'wallpapers'))) as archive:
-        archive.extractall(tmp_path, filter='data')
-    check_archived_wallpapers(tmp_path, approval)
-    light, dark = (tmp_path / f'wallpapers/silk-{mode}.jpg' for mode in ('light', 'dark'))
-    original = light.read_bytes()
-    light.unlink()
-    with pytest.raises(AssertionError, match='silk-light'):
-        check_archived_wallpapers(tmp_path, approval)
-    light.write_bytes(dark.read_bytes())
-    dark.write_bytes(original)
-    with pytest.raises(AssertionError, match='silk-'):
-        check_archived_wallpapers(tmp_path, approval)
-
-
-def check_archived_wallpapers(tmp_path, approval):
-    manifest = read(tmp_path / 'pack/manifest.json')
-    catalogue = read(tmp_path / 'design/wallpapers.json')
-    for key in ('set', 'approved', 'board', 'pairs', 'new_pairs', 'status', 'files'):
-        assert catalogue[key] == approval[key]
-    assert manifest['wallpapers'] == [
-        {'name': pair, **{mode: f'wallpapers/{pair}-{mode}.jpg' for mode in ('light', 'dark')}}
-        for pair in approval['pairs']]
-    assets = [a for a in manifest['assets'] if a['kind'] == 'wallpaper']
-    assert sorted(a['source'] for a in assets) == sorted(approval['files'])
-    members = {str(p.relative_to(tmp_path)) for p in (tmp_path / 'wallpapers').iterdir()}
-    assert members == set(approval['files']), members ^ set(approval['files'])
-    for asset in assets:
-        path = asset['source']
-        original = run(ROOT, 'git', 'show', f'18dadaa23e65152ad03c0df06aace869b6fe8152:{path}')
-        assert (tmp_path / path).read_bytes() == original, path
-        assert asset['sha256'] == hashlib.sha256(original).hexdigest()
-        assert asset['status'] == approval['status'][Path(path).stem.rsplit('-', 1)[0]]
-
-
-def test_wallpaper_rebuilt_manifest(small):
-    catalogue = small / 'design/wallpapers.json'
-    manifest = small / 'pack/manifest.json'
-    light = small / 'wallpapers/silk-light.jpg'
-    dark = small / 'wallpapers/silk-dark.jpg'
-    saved = {p: p.read_bytes() for p in (catalogue, manifest, light, dark)}
-    for fault in ('new_pairs', 'status', 'pairs', 'files', 'missing', 'swap', 'approved', 'board', 'oversize', 'extra'):
-        data, pack = read(catalogue), read(manifest)
-        expected = fault
-        if fault == 'status':
-            data['status']['silk'] = 'hand-authored'
-            for asset in pack['assets']:
-                if asset['source'] in data['files'][:2]:
-                    asset['status'] = 'hand-authored'
-        elif fault == 'missing':
-            light.unlink()
-            expected = light.name
-        elif fault == 'swap':
-            light.write_bytes(saved[dark])
-            dark.write_bytes(saved[light])
-            for asset in pack['assets']:
-                if asset['kind'] == 'wallpaper':
-                    asset['sha256'] = hashlib.sha256((small / asset['source']).read_bytes()).hexdigest()
-            expected = light.name
-        elif fault == 'oversize':
-            with light.open('ab') as stream:
-                stream.truncate(32 * 1024 * 1024 + 1)
-            expected = '32 MiB'
-        elif fault in ('approved', 'board'):
-            del data[fault]
-        elif fault == 'extra':
-            (small / 'wallpapers/extra.jpg').write_bytes(saved[light])
-            expected = 'extra.jpg'
-        else:
-            data[fault].pop()
-        catalogue.write_text(json.dumps(data))
-        manifest.write_text(json.dumps(pack, sort_keys=True, indent=2) + '\n')
-        before = manifest.read_bytes()
-        for command in ('build', 'check'):
-            error = run(small, sys.executable, 'tools/pack.py', command, ok=False)
-            assert expected.encode() in error, error
-            assert manifest.read_bytes() == before
-        for path, content in saved.items():
-            path.write_bytes(content)
-
-
 def test_import(tmp_path):
     tree = run(ROOT, 'git', 'write-tree').decode().strip()
-    with tarfile.open(fileobj=io.BytesIO(run(ROOT, 'git', 'archive', tree, 'pack', 'cursors', 'wallpapers', 'LICENSE',
-                                         'defaults.json', 'icons', 'identity', 'contract'))) as archive:
+    with tarfile.open(fileobj=io.BytesIO(run(ROOT, 'git', 'archive', tree, 'pack', 'cursors', 'LICENSE',
+                                         'defaults.json', 'contract'))) as archive:
         archive.extractall(tmp_path, filter='data')
     manifest = read(tmp_path / 'pack/manifest.json')
     assert manifest['schema'] == 1
+    assert manifest.keys() == {'schema', 'defaults', 'themes', 'assets', 'contract'}
+    assert manifest['contract'] == read(tmp_path / 'contract/source.json')['commit']
     assert manifest['defaults'] == read(tmp_path / 'defaults.json')
-    assert {'silk', 'vesper', 'strata', 'tideglass', 'faultline'} <= {p['name'] for p in manifest['wallpapers']}
+    assert manifest['assets'] == sorted(manifest['assets'], key=lambda a: (a['kind'], a['name'], a['source']))
     sources = set()
-    for pair in manifest['wallpapers']:
-        for mode in ('light', 'dark'):
-            assert pair[mode] == f"wallpapers/{pair['name']}-{mode}.jpg"
-            sources.add(pair[mode])
-            with Image.open(tmp_path / pair[mode]) as im:
-                im.load()
-                assert im.size == (2560, 1440)
     names = read(tmp_path / 'cursors/names.json')
     assert len(names) == 59
     registry = read(tmp_path / 'cursors/themes.json')['themes']
@@ -206,47 +90,27 @@ def test_import(tmp_path):
                                for v in ((b*a+127)//255, (g*a+127)//255, (r*a+127)//255, a))
                 assert data[pos+36:pos+36+len(pixels)] == pixels
 
-    subset = [a for a in manifest['assets'] if a['kind'] in ('cursor', 'wallpaper')]
-    assert len(subset) == len(sources)
-    for asset in subset:
-        if asset['kind'] == 'cursor':
-            theme = next(t for t in manifest['themes'] if t['name'] == asset['theme'])
-            assert asset['source'] == theme['folder'] + '/' + asset['name']
-            raw = (tmp_path / asset['source']).read_bytes()
-            start, _, count = struct.unpack_from('<III', raw, 4)
-            table = struct.iter_unpack('<III', raw[start:start+12*count])
-            assert asset['sizes'] == sorted({n for k, n, _ in table if k == 0xfffd0002})
-        else:
-            assert asset['sizes'] == list(Image.open(tmp_path / asset['source']).size)
+    assert len(manifest['assets']) == len(sources)
+    for asset in manifest['assets']:
+        assert asset.keys() == {'kind', 'name', 'source', 'sha256', 'status', 'sizes', 'requested_by', 'theme'}
+        assert asset['kind'] == 'cursor' and asset['requested_by'] == []
+        theme = next(t for t in manifest['themes'] if t['name'] == asset['theme'])
+        assert asset['source'] == theme['folder'] + '/' + asset['name']
+        raw = (tmp_path / asset['source']).read_bytes()
+        start, _, count = struct.unpack_from('<III', raw, 4)
+        table = struct.iter_unpack('<III', raw[start:start+12*count])
+        assert asset['sizes'] == sorted({n for k, n, _ in table if k == 0xfffd0002})
         sources.remove(asset['source'])
-        path = tmp_path / asset['source']
-        assert asset['name'] == path.stem
-        assert asset['kind'] == ('wallpaper' if path.suffix == '.jpg' else 'cursor')
-        assert asset['sha256'] == hashlib.sha256(path.read_bytes()).hexdigest()
-        if path.name in ('silk-light.jpg', 'silk-dark.jpg'):
-            assert asset['status'] == 'generated'
-        assert asset['status'] in ('hand-authored', 'generated', 'draft')
+        assert asset['name'] == Path(asset['source']).name
+        assert asset['sha256'] == hashlib.sha256(raw).hexdigest()
+        assert asset['status'] == 'hand-authored'
 
 
 def pack_inputs(root, *, shipped=True):
     root.mkdir()
     shutil.copytree(ROOT / 'tools', root / 'tools', ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copytree(ROOT / 'contract', root / 'contract')
-    (root / 'identity').mkdir()
-    for file in ('logo.svg', 'desktop-preview.png'):
-        shutil.copy(ROOT / 'identity' / file, root / 'identity')
     (root / 'pack').mkdir()
-    (root / 'pack/identity.json').write_text('{"logo.svg":"hand-authored","desktop-preview.png":"hand-authored"}')
-    for f in ROOT.glob('icons/apps/notepad*.svg'):
-        (root / 'icons/apps').mkdir(exist_ok=True, parents=True)
-        shutil.copy(f, root / 'icons/apps')
-    (root / 'icons/status.json').write_text('{"app_notepad":{"status":"hand-authored","category":"app","requested_by":[]}}')
-    for size in read(root / 'contract/os.json')['sizes']:
-        folder = root / f'icons/color/{size}'
-        folder.mkdir(parents=True)
-        shutil.copy(ROOT / f'icons/color/{size}/notepad.png', folder)
-    hashes = (ROOT / 'icons/color/SOURCES.sha256').read_text().splitlines(keepends=True)
-    (root / 'icons/color/SOURCES.sha256').write_text(''.join(line for line in hashes if '/notepad.' in line))
     if shipped:
         shutil.copytree(ROOT / 'cursors/linux', root / 'cursors/linux')
     for f in ('CREDITS.md', 'defaults.json', 'palette.json', 'LICENSE', 'cursors/COPYING', 'cursors/arrow'):
@@ -260,11 +124,6 @@ def pack_inputs(root, *, shipped=True):
     registry['themes'].append({'name': 'extra', 'source': 'hand-authored', 'folder': 'cursors/extra/xcursor', 'licence': 'LICENSE'})
     (root / 'cursors/themes.json').write_text(json.dumps(registry))
     (root / 'design').mkdir()
-    approved = ['icons/apps/notepad.svg', 'icons/apps/notepad.16.svg', 'icons/apps/notepad.24.svg']
-    (root / 'design/apps.json').write_text(json.dumps({'files': approved}))
-    (root / 'design/system-icons.json').write_text('{"files": []}')
-    shutil.copy(ROOT / 'design/wallpapers.json', root / 'design')
-    shutil.copytree(ROOT / 'wallpapers', root / 'wallpapers')
     for theme in ('mac', 'windows-11', 'extra'):
         src = root / 'cursors' / theme / 'src'
         (src / 'wait').mkdir(parents=True)
@@ -307,7 +166,7 @@ def test_recovery(small, monkeypatch):
     struct.pack_into('<I', broken, 24, 524288)
     with pytest.raises(ValueError, match='524288'):
         xcursor.validate_os(broken, path)
-    (small / 'defaults.json').write_text('{"wallpaper":"silk","cursor_theme":"extra"}')
+    (small / 'defaults.json').write_text('{"cursor_theme":"extra"}')
     shutil.copy(ROOT / 'cursors/mac/src/wait/02.svg', small / 'cursors/extra/src/wait/00.svg')
     with pytest.raises(ValueError, match='stale'):
         pack.pack(small)
@@ -336,16 +195,16 @@ def test_recovery(small, monkeypatch):
     run(small, sys.executable, 'tools/pack.py', 'check')
 
 
-@pytest.mark.parametrize('missing', ['LICENSE', 'cursors/mac', 'cursors/COPYING', 'wallpapers/silk-light.jpg',
-                                     'cursors/mac/xcursor/arrow', 'cursors/windows-11/src/wait/01.svg'])
+@pytest.mark.parametrize('missing', ['LICENSE', 'cursors/mac', 'cursors/COPYING', 'cursors/mac/xcursor/arrow',
+                                     'cursors/windows-11/src/wait/01.svg'])
 def test_missing(small, missing):
     path = small / missing
     path.rename(small / 'removed')
     run(small, sys.executable, 'tools/pack.py', 'check', ok=False)
 
 
-@pytest.mark.parametrize('key', ['wallpaper', 'cursor_theme'])
-def test_defaults(small, key):
+def test_defaults(small):
+    key = 'cursor_theme'
     file = small / 'defaults.json'
     file.write_text(json.dumps({**read(file), key: 'unknown'}))
     assert b'unknown' in run(small, sys.executable, 'tools/pack.py', 'build', ok=False)
@@ -372,7 +231,7 @@ def release_inputs(small):
     import cursor_quality
     from gitfixtures import git
 
-    # Make real release boundaries available without copying Brand history.
+    # Make the reviewed revisions available without copying this repository's history.
     objects = git(ROOT, 'rev-parse', '--path-format=absolute', '--git-path', 'objects')
     (small / '.git/objects/info/alternates').write_text(objects)
     # Release checks replay the native measurements of the reviewed artwork.
@@ -410,7 +269,7 @@ def test_release(small, tmp_path, monkeypatch):
     git(small, 'commit', '-am', 'missing pin')
     git(small, 'tag', 'missing-pin')
     (small / 'pack/manifest.json').write_bytes(original)
-    variant = small / 'icons/apps/notepad.16.svg'
+    variant = small / 'cursors/mac/src/wait/01.svg'
     data = variant.read_bytes()
     variant.unlink()
     git(small, 'commit', '-am', 'missing drawing')
@@ -459,8 +318,8 @@ sys.exit(int(os.getenv('FAIL') == 'after'))
     release('one', fail='before')
     assert not log.exists()
     release('one', fail='after')
-    assert list(read(log).values()) == [[['--as', 'impossible/brand', 'tell', 'impossible/main',
-                                         'Brand release one: Cursor themes'], f'one {pin}\nCursor themes\n']]
+    assert list(read(log).values()) == [[['--as', 'impossible/cursors', 'tell', 'impossible/main',
+                                         'Cursors release one: Cursor themes'], f'one {pin}\nCursor themes\n']]
     release('one', True)
     release('two', True)
     assert len(read(log)) == 2
@@ -691,8 +550,8 @@ def test_two_cursor_approvals(small, monkeypatch):
     registry = small / 'cursors/themes.json'
 
     def save(reason):
-        git(small, 'add', 'tools/pack_inputs.py', 'docs', 'contract', 'design', 'icons', 'cursors', 'pack', 'identity',
-            'CREDITS.md', 'LICENSE', 'wallpapers', 'defaults.json', 'palette.json')
+        git(small, 'add', 'tools/pack_inputs.py', 'docs', 'contract', 'design', 'cursors', 'pack',
+            'CREDITS.md', 'LICENSE', 'defaults.json', 'palette.json')
         git(small, 'commit', '-m', reason)
         return git(small, 'rev-parse', 'HEAD').strip()
 
@@ -717,19 +576,19 @@ def test_two_cursor_approvals(small, monkeypatch):
                 run(small, sys.executable, 'tools/cursors.py', 'build', '--theme', theme)
             run(small, sys.executable, 'tools/pack.py', 'build')
             second = save('Second approval')
-            release.verify_archive(old, second)
-            release.verify_archive(second, second)
+            release.verify_archive(old)
+            release.verify_archive(second)
         swapped = dict(approved, bd_double_arrow='nesw-resize', fd_double_arrow='nwse-resize')
         remap(swapped)
         bad = save(f'Wrong diagonals {index}')
         with pytest.raises(ValueError, match='alias map'):
-            release.verify_archive(bad, bad)
+            release.verify_archive(bad)
 
 
 @pytest.mark.parametrize('raw', [
-    '{"wallpaper":"silk","cursor_theme":"mac","cursor_theme":"windows-11"}',
-    '{"wallpaper":"silk","cursor_theme":"windows-11","cursor":"mac"}',
-    '{"wallpaper":"silk"}',
+    '{"cursor_theme":"mac","cursor_theme":"windows-11"}',
+    '{"cursor_theme":"windows-11","cursor":"mac"}',
+    '{}',
 ])
 def test_default_fields(small, raw):
     manifest = small / 'pack/manifest.json'

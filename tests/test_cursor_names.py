@@ -110,7 +110,7 @@ def test_production_check_refuses_relabelled_diagonals(tmp_path):
 
     from gitfixtures import PACK_TIMEOUT, run_tree
 
-    for folder in ('tools', 'parts', 'design', 'identity', 'icons', 'wallpapers', 'contract', 'pack', 'cursors'):
+    for folder in ('tools', 'design', 'contract', 'pack', 'cursors'):
         shutil.copytree(ROOT / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
     for file in ('CREDITS.md', 'LICENSE', 'defaults.json', 'palette.json'):
         shutil.copyfile(ROOT / file, tmp_path / file)
@@ -145,8 +145,9 @@ def test_duplicate_alias(catalogue):
 
 
 def test_historical_digest(catalogue, monkeypatch):
+    approved = pack_inputs.CURSOR_ALIASES
     monkeypatch.setattr(pack_inputs, 'CURSOR_ALIASES', '0' * 64)
-    names, _ = pack.cursor_catalogue(catalogue, before_themes=True)
+    names, _ = pack.cursor_catalogue(catalogue, archive_aliases=approved)
     assert len(names) == 59
 
 

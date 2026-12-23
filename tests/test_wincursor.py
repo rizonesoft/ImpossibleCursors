@@ -381,7 +381,7 @@ def test_save_during_exchange(tmp_path, stop):
     folder.mkdir()
     path = folder / 'arrow'
     path.write_bytes(b'old')
-    script = """import os, sys, cursors, reconcile
+    script = """import os, sys, cursors, safe_files
 from pathlib import Path
 root = Path.cwd()
 path = root / 'cursors/mac/xcursor/arrow'
@@ -392,13 +392,13 @@ def edit():
     if sys.argv[1] == 'True':
         os._exit(77)
     path.write_bytes(b'edit')
-rename = reconcile.rename_atomic
+rename = safe_files.rename_atomic
 def move(first, second, flags):
     if second.name == 'arrow':
         edit()
     rename(first, second, flags)
 sys.addaudithook(interrupt)
-reconcile.rename_atomic = move
+safe_files.rename_atomic = move
 try:
     cursors.publish_change(root, path, b'old', b'new')
 except ValueError:
@@ -492,14 +492,11 @@ def test_linux_archive(tmp_path, monkeypatch):
     # Borrow the actual objects, and put the damaged descendant in a disposable repository.
     repo = tmp_path / 'history'
     git(tmp_path, 'clone', '--shared', '--no-checkout', str(REPO), str(repo))
-    cutoff = 'bda63ad0ee74f86e566b8f1f0aa033fd0ac68524'
-    first = '8faaa48622cafaab9c6dfe282d73252c0dec3df5'
-    git(repo, 'read-tree', 'HEAD')
+    good = git(repo, 'rev-parse', 'HEAD').strip()
+    git(repo, 'read-tree', good)
     git(repo, 'rm', '-r', '--cached', 'cursors/linux')
-    damaged = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', first, '-m', 'missing export').strip()
+    damaged = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', good, '-m', 'missing export').strip()
     monkeypatch.setattr(release, 'ROOT', repo)
-    release.verify_archive('2da3ad0781ead81e9d8f55c1e32177a602903637', damaged)
-    release.verify_archive(cutoff, damaged)
     checked = []
     verify = cursors.verify_linux
 
@@ -508,10 +505,10 @@ def test_linux_archive(tmp_path, monkeypatch):
         checked.append(True)
 
     monkeypatch.setattr(cursors, 'verify_linux', observe)
-    release.verify_archive(first, damaged)
+    release.verify_archive(good)
     assert checked == [True]
     with pytest.raises(ValueError, match='linux/windows'):
-        release.verify_archive(damaged, damaged)
+        release.verify_archive(damaged)
 
 
 def test_checker_dependencies():
@@ -601,18 +598,15 @@ def test_drawn_archive(theme, tmp_path, monkeypatch):
 
     repo = tmp_path / 'history'
     git(tmp_path, 'clone', '--shared', '--no-checkout', str(REPO), str(repo))
-    cutoff = {'windows-11': '66fffbe8039892ddaea1ca4e2e372c61e0c3dfa1',
-              'mac': 'ade1267af8187fae8e7f63c53798e827eb0bef19'}[theme]
-    # Fork at the boundary with all newer evidence except the export under test.
-    git(repo, 'read-tree', 'HEAD')
+    good = git(repo, 'rev-parse', 'HEAD').strip()
+    git(repo, 'read-tree', good)
     git(repo, 'rm', '-r', '--cached', f'cursors/{theme}/windows')
     tree = git(repo, 'write-tree').strip()
-    missing = git(repo, 'commit-tree', tree, '-p', cutoff, '-m', 'missing Windows export').strip()
+    missing = git(repo, 'commit-tree', tree, '-p', good, '-m', 'missing Windows export').strip()
     monkeypatch.setattr(release, 'ROOT', repo)
-    release.verify_archive('4d971d34f69fd3919e4b7225bd217b229fb7213b', missing)
-    release.verify_archive(cutoff, missing)
+    release.verify_archive(good)
     with pytest.raises(ValueError, match=f'{theme}/windows'):
-        release.verify_archive(missing, missing)
+        release.verify_archive(missing)
 
 
 @pytest.mark.parametrize('omission', ['wait/01.svg', 'wait/frames.json', 'hotspots.json', 'names.json'])
@@ -674,11 +668,15 @@ def test_incomplete_history(tmp_path, monkeypatch):
     import release
     from gitfixtures import git
 
-    git(tmp_path, 'init', '-b', 'main')
-    git(tmp_path, 'commit', '--allow-empty', '-m', 'isolated history')
-    monkeypatch.setattr(release, 'ROOT', tmp_path)
-    with pytest.raises(ValueError, match='history.*66fffbe'):
-        release.verify_archive('HEAD', 'HEAD')
+    full = tmp_path / 'full'
+    git(tmp_path, 'init', '-b', 'main', str(full))
+    for message in ('first', 'second'):
+        git(full, 'commit', '--allow-empty', '-m', message)
+    shallow = tmp_path / 'shallow'
+    git(tmp_path, 'clone', '--depth', '1', f'file://{full}', str(shallow))
+    monkeypatch.setattr(release, 'ROOT', shallow)
+    with pytest.raises(ValueError, match='full Cursors history'):
+        release.verify_archive('HEAD')
 
 
 def test_digest_reuse(tmp_path, monkeypatch):
@@ -745,7 +743,7 @@ def test_failed_visual_archive(tmp_path, monkeypatch, theme):
     bad = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', good, '-m', 'failure').strip()
     monkeypatch.setattr(release, 'ROOT', repo)
     with pytest.raises(ValueError, match='visual.*arrow'):
-        release.verify_archive(bad, bad)
+        release.verify_archive(bad)
     section = cursor_quality.REVIEWS[theme]
     decision = ('## Approved cursor exception for arrow\n\n```cursor-approval\n'
                 f'Rule=outline\nRevision={good}\nImpact=soft tail at 24 px\n'
@@ -754,9 +752,9 @@ def test_failed_visual_archive(tmp_path, monkeypatch, theme):
     git(repo, 'add', record)
     absent = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', good, '-m', 'no decision').strip()
     with pytest.raises(ValueError, match='section'):
-        release.verify_archive(absent, absent)
+        release.verify_archive(absent)
     (repo / section).parent.mkdir(parents=True)
     (repo / section).write_text(decision + '\n\n' + git(repo, 'show', f'{good}:{section}'))
     git(repo, 'add', section)
     accepted = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', absent, '-m', 'decision').strip()
-    release.verify_archive(accepted, accepted)
+    release.verify_archive(accepted)

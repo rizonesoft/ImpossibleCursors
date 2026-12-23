@@ -1,124 +1,37 @@
 {
- "commit": "d4468d3ecaea09c169f308c0944fc05986fb0134",
- "run": "https://github.com/rizonesoft/ImpossibleBrand/actions/runs/51366659204",
+ "commit": "af74a2cbd7a4fcb793f22cff6879c6c05ee3235a",
+ "run": "Measured on the development computer in WSL. No GitHub run of this repository exists yet.",
  "shipped": {
-  "icons": 4601131,
   "cursors": 93978204,
-  "identity": 20987756,
-  "wallpapers": 9162212,
-  "all": 129436343
- },
- "main": {
-  "bytes": 7261,
-  "elements": 60,
-  "paths": 36,
-  "gradients": 12
- },
- "small": {
-  "bytes": 3721,
-  "elements": 35,
-  "paths": 30,
-  "gradients": 8
- },
- "exceptions": {
-  "icons/src/recycle_bin_full.svg": {
-   "reason": "The crumpled paper in the full bin is one shape for each fold, 260 in all.",
-   "bytes": 48145,
-   "elements": 296,
-   "paths": 260,
-   "gradients": 5
-  },
-  "icons/src/registry_editor.svg": {
-   "reason": "Every small cube is drawn as three separate sides.",
-   "bytes": 14156,
-   "elements": 178,
-   "paths": 0,
-   "gradients": 4
-  }
+  "all": 94539391
  },
  "renders": {
-  "tools/check.py": 2978,
-  "tools/check_icons.py": 1337,
-  "tools/consistency.py": 388,
+  "tools/check.py": 710,
   "tools/pack.py": 710
  },
  "processor": {
   "tools/check.py": [
-   42788,
-   52798,
-   58549
-  ],
-  "tools/check_icons.py": [
-   11726,
-   14327,
-   17373
-  ],
-  "tools/consistency.py": [
-   5106,
-   5640,
-   6725
+   8929,
+   9122,
+   9253
   ],
   "tools/pack.py": [
-   5123,
-   5648,
-   6707
-  ],
-  "one render": [
-   12,
-   17,
-   17
+   8623,
+   9181,
+   10137
   ]
  },
  "memory": {
   "tools/check.py": [
-   186024,
-   186308,
-   186320
-  ],
-  "tools/check_icons.py": [
-   42248,
-   42388,
-   42400
-  ],
-  "tools/consistency.py": [
-   40972,
-   41064,
-   41120
+   78080,
+   78172,
+   78272
   ],
   "tools/pack.py": [
-   81024,
-   97012,
-   97244
+   78008,
+   78100,
+   78204
   ]
  },
- "raised": [
-  {
-   "limit": "memory.tools/check_icons.py",
-   "from": 84640,
-   "to": 84800,
-   "reason": "The first limits came from the computer of the writer. These are the readings of GitHub, where the tests judge them.",
-   "commit": "d4468d3ecaea09c169f308c0944fc05986fb0134"
-  },
-  {
-   "limit": "memory.tools/consistency.py",
-   "from": 75936,
-   "to": 82240,
-   "reason": "The first limits came from the computer of the writer. These are the readings of GitHub, where the tests judge them.",
-   "commit": "d4468d3ecaea09c169f308c0944fc05986fb0134"
-  },
-  {
-   "limit": "memory.tools/pack.py",
-   "from": 160464,
-   "to": 194488,
-   "reason": "The first limits came from the computer of the writer. These are the readings of GitHub, where the tests judge them.",
-   "commit": "d4468d3ecaea09c169f308c0944fc05986fb0134"
-  },
-  {
-   "limit": "shipped.all",
-   "from": 142094299,
-   "to": 142379978,
-   "reason": "The first list left out twelve files that a release holds, such as design/apps.json. No file grew.",
-   "commit": "d4468d3ecaea09c169f308c0944fc05986fb0134"
-  }
- ]
+ "raised": []
 }

@@ -548,7 +548,7 @@ def test_show_on_a_fixture_reports_the_exact_commit(os_world, order):
 def schema_one():
     # Real producer output, independent of the contract a later pull installs.
     code, raw, error = run_tree(["git", "--no-replace-objects", "show",
-        "21fcfe9351cbd1c3fc4a2f6b82995f5135776b18:contract/os.json"], cwd=REPO)
+        "3c65c3690c0924472e2b10868c0d584cad4a21df:contract/os.json"], cwd=REPO)
     assert code == 0, error
     return json.loads(raw)
 
@@ -639,7 +639,7 @@ def test_schema_one_guest_paths_and_themes():
 
 
 def test_fresh_pin_excludes_pull(os_world, monkeypatch):
-    import render
+    import safe_files
 
     root = os_world['brand']
     contract.pull(os_world['older'], root)
@@ -649,7 +649,7 @@ def test_fresh_pin_excludes_pull(os_world, monkeypatch):
     other = root.parent / 'other'
     other.mkdir()
     monkeypatch.setattr(contract, 'LOCK_SECONDS', 0)
-    with render.render_lock(root), contract.pinned(root), contract.locked(other):
+    with safe_files.render_lock(root), contract.pinned(root), contract.locked(other):
         with pytest.raises(contract.ContractError, match='contract lock'):
             contract.pull(os_world['tip'], alias)
         assert before == pair(root)

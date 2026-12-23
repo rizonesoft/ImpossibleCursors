@@ -20,10 +20,6 @@ import release  # noqa: E402
 
 LIMITS, FILE = limits.parse((ROOT / limits.FILE).read_bytes())
 ON_GITHUB = os.environ.get('GITHUB_ACTIONS') == 'true'  # the same kind of computer each time, so time and memory are judged there
-SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">{}</svg>'
-SMALL = dict(bytes=300, elements=3, paths=2, gradients=1)
-
-
 def cli(*arguments):
     done = subprocess.run([sys.executable, 'tools/limits.py', *map(str, arguments)], cwd=ROOT, capture_output=True, text=True)
     assert not done.returncode, done.stderr
@@ -34,13 +30,6 @@ def cli(*arguments):
 def test_a_check_keeps_its_limits(script):
     used = cli('--measure', script)
     assert not list(limits.verdict(LIMITS, script, used, ON_GITHUB))
-
-
-def test_no_drawing_takes_long_to_render():
-    drawings = sorted(path.relative_to(ROOT) for path in (ROOT / 'icons').glob('*/*.svg'))
-    took = cli('--render', *(drawings if ON_GITHUB else FILE['exceptions']))  # elsewhere the largest show that it works
-    assert len(took) == (len(drawings) if ON_GITHUB else 2)
-    assert not ON_GITHUB or not list(limits.slow(LIMITS, took))
 
 
 def test_the_pack_keeps_its_limits():
@@ -78,18 +67,14 @@ def tree(tmp_path):
     for name in limits.FOLDERS:
         (tmp_path / name).mkdir()
         (tmp_path / name / 'file').write_bytes(b'x' * 1000)
-    for name in ('contract', 'icons/src'):
-        (tmp_path / name).mkdir(exist_ok=True)
+    (tmp_path / 'contract').mkdir()
     for name in pack_inputs.shipped():
         if not (tmp_path / name).is_dir():
             (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
             (tmp_path / name).write_text('{}')
-    (tmp_path / 'pack/manifest.json').write_text(json.dumps(dict(assets=[dict(source='icons/src/a.svg')])))
-    for name in ('a.svg', 'a.16.svg', 'a.24.svg', 'large.svg', 'large.16.svg'):
-        (tmp_path / 'icons/src' / name).write_text(SVG.format('<path d="M0 0h9"/>' * (20 if name == 'large.svg' else 1)))
+    (tmp_path / 'pack/manifest.json').write_text(json.dumps(dict(assets=[dict(source='cursors/file')])))
     file = copy.deepcopy(FILE)
-    file.update(shipped={**dict.fromkeys(limits.FOLDERS, 9000), 'all': 40000}, main=dict(SMALL), small=dict(SMALL),
-                exceptions={'icons/src/large.svg': dict(bytes=2000, elements=21, paths=20, gradients=0, reason='It is large.')}, raised=[])
+    file.update(shipped={**dict.fromkeys(limits.FOLDERS, 9000), 'all': 40000}, raised=[])
 
     def write(change=lambda file: None):
         change(file)
@@ -99,42 +84,10 @@ def tree(tmp_path):
     return tmp_path, write
 
 
-def draw(root, name, inside):
-    path = root / 'icons/src' / name
-    before = path.read_bytes() if path.exists() else None
-    path.write_text(SVG.format(inside))
-    return lambda: path.write_bytes(before) if before else path.unlink()
-
-
-@pytest.mark.parametrize('name, inside, said', [
-    ('a.svg', f'<desc>{"x" * 300}</desc>', 'bytes, where the limit is 330'),
-    ('a.svg', '<g/>' * 5, 'elements, where the limit is 4'),
-    ('a.svg', '<path/>' * 3, 'paths, where the limit is 2'),
-    ('a.svg', '<linearGradient/><radialGradient/>' * 2, 'gradients, where the limit is 2'),
-    ('a.16.svg', '<g/>' * 5, 'elements, where the limit is 4'),
-    ('large.16.svg', '<g/>' * 5, 'elements, where the limit is 4'),  # the exception is for the main drawing alone
-    ('large.svg', '<g/>' * 30, 'elements, where the limit is 24'),
-    ('large.svg', '<path/>', 'needs no exception, or may have none'),
-    ('a.20.svg', '<path/>', 'a drawing for 20 px has no limit'),
-    ('a.24.svg', '<path>', 'mismatched tag'),
-])
-def test_a_drawing_over_one_limit_is_named_for_that_limit(tree, name, inside, said):
-    root, write = tree
-    if said.startswith('paths'):
-        write(lambda file: [file[kind].update(paths=1, elements=9) for kind in ('main', 'small')])
-    if said.startswith('gradients'):
-        write(lambda file: [file[kind].update(elements=9) for kind in ('main', 'small')])
-    undo = draw(root, name, inside)
-    found = list(limits.problems(root))
-    assert len(found) == 1 and f'icons/src/{name}' in found[0] and said in found[0]
-    undo()
-    assert not list(limits.problems(root))
-
-
 @pytest.mark.parametrize('place, size, said', [
     *((folder, 9500, f'shipped.{folder}: 1') for folder in limits.FOLDERS),
-    ('contract', 45000, 'shipped.all: '),  # outside pack/ and outside the four folders
-    ('design/apps.json', 45000, 'shipped.all: '),
+    ('contract', 45000, 'shipped.all: '),  # outside pack/ and outside cursors/
+    ('design/cursors-mac.json', 45000, 'shipped.all: '),
     ('docs/quality/mac.csv', 45000, 'shipped.all: '),
 ])
 def test_a_large_file_is_named_for_its_folder(tree, place, size, said):
@@ -166,7 +119,7 @@ def test_a_file_that_is_gone_weighs_nothing(tree):
 @pytest.mark.skipif(os.geteuid() == 0, reason='nothing is closed to root')
 def test_a_folder_that_cannot_be_read_is_an_error(tree):
     root, _ = tree
-    folder = root / 'wallpapers/closed'
+    folder = root / 'cursors/closed'
     folder.mkdir()
     (folder / 'large').write_bytes(b'x' * 90000)
     folder.chmod(0)
@@ -174,33 +127,24 @@ def test_a_folder_that_cannot_be_read_is_an_error(tree):
         found = list(limits.problems(root))
     finally:
         folder.chmod(0o700)
-    assert len(found) == 1 and 'Permission denied' in found[0] and 'wallpapers/closed' in found[0]
-
-
-def test_an_exception_without_its_drawing_is_an_error(tree):
-    root, _ = tree
-    (root / 'icons/src/large.svg').unlink()
-    assert list(limits.problems(root)) == ['limits: icons/src/large.svg has an exception and is no drawing']
+    assert len(found) == 1 and 'Permission denied' in found[0] and 'cursors/closed' in found[0]
 
 
 @pytest.mark.parametrize('change', [
     lambda file: file.pop('raised'),
     lambda file: file.update(more=1),
     lambda file: file.update(commit=''),
-    lambda file: file['shipped'].pop('icons'),
+    lambda file: file['shipped'].pop('cursors'),
     lambda file: file['renders'].update({'tools/other.py': 1}),
-    lambda file: file['main'].update(bytes=0),
-    lambda file: file['main'].update(bytes=1.5),
-    lambda file: file['main'].update(bytes=True),
-    lambda file: file['main'].update(bytes='300'),
-    lambda file: file['processor'].update({'one render': [1, 2]}),
+    lambda file: file['shipped'].update(cursors=0),
+    lambda file: file['shipped'].update(cursors=1.5),
+    lambda file: file['shipped'].update(cursors=True),
+    lambda file: file['shipped'].update(cursors='300'),
+    lambda file: file['processor'].update({'tools/pack.py': [1, 2]}),
     lambda file: file['memory'].update({'tools/pack.py': 9}),
-    lambda file: file['exceptions']['icons/src/large.svg'].update(reason=' '),
-    lambda file: file['exceptions']['icons/src/large.svg'].pop('paths'),
-    lambda file: file.update(raised=[dict(limit='main.bytes')]),
+    lambda file: file.update(raised=[dict(limit='shipped.all')]),
     lambda file: file.update(shipped=[]),
     lambda file: file.update(raised={}),
-    lambda file: file.update(exceptions=[]),
 ])
 def test_a_misshapen_file_is_an_error_that_names_it(tree, change):
     _, write = tree
@@ -219,9 +163,9 @@ def test_a_file_that_cannot_be_read_is_an_error_that_names_it(tree, spoil):
 
 def test_the_formula():
     file = json.loads(json.dumps(FILE))
-    file['main']['bytes'], file['renders']['tools/pack.py'], file['processor']['one render'] = 101, 7, [10, 30, 20]
+    file['shipped']['cursors'], file['renders']['tools/pack.py'], file['processor']['tools/pack.py'] = 101, 7, [10, 30, 20]
     found, _ = limits.parse(json.dumps(file))
-    assert (found['main.bytes'], found['renders.tools/pack.py'], found['processor.one render']) == (112, 7, 60)
+    assert (found['shipped.cursors'], found['renders.tools/pack.py'], found['processor.tools/pack.py']) == (112, 7, 60)
 
 
 def told(limit, old, new, reason='It grew.'):
@@ -237,7 +181,7 @@ def changed(*changes):
 
 UP = [
     ('renders.tools/pack.py', lambda file: file['renders'].update({'tools/pack.py': FILE['renders']['tools/pack.py'] + 1})),
-    ('main.bytes', lambda file: file['main'].update(bytes=2 * FILE['main']['bytes'])),
+    ('shipped.cursors', lambda file: file['shipped'].update(cursors=2 * FILE['shipped']['cursors'])),
     ('memory.tools/check.py', lambda file: file['memory'].update({'tools/check.py': [9 ** 9] * 3})),
 ]
 
@@ -256,12 +200,6 @@ def test_a_raised_limit_needs_a_line_of_its_own(name, change):
     assert list(limits.unexplained(changed(line), changed(line, change)))
     assert list(limits.unexplained(old, changed(change, lambda file: file['raised'].append(told(name, values[0], values[1] - 1)))))
     assert not list(limits.unexplained(new, old))  # lower again
-
-
-def test_a_new_exception_needs_a_line_for_each_of_its_limits():
-    new = changed(lambda file: file['exceptions'].update({'icons/src/new.svg': dict(bytes=9999, elements=1, paths=1, gradients=1, reason='x')}))
-    assert len(list(limits.unexplained(json.dumps(FILE), new))) == 4
-    assert not list(limits.unexplained(new, json.dumps(FILE)))
 
 
 def test_the_staged_file_is_judged_and_not_the_one_on_disk(tmp_path):
@@ -283,13 +221,20 @@ def test_the_staged_file_is_judged_and_not_the_one_on_disk(tmp_path):
     assert check.raised(tmp_path, index) == []
 
 
+def before_the_split(data):
+    """Whether a version of the file is one of Impossible Brand, which weighed icons beside cursors."""
+    return 'icons' in json.loads(data)['shipped']
+
+
 def test_every_commit_explained_what_it_raised():
     commits = subprocess.run(['git', '--no-replace-objects', 'log', '--format=%H', '--', limits.FILE], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split()
     assert commits
     for commit in commits:
         old, new = limits.committed(ROOT, f'{commit}^'), limits.committed(ROOT, commit)
         assert new, f'{commit} drops {limits.FILE}'
-        assert old is None or not list(limits.unexplained(old, new)), commit
+        if before_the_split(new):
+            continue  # history that came over from Impossible Brand, where it was judged
+        assert old is None or before_the_split(old) or not list(limits.unexplained(old, new)), commit
     assert not list(limits.unexplained(limits.committed(ROOT, 'HEAD'), (ROOT / limits.FILE).read_bytes()))
 
 
@@ -324,9 +269,8 @@ def over(script, used, timed=True, **most):
 
 
 def test_a_check_that_renders_twice_is_named_for_its_renders(tmp_path):
-    (tmp_path / 'icons/src').mkdir(parents=True)
-    draw(tmp_path, 'a.svg', '<path/>')
-    once = 'import subprocess; subprocess.run(["rsvg-convert", "icons/src/a.svg"], check=True, capture_output=True)\n'
+    (tmp_path / 'a.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path/></svg>')
+    once = 'import subprocess; subprocess.run(["rsvg-convert", "a.svg"], check=True, capture_output=True)\n'
     runs = [limits.measure(program(tmp_path, once * times), root=tmp_path) for times in (0, 1, 2)]
     assert [used['renders'] for used in runs] == [0, 1, 2]
     most = dict(renders=1, processor=60000, memory=10 ** 7)
@@ -373,17 +317,6 @@ def test_a_check_that_fails_is_no_measurement(tmp_path):
         limits.measure(program(tmp_path, 'import sys; print("no room"); sys.exit(3)'))
 
 
-def test_a_small_drawing_that_renders_slowly_is_found(tmp_path):
-    slow = tmp_path / 'slow.svg'
-    slow.write_text(SVG.format('<filter id="f"><feTurbulence baseFrequency="9" numOctaves="200"/></filter><rect width="48" height="48" filter="url(#f)"/>'))
-    plain = tmp_path / 'plain.svg'
-    plain.write_text(SVG.format('<rect width="48" height="48"/>'))
-    assert limits.drawing(slow)['bytes'] < FILE['main']['bytes']
-    most = {'processor.one render': 5 * limits.one_render(plain)}
-    took = {path.name: limits.one_render(path) for path in (slow, plain)}
-    assert [line.split(': ')[1] for line in limits.slow(most, took)] == ['slow.svg']
-
-
 def test_a_check_that_says_much_keeps_only_the_end(tmp_path):
     text = 'import sys\nfor _ in range(300): sys.stdout.write("x" * 1_000_000)\nprint("the end"); sys.exit(1)'
     code = f"""import resource, sys
@@ -411,7 +344,3 @@ def test_a_stopped_measurement_leaves_nothing_running(tmp_path, number):
             driver.kill()
 
 
-def test_one_busy_moment_accuses_no_drawing(monkeypatch):
-    readings = [90, 80, 10, 5]
-    monkeypatch.setattr(limits, 'spend', lambda *_, **__: dict(processor=readings.pop(0)))
-    assert limits.one_render('a', 50) == 10 and readings == [5]
