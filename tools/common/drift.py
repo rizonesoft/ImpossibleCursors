@@ -179,7 +179,7 @@ def family(repair):
     if not said:
         raise Unreachable("Impossible SDK shows no members")
     wrong = [str(m.get("name")) for m in said if not all(isinstance(m.get(k), str) for k in ("name", "short", "kind", "line", "repository"))
-             or not all(ADDRESS.fullmatch(m[k]) for k in ("site", "repository") if m.get(k))]
+             or not all(ADDRESS.fullmatch(m[k]) for k in ("site", "repository") if m.get(k)) or m.get("header") and not m.get("site")]
     if wrong:
         faults = [f"{n}: its row in the list of Impossible SDK is not whole, or an address is not one" for n in wrong]
         return faults, [], faults

@@ -43,7 +43,8 @@ jobs:
           mkdir -p build/drift
           python3 tools/drift.py --repair --report build/drift/sources.json || true
           test -s build/drift/sources.json
-          git add -A
+          python3 tools/common/issue.py --repaired build/drift/sources.json > build/drift/paths     # only what a row names, never what else a program wrote
+          if [ -s build/drift/paths ]; then git add --pathspec-from-file=build/drift/paths; fi
           git diff --cached --binary > build/drift/repair.patch
           if [ -s build/drift/repair.patch ]; then echo repaired=yes >> "$GITHUB_OUTPUT"; fi
       - name: Build
@@ -113,7 +114,9 @@ jobs:
       # Never forced: when main went on meanwhile, the next look in six hours repairs the newer one.
       - env:
           COMMIT: ${{ needs.propose.outputs.commit }}
-        run: git push origin "$COMMIT:refs/heads/main" && git push origin --delete drift-repair
+        run: |
+          git push origin "$COMMIT:refs/heads/main"
+          git push origin --delete drift-repair || echo "the branch drift-repair stays until the next repair writes over it"
 
   site:
     needs: [look, propose, tests, land]
@@ -127,7 +130,7 @@ jobs:
       commit: ${{ needs.propose.outputs.commit || needs.look.outputs.commit }}
 
   issue:
-    needs: [look, propose, tests, land]
+    needs: [look, propose, tests, land, site]
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -137,11 +140,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7     # the commit this run started from, never the repair
       - uses: actions/download-artifact@v8
+        continue-on-error: true     # a look that broke off has no report, and that is what the issue then says
         with:
           name: drift
           path: ${{ runner.temp }}/drift
       - name: One issue for what needs a person
         env:
           GH_TOKEN: ${{ github.token }}
-          FAILED: ${{ needs.look.outputs.repaired && needs.land.result != 'success' && format('the repair is not on main, see {0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) || '' }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 tools/common/issue.py "$RUNNER_TEMP"/drift/*.json

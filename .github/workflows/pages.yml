@@ -17,10 +17,10 @@ on:
 permissions:
   contents: read
 
-# One at a time. A run that waits gives way to a newer one, which holds it too.
+# One at a time, and each waits its turn: a run that has nothing to publish must not push out one that has.
 concurrency:
   group: pages
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   # One commit for the whole run, and only the newest: a run started again never brings an old site back.
@@ -73,7 +73,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: read
       pages: write
       id-token: write
     environment:
@@ -82,6 +81,13 @@ jobs:
     steps:
       - id: publish
         uses: actions/deploy-pages@v5
+
+  # Code of this repository runs here, so this job can publish nothing.
+  proven:
+    needs: [which, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.which.outputs.commit }}

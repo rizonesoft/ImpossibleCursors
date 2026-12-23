@@ -16,7 +16,7 @@ const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.mi
 const names = Object.keys(JSON.parse(readFileSync(join(folder, 'site.json'))).files).filter(p => p.endsWith('index.html'));
 // One page of each kind: the first of every folder depth and name.
 const kinds = [...new Map(names.map(p => [p.split('/').slice(0, -2).join('/') || p, p])).values(), ...names.filter(p => p.startsWith('docs/'))];
-const pages = [...new Set(['index.html', ...(every ? names : kinds)])].map(p => '/' + p.replace(/index\.html$/, ''));
+const pages = [...new Set(['index.html', ...(every ? names : kinds), '404.html'])].map(p => '/' + p.replace(/index\.html$/, ''));
 const faults = [], say = text => { faults.push(text); console.error('FAIL ' + text); };
 const site = await serve(folder);
 

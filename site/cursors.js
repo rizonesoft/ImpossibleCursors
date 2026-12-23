@@ -2,7 +2,8 @@
 const $ = id => document.getElementById(id), facts = JSON.parse($('facts').textContent), stage = $('stage');
 const state = {set: facts.sets[0], size: 32}, still = matchMedia('(prefers-reduced-motion: reduce)');
 const ghost = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true});
-let turn = 0, due = 0, over = null, held = null;
+let dragged = false, turn = 0, due = 0, over = null, held = null;
+const calm = () => still.matches || $('rest').getAttribute('aria-pressed') === 'true';
 const picture = (name, size, frame) => `/png/${state.set}/${size}/${name}${frame === undefined ? '' : '.' + String(frame).padStart(2, '0')}.png`;
 const spot = (name, size) => facts.spots[state.set][name][facts.sizes.indexOf(size)];
 /* On a screen with two pixels to one the picture of twice the size is used, so it is as sharp as the system's own. */
@@ -20,7 +21,7 @@ function dress() {
 function move(time) {
   requestAnimationFrame(move);
   const now = over?.dataset.cursor, delays = now && facts.frames[state.set][now];
-  if (!delays || still.matches || time < due) return;
+  if (!delays || calm() || time < due) return;
   turn = (turn + 1) % delays.length; due = Math.max(due + delays[turn], time);   // each picture stays as long as its file says
   over.style.cursor = css(now, turn);
   if (!ghost.hidden) ghost.src = picture(now, state.size, turn);
@@ -34,7 +35,7 @@ function say(name) {
 }
 function wear() {
   dress();
-  document.querySelectorAll('[data-shown]').forEach(i => { i.src = i.dataset.shown in facts.frames[state.set] && !still.matches ? `/moving/${state.set}/${state.size}/${i.dataset.shown}.png` : picture(i.dataset.shown, state.size); });
+  document.querySelectorAll('[data-shown]').forEach(i => { i.src = i.dataset.shown in facts.frames[state.set] && !calm() ? `/moving/${state.set}/${state.size}/${i.dataset.shown}.png` : picture(i.dataset.shown, state.size); });
   $('all').style.setProperty('--s', state.size + 'px');
   $('line').textContent = facts.lines[state.set];
   const p = new URLSearchParams(), g = document.querySelector('[name=ground]:checked').value;
@@ -45,6 +46,8 @@ function wear() {
   history.replaceState(null, '', (p.size ? '?' + p : location.pathname) + location.hash);
   document.querySelectorAll('.grid a, .own').forEach(a => { a.search = state.set === facts.sets[0] ? '' : 'set=' + state.set; });
 }
+still.addEventListener('change', wear);
+$('rest').addEventListener('click', e => { e.currentTarget.setAttribute('aria-pressed', e.currentTarget.getAttribute('aria-pressed') !== 'true'); wear(); });
 document.addEventListener('change', e => {
   if (e.target.name === 'set') state.set = e.target.value;
   if (e.target.name === 'size') state.size = +e.target.value;
@@ -67,6 +70,7 @@ stage.addEventListener('mousedown', e => { if (e.target.closest('[data-side], #f
 stage.addEventListener('pointerdown', e => {
   const side = e.target.closest('[data-side]')?.dataset.side, letter = e.target.closest('#file');
   if (e.button || !(side || letter)) return;
+  dragged = false;
   const b = box.getBoundingClientRect(), s = stage.getBoundingClientRect(), f = file.getBoundingClientRect();
   held = {side, letter, x: e.clientX, y: e.clientY, left: b.left - s.left, top: b.top - s.top, width: b.width, height: b.height, fx: f.left - s.left, fy: f.top - s.top, s};
   e.target.setPointerCapture(e.pointerId);
@@ -75,6 +79,7 @@ stage.addEventListener('pointerdown', e => {
 stage.addEventListener('pointermove', e => {
   if (!held) return;
   const dx = e.clientX - held.x, dy = e.clientY - held.y, {side, s} = held;
+  if (Math.hypot(dx, dy) > 4) dragged = true;
   if (held.letter) {
     file.style.left = held.fx + dx + 'px'; file.style.top = held.fy + dy + 'px';
     const target = under(e), kind = target?.dataset.drop ?? 'grabbing';
@@ -102,7 +107,7 @@ function let_go(e) {
 }
 stage.addEventListener('pointerup', let_go); stage.addEventListener('pointercancel', let_go);
 let next = 0;
-file.addEventListener('click', e => { if (!e.detail) land(Object.keys(SAID)[next++ % 3]); });     // Enter or Space: each folder in its turn
+file.addEventListener('click', e => { if (!e.detail || !dragged) land(Object.keys(SAID)[next++ % 3]); });     // a click, Enter or Space: each folder in its turn
 $('title').addEventListener('keydown', e => {
   const step = {ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16]}[e.key];
   if (!step) return;

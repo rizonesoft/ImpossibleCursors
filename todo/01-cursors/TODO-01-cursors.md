@@ -59,7 +59,7 @@ The first version (2026-12-23) was built in one go: the website, the guides, the
 2. Repair each true finding at its source. Done when: every blocking finding has a test that failed first.
 
 - [ ] Give the reviewer the whole of `tools/website.py`, `tools/readme.py` and `tools/drift.py` with this repository's promises from `README.md`. Done when: each finding is recorded as true or false with its evidence. Cheaper substitute: a review of the last diff alone.
-- [ ] Do the same for `site/` in a browser at 390 and 1280 pixels, light and dark, with `tools/common/browser/check.mjs build/site --every --pictures build/pictures`. Done when: the pictures of all pages are looked at and each visible fault is a finding. Cheaper substitute: the check alone, without looking.
+- [ ] Do the same for `site/` in a browser at 390 and 1280 pixels, light and dark, with `node tools/common/browser/check.mjs build/site --every --pictures build/pictures`. Done when: the pictures of all pages are looked at and each visible fault is a finding. Cheaper substitute: the check alone, without looking.
 - [ ] Break each promise of `family.json` on purpose in a scratch clone: a changed copy, a deleted one, an old README and an old page. Done when: `tools/drift.py` names each and repairs what it may. Cheaper substitute: reading the code.
 - [ ] Prove the workflows of `.github/workflows/` on GitHub: a red test holds the site back, and a planted drift is repaired by `drift.yml`. Done when: the runs are named in the record with their links. Cheaper substitute: a run on this computer.
 - [ ] Commit: `review: faults of the first version repaired`

@@ -69,7 +69,7 @@ class Pages(unittest.TestCase):
         for path in ("../x", "/x", "a/../../x", "a//x"):
             with self.assertRaises(shell.Refused):
                 shell.Site(commit="0" * 40).add(path, b"")
-        for path in ("web/../LICENSE", "../x", "/etc/hosts"):
+        for path in ("web/../LICENSE", "../x", "/etc/hosts", "web/a/../x", str(shell.ROOT / "web/x")):
             with self.assertRaises(shell.Refused):
                 shell.inside(shell.ROOT, path, "web")
         for name in ('a"b', "A", "", "a/b", "a b", None):
@@ -141,6 +141,14 @@ class Drift(unittest.TestCase):
             with mock.patch.object(drift, "get", lambda url, **_: json.dumps({"members": [member]}).encode()):
                 faults, done, left = drift.family(True)
             self.assertEqual((len(faults), done, left), (1, [], faults))
+        member |= {"site": None, "header": True}     # the menu needs an address
+        with mock.patch.object(drift, "get", lambda url, **_: json.dumps({"members": [member]}).encode()):
+            self.assertEqual(drift.family(True)[1], [])
+
+    def test_a_run_that_breaks_off_is_said(self):
+        needs = {"look": {"result": "failure"}, "propose": {"result": "skipped"}, "site": {"result": "success"}}
+        self.assertIn("the part look", issue.failures(needs, "R"))
+        self.assertEqual(issue.failures({k: {"result": "skipped"} for k in needs}, "R"), "")
 
     def test_an_issue_stays_while_nobody_can_say(self):
         row = lambda **more: dict(name="art", state="changed", repaired=[], left=["x"], faults=["x"]) | more
@@ -148,6 +156,8 @@ class Drift(unittest.TestCase):
         self.assertEqual(issue.settle([row(repaired=["y"])]), ([("art", ["x"])], False))
         self.assertEqual(issue.settle([row(left=[], repaired=["y"])]), ([], True))
         self.assertEqual(issue.settle([row(state="unreachable")]), ([], False))
+        self.assertEqual(issue.settle([row(name="website", state="unreachable")]), ([("website", ["x"])], False))
+        self.assertEqual(issue.settle([]), ([], False))
         self.assertEqual(issue.settle([], "its tests failed"), ([("repair", ["its tests failed"])], False))
 
     def test_a_source_that_is_gone_deletes_nothing(self):

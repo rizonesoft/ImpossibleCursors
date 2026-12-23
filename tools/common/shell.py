@@ -50,7 +50,7 @@ def slug(name):
 def inside(root, path, folder):
     """The file that a manifest names, only when it stands under the folder it belongs to."""
     there = (root / path).resolve()
-    if not there.is_relative_to((root / folder).resolve()) or str(PurePosixPath(path)) != path:
+    if PurePosixPath(path).is_absolute() or ".." in PurePosixPath(path).parts or not there.is_relative_to((root / folder).resolve()) or str(PurePosixPath(path)) != path:
         raise Refused(f"{path!r} is not a file of {folder}/")
     return there
 

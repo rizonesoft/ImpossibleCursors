@@ -45,6 +45,14 @@ export default async function ({browser, engine, address, say, shots}) {
   // The same without a mouse, and it is said aloud.
   await page.focus('#file'); await page.keyboard.press('Enter');
   if (await page.textContent('#done') !== 'A copy is in the folder.') say(`${engine}: Enter on the letter says ${await page.textContent('#done')}`);
+  await page.click('#file');
+  if (await page.textContent('#done') !== 'A shortcut is in the folder.') say(`${engine}: a click on the letter says ${await page.textContent('#done')}`);
+  const shown = () => page.evaluate(() => document.querySelector('[data-shown=wait]').getAttribute('src'));
+  const runs = await shown(); await page.click('#rest');
+  if (!runs.startsWith('/moving/') || (await shown()).startsWith('/moving/')) say(`${engine}: the busy pointers do not hold still: ${runs}, ${await shown()}`);
+  await page.click('#rest'); await page.emulateMedia({reducedMotion: 'reduce'}); await page.waitForTimeout(60);
+  if ((await shown()).startsWith('/moving/')) say(`${engine}: less motion asked for on the open page changes nothing`);
+  await page.emulateMedia({reducedMotion: 'no-preference'}); await page.waitForTimeout(60);
   const still = await box(); await page.focus('#title'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Shift+ArrowDown');
   const moved = await box(); if (Math.abs(moved[0] - still[0] - 16) > 2 || Math.abs(moved[3] - still[3] - 16) > 2) say(`${engine}: the arrow keys change the window from ${still} to ${moved}`);
   await page.focus('#zoom'); await page.keyboard.press('Enter');
