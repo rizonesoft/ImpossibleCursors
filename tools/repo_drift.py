@@ -25,6 +25,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -203,10 +204,27 @@ def known(tool, command):
         if asked.returncode:
             raise ImportError((asked.stderr.strip().splitlines() or [f"exit {asked.returncode}"])[-1])
         text = asked.stdout
-        # The help comes before a word too many is refused. An option that no tool has stops each of them before it starts, and the parser names every word it had no use for.
-        if command and "parse_known_args" not in tool.read_text(encoding="utf-8") and re.search(r"unrecognized arguments: (?!--no-such-option)", ask("--no-such-option").stderr):
-            return None
     return set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", text))
+
+
+@functools.cache
+def spare(tool, written):
+    """The words of a whole command, as a guide writes it, that the tool has no use for. The help of a tool comes before
+    a word too many is refused, so this asks with an option that no tool has. It stops each of them before it starts, and
+    the parser then names every word that is left over."""
+    text = tool.read_text(encoding="utf-8")
+    if "argparse" not in text or re.search(r"\.parse_known_args\(|argparse\.REMAINDER", text):
+        return ()
+    written = re.sub(r"<[^<>]*>", "x", written)  # what the reader fills in is one word
+    try:
+        words = shlex.split(written, comments=True)
+    except ValueError:  # a quote that the end of the command cut off
+        words = written.split()
+    if not words:
+        return ()
+    said = subprocess.run([sys.executable, "-B", tool, "--no-such-option", *words], cwd=ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60).stderr
+    left = re.search(r"unrecognized arguments: (.*)", said)
+    return tuple(word for word in left[1].split() if not word.startswith("--")) if left else ()
 
 
 def guides():
@@ -246,10 +264,13 @@ def guides():
             for option in set(re.findall(r"(?<!\S)--[a-z][a-z-]*", options)) - {"--help"}:
                 if option not in has:
                     yield Fault(guide, f"gives {tool} the option {option}, which it does not have" + (f" with {command}" if command else ""), "person")
+            for word in spare(ROOT / tool, options):
+                yield Fault(guide, f"gives {tool} the word {word} in{options.rstrip()}, which it does not take", "person")
 
 
 def repair(reporting=False):
-    """Publish once more where the live website differs, unless main moved on and brings its own publication."""
+    """Publish once more where the live website differs, unless main moved on and brings its own publication. A run in
+    which a file did not answer never ends well, whatever main did."""
     tell = report if reporting else lambda *_: None
     name = json.loads((ROOT / "design/repository.json").read_bytes())["repository"]
     moved = lambda: json.loads(repository.gh("api", f"repos/{name}/commits/main"))["sha"] != subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -262,8 +283,7 @@ def repair(reporting=False):
             tell(faults, SITE)
             return 3 if faults else 0
         if moved():
-            print("main moved on, and its own publication brings the new website")
-            return 0
+            return superseded(faults)
         try:
             repository.gh("workflow", "run", "pages.yml", "--repo", name, "--ref", "main")
         except SystemExit as error:
@@ -275,8 +295,7 @@ def repair(reporting=False):
         tell([], SITE)
         return 0
     if moved():
-        print("main moved on during the wait, and its own publication brings the new website")
-        return 0
+        return superseded(faults)
     still = [fault for fault in faults if fault.repair == "publish"]
     if not still:
         print("some files did not answer after the new publication, so nothing is known")
@@ -284,6 +303,13 @@ def repair(reporting=False):
     print(f"{len(still)} files still differ after a new publication, such as {still[0].place}")
     tell([Fault(SITE, f"{len(still)} files still differ after a new publication, such as {still[0].place}", "person")], SITE)
     return 1
+
+
+def superseded(faults):
+    """What to end with when main moved on: its own publication brings what is old here, but says nothing of a silent file."""
+    silent = sum(fault.repair == "wait" for fault in faults)
+    print("main moved on, and its own publication brings the new website" + (f"; {silent} files did not answer, so nothing is known of them" if silent else ""))
+    return 3 if silent else 0
 
 
 def everything():

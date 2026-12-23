@@ -361,7 +361,9 @@ OLD, SILENT = drift.Fault('https://brand/', 'old', 'publish'), drift.Fault('http
 
 @pytest.mark.parametrize('answers, wanted', [
     (dict(before=[]), (0, 0)), (dict(before=[SILENT]), (3, 0)), (dict(before=[OLD]), (0, 1)), (dict(before=[OLD, SILENT]), (0, 1)),
-    (dict(before=[OLD], moved=[True]), (0, 0)), (dict(before=[OLD], after=[OLD]), (1, 1)), (dict(before=[OLD], after=[SILENT]), (3, 1)), (dict(before=[OLD], after=[OLD], moved=[False, True]), (0, 1))])
+    (dict(before=[OLD], moved=[True]), (0, 0)), (dict(before=[OLD], after=[OLD]), (1, 1)), (dict(before=[OLD], after=[SILENT]), (3, 1)), (dict(before=[OLD], after=[OLD], moved=[False, True]), (0, 1)),
+    # A file that did not answer: main that moves on, before or during the wait, does not make the run a good one.
+    (dict(before=[OLD, SILENT], moved=[True]), (3, 0)), (dict(before=[OLD], after=[SILENT], moved=[False, True]), (3, 1)), (dict(before=[OLD], after=[OLD, SILENT], moved=[False, True]), (3, 1))])
 def test_the_repair_publishes_once_and_only_for_a_difference(publication, answers, wanted):
     assert publication(**answers) == wanted
     # An issue only for what stays after a new publication, and its end only after a whole comparison without a fault.
@@ -436,7 +438,7 @@ def test_each_wrong_word_of_a_guide_is_named(guide, old, new, said):
 
 def test_an_option_belongs_to_its_command(guide):
     (guide / 'tools/a.py').write_text("""import argparse
-root = argparse.ArgumentParser(); two = root.add_subparsers(); two.add_parser('refresh'); two.add_parser('behind').add_argument('--ask'); root.parse_args()
+root = argparse.ArgumentParser(); two = root.add_subparsers(); two.add_parser('refresh'); two.add_parser('behind').add_argument('--ask', action='store_true'); root.parse_args()
 """)
     page = guide / 'docs/guide.md'
     page.write_text(page.read_text().replace('--fast', 'behind --ask'))
@@ -447,10 +449,11 @@ root = argparse.ArgumentParser(); two = root.add_subparsers(); two.add_parser('r
         page.write_text(right.replace('behind --ask', wrong))
         assert [f.text for f in drift.guides()] == ['gives tools/a.py the command behnd, which it does not take']
         page.write_text(right)
-    for wrong in ('behind typo --ask', 'behind typo'):  # the help of behind would come all the same
+    for wrong in ('behind typo --ask', 'behind typo', 'behind --ask typo', 'behind --ask  typo  # why'):  # the help of behind would come all the same
         right = page.read_text()
         page.write_text(right.replace('behind --ask', wrong))
-        assert [f.text for f in drift.guides()] == ['gives tools/a.py the command behind typo, which it does not take']
+        (fault,) = drift.guides()
+        assert 'gives tools/a.py the word typo in behind' in fault.text and fault.text.endswith(', which it does not take')
         page.write_text(right)
     page.write_text(page.read_text().replace('behind --ask', 'refresh --ask'))
     assert [f.text for f in drift.guides()] == ['gives tools/a.py the option --ask, which it does not have with refresh']
