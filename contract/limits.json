@@ -1,6 +1,6 @@
 {
- "commit": "8e879738a506809d9e6da8cef110fc6d8a8f0109",
- "run": "three readings on the computer of the writer, on 2026-12-23",
+ "commit": "d4468d3ecaea09c169f308c0944fc05986fb0134",
+ "run": "https://github.com/rizonesoft/ImpossibleBrand/actions/runs/51366659204",
  "shipped": {
   "icons": 4601131,
   "cursors": 93978204,
@@ -44,52 +44,74 @@
  },
  "processor": {
   "tools/check.py": [
-   108509,
-   149639,
-   133931
+   42788,
+   52798,
+   58549
   ],
   "tools/check_icons.py": [
-   33482,
-   41548,
-   41548
+   11726,
+   14327,
+   17373
   ],
   "tools/consistency.py": [
-   13502,
-   18401,
-   18401
+   5106,
+   5640,
+   6725
   ],
   "tools/pack.py": [
-   15436,
-   19384,
-   19384
+   5123,
+   5648,
+   6707
   ],
   "one render": [
-   60,
-   68,
-   68
+   12,
+   17,
+   17
   ]
  },
  "memory": {
   "tools/check.py": [
-   186428,
-   186168,
-   186472
+   186024,
+   186308,
+   186320
   ],
   "tools/check_icons.py": [
-   42112,
-   42320,
-   42320
+   42248,
+   42388,
+   42400
   ],
   "tools/consistency.py": [
-   37828,
-   37968,
-   37968
+   40972,
+   41064,
+   41120
   ],
   "tools/pack.py": [
-   80136,
-   80232,
-   80232
+   81024,
+   97012,
+   97244
   ]
  },
- "raised": []
+ "raised": [
+  {
+   "limit": "memory.tools/check_icons.py",
+   "from": 84640,
+   "to": 84800,
+   "reason": "The first limits came from the computer of the writer. These are the readings of GitHub, where the tests judge them.",
+   "commit": "d4468d3ecaea09c169f308c0944fc05986fb0134"
+  },
+  {
+   "limit": "memory.tools/consistency.py",
+   "from": 75936,
+   "to": 82240,
+   "reason": "The first limits came from the computer of the writer. These are the readings of GitHub, where the tests judge them.",
+   "commit": "d4468d3ecaea09c169f308c0944fc05986fb0134"
+  },
+  {
+   "limit": "memory.tools/pack.py",
+   "from": 160464,
+   "to": 194488,
+   "reason": "The first limits came from the computer of the writer. These are the readings of GitHub, where the tests judge them.",
+   "commit": "d4468d3ecaea09c169f308c0944fc05986fb0134"
+  }
+ ]
 }
