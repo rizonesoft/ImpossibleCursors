@@ -4402,7 +4402,7 @@
       "kind": "icon",
       "name": "dll_default",
       "requested_by": [],
-      "sha256": "60b1251d8a1617abefdce269eb9e3d3524da6408c5d6f71dad20a2a1b2e30bba",
+      "sha256": "74356127b3f66aab0e60202993185a680f13dfb1b6c499edc01901e6336c61bb",
       "sizes": [
         16,
         24,
@@ -4592,11 +4592,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "8791b33f1ca7c4ba29bf3041328480f0c4ac2eefd4663f2672672de3740a955d",
+          "sha256": "79960d0d7dc9cac3af5253fd1c46656bf5112e2977c86654a4723954ba3cad9f",
           "source": "icons/src/event_viewer.16.svg"
         },
         "24": {
-          "sha256": "d322df12701fd09ca4e265bfc54a587477494d2822f41444f8b8c534853d50f3",
+          "sha256": "5c625fcc7e5e43df616bc16867ef0c642aafdd54121a043e5853f02765d228b7",
           "source": "icons/src/event_viewer.24.svg"
         }
       }
@@ -4634,7 +4634,7 @@
       "kind": "icon",
       "name": "file_archive",
       "requested_by": [],
-      "sha256": "d2c0492255b7dd7f57518f55bd5713c620208371e4bf1377d2a17b004e6700d9",
+      "sha256": "01b6dc86044e7111838618170e5e66aa23e1427dc2de221ab15bf5f2423d0b50",
       "sizes": [
         16,
         24,
@@ -4663,7 +4663,7 @@
       "kind": "icon",
       "name": "file_audio",
       "requested_by": [],
-      "sha256": "3b3c37bb67b01130c72dc4714af7e50544b4b835a9cb214334b5ed0819567e83",
+      "sha256": "3cb7dd17bfc29844e03f2358ef2ffac8d8c7391d2e8c9ac2b99d704229ad8e13",
       "sizes": [
         16,
         24,
@@ -4692,7 +4692,7 @@
       "kind": "icon",
       "name": "file_calendar",
       "requested_by": [],
-      "sha256": "d0503d31522b5014fc80fea9d37e56aba9b2f8dafc8e2d027cb6790dddfb779f",
+      "sha256": "e102a38816d124bc9f1600839f453dd826ccd7d89b71285859a699940eca2dcc",
       "sizes": [
         16,
         24,
@@ -4721,7 +4721,7 @@
       "kind": "icon",
       "name": "file_code",
       "requested_by": [],
-      "sha256": "53b8eea3d0d1a38de8977c4cdca6f49bbfe1e809dc508b32acb1911b41291931",
+      "sha256": "d7ffc973cfe6014489966eee643777b1d11a5a4b249e028c02ae733ad216cd51",
       "sizes": [
         16,
         24,
@@ -4750,7 +4750,7 @@
       "kind": "icon",
       "name": "file_default",
       "requested_by": [],
-      "sha256": "c4f39e2655259e825cb8047bc7759886ef17a8538e38449b53fc16901dbc5ba1",
+      "sha256": "0d76f2a1c19e4ceb4ffd7ebef14b5464db2aae8660e169bfa3a12148732224c2",
       "sizes": [
         16,
         24,
@@ -4779,7 +4779,7 @@
       "kind": "icon",
       "name": "file_disk_image",
       "requested_by": [],
-      "sha256": "1e1a7a3916701b39f4976dc0143ad3cff203e2b680f7defa67c3df5a83daa563",
+      "sha256": "4db2b9d2f394b2c9496ff053d37e30c14cbdf4475bfe659b8bb4c807c7b2c473",
       "sizes": [
         16,
         24,
@@ -4795,7 +4795,7 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "38d4a1800e81133294e2379be4d91d4025e780f92e26d0f1244f75e99707babb",
+          "sha256": "1478e3dcd0be45aa552bdd1442cc9e841543ff8765046e67df91bafb3f0dbeaf",
           "source": "icons/src/file_disk_image.16.svg"
         },
         "24": {
@@ -4808,7 +4808,7 @@
       "kind": "icon",
       "name": "file_document",
       "requested_by": [],
-      "sha256": "b1447f0e1b8e11352d9f5eec5ba7a2d3a79d9b9fe109b6a6975db461c3ed10ff",
+      "sha256": "df1b5dff07fa923ea6ccb6e94591dd79800955a31b28c27d9115319803605b13",
       "sizes": [
         16,
         24,
@@ -4837,7 +4837,7 @@
       "kind": "icon",
       "name": "file_email",
       "requested_by": [],
-      "sha256": "e9ec26ad36d3242bb1c8fe1717e3f3278f2dcb71a2bc367c84b0e742504718ed",
+      "sha256": "33eacbcb22a3ff1269af9eaa028c7e0ec1127765bef48905030a77214b13994d",
       "sizes": [
         16,
         24,
@@ -4895,7 +4895,7 @@
       "kind": "icon",
       "name": "file_font",
       "requested_by": [],
-      "sha256": "684a1737ea195eb5405ce5405ad570fdaf0c137b594433cea7e1cf228202d49c",
+      "sha256": "56ded85f5a41965bbd4ccea71bd2f3d1b1c9f8ef2cbb739e861653fe5bbd5c4b",
       "sizes": [
         16,
         24,
@@ -4924,7 +4924,7 @@
       "kind": "icon",
       "name": "file_image",
       "requested_by": [],
-      "sha256": "a3ef4948a788cc92a84e1a3421e976519a05bb6ac57f13ff2678c2dc246d70ab",
+      "sha256": "989e2fdf8d048ba23fbaf9f4f37d4d79ad29cee94c7d34501328944f5f7f7956",
       "sizes": [
         16,
         24,
@@ -4953,7 +4953,7 @@
       "kind": "icon",
       "name": "file_package",
       "requested_by": [],
-      "sha256": "ddb491ed8385e44c17089ff54e3ec9a75e2f0996f8f352c402fad6811d69c2da",
+      "sha256": "35a192c9cb965f4f7fb872062adbf15237a2cee7e9f4dc8095eba7dfea2f0f95",
       "sizes": [
         16,
         24,
@@ -4982,7 +4982,7 @@
       "kind": "icon",
       "name": "file_pdf",
       "requested_by": [],
-      "sha256": "9a3cf8064d41a16b38a070026bec72b0647d908bbd8132eafdd6502e248f061c",
+      "sha256": "796fe999fcd701b768cf25c384b17c0a5d1c5fde26f83a961e97f00fa6bc217e",
       "sizes": [
         16,
         24,
@@ -4998,7 +4998,7 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "3eec41141b557af7d9e3b5440ab667d0d7246c76767b61916f74a9193ae2a864",
+          "sha256": "f4bacef92ac994a6afd0b83937078300da870171ca97d34229c9b38e2c918327",
           "source": "icons/src/file_pdf.16.svg"
         },
         "24": {
@@ -5040,7 +5040,7 @@
       "kind": "icon",
       "name": "file_video",
       "requested_by": [],
-      "sha256": "e39db3d66aa5e676de862ad47d49ab174baf25d9facf118db9a127bce3fa73c7",
+      "sha256": "ddb3ddb097cb241f59c274a878a79c2536a02c945cf7338a5ec28ff3beb833dc",
       "sizes": [
         16,
         24,
@@ -6374,7 +6374,7 @@
       "kind": "icon",
       "name": "text_file",
       "requested_by": [],
-      "sha256": "bda1c4c967a30cf169797b08f2f4b0edc14c4a0beda2f35878a2252c0bd1fd44",
+      "sha256": "6b0825b23eab1485a3f537b71f0d9567e074186a15615c2c6bc5338fe9798e82",
       "sizes": [
         16,
         24,
