@@ -1,5 +1,7 @@
 """Icon quality checks use real drawings and the shipped export format."""
 import hashlib
+import json
+import os
 import re
 import shutil
 
@@ -133,14 +135,36 @@ def test_missing_system_drawing(tmp_path, size):
 @pytest.fixture
 def later(tmp_path):
     (tmp_path / "design").symlink_to(REPO / "design")
-    shutil.copytree(REPO / "icons", tmp_path / "icons")
+    # Links, not copies: a case takes a link away before it writes in its place.
+    for folder in ("apps", "src", "color"):
+        shutil.copytree(REPO / "icons" / folder, tmp_path / "icons" / folder, copy_function=os.symlink)
+    shutil.copy2(REPO / "icons/status.json", tmp_path / "icons")
     return tmp_path
 
 
-def test_a_later_family_stays_out_of_the_approved_groups(later):
-    assert "folder_fonts" in qa.inventory(later, "later")
+def test_a_later_family_stays_out_of_the_approved_groups():
+    assert "folder_fonts" in qa.inventory(REPO, "later")
     for family in ("system-16", "system-24", "system-main"):
-        assert len(qa.inventory(later, family)) == 88 and "folder_fonts" not in qa.inventory(later, family)
+        names = qa.inventory(REPO, family)
+        assert len(names) == 88 and "folder_fonts" not in names
+
+
+@pytest.mark.parametrize("status", [None, "drfat"])
+def test_a_later_family_without_a_known_status_is_named(later, status):
+    path = later / "icons/status.json"
+    records = json.loads(path.read_text())
+    records["folder_fonts"].pop("status")
+    if status:
+        records["folder_fonts"]["status"] = status
+    path.write_text(json.dumps(records))
+    with pytest.raises(ValueError, match="no known status to folder_fonts"):
+        qa.inventory(later, "later")
+
+
+def test_an_export_that_a_retired_family_left_behind_is_refused(later):
+    shutil.copy2(later / "icons/color/16/folder_music.png", later / "icons/color/16/retired_folder.png")
+    with pytest.raises(ValueError, match="without a drawing: 16/retired_folder.png"):
+        qa.inventory(later, "later")
 
 
 @pytest.mark.parametrize("family", ["later", "system-16", "system-24", "system-main"])
@@ -161,6 +185,7 @@ def test_a_later_family_needs_its_own_exports_and_evidence(later):
     assert qa.verify(names, data, data, report, qa.FAMILIES["later"]) == []
     with pytest.raises(ValueError, match="observations"):
         qa.verify([*names, "folder_new"], data, data, report, qa.FAMILIES["later"])
+    (later / "icons/color/16/folder_fonts.png").unlink()
     shutil.copy2(later / "icons/color/16/folder_music.png", later / "icons/color/16/folder_fonts.png")
     with pytest.raises(ValueError, match="stale fingerprint 16/folder_fonts.png"):
         qa.measure(later, "folder_fonts", 16, qa.hashes(later), "src")

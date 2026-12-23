@@ -1,6 +1,7 @@
 """Read the shipped files in isolation and exercise real browser controls."""
 
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -64,7 +65,14 @@ def offline(browser, folder, width):
 
 def test_no_card_of_the_gallery_is_pending():
     # A new drawing changes the picture of each icon that it stands next to, so those approvals are due again too.
-    assert 'data-verdict="pending"' not in (REPO / 'site/icons.html').read_text()
+    page = (REPO / 'site/icons.html').read_text()
+    assert 'data-verdict="pending"' not in page
+    # Each icon has its card with a verdict, so a card that is gone does not pass for one that is not pending.
+    names = {p.stem for p in (REPO / 'icons/src').glob('*.svg') if p.stem.count('.') == 0}
+    cards = {re.search(r'alt="(\w+) at 16 pixels"', card)[1]: re.search(r'data-verdict="([\w-]+)"', card)[1]
+             for card in page.split('<div class="heading">')[1:]}
+    assert names <= cards.keys(), names - cards.keys()
+    assert cards['folder_fonts'] == 'finished'
 
 
 def test_published_artifact(tmp_path, browser):

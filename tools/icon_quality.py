@@ -18,6 +18,7 @@ import palette
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = (16, 20, 24, 32, 48, 64, 72, 96, 128, 256)
+STATUSES = ("draft", "generated", "hand-authored")
 FAMILIES = {"apps": SIZES, "system-16": (16,), "system-24": (20, 24), "system-main": SIZES[3:],
             "later": SIZES}
 GROUNDS = {"light": 243, "dark": 32}
@@ -55,10 +56,15 @@ def inventory(root, family="apps"):
             or actual != expected | extra):
         raise ValueError(f"{family} inventory differs from the {count} approved triples and the later families "
                          f"of icons/status.json: {sorted(actual ^ (expected | extra))}")
-    if family == "later":
-        names = sorted(name for name, record in later.items() if record["status"] != "draft")
-    exports = {f"{size}/{name}.png" for name in names for size in SIZES if size != 20}
     folder = root / "icons/color"
+    if family == "later":
+        if unknown := sorted(n for n, record in later.items() if record.get("status") not in STATUSES):
+            raise ValueError(f"icons/status.json gives no known status to {', '.join(unknown)}")
+        names = sorted(name for name, record in later.items() if record["status"] != "draft")
+        known = {p.stem for part in ("apps", "src") for p in (root / "icons" / part).glob("*.svg")}
+        if stray := sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*.png") if p.stem not in known):
+            raise ValueError(f"exports without a drawing: {', '.join(stray)}")
+    exports = {f"{size}/{name}.png" for name in names for size in SIZES if size != 20}
     found = {p.relative_to(folder).as_posix() for p in folder.rglob("*.png") if p.stem in names}
     if found != exports:
         raise ValueError(f"{family} exports differ: {sorted(found ^ exports)}")
