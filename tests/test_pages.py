@@ -187,3 +187,9 @@ PYTHON
         else:
             assert status != 0
             assert f"attempt {attempt}" in err
+
+
+def test_no_workflow_closes_a_pipe_on_its_writer():
+    """grep -q leaves at the first match. A writer that is not done then fails, and with pipefail the step does."""
+    lines = [line for path in (REPO / '.github/workflows').glob('*.yml') for line in path.read_text().splitlines()]
+    assert not [line.strip() for line in lines if re.search(r'\|\s*grep\s+-\w*q', line)]
