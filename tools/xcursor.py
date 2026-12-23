@@ -154,8 +154,6 @@ class Drawing(NamedTuple):
 
 def resolve_frame(path, spec, paints):
     source = path.read_bytes()
-    if spec is None:  # Historical subset archives predate the palette and pinned profile.
-        return source
     try:
         text = source.decode()
         svg_profile.validate_svg(text, spec, literal_colours=True, paints=paints)
@@ -167,15 +165,12 @@ def resolve_frame(path, spec, paints):
         raise ValueError(f'{path}: {error}') from error
 
 
-def load_drawings(src, keys, spec, roles, *, historical=False):
+def load_drawings(src, keys, spec, roles):
     """Read one validated snapshot shared by previews and the Xcursor encoder."""
     if not isinstance(roles, dict):
         raise TypeError('palette.json: expected a cursor role map')
     paints = palette.theme_lookup(roles=roles)
     colours = LITERALS.split()
-    if historical:
-        # Earlier Mac and Windows busy cursors in releases 2026.12.13.6 and .7.
-        colours += ['0B5FD9', '1F7AE0', '2F48C0', '5A3FD0', '7FC4F8', '8FA0F5', 'A99BF5', 'B9E0FC', 'C9D3DE']
     paints.update({f'#{colour}': f'#{colour}' for colour in colours})
     paints['white'] = '#FFFFFF'
     info = palette.read(src / 'hotspots.json')

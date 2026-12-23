@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Hold the pack and its checks to the limits of size and work in contract/limits.json.
 
-That file holds what was measured. The limit follows from it: a tenth more for bytes, elements, paths and gradients, not
+That file holds what was measured. The limit follows from it: a tenth more for bytes, not
 one more for the renders of a check, and twice the largest reading for processor time and memory. A value equal to its
 limit passes. Time and memory depend on the computer, so tests/test_limits.py judges them on GitHub alone.
 
-    python3 tools/limits.py                              name each file and drawing over its limit
+    python3 tools/limits.py                              name each folder over its limit
     python3 tools/limits.py --measure tools/check.py     what one run of a check costs, as JSON
-    python3 tools/limits.py --render FILE ...            the processor time of one render of each drawing, as JSON
 """
 import argparse
 import json
@@ -18,18 +17,15 @@ import subprocess
 import sys
 import tempfile
 import threading
-from collections import Counter
 from pathlib import Path
-from xml.etree import ElementTree
 
 import pack_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
 FILE = "contract/limits.json"
-FOLDERS = ("icons", "cursors", "identity", "wallpapers")
-WORK = ("bytes", "elements", "paths", "gradients")
-CHECKS = ("tools/check.py", "tools/check_icons.py", "tools/consistency.py", "tools/pack.py")
-KEYS = {"commit", "run", "shipped", "main", "small", "exceptions", "renders", "processor", "memory", "raised"}
+FOLDERS = ("cursors",)
+CHECKS = ("tools/check.py", "tools/pack.py")
+KEYS = {"commit", "run", "shipped", "renders", "processor", "memory", "raised"}
 
 
 def whole(value):
@@ -44,12 +40,11 @@ def parse(data):
     """The limits by name, and the raises that the file explains."""
     try:
         file = json.loads(data)
-        if type(file["raised"]) is not list or type(file["exceptions"]) is not dict:
-            raise ValueError("raised needs a list and exceptions an object")
+        if type(file["raised"]) is not list:
+            raise ValueError("raised needs a list")
         if set(file) != KEYS or not text(file["commit"]) or not text(file["run"]):
             raise ValueError(f"needs exactly the keys {', '.join(sorted(KEYS))}")
-        groups = {"shipped": {*FOLDERS, "all"}, "main": set(WORK), "small": set(WORK), "renders": set(CHECKS),
-                  "processor": {*CHECKS, "one render"}, "memory": set(CHECKS)}
+        groups = {"shipped": {*FOLDERS, "all"}, "renders": set(CHECKS), "processor": set(CHECKS), "memory": set(CHECKS)}
         limits = {}
         for name, wanted in groups.items():
             if set(file[name]) != wanted:
@@ -63,10 +58,6 @@ def parse(data):
                     raise ValueError(f"{name}.{key} needs a whole number above zero")
                 else:
                     limits[f"{name}.{key}"] = value if name == "renders" else tenth(value)
-        for path, item in file["exceptions"].items():
-            if set(item) != {*WORK, "reason"} or not text(item["reason"]) or not all(item[key] == 0 and type(item[key]) is int or whole(item[key]) for key in WORK):
-                raise ValueError(f"the exception {path} needs a reason, {', '.join(WORK)}")
-            limits.update({f"{path}.{key}": tenth(item[key]) for key in WORK})
         for item in file["raised"]:
             if set(item) != {"limit", "from", "to", "reason", "commit"} or not text(item["reason"]) or not text(item["commit"]):
                 raise ValueError("a line of raised needs limit, from, to, reason and commit")
@@ -85,11 +76,10 @@ def unexplained(old, new):
     told = [item for item in now["raised"] if item not in was["raised"]]
     for name in sorted(before.keys() | after.keys()):
         a, b = before.get(name), after.get(name)
-        exception = name.rpartition(".")[0] in {**was["exceptions"], **now["exceptions"]}
         if a is None:
-            free = not exception  # a limit that did not exist holds something back, an exception lets something through
+            free = True  # a limit that did not exist holds something back
         elif b is None:
-            free = exception
+            free = False
         else:
             free = b <= a
         if free:
@@ -124,20 +114,6 @@ def verdict(limits, script, used, timed):
             yield f"limits: {name}.{script}: {used[name]} {unit}, where the limit is {limits[f'{name}.{script}']}"
 
 
-def slow(limits, took):
-    """Each drawing whose render took more than its limit."""
-    for name, spent in took.items():
-        if spent > limits["processor.one render"]:
-            yield f"limits: {name}: {spent} ms of processor time for one render, where the limit is {limits['processor.one render']}"
-
-
-def drawing(path):
-    data = path.read_bytes()
-    tags = Counter(node.tag.rpartition("}")[2] for node in ElementTree.fromstring(data).iter() if isinstance(node.tag, str))
-    return dict(bytes=len(data), elements=sum(tags.values()), paths=tags["path"],
-                gradients=tags["linearGradient"] + tags["radialGradient"])
-
-
 def weight(place):
     """The bytes of a file, or of every file below a folder. A folder that cannot be read is an error."""
     def refuse(error):
@@ -169,28 +145,6 @@ def problems(root):
         return
     for name in sorted(strange):
         yield f"limits: {name}/ holds assets and has no limit"
-    seen = set()
-    for path in sorted((root / "icons").glob("*/*.svg")):
-        name = path.relative_to(root).as_posix()
-        kind = {"": "main", ".16": "small", ".24": "small"}.get(Path(path.stem).suffix)
-        if not kind:
-            yield f"limits: {name}: a drawing for {Path(path.stem).suffix[1:]} px has no limit"
-            continue
-        try:
-            values = drawing(path)
-        except (OSError, ElementTree.ParseError) as error:
-            yield f"limits: {name}: {error}"
-            continue
-        if name in file["exceptions"]:
-            seen.add(name)
-            if kind != "main" or all(values[key] <= limits[f"{kind}.{key}"] for key in WORK):
-                yield f"limits: {name} needs no exception, or may have none"
-        for key, value in values.items():
-            limit = limits[f"{name if name in file['exceptions'] else kind}.{key}"]
-            if value > limit:
-                yield f"limits: {name}: {value} {key}, where the limit is {limit}"
-    for name in sorted(file["exceptions"].keys() - seen):
-        yield f"limits: {name} has an exception and is no drawing"
 
 
 def spend(command, *, env=None, timeout=900, cwd=ROOT):
@@ -232,7 +186,7 @@ def measure(script, timeout=900, root=ROOT):
     real = shutil.which("rsvg-convert")
     if not real:
         raise ValueError("Install librsvg2-bin for rsvg-convert")
-    with tempfile.TemporaryDirectory(prefix="brand-limits-") as folder:
+    with tempfile.TemporaryDirectory(prefix="cursors-limits-") as folder:
         calls, front = Path(folder) / "calls", Path(folder) / "rsvg-convert"
         front.write_text(f'#!/bin/sh\necho >> "{calls}" || exit 1\nexec "{real}" "$@"\n')
         front.chmod(0o755)
@@ -242,32 +196,20 @@ def measure(script, timeout=900, root=ROOT):
         return dict(renders=len(calls.read_bytes()), **used)
 
 
-def one_render(path, limit=None):
-    """The least of up to three readings, so that one busy moment of the computer accuses no drawing."""
-    readings = []
-    while not readings or limit is not None and readings[-1] > limit and len(readings) < 3:
-        readings.append(spend(["rsvg-convert", "-w", "256", "-h", "256", path], timeout=60)["processor"])
-    return min(readings)
-
-
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--measure", metavar="CHECK")
-    parser.add_argument("--render", nargs="+", metavar="FILE", type=Path)
     args = parser.parse_args(arguments)
     for number in (signal.SIGTERM, signal.SIGHUP):  # so that a stop ends what is being measured too
         signal.signal(number, lambda number, _: sys.exit(128 + number))
     try:
         if args.measure:
             print(json.dumps(measure(args.measure)))
-        elif args.render:
-            limit = parse((ROOT / FILE).read_bytes())[0]["processor.one render"]
-            print(json.dumps({path.as_posix(): one_render(path.resolve(), limit) for path in args.render}))
         elif found := list(problems(ROOT)):
             print("\n".join(found), file=sys.stderr)
             return 1
         else:
-            print("limits: the pack and its drawings stay within contract/limits.json")
+            print("limits: the pack stays within contract/limits.json")
     except (OSError, ValueError) as error:
         print(f"limits: {error}", file=sys.stderr)
         return 1

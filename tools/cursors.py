@@ -1,6 +1,5 @@
-"""Publish registered Brand Xcursors and Windows schemes."""
+"""Publish the registered Xcursor themes and their Windows schemes."""
 import argparse
-import hashlib
 import json
 import re
 import secrets
@@ -13,12 +12,10 @@ import xcursor
 
 import contract
 import pack
+import safe_files
+from safe_files import digest
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
 
 
 def windows_files(theme, sources, straight, documents=()):
@@ -185,35 +182,29 @@ def prepare(root, theme, files, approved):
 
 
 def publish_change(root, path, before, data):
-    import render
-
-    import reconcile
-
     # Stage outside the strict cursor inventory, including during a process stop.
-    with render.anchored(path, root) as target, render.anchored(root / 'build/swap', root) as staging:
+    with safe_files.anchored(path, root) as target, safe_files.anchored(root / 'build/swap', root) as staging:
         if read_file(target) != before:
             raise ValueError(f'{path}: changed during cursor build')
         if before is None:
             slot = staging.with_name('.cursor-' + secrets.token_hex(16))
-            reconcile.publish(slot, data, staging=staging.parent, durable=True)
-            reconcile.rename_atomic(slot, target, reconcile.RENAME_NOREPLACE)
+            safe_files.publish(slot, data, staging=staging.parent, durable=True)
+            safe_files.rename_atomic(slot, target, safe_files.RENAME_NOREPLACE)
             if read_file(target) != data:
                 raise ValueError(f'{path}: cursor write verification failed')
         else:
-            reconcile.publish(target, data, before, staging=staging.parent, durable=True)
-        render.verify_parent(path, target, root)
+            safe_files.publish(target, data, before, staging=staging.parent, durable=True)
+        safe_files.verify_parent(path, target, root)
 
 
 def build(root, theme=None):
-    import render
-
-    with render.render_lock(root):
+    with safe_files.render_lock(root):
         for folder in ('cursors', 'contract', 'pack'):
             base = root / folder
             if base.is_symlink() or any(p.is_symlink() for p in base.rglob('*')):
                 raise ValueError(f'{base}: linked path')
         for name in ('palette.json', 'LICENSE', 'CREDITS.md', 'build/contract.lock'):
-            render.checked(root / name, root)
+            safe_files.checked(root / name, root)
         names, registry = pack.cursor_catalogue(root)
         if len({key.casefold() for key in registry}) != len(registry):
             raise ValueError('Windows cursor scheme name collision')
@@ -233,7 +224,7 @@ def build(root, theme=None):
                 publish_change(root, *change)
                 written += 1
             for path, data in files.items():
-                with render.anchored(path, root, create=False) as target:
+                with safe_files.anchored(path, root, create=False) as target:
                     if read_file(target) != data:
                         raise ValueError(f'{path}: changed before scheme completion')
             if completion[1] != completion[2]:

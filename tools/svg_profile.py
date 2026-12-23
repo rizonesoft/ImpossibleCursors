@@ -1,7 +1,7 @@
 """System SVG validation adapted from Impossible OS scripts/brand_contract.py.
 
 Source commit 67eaf06b1b26b04e6faf1709c635d92136beafea, GPL-3.0-only.
-Brand reads the pinned clip targets and checks cost formulas at validation time.
+Cursors reads the pinned clip targets and checks cost formulas at validation time.
 """
 import re
 import xml.etree.ElementTree as ET
@@ -274,7 +274,7 @@ def validate_svg(text: str, contract: dict, literal_colours: bool = False, *, pa
             value = el.get(attr)
             if value is None:
                 continue
-            # Validate named Brand solids at the paint boundary. Geometry and
+            # Validate named palette solids at the paint boundary. Geometry and
             # references are checked independently of palette resolution.
             if paints and value in paints:
                 value = paints[value]

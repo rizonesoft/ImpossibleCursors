@@ -1,4 +1,4 @@
-"""Windows multi-image cursors and RIFF animated cursors for Brand."""
+"""Windows multi-image cursors and RIFF animated cursors."""
 import io
 import struct
 from typing import NamedTuple
