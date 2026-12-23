@@ -6584,7 +6584,7 @@
       "kind": "identity",
       "name": "impossible-brand/icon.ico",
       "requested_by": [],
-      "sha256": "13019acd7df90a6b5a2dad641eb511ba25fa22712c683024093789539dd21668",
+      "sha256": "5efd1e4fb1af3ac1537600b74cbc4807a60ba2025923f7622a974dfbdd1d1d89",
       "sizes": [
         16,
         20,
@@ -6883,7 +6883,7 @@
       "kind": "identity",
       "name": "programs/iodine/icon.ico",
       "requested_by": [],
-      "sha256": "c6d82619150e557e89971714e0b8822fc6f56775a08b648aafeee88313d8766f",
+      "sha256": "8917ede85db778a616f2da4ec72965a41b5eccc4504972b61e3ae8fd218dc7f1",
       "sizes": [
         16,
         20,
@@ -7128,7 +7128,7 @@
       "kind": "identity",
       "name": "programs/iodine/symbols/Save.svg",
       "requested_by": [],
-      "sha256": "cc26a609e468a0b04ea0ed9ecf25205dbba71f08672f1f751ef8c1af32986b11",
+      "sha256": "0a3c203527c8cf741e0c3c4b569aaa5314ceadd520492f509152d830c8d558bb",
       "sizes": [],
       "source": "identity/programs/iodine/symbols/Save.svg",
       "status": "hand-authored"

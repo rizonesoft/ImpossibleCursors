@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import shutil
 
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
 import pytest
 
@@ -139,13 +139,32 @@ def test_the_symbols_are_the_ones_of_the_list():
     for name, _, _, digest in rows:
         assert sha256((folder / f'{name}.svg').read_bytes()).hexdigest() == digest
     assert {style for _, style, *_ in rows} == {'Regular', 'Filled', 'Accent'}
+    assert {name: digest for name, *_, digest in rows} == FACTS['iodine']['symbols']
+
+
+def test_another_style_of_a_symbol_is_refused(family, monkeypatch):
+    before = snapshot(family)
+    path, good = family / 'iodine/symbols/Mail.svg', (family / 'iodine/symbols/Mail.svg').read_bytes()
+    path.write_bytes((family / 'iodine/symbols/Camera.svg').read_bytes())
+    monkeypatch.setattr(banners, 'PROGRAMS', family)
+    with pytest.raises(ValueError, match='iodine: Mail.svg is not the drawing whose digest'):
+        banners.main(['iodine'])
+    path.write_bytes(good)
+    assert snapshot(family) == before
+
+
+def test_the_size_of_a_symbol_does_not_hang_on_how_it_is_written(tmp_path):
+    good = (banners.PROGRAMS / 'iodine/symbols/Search.svg').read_text()
+    (tmp_path / 'other.svg').write_text(good.replace('width="20" height="20"', "height='20.0' width='20'"))
+    svg = banners.symbol(tmp_path / 'other.svg')
+    assert 'width="40"' in svg and 'height="40"' in svg
 
 
 def difference(a, b):
     """The largest difference of one channel between two pictures."""
     with Image.open(a) as one, Image.open(b) as two:
         assert one.size == two.size
-        return max(high for _, high in ImageChops.difference(one.convert('RGB'), two.convert('RGB')).getextrema())
+        return max(high for _, high in ImageChops.difference(one.convert('RGBA'), two.convert('RGBA')).getextrema())
 
 
 def test_iodine_drawn_into_an_empty_folder_is_the_one_of_the_repository(tmp_path):
@@ -154,6 +173,23 @@ def test_iodine_drawn_into_an_empty_folder_is_the_one_of_the_repository(tmp_path
     assert made == set(art.outputs())
     for name in made:
         assert difference(tmp_path / 'new' / name, banners.PROGRAMS / 'iodine' / name) <= 8, name
+
+
+def on_page(name, selector, question):
+    """Ask the browser about the elements of one picture of Iodine."""
+    fact, social = FACTS['iodine'], name == 'social-preview.png'
+    width, height, _ = art.PROMOS[name]
+    light = name == 'banner-light.png'
+    html = art.page(light, width, height, social, fact['name'], fact['line'], banners.picture(fact), banners.strip('iodine', fact, light, social),
+                    banners.pieces(light) + ('' if social else banners.CARDS), not social)
+    with sync_playwright() as api:
+        browser = api.chromium.launch(executable_path=art.chrome())
+        page = browser.new_page(viewport=dict(width=width, height=height))
+        page.set_content(html)
+        page.evaluate('document.fonts.ready')
+        found = page.locator(selector).evaluate_all(question)
+        browser.close()
+    return found
 
 
 def test_a_changed_symbol_changes_its_own_card(tmp_path, family, monkeypatch):
@@ -165,7 +201,8 @@ def test_a_changed_symbol_changes_its_own_card(tmp_path, family, monkeypatch):
         with Image.open(tmp_path / 'new' / name) as new, Image.open(family / 'iodine' / name) as old:
             box = ImageChops.difference(new.convert('RGB'), old.convert('RGB')).convert('L').point(lambda v: 255 if v > 8 else 0).getbbox()
         scale = art.PROMOS[name][2]
-        assert box and box[2] - box[0] <= 40 * scale and box[3] - box[1] <= 40 * scale, name
+        left, top = on_page(name, '.card', 'cards => [cards[1].children[0].getBoundingClientRect()].map(b => [b.left, b.top])[0]')
+        assert box and all(v >= scale * low for v, low in zip(box, (left, top))) and all(v <= scale * (low + 40) for v, low in zip(box[2:], (left, top))), name
 
 
 def test_a_card_without_its_symbol_stops_the_run(tmp_path, family, monkeypatch):
@@ -186,16 +223,7 @@ CARDS = """cards => cards.map(card => {
 def test_each_card_holds_its_symbol_name_and_code(name):
     import xml.etree.ElementTree as ET
     fact, social = FACTS['iodine'], name == 'social-preview.png'
-    width, height, _ = art.PROMOS[name]
-    light = name == 'banner-light.png'
-    html = art.page(light, width, height, social, fact['name'], fact['line'], banners.picture(fact), banners.strip('iodine', fact, light, social),
-                    banners.pieces(light) + ('' if social else banners.CARDS), not social)
-    with sync_playwright() as api:
-        browser = api.chromium.launch()
-        page = browser.new_page(viewport=dict(width=width, height=height))
-        page.set_content(html)
-        found = page.locator('.card').evaluate_all(CARDS)
-        browser.close()
+    found = on_page(name, '.card', CARDS)
     wanted = []
     for text, _ in banners.shown(fact, social):
         symbol, code = text.split()
@@ -215,7 +243,7 @@ def test_a_wrong_card_is_refused(tmp_path, monkeypatch, piece, reason):
         banners.main([])
 
 
-@pytest.mark.parametrize('inside', ['<script>1</script>', '<path onload="x()" d="M0 0"/>', '<use href="https://a.example/x"/>', '<path style="fill:red" d="M0 0"/>',
+@pytest.mark.parametrize('inside', ['<script>1</script>', '<path STYLE="fill:red" d="M0 0"/>', '<path onLoad="x()" d="M0 0"/>', '<path onload="x()" d="M0 0"/>', '<use href="https://a.example/x"/>', '<path style="fill:red" d="M0 0"/>',
                                     '<path fill="url(https://a.example/x)" d="M0 0"/>', '<image/>', '<path'])
 def test_a_symbol_with_more_than_shapes_is_refused(family, monkeypatch, inside):
     before = snapshot(family)
@@ -256,16 +284,17 @@ def test_each_size_of_the_icon_comes_from_its_master(tmp_path):
     assert {p.name for p in (home / 'png').iterdir()} == {f'icon-{n}.png' for n in (16, 20, 24, 32, 48, 64, 128, 256)}
 
     def far(image, size, master):
+        """The largest difference of one channel, the alpha too, from the drawing made for this size."""
         art.run(['rsvg-convert', '-w', str(size), '-h', str(size), str(home / f'icon/{master}.svg'), '-o', str(tmp_path / 'one.png')])
         with Image.open(tmp_path / 'one.png') as wanted:
-            return sum(ImageStat.Stat(ImageChops.difference(image.convert('RGBA'), wanted.convert('RGBA'))).mean)
+            return max(high for _, high in ImageChops.difference(image.convert('RGBA'), wanted.convert('RGBA')).getextrema())
     with Image.open(home / 'icon.ico') as icon:
         assert icon.ico.sizes() == {(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)}
         pictures = [(n, icon.ico.getimage((n, n)).copy()) for n, _ in icon.ico.sizes()]
     pictures += [(int(p.stem.split('-')[1]), Image.open(p)) for p in (home / 'png').iterdir()]
     for size, image in pictures:
         right, wrong = ('icon-small', 'icon') if size <= 64 else ('icon', 'icon-small')
-        assert image.size == (size, size) and far(image, size, right) < far(image, size, wrong), size
+        assert image.size == (size, size) and far(image, size, right) <= 8 < far(image, size, wrong), size
 
 
 @pytest.mark.parametrize('name', ['png/icon-32.png', 'png/icon-256.png', 'icon.ico', 'banner-light.png'])

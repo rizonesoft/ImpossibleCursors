@@ -4,7 +4,6 @@ import io
 import json
 from pathlib import Path
 import struct
-import runpy
 import subprocess
 import sys
 import tempfile
@@ -152,16 +151,13 @@ def replay(markup,folder):
             data = art.run(['rsvg-convert','-w',str(size),str(art.HERE/'icon'/src)])
             qa.require(Image.open(io.BytesIO(data)).tobytes() == Image.open(fresh/f'png/icon-{size}.png').tobytes(),
                        f'png/{size}: drawing')
-        resize = runpy.run_path(str(ROOT/'scripts/campaign-icon.py'))['resize']
-        drawings = {}
         for src, proof in zip(DRAWINGS,[REPORT.with_name('brand-mark-48.png'),art.HERE/'png/icon-48.png']):
             native = art.run(['rsvg-convert',str(art.HERE/src)])
             qa.require(native == proof.read_bytes(), f'{src}: stale native proof')
-            data = art.run(['rsvg-convert','-w','256',str(art.HERE/src)])
-            drawings[src] = Image.open(io.BytesIO(data)).convert('RGBA').tobytes()
         for size,frame in ico(art.HERE/'icon.ico'):
-            source = drawings['icon/icon-small.svg' if size <= 64 else 'icon/icon.svg']
-            qa.require(frame.tobytes() == resize(256,256,source,size),f'icon.ico/{size}: wrong drawing')
+            src = 'icon-small.svg' if size <= 64 else 'icon.svg'
+            data = art.run(['rsvg-convert','-w',str(size),str(art.HERE/'icon'/src)])
+            qa.require(frame.tobytes() == Image.open(io.BytesIO(data)).convert('RGBA').tobytes(),f'icon.ico/{size}: wrong drawing')
         for name,info in metrics.items():
             print(name,info['browser'],info['.w'],info['.w span'],info['p'],file=sys.stderr)
     captures = selections(markup)

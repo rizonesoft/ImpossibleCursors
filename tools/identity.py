@@ -20,6 +20,7 @@ from html import escape
 from functools import cache
 import json
 import os
+import runpy
 import shutil
 import signal
 import subprocess
@@ -229,14 +230,16 @@ def generate(folder, selected=None):
 
 
 def build_ico(folder, home):
-    large = folder/'png/icon-256.png'
-    if not large.exists():
-        large = home/'png/icon-256.png'
+    """Every frame is drawn at its own size from the drawing for that size, and none is made smaller from another."""
     with tempfile.TemporaryDirectory() as tmp:
-        small = Path(tmp)/'small-256.png'
-        run(['rsvg-convert','-w','256','-h','256',str(home/'icon/icon-small.svg'),'-o',str(small)])
-        run([sys.executable,str(ROOT/'scripts/campaign-icon.py'),'frames',str(large),
-             str(small),str(folder/'icon.ico')])
+        frames = []
+        for size in ICO_SIZES:
+            source = home/'icon'/('icon-small.svg' if size <= SMALL_UP_TO else 'icon.svg')
+            one = Path(tmp)/f'{size}.png'
+            run(['rsvg-convert','-w',str(size),'-h',str(size),str(source),'-o',str(one)])
+            validate(one,(size,size),'RGBA')
+            frames.append((size,one.read_bytes()))
+        (folder/'icon.ico').write_bytes(runpy.run_path(str(ROOT/'scripts/campaign-icon.py'))['pack_ico'](frames))
     with Image.open(folder/'icon.ico',formats=['ICO']) as icon:
         if icon.ico.sizes() != {(n,n) for n in ICO_SIZES} or len(icon.ico.entry) != len(ICO_SIZES):
             raise ValueError('icon.ico: missing or duplicate frame')

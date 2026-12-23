@@ -45,21 +45,32 @@ def own_icon(fact):
     return fact["icon"].endswith(".svg")
 
 
+SVG = "{http://www.w3.org/2000/svg}"
+TAGS = {"svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "defs", "mask"}
+LOOK = {"viewBox", "width", "height", "x", "y", "d", "cx", "cy", "r", "rx", "ry", "x1", "y1", "x2", "y2", "points", "transform", "opacity", "fill", "fill-rule",
+        "clip-rule", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "id", "mask", "maskUnits", "data-layer"}
+
+
 def symbol(path):
-    """The drawing of a card. It goes into the page of the browser, so it may only hold shapes."""
+    """The drawing of a card, 40 pixels wide. It goes into the page of the browser, so only known shapes and looks are written."""
     if not path.is_file():
         raise ValueError(f"unknown symbol {path.name}")
     text = path.read_text(encoding="utf-8")
     try:
-        parts = list(ET.fromstring(text).iter()) if "<!" not in text and "<?" not in text else []
+        root = ET.fromstring(text) if "<!" not in text and "<?" not in text else None
     except ET.ParseError:
-        parts = []
-    tags = {"svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "defs", "mask"}
-    if not parts or any(part.tag.removeprefix("{http://www.w3.org/2000/svg}") not in tags for part in parts) or any(
-            name.startswith("on") or name in ("style", "class") or "href" in name or "url(" in value.replace("url(#", "")
-            for part in parts for name, value in part.attrib.items()):
+        root = None
+    if root is None or root.tag != SVG + "svg" or any(
+            part.tag.removeprefix(SVG) not in TAGS or not set(part.attrib) <= LOOK or any("url(" in v.replace("url(#", "") for v in part.attrib.values())
+            for part in root.iter()):
         raise ValueError(f"{path.name}: a symbol holds shapes alone")
-    return text
+    root.set("width", "40")
+    root.set("height", "40")
+    for part in root.iter():
+        part.tag = part.tag.removeprefix(SVG)
+        if part.attrib.pop("data-layer", None) == "accent":
+            part.set("class", "accent")
+    return ET.tostring(root, encoding="unicode")
 
 
 def files(fact):
@@ -76,7 +87,7 @@ def programs():
     for key, fact in facts.items():
         if not re.fullmatch("[a-z][a-z0-9-]*", key):
             raise ValueError(f"{key}: a program is named in small letters, digits and hyphens")
-        if set(fact) != {"name", "line", "icon", "strip"} or not all(fact.values()):
+        if set(fact) - {"symbols"} != {"name", "line", "icon", "strip"} or not all(fact.values()):
             raise ValueError(f"{key}: needs a name, a line, an icon and a strip")
         if not picture(fact).is_file():
             raise ValueError(f"{key}: unknown icon {fact['icon']}")
@@ -94,7 +105,10 @@ def programs():
             if "card" in look.split():
                 if look not in ("card", "card chosen") or not re.fullmatch(r"[A-Z][A-Za-z]+ [0-9A-F]{4}", text):
                     raise ValueError(f"{key}: unknown piece {[text, look]}")
-                symbol(PROGRAMS / key / "symbols" / f"{text.split()[0]}.svg")
+                drawing = PROGRAMS / key / "symbols" / f"{text.split()[0]}.svg"
+                symbol(drawing)
+                if sha256(drawing.read_bytes()).hexdigest() != fact.get("symbols", {}).get(drawing.stem):
+                    raise ValueError(f"{key}: {drawing.name} is not the drawing whose digest the facts name")
             if look == "scene" and not (PROGRAMS / key / "scenes" / f"{text}.png").is_file():
                 raise ValueError(f"{key}: unknown scene {text}")
     return facts
@@ -145,7 +159,7 @@ def strip(key, fact, light, social=False):
     for text, look in shown(fact, social):
         if look.startswith("card"):
             name, code = text.split()
-            drawing = symbol(PROGRAMS / key / "symbols" / f"{name}.svg").replace('width="20" height="20"', 'width="40" height="40"').replace('data-layer="accent"', 'class="accent"')
+            drawing = symbol(PROGRAMS / key / "symbols" / f"{name}.svg")
             out.append(f'<b class="{look}">{drawing}<i>{escape(code)}</i><u>{escape(name)}</u></b>')
             continue
         if look == "scene":

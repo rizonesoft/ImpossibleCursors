@@ -37,6 +37,7 @@ def brand(tmp_path):
         REPO / 'tools', root / 'tools', dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__')
     )
     shutil.copy2(REPO / 'icons/fingerprints.json', root / 'icons')
+    shutil.copy2(REPO / 'design/family.json', root / 'design')  # today's gallery links the family
     accept(root)
     return root
 
