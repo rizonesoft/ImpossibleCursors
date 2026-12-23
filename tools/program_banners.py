@@ -2,9 +2,10 @@
 """Draw the README banners of the programs: python3 tools/program_banners.py [program ...]
 
 design/program-banners.json holds the facts of each program: its name, one line, its approved icon and a strip of pieces from
-its own design. For each this writes identity/programs/<program>/banner-light.png, banner-dark.png and
-social-preview.png, in the style and with the renderer of tools/identity.py. docs/quality/program-banners.json keeps the
-hash of every picture and of all it was drawn from; --check compares them and draws nothing.
+its own design. A program without an icon in icons/apps keeps one beside its banners, and its sizes are drawn too.
+For each this writes identity/programs/<program>/banner-light.png, banner-dark.png and social-preview.png, in the style and
+with the renderer of tools/identity.py. docs/quality/program-banners.json keeps the hash of every picture and of all it was
+drawn from; --check compares them and draws nothing.
 """
 import argparse
 from hashlib import sha256
@@ -15,6 +16,7 @@ import re
 from pathlib import Path
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 from PIL import Image, ImageChops
 
@@ -33,6 +35,41 @@ ROOT = ('<svg width="13" height="19" viewBox="0 0 13 19"><path fill="none" strok
         'stroke-linejoin="round" stroke-linecap="round" d="M1 10.5l2.2-1L6 17.5L10 1.5H12.5"/></svg>')
 
 
+def picture(fact):
+    """The icon of a program: a name in icons/apps, or the path of an icon drawn beside its banners."""
+    return art.ROOT / (fact["icon"] if fact["icon"].endswith(".svg") else f"icons/apps/{fact['icon']}.svg")
+
+
+def own_icon(fact):
+    """Whether the icon belongs to these banners, so that its PNG sizes and icon.ico are made here too."""
+    return fact["icon"].endswith(".svg")
+
+
+def symbol(path):
+    """The drawing of a card. It goes into the page of the browser, so it may only hold shapes."""
+    if not path.is_file():
+        raise ValueError(f"unknown symbol {path.name}")
+    text = path.read_text(encoding="utf-8")
+    try:
+        parts = list(ET.fromstring(text).iter()) if "<!" not in text and "<?" not in text else []
+    except ET.ParseError:
+        parts = []
+    tags = {"svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "defs", "mask"}
+    if not parts or any(part.tag.removeprefix("{http://www.w3.org/2000/svg}") not in tags for part in parts) or any(
+            name.startswith("on") or name in ("style", "class") or "href" in name or "url(" in value.replace("url(#", "")
+            for part in parts for name, value in part.attrib.items()):
+        raise ValueError(f"{path.name}: a symbol holds shapes alone")
+    return text
+
+
+def files(fact):
+    return art.outputs() if own_icon(fact) else list(art.PROMOS)
+
+
+def cards(fact):
+    return fact["strip"][0][1].startswith("card")
+
+
 def programs():
     """The facts of every program banner, checked: a name, a line, an approved icon and a strip of known pieces."""
     facts = json.loads(FACTS.read_bytes())
@@ -41,21 +78,29 @@ def programs():
             raise ValueError(f"{key}: a program is named in small letters, digits and hyphens")
         if set(fact) != {"name", "line", "icon", "strip"} or not all(fact.values()):
             raise ValueError(f"{key}: needs a name, a line, an icon and a strip")
-        if not (art.ROOT / "icons" / "apps" / f"{fact['icon']}.svg").is_file():
+        if not picture(fact).is_file():
             raise ValueError(f"{key}: unknown icon {fact['icon']}")
+        if own_icon(fact) and picture(fact) != art.ROOT / "identity/programs" / key / "icon/icon.svg":
+            raise ValueError(f"{key}: its own icon belongs at identity/programs/{key}/icon/icon.svg")
         if not all(isinstance(piece, list) and len(piece) == 2 and all(isinstance(v, str) for v in piece) for piece in fact["strip"]):
             raise ValueError(f"{key}: every piece of the strip is a text and a look")
-        if not 6 <= len(fact["strip"]) <= 9:
+        if cards(fact) and len(fact["strip"]) != 15:
+            raise ValueError(f"{key}: the cards fill three rows of five, not {len(fact['strip'])} places")
+        if not cards(fact) and not 6 <= len(fact["strip"]) <= 9:
             raise ValueError(f"{key}: a strip has six to nine pieces, not {len(fact['strip'])}")
         for text, look in fact["strip"]:
             if not look.split() or not set(look.split()) <= LOOKS:
                 raise ValueError(f"{key}: unknown piece {[text, look]}")
+            if "card" in look.split():
+                if look not in ("card", "card chosen") or not re.fullmatch(r"[A-Z][A-Za-z]+ [0-9A-F]{4}", text):
+                    raise ValueError(f"{key}: unknown piece {[text, look]}")
+                symbol(PROGRAMS / key / "symbols" / f"{text.split()[0]}.svg")
             if look == "scene" and not (PROGRAMS / key / "scenes" / f"{text}.png").is_file():
                 raise ValueError(f"{key}: unknown scene {text}")
     return facts
 
 
-LOOKS = {"key", "function", "operator", "equals", "covered", "open", "hexagon", "cell", "chosen", "filled", "scene"}
+LOOKS = {"key", "function", "operator", "equals", "covered", "open", "hexagon", "cell", "chosen", "filled", "scene", "card"}
 
 
 def pieces(light):
@@ -77,12 +122,32 @@ border-radius:6px;color:{pick('#1B1B1B', '#F5F8FF')}}}
 .cell:nth-child(3n+1):not(:first-child){{border-left:2px solid {pick('#6D88A8', '#8FB0CF')}!important}}
 .chosen{{background-color:{pick('#0B5CBE', '#60DDFF')};color:{pick('#FFFFFF', '#10202C')}!important}}
 .filled{{color:{pick('#006A86', '#60DDFF')}!important}}
+.card{{width:104px!important;height:92px!important;border-radius:9px!important;position:relative;font:400 12px 'Plus Jakarta Sans'!important;
+text-align:left;background:{pick('rgba(255,255,255,.72)', 'rgba(18,32,70,.72)')};box-shadow:inset 0 0 0 1px {pick('rgba(30,60,120,.16)', 'rgba(255,255,255,.16)')}}}
+.card *{{position:absolute}}.card svg{{left:12px;top:12px}}.card svg *{{position:static}}.card i{{right:11px;top:10px;font-size:11px;font-style:normal;opacity:.7}}
+.card u{{left:12px;bottom:9px;text-decoration:none;opacity:.86}}.accent{{color:{pick('#0067C0', '#60CDFF')}}}
+.card.chosen{{background:linear-gradient(#A66BF2,#5A22B8);color:#FFFFFF!important;box-shadow:none}}.card.chosen *{{opacity:1}}
 .p img.scene{{width:78px;height:44px;border-radius:6px;box-shadow:{shade},0 0 0 1px {pick('rgba(20,40,80,.18)', 'rgba(255,255,255,.22)')}}}"""
 
 
-def strip(key, fact, light):
+CARDS = """body{padding:0 70px!important}.p{display:grid!important;grid-template-columns:repeat(5,104px);gap:10px!important}
+.w{font-size:52px!important}.w span{font-size:38px!important}.w .i{width:66px;height:66px;margin-right:6px}
+p{line-height:1.42;max-width:430px;margin-bottom:0!important}"""
+
+
+def shown(fact, social):
+    """The pieces of one picture: a square picture has room for the first row of cards."""
+    return fact["strip"][:5] if social and cards(fact) else fact["strip"]
+
+
+def strip(key, fact, light, social=False):
     out = []
-    for text, look in fact["strip"]:
+    for text, look in shown(fact, social):
+        if look.startswith("card"):
+            name, code = text.split()
+            drawing = symbol(PROGRAMS / key / "symbols" / f"{name}.svg").replace('width="20" height="20"', 'width="40" height="40"').replace('data-layer="accent"', 'class="accent"')
+            out.append(f'<b class="{look}">{drawing}<i>{escape(code)}</i><u>{escape(name)}</u></b>')
+            continue
         if look == "scene":
             out.append(f'<img class="scene" src="{art.uri(PROGRAMS / key / "scenes" / (text + ".png"))}">')
             continue
@@ -95,7 +160,10 @@ def strip(key, fact, light):
 def sources(key, fact):
     """Every file the pictures of one program are drawn from."""
     scenes = [PROGRAMS / key / "scenes" / f"{text}.png" for text, look in fact["strip"] if look == "scene"]
-    return [art.ROOT / "tools/identity.py", art.ROOT / "tools/program_banners.py", art.ROOT / f"icons/apps/{fact['icon']}.svg",
+    scenes += [PROGRAMS / key / "symbols" / f"{text.split()[0]}.svg" for text, look in fact["strip"] if look.startswith("card")]
+    if own_icon(fact):
+        scenes += [picture(fact).with_name("icon-small.svg"), art.ROOT / "scripts/campaign-icon.py"]
+    return [art.ROOT / "tools/identity.py", art.ROOT / "tools/program_banners.py", picture(fact),
             art.ROOT / "wallpapers/silk-light.jpg", art.ROOT / "wallpapers/silk-dark.jpg", *scenes]
 
 
@@ -104,7 +172,7 @@ def entry(key, fact, folder):
         return sha256(path.read_bytes()).hexdigest() if path.is_file() else None
     return dict(facts=sha256(json.dumps(fact, sort_keys=True).encode()).hexdigest(),
                 sources={str(p.relative_to(art.ROOT)): digest(p) for p in sources(key, fact)},
-                pictures={name: digest(folder / name) for name in art.PROMOS})
+                pictures={name: digest(folder / name) for name in files(fact)})
 
 
 def stale(facts):
@@ -124,17 +192,31 @@ def inked(path, ground, boxes, scale):
             raise ValueError(f"{path.name}: nothing drawn at {box}")
 
 
+def symbols(path, boxes, pieces, scale):
+    """Every card shows its symbol, 40 pixels wide and 12 from its corner."""
+    with Image.open(path, formats=["PNG"]) as image:
+        for (x, y, *_), (text, _) in zip([b for b in boxes if round(b[2] - b[0]) == 104], pieces, strict=True):
+            low, high = image.crop([round(v * scale) for v in (x + 12, y + 12, x + 52, y + 52)]).convert("L").getextrema()
+            if high - low < 80:
+                raise ValueError(f"{path.name}: the card {text} has no symbol")
+
+
 def draw(key, fact, folder):
     folder.mkdir(parents=True)
     for name, (width, height, scale) in art.PROMOS.items():
-        light = name == "banner-light.png"
-        html = art.page(light, width, height, name == "social-preview.png", fact["name"], fact["line"],
-                        art.ROOT / "icons" / "apps" / f"{fact['icon']}.svg", strip(key, fact, light), pieces(light))
-        result = art.shoot(art.chrome(), html, folder / name, width, height, scale, len(fact["strip"]), ground=True)
+        light, social = name == "banner-light.png", name == "social-preview.png"
+        beside = cards(fact) and not social
+        html = art.page(light, width, height, social, fact["name"], fact["line"], picture(fact),
+                        strip(key, fact, light, social), pieces(light) + (CARDS if beside else ""), beside)
+        result = art.shoot(art.chrome(), html, folder / name, width, height, scale, len(shown(fact, social)), ground=True)
         with Image.open(folder / name, formats=["PNG"]) as image:
             if image.size != (width * scale, height * scale) or image.mode != "RGB":
                 raise ValueError(f"{key}/{name}: invalid render")
         inked(folder / name, result["ground"], result["boxes"], scale)
+        if cards(fact):
+            symbols(folder / name, result["boxes"], shown(fact, social), scale)
+    if own_icon(fact):
+        art.icons(folder, PROGRAMS / key)
 
 
 def main(arguments=None):
@@ -162,13 +244,10 @@ def main(arguments=None):
             draw(key, facts[key], fresh / key)
             saved[key] = entry(key, facts[key], fresh / key)
         record = {key: saved[key] for key in facts if key in saved}
-        art.publish(fresh, PROGRAMS)
-    # The record comes last: a run killed before it leaves an old record, which --check finds and the next run mends.
-    text = json.dumps(record, indent=1) + "\n"
-    if not RECORD.is_file() or RECORD.read_text() != text:
-        draft = RECORD.with_suffix(".tmp")
-        draft.write_text(text)
-        draft.replace(RECORD)
+        # The record comes last: a run killed before it leaves an old record, which --check finds and the next run mends.
+        written = Path(tmp) / "record.json"
+        written.write_text(json.dumps(record, indent=1) + "\n")
+        art.publish(fresh, PROGRAMS, [(written, RECORD)])
 
 
 if __name__ == "__main__":

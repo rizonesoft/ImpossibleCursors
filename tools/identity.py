@@ -65,7 +65,8 @@ def uri(path):
     return f"data:{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
 
 
-def page(light, width, height, social, name="Brand", line=TAG, icon_file=None, strip=None, looks=""):
+def page(light, width, height, social, name="Brand", line=TAG, icon_file=None, strip=None, looks="", beside=False):
+    """One picture. With beside, the strip stands at the right in place of the icon, which moves in front of the name."""
     ink, fill, text = ("#1B1B1B", "linear-gradient(#0067C0,#005FB8)", "#FFFFFF") if light else ("#F5F8FF", "linear-gradient(#66D0FF,#60CDFF)", "#000000")
     veil = "rgba(243,246,252,.92),rgba(243,246,252,.4) 62%,rgba(243,246,252,.2)" if light else "rgba(4,10,30,.85),rgba(4,10,30,.45) 62%,rgba(4,10,30,.25)"
     wall = uri(ROOT / "wallpapers" / f"silk-{'light' if light else 'dark'}.jpg")
@@ -74,6 +75,8 @@ def page(light, width, height, social, name="Brand", line=TAG, icon_file=None, s
     word, gap, tag, icon = (64, 26, 24, 230) if social else (58, 22, 22, 250)
     # Select the exact variable font checked by loaded_fonts, independent of Google's CSS response.
     font = "https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko20yw.woff2"
+    image, strips = f'<img class="i" src="{uri(art)}">', f'<div class="p">{pack}</div>'
+    lead = image if beside else ''
     return f"""<!doctype html><meta charset="utf-8">
 <style>
 @font-face{{font-family:'Plus Jakarta Sans';font-weight:400;src:url("{font}")}}
@@ -88,9 +91,9 @@ letter-spacing:-.012em;line-height:1;white-space:nowrap;{'justify-content:center
 border-radius:{word * .13:.0f}px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.22)}}
 p{{font-size:{tag}px;margin:{gap}px 0 {gap + 4}px;opacity:.86}}.p{{display:flex;gap:14px;{'justify-content:center' if social else ''}}}
 .i{{width:{icon}px;height:{icon}px;flex:none}}{looks}</style>
-{'<img class="i" src="' + uri(art) + '">' if social else ''}
-<div><div class="w">Impossible<span>{escape(name)}</span></div><p>{escape(line)}</p><div class="p">{pack}</div></div>
-{'' if social else '<img class="i" src="' + uri(art) + '">'}"""
+{image if social else ''}
+<div><div class="w">{lead}Impossible<span>{escape(name)}</span></div><p>{escape(line)}</p>{'' if beside else strips}</div>
+{strips if beside else '' if social else image}"""
 
 
 def require_face(faces, actual, wanted):
@@ -195,7 +198,8 @@ def pending():
     return [name for name in outputs() if not all(same(p) for p in [name,*dependencies(name)])]
 
 
-def generate(folder, selected=None):
+def icons(folder, home, selected=None):
+    """The PNG sizes and icon.ico of the icon in home/icon."""
     if selected is None:
         selected = outputs()
     png = folder/'png'
@@ -203,11 +207,17 @@ def generate(folder, selected=None):
     for size in SIZES:
         if f'png/icon-{size}.png' not in selected:
             continue
-        source = HERE/'icon'/('icon-small.svg' if size <= SMALL_UP_TO else 'icon.svg')
+        source = home/'icon'/('icon-small.svg' if size <= SMALL_UP_TO else 'icon.svg')
         run(['rsvg-convert','-w',str(size),'-h',str(size),str(source),'-o',str(png/f'icon-{size}.png')])
         validate(png/f'icon-{size}.png',(size,size),'RGBA')
     if 'icon.ico' in selected:
-        build_ico(folder)
+        build_ico(folder, home)
+
+
+def generate(folder, selected=None):
+    if selected is None:
+        selected = outputs()
+    icons(folder, HERE, selected)
     results = {}
     for name,(width,height,scale) in PROMOS.items():
         if name not in selected:
@@ -218,13 +228,13 @@ def generate(folder, selected=None):
     return results
 
 
-def build_ico(folder):
+def build_ico(folder, home):
     large = folder/'png/icon-256.png'
     if not large.exists():
-        large = HERE/'png/icon-256.png'
+        large = home/'png/icon-256.png'
     with tempfile.TemporaryDirectory() as tmp:
         small = Path(tmp)/'small-256.png'
-        run(['rsvg-convert','-w','256','-h','256',str(HERE/'icon/icon-small.svg'),'-o',str(small)])
+        run(['rsvg-convert','-w','256','-h','256',str(home/'icon/icon-small.svg'),'-o',str(small)])
         run([sys.executable,str(ROOT/'scripts/campaign-icon.py'),'frames',str(large),
              str(small),str(folder/'icon.ico')])
     with Image.open(folder/'icon.ico',formats=['ICO']) as icon:
@@ -258,17 +268,16 @@ def validate(path, size, mode):
                     raise ValueError(f'{path.name}: incomplete region {box}')
 
 
-def publish(folder, home=None):
+def publish(folder, home=None, last=()):
+    """Install every file of folder in home, then the pairs (new file, its place) of last. A failure puts all of them back."""
     home = home or HERE
     # Stage both the new bytes and recovery links before touching any live path.
     tmp = Path(tempfile.mkdtemp(dir=home.parent))
     changes = []
     installed = []
     try:
-        for source in sorted(folder.rglob('*')):
-            if not source.is_file():
-                continue
-            dest = home/source.relative_to(folder)
+        files = [(source,home/source.relative_to(folder)) for source in sorted(folder.rglob('*')) if source.is_file()]
+        for source,dest in [*files,*last]:
             if dest.is_file() and dest.read_bytes() == source.read_bytes():
                 continue
             dest.parent.mkdir(parents=True,exist_ok=True)

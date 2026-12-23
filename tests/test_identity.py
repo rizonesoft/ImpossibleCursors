@@ -1,9 +1,13 @@
 """The README banners of the programs match their facts, and a failed render leaves the old ones."""
+from hashlib import sha256
 import io
 import json
+from pathlib import Path
+import re
 import shutil
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
+from playwright.sync_api import sync_playwright
 import pytest
 
 from tools import identity as art, program_banners as banners
@@ -99,14 +103,180 @@ def test_a_failed_render_leaves_the_old_pictures(tmp_path, monkeypatch, failed):
     monkeypatch.setattr(art, 'shoot', shoot)
     monkeypatch.setattr(art, 'chrome', lambda: 'none')
     real = art.publish
-    monkeypatch.setattr(art, 'publish', lambda folder, _: real(folder, home))
+    monkeypatch.setattr(art, 'publish', lambda folder, _, last: real(folder, home, last))
     with pytest.raises(ValueError, match=failed):
         banners.main(['sudoku'])
     assert snapshot(home) == before
 
 
-def test_the_four_programs_are_there():
-    assert set(FACTS) == {'calculator', 'minesweeper', 'sudoku', 'screensavers'}
+def test_the_programs_are_there():
+    assert set(FACTS) == {'calculator', 'minesweeper', 'sudoku', 'screensavers', 'iodine'}
+
+
+@pytest.mark.parametrize('name', ['icon/icon.svg', 'icon/icon-small.svg', 'symbols/Home.svg'])
+def test_a_changed_source_of_iodine_makes_its_pictures_stale(monkeypatch, name):
+    """Its own icon and symbols count as sources, unlike the programs with an icon in icons/apps."""
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, 'read_bytes', lambda path: real(path) + (b' ' if path == banners.PROGRAMS / 'iodine' / name else b''))
+    assert banners.stale(FACTS) == ['iodine']
+
+
+def test_iodine_is_drawn_as_a_sibling_of_fonts():
+    """Fifteen cards beside the name in a banner, the first row of five in a square picture."""
+    fact = FACTS['iodine']
+    assert len(banners.shown(fact, False)) == 15 and len(banners.shown(fact, True)) == 5
+    assert banners.strip('iodine', fact, True).count('<svg') == 15
+    assert set(banners.files(fact)) == set(art.outputs())
+
+
+def test_the_symbols_are_the_ones_of_the_list():
+    """docs/program-banners.md names the source, style, code point and digest of each."""
+    rows = re.findall(r'^\| (\w+) \| (Regular|Filled|Accent) \| U\+(\w+) \| `(\w{64})` \|$',
+                      (art.ROOT / 'docs/program-banners.md').read_text(), re.M)
+    assert [f'{name} {code}' for name, _, code, _ in rows] == [text for text, _ in FACTS['iodine']['strip']]
+    folder = banners.PROGRAMS / 'iodine/symbols'
+    assert {p.stem for p in folder.iterdir()} == {name for name, *_ in rows}
+    for name, _, _, digest in rows:
+        assert sha256((folder / f'{name}.svg').read_bytes()).hexdigest() == digest
+    assert {style for _, style, *_ in rows} == {'Regular', 'Filled', 'Accent'}
+
+
+def difference(a, b):
+    """The largest difference of one channel between two pictures."""
+    with Image.open(a) as one, Image.open(b) as two:
+        assert one.size == two.size
+        return max(high for _, high in ImageChops.difference(one.convert('RGB'), two.convert('RGB')).getextrema())
+
+
+def test_iodine_drawn_into_an_empty_folder_is_the_one_of_the_repository(tmp_path):
+    banners.draw('iodine', FACTS['iodine'], tmp_path / 'new')
+    made = {str(p.relative_to(tmp_path / 'new')) for p in (tmp_path / 'new').rglob('*') if p.is_file()}
+    assert made == set(art.outputs())
+    for name in made:
+        assert difference(tmp_path / 'new' / name, banners.PROGRAMS / 'iodine' / name) <= 8, name
+
+
+def test_a_changed_symbol_changes_its_own_card(tmp_path, family, monkeypatch):
+    monkeypatch.setattr(banners, 'PROGRAMS', family)
+    symbols = family / 'iodine/symbols'
+    (symbols / 'Mail.svg').write_bytes((symbols / 'Search.svg').read_bytes())
+    banners.draw('iodine', FACTS['iodine'], tmp_path / 'new')
+    for name in art.PROMOS:
+        with Image.open(tmp_path / 'new' / name) as new, Image.open(family / 'iodine' / name) as old:
+            box = ImageChops.difference(new.convert('RGB'), old.convert('RGB')).convert('L').point(lambda v: 255 if v > 8 else 0).getbbox()
+        scale = art.PROMOS[name][2]
+        assert box and box[2] - box[0] <= 40 * scale and box[3] - box[1] <= 40 * scale, name
+
+
+def test_a_card_without_its_symbol_stops_the_run(tmp_path, family, monkeypatch):
+    monkeypatch.setattr(banners, 'PROGRAMS', family)
+    (family / 'iodine/symbols/Mail.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20"></svg>')
+    with pytest.raises(ValueError, match='the card Mail E715 has no symbol'):
+        banners.draw('iodine', FACTS['iodine'], tmp_path / 'new')
+
+
+CARDS = """cards => cards.map(card => {
+    const inside = e => { const a = card.getBoundingClientRect(), b = e.getBoundingClientRect(); return b.width > 0 && b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom }
+    const [svg, code, name] = card.children
+    return [[...svg.querySelectorAll('path,circle,rect,ellipse,line')].map(e => e.getAttribute('d')), name.textContent, code.textContent, [svg, code, name].every(inside),
+        code.getBoundingClientRect().left > svg.getBoundingClientRect().right]})"""
+
+
+@pytest.mark.parametrize('name', art.PROMOS)
+def test_each_card_holds_its_symbol_name_and_code(name):
+    import xml.etree.ElementTree as ET
+    fact, social = FACTS['iodine'], name == 'social-preview.png'
+    width, height, _ = art.PROMOS[name]
+    light = name == 'banner-light.png'
+    html = art.page(light, width, height, social, fact['name'], fact['line'], banners.picture(fact), banners.strip('iodine', fact, light, social),
+                    banners.pieces(light) + ('' if social else banners.CARDS), not social)
+    with sync_playwright() as api:
+        browser = api.chromium.launch()
+        page = browser.new_page(viewport=dict(width=width, height=height))
+        page.set_content(html)
+        found = page.locator('.card').evaluate_all(CARDS)
+        browser.close()
+    wanted = []
+    for text, _ in banners.shown(fact, social):
+        symbol, code = text.split()
+        root = ET.parse(banners.PROGRAMS / f'iodine/symbols/{symbol}.svg').getroot()
+        wanted.append([[p.get('d') for p in root.iter() if p.tag.rpartition('}')[2] not in ('svg', 'g', 'defs', 'mask')], symbol, code, True, True])
+    assert len(wanted) == (5 if social else 15) and found == wanted
+
+
+@pytest.mark.parametrize('piece, reason', [
+    (['../Mail E715', 'card'], 'unknown piece'), (['Mail', 'card'], 'unknown piece'), (['Mail E715', 'card cell'], 'unknown piece'),
+    (['Post E715', 'card'], 'unknown symbol Post.svg')])
+def test_a_wrong_card_is_refused(tmp_path, monkeypatch, piece, reason):
+    facts = tmp_path / 'facts.json'
+    facts.write_text(json.dumps(dict(iodine=FACTS['iodine'] | dict(strip=[piece, *FACTS['iodine']['strip'][1:]]))))
+    monkeypatch.setattr(banners, 'FACTS', facts)
+    with pytest.raises(ValueError, match=reason):
+        banners.main([])
+
+
+@pytest.mark.parametrize('inside', ['<script>1</script>', '<path onload="x()" d="M0 0"/>', '<use href="https://a.example/x"/>', '<path style="fill:red" d="M0 0"/>',
+                                    '<path fill="url(https://a.example/x)" d="M0 0"/>', '<image/>', '<path'])
+def test_a_symbol_with_more_than_shapes_is_refused(family, monkeypatch, inside):
+    before = snapshot(family)
+    path = family / 'iodine/symbols/Mail.svg'
+    good = path.read_bytes()
+    path.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20">{inside}</svg>')
+    monkeypatch.setattr(banners, 'PROGRAMS', family)
+    with pytest.raises(ValueError, match='Mail.svg: a symbol holds shapes alone'):
+        banners.main([])
+    path.write_bytes(good)
+    assert snapshot(family) == before
+
+
+def test_a_record_that_cannot_be_replaced_leaves_everything_as_it_was(family, monkeypatch):
+    """The pictures and their record are one publication."""
+    banners.RECORD.write_text('{}')
+    before = snapshot(family)
+    monkeypatch.setattr(banners, 'draw', lambda key, fact, folder: [folder.mkdir(parents=True), *((folder / n).write_bytes(b'new') for n in art.PROMOS)])
+    real = Path.replace
+    def replace(path, target):
+        if Path(target) == banners.RECORD:
+            raise PermissionError('in use')
+        return real(path, target)
+    monkeypatch.setattr(Path, 'replace', replace)
+    publish = art.publish
+    monkeypatch.setattr(art, 'publish', lambda folder, _, last: publish(folder, family, last))
+    with pytest.raises(PermissionError):
+        banners.main(['sudoku'])
+    assert snapshot(family) == before and banners.RECORD.read_text() == '{}'
+    monkeypatch.setattr(Path, 'replace', real)
+    banners.main(['sudoku'])
+    assert (family / 'sudoku/banner-dark.png').read_bytes() == b'new' and 'sudoku' in json.loads(banners.RECORD.read_text())
+
+
+def test_each_size_of_the_icon_comes_from_its_master(tmp_path):
+    """The bolder master up to 64 pixels, the detailed one above, in the PNG files and in the frames of icon.ico."""
+    home = banners.PROGRAMS / 'iodine'
+    assert {p.name for p in (home / 'png').iterdir()} == {f'icon-{n}.png' for n in (16, 20, 24, 32, 48, 64, 128, 256)}
+
+    def far(image, size, master):
+        art.run(['rsvg-convert', '-w', str(size), '-h', str(size), str(home / f'icon/{master}.svg'), '-o', str(tmp_path / 'one.png')])
+        with Image.open(tmp_path / 'one.png') as wanted:
+            return sum(ImageStat.Stat(ImageChops.difference(image.convert('RGBA'), wanted.convert('RGBA'))).mean)
+    with Image.open(home / 'icon.ico') as icon:
+        assert icon.ico.sizes() == {(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)}
+        pictures = [(n, icon.ico.getimage((n, n)).copy()) for n, _ in icon.ico.sizes()]
+    pictures += [(int(p.stem.split('-')[1]), Image.open(p)) for p in (home / 'png').iterdir()]
+    for size, image in pictures:
+        right, wrong = ('icon-small', 'icon') if size <= 64 else ('icon', 'icon-small')
+        assert image.size == (size, size) and far(image, size, right) < far(image, size, wrong), size
+
+
+@pytest.mark.parametrize('name', ['png/icon-32.png', 'png/icon-256.png', 'icon.ico', 'banner-light.png'])
+@pytest.mark.parametrize('lost', [True, False])
+def test_a_lost_or_changed_file_of_iodine_is_named(monkeypatch, family, name, lost):
+    home = family / 'iodine' / name
+    home.unlink() if lost else home.write_bytes(home.read_bytes() + b' ')
+    monkeypatch.setattr(banners, 'RECORD', art.ROOT / 'docs/quality/program-banners.json')
+    real = banners.entry
+    monkeypatch.setattr(banners, 'entry', lambda key, fact, folder: real(key, fact, family / key))
+    assert banners.stale(FACTS) == ['iodine']
 
 
 def test_the_scenes_are_six_different_pictures():
@@ -133,7 +303,7 @@ def test_a_killed_run_is_found_and_mended(tmp_path, monkeypatch):
         shutil.copytree(banners.PROGRAMS / key, folder)
     monkeypatch.setattr(banners, 'draw', draw)
     publish = art.publish
-    monkeypatch.setattr(art, 'publish', lambda folder, _: publish(folder, home))
+    monkeypatch.setattr(art, 'publish', lambda folder, _, last: publish(folder, home, last))
     banners.main([])
     assert drawn == ['sudoku']
     banners.main(['--check'])
