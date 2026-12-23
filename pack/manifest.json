@@ -4083,7 +4083,7 @@
       "kind": "icon",
       "name": "computer_management",
       "requested_by": [],
-      "sha256": "42a7737b3e1149b1df439e26fc445bdbd3184d9a32cdbae435765b152a2e0e60",
+      "sha256": "d897d6a50c97e3e4b47f285fa80002571a170e772d39c466ea0b9aa7bc6cca18",
       "sizes": [
         16,
         24,
@@ -5794,7 +5794,7 @@
       "kind": "icon",
       "name": "services",
       "requested_by": [],
-      "sha256": "27983d21801218e889fa6cda79271f70ec7a5f4d36e847581085d37281251806",
+      "sha256": "a3739f8aa675c4385ca82fd2f20167a3ae271a5d1dd138239a2d76ff4a77739f",
       "sizes": [
         16,
         24,
@@ -6519,7 +6519,7 @@
       "kind": "icon",
       "name": "windows_tools",
       "requested_by": [],
-      "sha256": "5e9875b888ee8bbdb18e4bdc6359b2f5937cbc54165cbe673345c0d913020ef9",
+      "sha256": "715b4257ff293eb87f2b22f91cbd1cc1623de8c6cf51cafbdd1b47d3dd788adf",
       "sizes": [
         16,
         24,
