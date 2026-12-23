@@ -5781,11 +5781,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "89d01d18b7ba1ed3d189b175838a2830ab3e7680b7d8033354ae3408a44209de",
+          "sha256": "f0abd760f3e2ffd521d8f63f38c45ae7124596d3e6319191dccdaaa1a42074d6",
           "source": "icons/src/security.16.svg"
         },
         "24": {
-          "sha256": "ff26e87d77e79f12e6a2ac0f4e77c8fe95d81150057232647fae0a95d7042883",
+          "sha256": "5112e23b2d37812a46276d2d7685fe99a714b3d432d24bacbe331f5ccee70b43",
           "source": "icons/src/security.24.svg"
         }
       }
@@ -6055,7 +6055,7 @@
       "kind": "icon",
       "name": "settings_privacy_security",
       "requested_by": [],
-      "sha256": "c49036b52a493535399f066742a74546d74a394f467080d2c20e5e2addbe7b8d",
+      "sha256": "92ec2a6b74ddb32f6fbc9255a8e0aae42a2d373d903f214d2c99e2f8a37e3749",
       "sizes": [
         16,
         24,
@@ -6071,7 +6071,7 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "6157eeb38711834c0acad6d48d06f445668e62b9598f6f1477304ae77dced260",
+          "sha256": "f13e2617ce2dd56fd73284351cc54960ca77eb1c053e92bf4c4c92a5e138cf24",
           "source": "icons/src/settings_privacy_security.16.svg"
         },
         "24": {
