@@ -447,6 +447,11 @@ root = argparse.ArgumentParser(); two = root.add_subparsers(); two.add_parser('r
         page.write_text(right.replace('behind --ask', wrong))
         assert [f.text for f in drift.guides()] == ['gives tools/a.py the command behnd, which it does not take']
         page.write_text(right)
+    for wrong in ('behind typo --ask', 'behind typo'):  # the help of behind would come all the same
+        right = page.read_text()
+        page.write_text(right.replace('behind --ask', wrong))
+        assert [f.text for f in drift.guides()] == ['gives tools/a.py the command behind typo, which it does not take']
+        page.write_text(right)
     page.write_text(page.read_text().replace('behind --ask', 'refresh --ask'))
     assert [f.text for f in drift.guides()] == ['gives tools/a.py the option --ask, which it does not have with refresh']
 

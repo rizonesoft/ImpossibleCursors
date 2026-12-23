@@ -814,5 +814,5 @@ def test_the_restore_badge_keeps_its_place_inside_the_canvas():
     now = pixels(REPO / path)
     green = {at for at, (r, g, b, _) in before.items() if g > max(r, b) + 40}
     assert len(green) == 26 and green == {at for at, (r, g, b, _) in now.items() if g > max(r, b) + 40}
-    assert max(abs(a - b) for at in green for a, b in zip(before[at], now[at])) <= 8
+    assert max(abs(a - b) for at in green for a, b in zip(before[at], now[at])) <= 5
     assert not any(alpha for (x, y), (*_, alpha) in now.items() if 15 in (x, y))

@@ -196,12 +196,16 @@ def known(tool, command):
     parser is only read, never run. A tool that does not even start has refused nothing, and is an error of its own."""
     text = tool.read_text(encoding="utf-8")
     if "argparse" in text:
-        asked = subprocess.run([sys.executable, "-B", tool, *command.split(), "--help"], cwd=ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+        ask = lambda option: subprocess.run([sys.executable, "-B", tool, *command.split(), option], cwd=ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+        asked = ask("--help")
         if asked.returncode == 2:  # what argparse ends with when it does not know a word
             return None
         if asked.returncode:
             raise ImportError((asked.stderr.strip().splitlines() or [f"exit {asked.returncode}"])[-1])
         text = asked.stdout
+        # The help comes before a word too many is refused. An option that no tool has stops each of them before it starts, and the parser names every word it had no use for.
+        if command and "parse_known_args" not in tool.read_text(encoding="utf-8") and re.search(r"unrecognized arguments: (?!--no-such-option)", ask("--no-such-option").stderr):
+            return None
     return set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", text))
 
 
