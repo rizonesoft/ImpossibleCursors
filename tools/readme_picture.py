@@ -103,13 +103,12 @@ def main(arguments=None):
         return
     with tempfile.TemporaryDirectory() as tmp:
         draw(Path(tmp))
-        text = json.dumps(entry(Path(tmp)), indent=1) + "\n"
         FOLDER.mkdir(exist_ok=True)
-        art.publish(Path(tmp), FOLDER)
-    # The record comes last: a run killed before it leaves an old record, which --check finds and the next run mends.
-    draft = RECORD.with_suffix(".tmp")
-    draft.write_text(text)
-    draft.replace(RECORD)
+        with tempfile.TemporaryDirectory() as other:
+            record = Path(other) / RECORD.name
+            record.write_text(json.dumps(entry(Path(tmp)), indent=1) + "\n")
+            # The record comes last. A write that fails puts all back; a run killed before it is found by --check and mended by the next.
+            art.publish(Path(tmp), FOLDER, [(record, RECORD)])
 
 
 if __name__ == "__main__":

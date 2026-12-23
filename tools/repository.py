@@ -18,11 +18,14 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
+CORE = {f"rizonesoft/{name}" for name in ("impossible-os", "ImpossibleSDK", "ImpossibleFonts", "Iodine")}
+SECONDS, MOST = 30, 32 << 20  # one try of one address, and the most bytes it may send
 START, END = "<!-- made:family -->", "<!-- /made:family -->"
 
 
@@ -30,9 +33,12 @@ def family(root=ROOT):
     """The projects and the programs of the family, each with a name, an address and a repository."""
     listed = json.loads((root / "design/family.json").read_bytes())
     for entry in [*listed["links"], *listed["programs"]]:
-        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9 ]*", entry["name"]) or not re.fullmatch(r"https://[a-z0-9.-]+/[\w./-]*", entry["address"]) \
-                or not re.fullmatch(r"rizonesoft/[\w.-]+", entry["repository"]):
+        rules = dict(name=r"[A-Za-z][A-Za-z0-9 ]*", address=r"https://[a-z0-9.-]+/[\w./-]*", repository=r"rizonesoft/[\w.-]+")
+        if not isinstance(entry, dict) or not all(re.fullmatch(rule, str(entry.get(key, ""))) for key, rule in rules.items()):
             raise ValueError(f"design/family.json: wrong entry {entry}")
+    missing = CORE - {entry["repository"] for entry in listed["links"]}
+    if missing:
+        raise ValueError(f"design/family.json: {', '.join(sorted(missing))} is missing")
     return listed["links"], listed["programs"]
 
 
@@ -42,7 +48,8 @@ def readme(text, root=ROOT):
         raise ValueError(f"README.md needs {START} and {END}, once each")
     row = lambda entries: " · ".join(f"[{entry['name']}]({entry['address']})" for entry in entries)
     projects, programs = family(root)
-    block = f"{START}\n{row(projects)}\n\nPrograms: {row(programs)}\n{END}"
+    line = "\r\n" if f"{START}\r\n" in text else "\n"
+    block = f"{START}\n{row(projects)}\n\nPrograms: {row(programs)}\n{END}".replace("\n", line)
     return text[:text.index(START)] + block + text[text.index(END) + len(END):]
 
 
@@ -52,26 +59,40 @@ def addresses(root=ROOT):
     return sorted(found | {entry["address"] for entries in family(root) for entry in entries})
 
 
+class OneHost(urllib.request.HTTPRedirectHandler):
+    """A redirect to another host is refused before that host is asked."""
+
+    def redirect_request(self, request, reply, code, message, headers, address):
+        if urllib.parse.urlsplit(address)[:2] != urllib.parse.urlsplit(request.full_url)[:2]:
+            raise ValueError(f"{request.full_url}: leads to {address}")
+        return super().redirect_request(request, reply, code, message, headers, address)
+
+
 def fetch(address):
     """The bytes of an address, asked twice at most and never taken from another host."""
     request = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0 (link check)"})
     for attempt in (1, 2):
         try:
-            with urllib.request.urlopen(request, timeout=30) as reply:
-                if urllib.parse.urlsplit(reply.url).hostname != urllib.parse.urlsplit(address).hostname:
-                    raise ValueError(f"{address}: leads to {reply.url}")
-                return reply.read()
+            end, body = time.monotonic() + SECONDS, bytearray()
+            with urllib.request.build_opener(OneHost).open(request, timeout=SECONDS) as reply:
+                while part := reply.read1(1 << 16):
+                    body += part
+                    if len(body) > MOST:
+                        raise ValueError(f"{address}: sends more than {MOST} bytes")
+                    if time.monotonic() > end:
+                        raise TimeoutError(f"not whole after {SECONDS} seconds")
+            return bytes(body)
         except (urllib.error.URLError, OSError) as error:
             fault = error
     raise ValueError(f"{address}: {fault}")
 
 
 def answer(address):
-    """None when the address answers, or the fault."""
+    """The bytes of an address, or its fault."""
     try:
-        fetch(address)
+        return fetch(address)
     except ValueError as error:
-        return str(error)
+        return error
 
 
 def gh(*arguments):
@@ -84,7 +105,8 @@ def gh(*arguments):
 def links():
     asked = addresses()
     with ThreadPoolExecutor(8) as pool:
-        faults = [fault for fault in pool.map(answer, asked) if fault]
+        replies = dict(zip(asked, pool.map(answer, asked)))
+    faults = [str(reply) for reply in replies.values() if isinstance(reply, ValueError)]
     projects, programs = family()
     listed = {entry["repository"] for entry in [*projects, *programs]}
     known = {entry["remote"] for entry in json.loads((ROOT / "consumers.json").read_bytes())["consumers"] if entry["kind"] == "program"}
@@ -97,9 +119,12 @@ def links():
              "license": json.loads(gh("api", f"repos/{name}"))["license"]["spdx_id"]}
     for badge in re.findall(r"\]\((https://img\.shields\.io/[^)]+)\)", (ROOT / "README.md").read_text()):
         kind = next((kind for kind in truth if f"/github/{kind}/{name}?" in badge), None)
-        shown = re.search(r"<title>[^:<]*: ([^<]*)", fetch(badge).decode())
-        if not kind or not shown or not truth[kind].startswith(shown[1]):
-            faults.append(f"{badge}: shows {shown and shown[1]}, not {truth.get(kind)}")
+        if isinstance(replies[badge], ValueError):
+            continue
+        shown = re.search(rb"<title>[^:<]*: ([^<]*)", replies[badge])
+        shown = shown and shown[1].decode(errors="replace")
+        if not kind or shown != truth[kind]:
+            faults.append(f"{badge}: shows {shown}, not {truth.get(kind)}")
     if faults:
         raise SystemExit("error: " + "\n".join(faults))
     print(f"{len(asked)} addresses answer")
@@ -133,8 +158,9 @@ def about():
 
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    chosen = parser.add_mutually_exclusive_group()
     for name in ("--check", "--links", "--live", "--about"):
-        parser.add_argument(name, action="store_true")
+        chosen.add_argument(name, action="store_true")
     options = parser.parse_args(arguments)
     if options.links:
         return links()
@@ -143,14 +169,14 @@ def main(arguments=None):
     if options.about:
         return about()
     path = ROOT / "README.md"
-    text = path.read_text()
+    text = path.read_bytes().decode()  # as it is on the disk, with its line endings
     made = readme(text)
     if options.check:
         if made != text:
             raise SystemExit("error: stale family links in README.md; run python3 tools/repository.py")
     elif made != text:
         draft = path.with_suffix(".tmp")
-        draft.write_text(made)
+        draft.write_bytes(made.encode())
         os.replace(draft, path)
 
 

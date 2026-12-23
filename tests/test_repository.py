@@ -1,6 +1,9 @@
 """README.md, the website and the showcase follow their sources."""
+import http.server
 import json
 import re
+import threading
+import time
 
 import pytest
 
@@ -32,14 +35,41 @@ def test_a_project_added_to_the_family_is_missed_in_the_readme(tmp_path, monkeyp
     assert made.replace(' · [Chess](https://github.com/rizonesoft/Chess)', '') == README
 
 
-@pytest.mark.parametrize('field, value', [('address', 'javascript:alert(1)'), ('name', 'A"><b>'), ('repository', 'someone/else')])
+@pytest.mark.parametrize('field, value', [('address', 'javascript:alert(1)'), ('address', None), ('name', 'A"><b>'), ('repository', 'someone/else'), ('repository', ...)])
 def test_a_wrong_family_entry_is_refused(tmp_path, field, value):
     listed = json.loads((repository.ROOT / 'design/family.json').read_bytes())
     listed['links'][0][field] = value
+    if value is ...:
+        del listed['links'][0][field]
     (tmp_path / 'design').mkdir()
     (tmp_path / 'design/family.json').write_text(json.dumps(listed))
     with pytest.raises(ValueError, match='wrong entry'):
         repository.family(tmp_path)
+
+
+@pytest.mark.parametrize('name', ['impossible-os', 'ImpossibleSDK', 'ImpossibleFonts', 'Iodine'])
+def test_each_project_of_the_family_must_be_listed(tmp_path, name):
+    listed = json.loads((repository.ROOT / 'design/family.json').read_bytes())
+    listed['links'] = [e for e in listed['links'] if e['repository'] != 'rizonesoft/' + name]
+    (tmp_path / 'design').mkdir()
+    (tmp_path / 'design/family.json').write_text(json.dumps(listed))
+    with pytest.raises(ValueError, match=f'rizonesoft/{name} is missing'):
+        repository.family(tmp_path)
+
+
+def test_every_byte_outside_the_marks_stays(tmp_path, monkeypatch):
+    old = README.replace('[Sudoku]', '[Old]').replace('\n', '\r\n').encode()
+    (tmp_path / 'README.md').write_bytes(old)
+    monkeypatch.setattr(repository, 'ROOT', tmp_path)
+    repository.main([])
+    assert (tmp_path / 'README.md').read_bytes() == README.replace('\n', '\r\n').encode()
+
+
+def test_two_tasks_at_once_are_refused(monkeypatch):
+    monkeypatch.setattr(repository, 'about', lambda: pytest.fail('--check wrote'))
+    with pytest.raises(SystemExit) as stop:
+        repository.main(['--check', '--about'])
+    assert stop.value.code == 2
 
 
 def test_a_readme_without_its_marks_is_refused():
@@ -76,7 +106,7 @@ PUBLIC = {e['repository'] for entries in repository.family() for e in entries}
 TAG = 'brand-2027.01.01.1'
 
 
-def hub(monkeypatch, hidden=(), shown=(), dead=None, tag=TAG):
+def hub(monkeypatch, hidden=(), shown=(), dead=None, tag=TAG, licence='GPL-3.0'):
     """Stand-ins for GitHub and the network."""
     def gh(_, path):
         if path.endswith('/tags?per_page=1'):
@@ -84,60 +114,81 @@ def hub(monkeypatch, hidden=(), shown=(), dead=None, tag=TAG):
         name = path.removeprefix('repos/')
         return json.dumps(dict(private=name not in (PUBLIC | set(shown)) - set(hidden), license=dict(spdx_id='GPL-3.0')))
 
+    asked = []
+
     def fetch(address):
+        asked.append(address)
         if address == dead:
             raise ValueError(f'{address}: timed out')
-        return f'<title>pack: {tag}</title>'.encode() if '/v/tag/' in address else b'<title>licence: GPL-3.0</title>'
+        return f'<title>pack: {tag}</title>'.encode() if '/v/tag/' in address else f'<title>licence: {licence}</title>'.encode()
     monkeypatch.setattr(repository, 'gh', gh)
     monkeypatch.setattr(repository, 'fetch', fetch)
+    return asked
 
 
 def test_every_address_and_badge_agrees(monkeypatch):
-    hub(monkeypatch)
+    asked = hub(monkeypatch)
     repository.main(['--links'])
+    assert sorted(asked) == repository.addresses()  # each once, the badges too
 
 
 @pytest.mark.parametrize('fault, reason', [
     (dict(dead='https://impossibleos.co/'), 'https://impossibleos.co/: timed out'),
     (dict(hidden=['rizonesoft/Sudoku']), 'rizonesoft/Sudoku: a private repository is named'),
     (dict(shown=['rizonesoft/Chess']), 'rizonesoft/Chess: a public program is missing'),
-    (dict(tag='brand-2020.01.01.1'), 'shows brand-2020.01.01.1, not brand-2027.01.01.1')])
+    (dict(tag='brand-2020.01.01.1'), 'shows brand-2020.01.01.1, not brand-2027.01.01.1'),
+    (dict(tag='brand-2027.01.01'), 'shows brand-2027.01.01, not brand-2027.01.01.1'),
+    (dict(licence=''), 'shows , not GPL-3.0')])
 def test_a_fault_outside_is_named(monkeypatch, fault, reason):
     hub(monkeypatch, **fault)
     with pytest.raises(SystemExit, match=reason):
         repository.main(['--links'])
 
 
-class Reply:
-    def __init__(self, url):
-        self.url = url
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        pass
-
-    def read(self):
-        return b'page'
-
-
-def test_a_reply_is_bounded_and_stays_on_its_host(monkeypatch):
+@pytest.fixture
+def server():
+    """Two hosts of this computer: a page, a slow one, one without an end and one that leads to the other host."""
     asked = []
 
-    def urlopen(request, timeout):
-        asked.append(timeout)
-        if request.full_url.endswith('/slow'):
-            raise TimeoutError('timed out')
-        return Reply('https://elsewhere.example/' if request.full_url.endswith('/away') else request.full_url)
-    monkeypatch.setattr(repository.urllib.request, 'urlopen', urlopen)
-    assert repository.fetch('https://a.example/') == b'page'
-    with pytest.raises(ValueError, match='leads to https://elsewhere.example/'):
-        repository.fetch('https://a.example/away')
-    asked.clear()
-    with pytest.raises(ValueError, match='slow: timed out'):
-        repository.fetch('https://a.example/slow')
-    assert asked == [30, 30]
+    class Host(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append((self.headers['Host'].split(':')[0], self.path))
+            self.send_response(302 if self.path in ('/away', '/near') else 200)
+            if self.path == '/away':
+                self.send_header('Location', f'http://localhost:{self.server.server_port}/')
+            if self.path == '/near':
+                self.send_header('Location', '/')
+            self.end_headers()
+            try:
+                self.wfile.write(b'' if self.path in ('/away', '/near') else b'page')
+                for _ in range(200 if self.path in ('/slow', '/long') else 0):
+                    self.wfile.write(b'x' * (1 << 16 if self.path == '/long' else 1))
+                    time.sleep(0 if self.path == '/long' else .05)
+            except OSError:
+                pass
+
+        def log_message(self, *_):
+            pass
+    host = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Host)
+    threading.Thread(target=host.serve_forever, daemon=True).start()
+    yield f'http://127.0.0.1:{host.server_port}', asked
+    host.shutdown()
+    host.server_close()
+
+
+def test_a_reply_is_bounded_and_stays_on_its_host(server, monkeypatch):
+    home, asked = server
+    monkeypatch.setattr(repository, 'SECONDS', .5)
+    monkeypatch.setattr(repository, 'MOST', 1 << 20)
+    assert repository.fetch(home + '/') == repository.fetch(home + '/near') == b'page'
+    with pytest.raises(ValueError, match='leads to http://localhost'):
+        repository.fetch(home + '/away')
+    assert {host for host, _ in asked} == {'127.0.0.1'}  # the other host was never asked
+    with pytest.raises(ValueError, match='/long: sends more than 1048576 bytes'):
+        repository.fetch(home + '/long')
+    with pytest.raises(ValueError, match='/slow: not whole after 0.5 seconds'):
+        repository.fetch(home + '/slow')
+    assert asked.count(('127.0.0.1', '/slow')) == 2
 
 
 @pytest.mark.parametrize('old', [None, 'https://brand.impossibleos.co/', 'https://brand.impossibleos.co/icons.html'])
@@ -240,3 +291,24 @@ def test_a_failed_drawing_leaves_the_old_showcase(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='stopped'):
         showcase.main([])
     assert {p: p.read_bytes() for p in showcase.FOLDER.iterdir()} == before and not (tmp_path / 'none.json').exists()
+
+
+def test_a_record_that_cannot_be_written_leaves_the_old_showcase(tmp_path, monkeypatch):
+    home = tmp_path / 'images'
+    home.mkdir()
+    for name in showcase.PICTURES:
+        (home / name).write_bytes(b'old')
+    monkeypatch.setattr(showcase, 'FOLDER', home)
+    monkeypatch.setattr(showcase, 'RECORD', tmp_path / 'record.json')
+    (tmp_path / 'record.json').write_text('{}')
+    monkeypatch.setattr(showcase, 'draw', lambda folder: [(folder / name).write_bytes(b'new') for name in showcase.PICTURES])
+    real = showcase.Path.replace
+
+    def replace(path, target):
+        if target == tmp_path / 'record.json':
+            raise OSError(28, 'No space left on device')
+        return real(path, target)
+    monkeypatch.setattr(showcase.Path, 'replace', replace)
+    with pytest.raises(OSError):
+        showcase.main([])
+    assert {p.read_bytes() for p in home.iterdir()} == {b'old'} and (tmp_path / 'record.json').read_text() == '{}'
