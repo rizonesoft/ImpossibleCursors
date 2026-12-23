@@ -46,7 +46,7 @@ title: "TODO-01 -- Impossible Cursors"
 
 ## 1. Outside review of the first version
 
-The first version (2026-12-23) was built in one go: the website, the guides, the drift check, the workflows and the copy of the site kit in `tools/common/`. This section has it read by the pinned reviewer and repairs what it finds, before anything is built on it.
+The first version (2026-12-23) was built in one go: the website, the guides, the drift check, the workflows and the copy of the site kit in `tools/common/`. This section has it read by the pinned reviewer and repairs what it finds, before anything is built on it. Codex read all four new repositories once on 2026-12-23 (40 findings); the true ones about the code were repaired the same day and those about the plan are in the sections below, so this section reads the state after that.
 
 **Phase:** 0
 **Needs:** none
@@ -59,7 +59,7 @@ The first version (2026-12-23) was built in one go: the website, the guides, the
 2. Repair each true finding at its source. Done when: every blocking finding has a test that failed first.
 
 - [ ] Give the reviewer the whole of `tools/website.py`, `tools/readme.py` and `tools/drift.py` with this repository's promises from `README.md`. Done when: each finding is recorded as true or false with its evidence. Cheaper substitute: a review of the last diff alone.
-- [ ] Do the same for `site/` in a browser at 390 and 1280 pixels, light and dark, with `tools/common/browser/check.mjs`. Done when: the pictures of all pages are looked at and each visible fault is a finding. Cheaper substitute: the check alone, without looking.
+- [ ] Do the same for `site/` in a browser at 390 and 1280 pixels, light and dark, with `tools/common/browser/check.mjs build/site --every --pictures build/pictures`. Done when: the pictures of all pages are looked at and each visible fault is a finding. Cheaper substitute: the check alone, without looking.
 - [ ] Break each promise of `family.json` on purpose in a scratch clone: a changed copy, a deleted one, an old README and an old page. Done when: `tools/drift.py` names each and repairs what it may. Cheaper substitute: reading the code.
 - [ ] Prove the workflows of `.github/workflows/` on GitHub: a red test holds the site back, and a planted drift is repaired by `drift.yml`. Done when: the runs are named in the record with their links. Cheaper substitute: a run on this computer.
 - [ ] Commit: `review: faults of the first version repaired`
@@ -125,9 +125,9 @@ Windows lets people make the pointer larger in fifteen steps, up to 256 pixels, 
 1. Render 40, 128, 192 and 256. Done when: each is sharp and its point that clicks is exact.
 2. Put them into CUR, ANI and Xcursor. Done when: Windows and GNOME take them.
 
-- [ ] Add 40, 128, 192 and 256 to the sizes of our two sets in `tools/xcursor.py` and `tools/wincursor.py`. Done when: `python3 tools/check.py` reads the point that clicks back at every size. Cheaper substitute: the 96 enlarged.
+- [ ] Add 40, 128, 192 and 256 to the sizes of our two sets in `tools/xcursor.py` and `tools/wincursor.py`. Each set names its sizes in `catalogue.json`, and `tools/website.py` reads them there in place of its one list, because the Linux set keeps the five it has until it is drawn here. Done when: `python3 tools/check.py` reads the point that clicks back at every size, and a set that lacks a size it names is a fault. Cheaper substitute: the 96 enlarged.
 - [ ] Keep each archive under twice its size today, with PNG inside CUR from 128 on. Done when: the limit stands in `contract/limits.json` and a test fails above it. Cheaper substitute: files of 20 MB.
-- [ ] Load every size with `tests/CursorProbe.cs` on Windows at 100, 125, 150, 200 and 300 percent. Done when: the size that Windows loads is the drawn one. Cheaper substitute: a look at the file alone.
+- [ ] Give `tests/CursorProbe.cs` the size to load and draw (it is fixed at 32 today), and load every size with it on Windows at 100, 125, 150, 200 and 300 percent. Done when: the size that Windows loads is the drawn one. Cheaper substitute: a look at the file alone.
 - [ ] Offer the new sizes on the website, with 128 as the largest that a browser shows as a pointer. Done when: the browser check finds them on the page of each pointer. Cheaper substitute: a choice that the browser ignores.
 - [ ] Commit: `cursors: sharp at every step of Windows`
 
@@ -239,11 +239,12 @@ Programs of the family that draw and edit need more than the 25: a pen, an erase
 2. Draw them for our sets. Done when: each program can use them.
 
 - [ ] Ask Paint, Icon Editor, Imprint and Impossible OS with `helio ask` which pointers they draw themselves today. Done when: the list stands in `docs/drawing.md` with who asked. Cheaper substitute: a guess.
+- [ ] Name in `catalogue.json` which sets have each of these pointers, and let the checks and the website ask only those sets for it. Done when: the Linux set passes without them, and a set that names one and has no drawing is a fault. Cheaper substitute: a changed Adwaita.
 - [ ] Draw them in each of our sets, with their points that click. Done when: `python3 tools/check.py` exits 0 and every one is named in `cursors/names.json`. Cheaper substitute: one set alone.
 - [ ] Show them on the website as a group of their own, with a canvas to draw on. Done when: the browser check draws a line with the pen. Cheaper substitute: pictures without a use.
 - [ ] Commit: `cursors: pointers for programs that draw`
 
-**Test checkpoint:** `python3 -m pytest -q tests/test_cursor_names.py` exits 0 and fails when a named pointer has no drawing in one set.
+**Test checkpoint:** `python3 -m pytest -q tests/test_cursor_names.py` exits 0 and fails when a set lacks the drawing of a pointer it names.
 
 ## 10. Picture for shared links on GitHub
 
