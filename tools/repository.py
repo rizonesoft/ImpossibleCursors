@@ -84,7 +84,7 @@ def counts(root):
     """Each number of the table of folders: its row, the words before and behind it, and what it is now."""
     word = lambda n: WORDS[n] if n < len(WORDS) else str(n)
     drawings = lambda folder: sum(1 for path in (root / folder).iterdir() if path.name.count(".") == 1)  # a small drawing has two
-    pairs = len({path.stem.rsplit("-", 1)[0] for path in (root / "wallpapers").glob("*.jpg")})
+    pairs = sum(1 for path in (root / "wallpapers").glob("*-dark.jpg") if path.with_name(path.name.replace("-dark.jpg", "-light.jpg")).is_file())
     programs = sum(1 for path in (root / "identity/programs").iterdir() if (path / "banner-light.png").is_file())
     yield "icons/defs", ("", " system definitions"), drawings("icons/defs")
     yield "icons/src", ("", " system icons"), drawings("icons/src")
@@ -330,7 +330,7 @@ def main(arguments=None):
         return about()
     path = ROOT / "README.md"
     text = path.read_bytes().decode()  # as it is on the disk, with its line endings
-    made = readme(text)
+    made = readme(text, ROOT)
     if options.check:
         if made != text:
             raise SystemExit("error: stale family links or counts in README.md; run python3 tools/repository.py")

@@ -1,5 +1,6 @@
 """A planted fault in each place is named, with the repair that it needs."""
 import contextlib
+from datetime import timedelta
 import functools
 import http.server
 import json
@@ -51,14 +52,13 @@ def live(website, tmp_path, monkeypatch):
 def test_an_old_copy_of_each_kind_is_named_and_published_again(live, capsys):
     folder, home = live
     paths = ['index.html', *(f"pack/{a['source']}" for a in ONE.values()), f"pack/icons/color/48/{ONE['icon']['name'].removeprefix('app_')}.png"]
-    for path in paths[:-1]:
-        (folder / 'live' / path).write_bytes(b'old')
-    (folder / 'live' / paths[-1]).unlink()
-    assert drift.main(['--live']) == 1
-    said = capsys.readouterr().out.splitlines()
-    assert sorted(said) == sorted([*(f'publish: {home}{path} holds other bytes than its source' for path in paths[:-1]), f'publish: {home}{paths[-1]} is missing'])
-    for path in paths:
-        shutil.copyfile(folder / 'fresh' / path, folder / 'live' / path)
+    for spoil, said in ((lambda path: path.write_bytes(b'old'), 'holds other bytes than its source'), (lambda path: path.unlink(), 'is missing')):
+        for path in paths:
+            spoil(folder / 'live' / path)
+        assert drift.main(['--live']) == 1
+        assert sorted(capsys.readouterr().out.splitlines()) == sorted(f'publish: {home}{path} {said}' for path in paths)
+        for path in paths:
+            shutil.copyfile(folder / 'fresh' / path, folder / 'live' / path)
     assert drift.main(['--live']) == 0
 
 
@@ -207,6 +207,18 @@ def test_a_dead_link_and_a_changed_about_box_are_named(monkeypatch):
     assert {f.repair for f in drift.outside()} == {'person'} and [(f.place, f.text) for f in drift.outside()] == [
         ('links', 'https://a.example/: timed out'), ('links', 'rizonesoft/Chess: a public program is missing'),
         ('About box', 'homepage reads https://old.example/, not https://brand.impossibleos.co/')]
+
+
+@pytest.mark.parametrize('field, value', [('description', 'old'), ('homepage', 'https://old.example/'), ('topics', ['old'])])
+def test_each_field_of_the_about_box_is_named_with_both_values(monkeypatch, field, value):
+    wanted = json.loads((drift.ROOT / 'design/repository.json').read_bytes())
+
+    def gh(*arguments):
+        assert '-X' not in arguments, 'the check wrote'
+        return json.dumps(wanted | {field: value})
+    monkeypatch.setattr(repository, 'links', lambda: None)
+    monkeypatch.setattr(repository, 'gh', gh)
+    assert list(drift.outside()) == [drift.Fault('About box', f'{field} reads {value}, not {wanted[field]}', 'person')]
 
 
 def test_a_silent_link_is_told_from_a_dead_one(monkeypatch):
@@ -371,7 +383,7 @@ def test_the_schedule_repairs_and_then_reports_whatever_was_found():
     install, wait, checkout, repair, report = steps
     assert all(f'{name}==' in install['run'] for name in ('markdown-it-py', 'numpy', 'pillow')) and '@sha256:' in flow['jobs']['compare']['container']['image']
     assert 'pages.yml' in wait['run'] and checkout['with']['ref'] == 'main'
-    assert repair['run'].startswith('python3 tools/repo_drift.py --repair --report') and report['run'] == 'python3 tools/repo_drift.py --check --report' and report['if'] == 'always()'
+    assert repair['run'] == 'python3 tools/repo_drift.py --repair --report' and report['run'] == 'python3 tools/repo_drift.py --check --report' and report['if'] == 'always()'
     assert repair['timeout-minutes'] + 45 <= flow['jobs']['compare']['timeout-minutes']
 
 
@@ -420,8 +432,22 @@ root = argparse.ArgumentParser(); two = root.add_subparsers(); two.add_parser('r
     page.write_text(page.read_text().replace('--fast', 'behind --ask'))
     drift.main(['--reviewed', 'docs/guide.md'])
     assert not list(drift.guides())
+    for wrong in ('behnd --ask', 'behnd'):
+        right = page.read_text()
+        page.write_text(right.replace('behind --ask', wrong))
+        assert [f.text for f in drift.guides()] == ['gives tools/a.py the command behnd, which it does not take']
+        page.write_text(right)
     page.write_text(page.read_text().replace('behind --ask', 'refresh --ask'))
     assert [f.text for f in drift.guides()] == ['gives tools/a.py the option --ask, which it does not have with refresh']
+
+
+def test_tomorrow_is_no_day_of_a_review(guide):
+    page = guide / 'docs/guide.md'
+    today = drift.datetime.now(drift.UTC).date()
+    assert f'reviewed={today} ' in page.read_text()
+    page.write_text(page.read_text().replace(str(today), str(today + timedelta(days=1))))
+    (fault,) = drift.guides()
+    assert 'reviewed in the future' in fault.text
 
 
 def test_the_guides_of_this_repository_are_current():

@@ -388,9 +388,9 @@ def test_a_record_that_cannot_be_written_leaves_the_old_showcase(tmp_path, monke
 @pytest.mark.parametrize('path, before, after', [
     ('icons/defs/new.json', '19 system definitions', '20 system definitions'), ('icons/src/new.svg', '88 system icons', '89 system icons'),
     ('icons/apps/new.svg', '40 app icons', '41 app icons'), ('icons/color/512/new.png', 'at nine sizes', 'at ten sizes'),
-    ('wallpapers/new-dark.jpg', 'Five 2560', 'Six 2560'), ('identity/programs/new/banner-light.png', 'banners of five', 'banners of six'),
+    ('wallpapers/new-dark.jpg', 'Five 2560', 'Five 2560'), ('wallpapers/new-light.jpg', 'Five 2560', 'Six 2560'), ('identity/programs/new/banner-light.png', 'banners of five', 'banners of six'),
     ('icons/apps/calculator.32.svg', '40 app icons', '40 app icons')])
-def test_each_number_of_the_table_follows_its_source(tmp_path, path, before, after):
+def test_each_number_of_the_table_follows_its_source(tmp_path, monkeypatch, path, before, after):
     for old in [*(ROOT / 'icons').glob('*/*'), *(ROOT / 'wallpapers').glob('*'), *(ROOT / 'identity/programs').glob('*/*')]:
         new = tmp_path / old.relative_to(ROOT)
         new.parent.mkdir(parents=True, exist_ok=True)
@@ -400,8 +400,18 @@ def test_each_number_of_the_table_follows_its_source(tmp_path, path, before, aft
     assert repository.readme(README, tmp_path) == README and README.count(before) == 1
     (tmp_path / path).parent.mkdir(exist_ok=True)
     (tmp_path / path).touch()
-    made = repository.readme(README, tmp_path)
-    assert made == README.replace(before, after) and repository.readme(made, tmp_path) == made
+    if path.endswith('new-light.jpg'):
+        (tmp_path / path.replace('light', 'dark')).touch()  # both of the pair
+    monkeypatch.setattr(repository, 'ROOT', tmp_path)
+    page = tmp_path / 'README.md'
+    page.write_text(README)
+    if before != after:
+        with pytest.raises(SystemExit, match='stale'):
+            repository.main(['--check'])
+        assert page.read_text() == README
+        repository.main([])
+    repository.main(['--check'])
+    assert page.read_text() == README.replace(before, after)
 
 
 SDK = {'members': [

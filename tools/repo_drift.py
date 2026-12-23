@@ -18,7 +18,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import functools
-from datetime import date, timedelta
+from datetime import date, datetime, UTC
 from hashlib import sha256
 import http.client
 import json
@@ -186,17 +186,20 @@ def reviewed(guide):
     found = LINE.fullmatch(first)
     if guide not in GUIDES or not found:
         raise ValueError(f"{guide}: needs a first line with its sources, <!-- page: sources=a,b reviewed=0 seen=0 -->")
-    repository.write(path, f"<!-- page: sources={found[1]} reviewed={date.today()} seen={seen(found[1].split(','))} -->\n{rest}".encode())
+    repository.write(path, f"<!-- page: sources={found[1]} reviewed={datetime.now(UTC).date()} seen={seen(found[1].split(','))} -->\n{rest}".encode())
     return 0
 
 
 @functools.cache
 def known(tool, command):
-    """The options that a tool has, with this command of it. A tool without a parser is only read, never run."""
+    """The options that a tool has with these words before them, or None where it refuses the words. A tool without a
+    parser is only read, never run."""
     text = tool.read_text(encoding="utf-8")
     if "argparse" in text:
         asked = subprocess.run([sys.executable, "-B", tool, *command.split(), "--help"], cwd=ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
-        text = asked.stdout if not asked.returncode else text
+        if asked.returncode:
+            return None
+        text = asked.stdout
     return set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", text))
 
 
@@ -212,7 +215,7 @@ def guides():
         gone = [source for source in sources if not (ROOT / source).exists()]
         yield from (Fault(guide, f"names the source {source}, which is not there", "person") for source in gone)
         try:
-            if date.fromisoformat(found[2]) > date.today() + timedelta(days=1):
+            if date.fromisoformat(found[2]) > datetime.now(UTC).date():
                 yield Fault(guide, f"was reviewed in the future, on {found[2]}", "person")
         except ValueError:
             yield Fault(guide, f"has no day of review: {found[2]}", "person")
@@ -225,9 +228,13 @@ def guides():
             if not (ROOT / tool).is_file():
                 yield Fault(guide, f"names {tool}, which is not there", "person")
                 continue
+            command = re.match(r"(?: \w[\w-]*(?!\S))*", options)[0].strip()  # the words before the first option
+            has = known(ROOT / tool, command)
+            if has is None:
+                yield Fault(guide, f"gives {tool} the command {command}, which it does not take", "person")
+                continue
             for option in set(re.findall(r"(?<!\S)--[a-z][a-z-]*", options)) - {"--help"}:
-                command = re.match(r"(?: \w[\w-]*(?!\S))*", options)[0].strip()  # the words before the first option
-                if option not in known(ROOT / tool, command):
+                if option not in has:
                     yield Fault(guide, f"gives {tool} the option {option}, which it does not have" + (f" with {command}" if command else ""), "person")
 
 
