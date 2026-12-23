@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -816,3 +817,13 @@ def test_the_restore_badge_keeps_its_place_inside_the_canvas():
     assert len(green) == 26 and green == {at for at, (r, g, b, _) in now.items() if g > max(r, b) + 40}
     assert max(abs(a - b) for at in green for a, b in zip(before[at], now[at])) <= 5
     assert not any(alpha for (x, y), (*_, alpha) in now.items() if 15 in (x, y))
+    # Its outline is the old circle, centre 34.5 and the same radius, and leaves it only on the straight cut at 45.
+    source = (REPO / "icons/src/file_recovery.16.svg").read_text()
+    for radius, stop in ((12.6, "g2"), (10.8, "g3")):
+        path = re.search(rf'd="([^"]+)" fill="url\(#file_recovery-16-{stop}\)"', source)[1]
+        ends = []
+        for step in re.findall("[MAH][^MAHZ]+", path):
+            numbers = [float(number) for number in step[1:].split()]
+            assert step[0] != "A" or numbers[:2] == [radius, radius]
+            ends.append((numbers[0], ends[-1][1]) if step[0] == "H" else tuple(numbers[-2:]))
+        assert len(ends) == 4 and all(45 in at and abs(math.dist(at, (34.5, 34.5)) - radius) < 0.01 for at in ends)
