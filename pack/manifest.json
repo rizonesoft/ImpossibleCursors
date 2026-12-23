@@ -3793,7 +3793,7 @@
       "kind": "icon",
       "name": "app_ssh",
       "requested_by": [],
-      "sha256": "ab83a4a65dd6613bdbd9f4837d414c9de5838229a3b4cc01a7eb2a04068fb4d8",
+      "sha256": "575524cbebf1a39063f8ea51df3c1303a6c0d8d1ac7115a9217251d01ca90d47",
       "sizes": [
         16,
         24,
@@ -3809,11 +3809,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "059de7cef5d91e968cf74774890471f53431fb36d060a7660df86ca9f520f0b3",
+          "sha256": "00e746f3b06d6c55f848cb9ca1fb52a8759af83eb1be5454dc0e0e7f789ea300",
           "source": "icons/apps/ssh.16.svg"
         },
         "24": {
-          "sha256": "6f46afbb0a64bbef222eb5d33644901988db4f2f0df27f145e23282d4e84f834",
+          "sha256": "0f94016ea047249235587fa72d693ff686191b0e48244b8df26fba830c37ba2c",
           "source": "icons/apps/ssh.24.svg"
         }
       }
@@ -4112,7 +4112,7 @@
       "kind": "icon",
       "name": "control_panel",
       "requested_by": [],
-      "sha256": "42d7ddcd4389aca7a91e73546347426c550be32a7989004a5d7c9cf9e726e972",
+      "sha256": "8d3c2f51dda48dacbc366f688d2fd27bb82540cd0ebe77091858c4f5b29cc8d6",
       "sizes": [
         16,
         24,
@@ -4605,7 +4605,7 @@
       "kind": "icon",
       "name": "exe_default",
       "requested_by": [],
-      "sha256": "b1734cf415c04e9340e11d691cc6e040d4a4a9c18f4e947a52de4779b67e7d79",
+      "sha256": "3a5c7a960ff050550fd4de17d4210d30c718b03a6a8cff62f29444f33d565014",
       "sizes": [
         16,
         24,
@@ -6345,7 +6345,7 @@
       "kind": "icon",
       "name": "terminal",
       "requested_by": [],
-      "sha256": "fbe39820dade1b1cf852b3c3591869e00ca65dbd902d75d6b7aa8c06424e6ee1",
+      "sha256": "5f540af1d877c6e1b493e24c4446175b95874a4dc6f87d1384cce5e9cbabb535",
       "sizes": [
         16,
         24,
@@ -6361,11 +6361,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "6ab3c9e323b941bab8386dbdab74e721aa3d60993438e5c5e427c32fe8f021b8",
+          "sha256": "1e4563e699e931331a7efcf4fa8a391ded87f3898597c8e1830ffe0c519d2263",
           "source": "icons/src/terminal.16.svg"
         },
         "24": {
-          "sha256": "57b38d9594ad06195c4a7a4176612ff03ebc7cdc6f187a88cb72638a8359bdba",
+          "sha256": "50de5051749909fdebd08e52d84352e31b3d35f4c31236223d142b784064c486",
           "source": "icons/src/terminal.24.svg"
         }
       }
