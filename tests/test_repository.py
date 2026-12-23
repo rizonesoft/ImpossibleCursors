@@ -153,6 +153,11 @@ def server():
     class Host(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             asked.append((self.headers['Host'].split(':')[0], self.path))
+            if self.path == '/dumb':
+                time.sleep(3)
+            for n in range(60 if self.path == '/drip' else 0):  # a header that never ends
+                self.wfile.write(b'HTTP/1.0 200 OK\r\n' if not n else b'X: y\r\n')
+                time.sleep(.05)
             self.send_response(302 if self.path in ('/away', '/near') else 200)
             if self.path == '/away':
                 self.send_header('Location', f'http://localhost:{self.server.server_port}/')
@@ -161,6 +166,8 @@ def server():
             self.end_headers()
             try:
                 self.wfile.write(b'' if self.path in ('/away', '/near') else b'page')
+                self.wfile.flush()
+                time.sleep(3 if self.path == '/stall' else 0)
                 for _ in range(200 if self.path in ('/slow', '/long') else 0):
                     self.wfile.write(b'x' * (1 << 16 if self.path == '/long' else 1))
                     time.sleep(0 if self.path == '/long' else .05)
@@ -189,6 +196,17 @@ def test_a_reply_is_bounded_and_stays_on_its_host(server, monkeypatch):
     with pytest.raises(ValueError, match='/slow: not whole after 0.5 seconds'):
         repository.fetch(home + '/slow')
     assert asked.count(('127.0.0.1', '/slow')) == 2
+
+
+@pytest.mark.parametrize('path', ['/dumb', '/drip', '/stall', '/slow'])
+def test_one_clock_runs_over_the_whole_attempt(server, monkeypatch, path):
+    """No answer, a header without an end, a page that stops half way and one that comes a byte at a time."""
+    home, asked = server
+    monkeypatch.setattr(repository, 'SECONDS', .6)
+    start = time.monotonic()
+    with pytest.raises(ValueError, match=f'{path}: not whole after 0.6 seconds'):
+        repository.fetch(home + path)
+    assert 1.2 <= time.monotonic() - start < 2 and len(asked) == 2
 
 
 @pytest.mark.parametrize('old', [None, 'https://brand.impossibleos.co/', 'https://brand.impossibleos.co/icons.html'])
@@ -322,24 +340,3 @@ def test_a_record_that_cannot_be_written_leaves_the_old_showcase(tmp_path, monke
     with pytest.raises(OSError):
         showcase.main([])
     assert {p.read_bytes() for p in home.iterdir()} == {b'old'} and (tmp_path / 'record.json').read_text() == '{}'
-
-
-def test_an_answer_that_ends_too_late_is_a_fault(monkeypatch):
-    """The last part comes in time and the end of the answer does not."""
-    clock = iter([0, 10, repository.SECONDS + 1] * 2)
-    parts = iter([b'page', b''] * 2)
-
-    class Reply:
-        def open(self, request, timeout):
-            return self
-        def __enter__(self):
-            return self
-        def __exit__(self, *_):
-            return False
-        def read1(self, most):
-            return next(parts)
-    monkeypatch.setattr(repository.urllib.request, 'build_opener', lambda handler: Reply())
-    monkeypatch.setattr(repository.time, 'monotonic', lambda: next(clock))
-    with pytest.raises(ValueError, match='not whole after 30 seconds'):
-        repository.fetch('https://a.example/')
-    assert next(parts, None) is None

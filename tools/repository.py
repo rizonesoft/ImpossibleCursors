@@ -12,12 +12,15 @@ tools/gallery.py puts the same family links on the website.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import http.client
 import json
 import os
 from pathlib import Path
+import queue
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -68,24 +71,38 @@ class OneHost(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(request, reply, code, message, headers, address)
 
 
+def attempt(address, stop):
+    """The bytes of one answer. It leaves at the next part once nobody waits for it."""
+    request, body = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0 (link check)"}), bytearray()
+    with urllib.request.build_opener(OneHost).open(request, timeout=SECONDS) as reply:
+        while not stop.is_set() and (part := reply.read1(1 << 16)):
+            body += part
+            if len(body) > MOST:
+                raise ValueError(f"{address}: sends more than {MOST} bytes")
+    return bytes(body)
+
+
 def fetch(address):
-    """The bytes of an address, asked twice at most and never taken from another host."""
-    request = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0 (link check)"})
-    for attempt in (1, 2):
+    """The bytes of an address, asked twice at most and never taken from another host. One clock runs over the whole
+    attempt, from the name of the host to the last byte, because a limit on each read starts anew with every part."""
+    for _ in (1, 2):
+        found, stop = queue.SimpleQueue(), threading.Event()
+
+        def work(found=found, stop=stop):
+            try:
+                found.put((attempt(address, stop), None))
+            except Exception as error:
+                found.put((None, error))
+        threading.Thread(target=work, daemon=True).start()
         try:
-            end, body = time.monotonic() + SECONDS, bytearray()
-            with urllib.request.build_opener(OneHost).open(request, timeout=SECONDS) as reply:
-                while True:
-                    part = reply.read1(1 << 16)
-                    if time.monotonic() > end:  # also for the last part and the end of the answer
-                        raise TimeoutError(f"not whole after {SECONDS} seconds")
-                    if not part:
-                        return bytes(body)
-                    body += part
-                    if len(body) > MOST:
-                        raise ValueError(f"{address}: sends more than {MOST} bytes")
-        except (urllib.error.URLError, OSError) as error:
-            fault = error
+            body, fault = found.get(timeout=SECONDS)
+        except queue.Empty:
+            body, fault = None, TimeoutError(f"not whole after {SECONDS} seconds")
+            stop.set()
+        if fault is None:
+            return body
+        if not isinstance(fault, (OSError, http.client.HTTPException)):
+            raise fault
     raise ValueError(f"{address}: {fault}")
 
 
