@@ -14,7 +14,6 @@ import polish
 import promote
 import render
 import score
-from playwright.sync_api import sync_playwright
 
 import contract
 
@@ -111,6 +110,8 @@ def packed(ref, path):
 
 def cards(page):
     """Open each real score disclosure and index its visible decisions once."""
+    from playwright.sync_api import sync_playwright  # here, so that --help needs no browser
+
     with sync_playwright() as api:
         browser = api.chromium.launch()
         try:

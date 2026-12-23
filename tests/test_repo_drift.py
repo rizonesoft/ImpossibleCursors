@@ -441,6 +441,22 @@ root = argparse.ArgumentParser(); two = root.add_subparsers(); two.add_parser('r
     assert [f.text for f in drift.guides()] == ['gives tools/a.py the option --ask, which it does not have with refresh']
 
 
+def test_a_tool_that_does_not_start_has_refused_no_command(guide):
+    (guide / 'tools/a.py').write_text('import argparse, no_such_module\n')
+    drift.known.cache_clear()
+    drift.main(['--reviewed', 'docs/guide.md'])
+    (fault,) = drift.guides()
+    assert fault.text == "names tools/a.py, which does not start here: ModuleNotFoundError: No module named 'no_such_module'"
+
+
+def test_the_guides_are_read_without_a_browser(tmp_path, monkeypatch):
+    # The workflow of the live website installs no Playwright.
+    (tmp_path / 'playwright.py').write_text("raise ModuleNotFoundError('no browser here')")
+    monkeypatch.setenv('PYTHONPATH', str(tmp_path))
+    drift.known.cache_clear()
+    assert not [fault for fault in drift.guides() if 'does not start' in fault.text or 'does not take' in fault.text]
+
+
 def test_tomorrow_is_no_day_of_a_review(guide):
     page = guide / 'docs/guide.md'
     today = drift.datetime.now(drift.UTC).date()

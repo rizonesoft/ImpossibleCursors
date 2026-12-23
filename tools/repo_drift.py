@@ -193,12 +193,14 @@ def reviewed(guide):
 @functools.cache
 def known(tool, command):
     """The options that a tool has with these words before them, or None where it refuses the words. A tool without a
-    parser is only read, never run."""
+    parser is only read, never run. A tool that does not even start has refused nothing, and is an error of its own."""
     text = tool.read_text(encoding="utf-8")
     if "argparse" in text:
         asked = subprocess.run([sys.executable, "-B", tool, *command.split(), "--help"], cwd=ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
-        if asked.returncode:
+        if asked.returncode == 2:  # what argparse ends with when it does not know a word
             return None
+        if asked.returncode:
+            raise ImportError((asked.stderr.strip().splitlines() or [f"exit {asked.returncode}"])[-1])
         text = asked.stdout
     return set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", text))
 
@@ -229,7 +231,11 @@ def guides():
                 yield Fault(guide, f"names {tool}, which is not there", "person")
                 continue
             command = re.match(r"(?: \w[\w-]*(?!\S))*", options)[0].strip()  # the words before the first option
-            has = known(ROOT / tool, command)
+            try:
+                has = known(ROOT / tool, command)
+            except ImportError as error:
+                yield Fault(guide, f"names {tool}, which does not start here: {error}", "person")
+                continue
             if has is None:
                 yield Fault(guide, f"gives {tool} the command {command}, which it does not take", "person")
                 continue
