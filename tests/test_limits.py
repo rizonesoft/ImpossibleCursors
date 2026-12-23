@@ -62,7 +62,7 @@ def test_a_release_holds_what_is_weighed_and_nothing_else(monkeypatch):
     monkeypatch.setattr(release, 'git', git)
     with pytest.raises(InterruptedError):
         release.verify_archive(HEAD, HEAD)
-    assert sorted(packed) == sorted(pack_inputs.shipped()) and len(set(packed)) == len(packed)
+    assert sorted(packed) == sorted(release.contents()) == sorted(pack_inputs.shipped()) and len(set(packed)) == len(packed)
     assert not [(a, b) for a in packed for b in packed if a.startswith(b + '/')]  # so each path counts once
     assert all((ROOT / name).exists() for name in packed)
 

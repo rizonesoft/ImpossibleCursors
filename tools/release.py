@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 from pack import ROOT, pack, read
-from pack_inputs import ALWAYS, CREDITS, WHOLE, theme_files
+from pack_inputs import ALWAYS, CREDITS, WHOLE, shipped, theme_files
 
 ORIGIN = re.compile(r'(?:https://github[.]com/|git@github[.]com:|ssh://git@github[.]com/)'
                     r'rizonesoft/impossiblebrand(?:[.]git)?', re.IGNORECASE)
@@ -66,6 +66,11 @@ def archived_wallpapers(commit):
             and isinstance(hashes, dict) and status and hashes):
         raise ValueError('invalid archived wallpaper approval')
     return date, status, additions, hashes
+
+
+def contents():
+    """The files and folders that a release of today holds. The list lives where the hook can read it without Pillow."""
+    return shipped()
 
 
 def verify_archive(commit, main, required=None):
