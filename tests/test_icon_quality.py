@@ -1,5 +1,6 @@
 """Icon quality checks use real drawings and the shipped export format."""
 import hashlib
+import io
 import json
 import os
 import re
@@ -801,9 +802,17 @@ def test_replaced_main_observation():
 
 def test_the_restore_badge_keeps_its_place_inside_the_canvas():
     from PIL import Image
+    from gitfixtures import run_tree
 
-    with Image.open(REPO / "icons/color/16/file_recovery.png") as image:
-        pixels = {(x, y): image.convert("RGBA").getpixel((x, y)) for x in range(16) for y in range(16)}
-    green = [at for at, (r, g, b, _) in pixels.items() if g > max(r, b) + 40]
-    assert {f(at[i] for at in green) for f in (min, max) for i in (0, 1)} == {8, 14}
-    assert not any(alpha for (x, y), (*_, alpha) in pixels.items() if 15 in (x, y))
+    def pixels(data):
+        with Image.open(data) as image:
+            return {(x, y): image.convert("RGBA").getpixel((x, y)) for x in range(16) for y in range(16)}
+
+    path = "icons/color/16/file_recovery.png"
+    # The badge of the drawing before the glass bin came. Only the edge of the canvas may cut it.
+    before = pixels(io.BytesIO(run_tree(["git", "show", f"d4df0c4:{path}"], cwd=REPO, text=False)[1]))
+    now = pixels(REPO / path)
+    green = {at for at, (r, g, b, _) in before.items() if g > max(r, b) + 40}
+    assert len(green) == 26 and green == {at for at, (r, g, b, _) in now.items() if g > max(r, b) + 40}
+    assert max(abs(a - b) for at in green for a, b in zip(before[at], now[at])) <= 8
+    assert not any(alpha for (x, y), (*_, alpha) in now.items() if 15 in (x, y))

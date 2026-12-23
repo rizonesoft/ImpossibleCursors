@@ -5027,7 +5027,7 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "0ea7b47e30659de3d88333c8c82407f92a5c65c11fb030fe0cb24c4cca99dec5",
+          "sha256": "77385790b38694aacbbb761ed3584a091084e61c3d06d793487d00dd39e09b84",
           "source": "icons/src/file_recovery.16.svg"
         },
         "24": {
