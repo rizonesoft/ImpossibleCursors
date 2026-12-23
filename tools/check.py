@@ -15,17 +15,17 @@ if __name__ == '__main__':
 import consistency
 import limits
 import palette
-import release
 import validate
 from pack_inputs import CURSOR_ALIASES
 from pack_inputs import INPUTS as PACK_INPUTS
+from pack_inputs import shipped
 from validate import drawing
 
 import contract
 
 PLANS = ("todo/*/TODO-*.md",)  # read beside the inputs, for the owners that icons/exceptions.json names
 INPUTS = (*PACK_INPUTS, "docs/icons.md", "parts", "tools/*.py", "tools/gallery.*", "tools/site", "defaults.json", "site",
-          *release.contents())  # what a release ships is weighed, so a snapshot needs all of it
+          *shipped())  # what a release ships is weighed, so a snapshot needs all of it
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS = (ValueError, OSError, TypeError, KeyError, AttributeError, contract.ContractError,

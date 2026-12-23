@@ -22,6 +22,8 @@ from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree
 
+import pack_inputs
+
 ROOT = Path(__file__).resolve().parents[1]
 FILE = "contract/limits.json"
 FOLDERS = ("icons", "cursors", "identity", "wallpapers")
@@ -152,9 +154,8 @@ def problems(root):
     except (OSError, ValueError) as error:
         yield str(error) if str(error).startswith(FILE) else f"{FILE}: {error}"
         return
-    import release  # it knows what the pack ships, and needs more than the measurements do
     try:
-        sizes = {name: weight(root / name) for name in release.contents() if (root / name).exists()}  # tools/release.py misses a file, not this
+        sizes = {name: weight(root / name) for name in pack_inputs.shipped() if (root / name).exists()}  # tools/release.py misses a file, not this
     except OSError as error:
         yield f"limits: {error}"
         return

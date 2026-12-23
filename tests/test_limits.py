@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import check  # noqa: E402
 import limits  # noqa: E402
+import pack_inputs  # noqa: E402
 import release  # noqa: E402
 
 LIMITS, FILE = limits.parse((ROOT / limits.FILE).read_bytes())
@@ -61,14 +62,14 @@ def test_a_release_holds_what_is_weighed_and_nothing_else(monkeypatch):
     monkeypatch.setattr(release, 'git', git)
     with pytest.raises(InterruptedError):
         release.verify_archive(HEAD, HEAD)
-    assert sorted(packed) == sorted(release.contents()) and len(set(packed)) == len(packed)
+    assert sorted(packed) == sorted(pack_inputs.shipped()) and len(set(packed)) == len(packed)
     assert not [(a, b) for a in packed for b in packed if a.startswith(b + '/')]  # so each path counts once
     assert all((ROOT / name).exists() for name in packed)
 
 
 def test_the_staged_snapshot_holds_what_a_release_holds(tmp_path):
     check.materialize(ROOT, tmp_path)
-    assert not [name for name in release.contents() if not (tmp_path / name).exists()]
+    assert not [name for name in pack_inputs.shipped() if not (tmp_path / name).exists()]
 
 
 @pytest.fixture
@@ -79,7 +80,7 @@ def tree(tmp_path):
         (tmp_path / name / 'file').write_bytes(b'x' * 1000)
     for name in ('contract', 'icons/src'):
         (tmp_path / name).mkdir(exist_ok=True)
-    for name in release.contents():
+    for name in pack_inputs.shipped():
         if not (tmp_path / name).is_dir():
             (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
             (tmp_path / name).write_text('{}')

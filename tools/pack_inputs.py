@@ -68,6 +68,23 @@ DIRECTORIES = ('icons', 'identity', 'contract', 'pack', 'cursors', 'wallpapers',
 FILES = ('CREDITS.md', 'defaults.json', 'LICENSE', 'palette.json')
 INPUTS = DIRECTORIES + FILES
 
+# What tools/release.py archives, tools/limits.py weighs and tools/check.py takes from the index.
+ALWAYS = ('defaults.json', 'design/wallpapers.json', 'wallpapers', 'cursors', 'pack/manifest.json', 'LICENSE')
+# Since the pack holds every icon.
+WHOLE = ('icons', 'identity', 'contract', 'palette.json', 'pack/identity.json', 'design/apps.json', 'design/system-icons.json')
+CREDITS = 'CREDITS.md'  # since the cursors of Linux
+REVIEWS = {'windows-11': 'docs/reviews/05-cursors/D05-T01-s6.md', 'mac': 'docs/reviews/05-cursors/D05-T01-s7.md'}
+
+
+def theme_files(theme):
+    """The source, the evidence and the review of a cursor theme that is drawn here."""
+    return [f'design/cursors-{theme}.json', f'docs/quality/{theme}.md', f'docs/quality/{theme}.csv', REVIEWS[theme]]
+
+
+def shipped():
+    """The files and folders that a release of today holds."""
+    return [*ALWAYS, *WHOLE, CREDITS, *(name for theme in REVIEWS for name in theme_files(theme))]
+
 
 def category(name, record):
     value = record.get('category')

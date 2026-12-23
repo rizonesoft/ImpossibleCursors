@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 from pack import ROOT, pack, read
+from pack_inputs import ALWAYS, CREDITS, WHOLE, theme_files
 
 ORIGIN = re.compile(r'(?:https://github[.]com/|git@github[.]com:|ssh://git@github[.]com/)'
                     r'rizonesoft/impossiblebrand(?:[.]git)?', re.IGNORECASE)
@@ -65,22 +66,6 @@ def archived_wallpapers(commit):
             and isinstance(hashes, dict) and status and hashes):
         raise ValueError('invalid archived wallpaper approval')
     return date, status, additions, hashes
-
-
-ALWAYS = ['defaults.json', 'design/wallpapers.json', 'wallpapers', 'cursors', 'pack/manifest.json', 'LICENSE']
-WHOLE = ['icons', 'identity', 'contract', 'palette.json', 'pack/identity.json', 'design/apps.json', 'design/system-icons.json']  # since the pack holds every icon
-CREDITS = 'CREDITS.md'  # since the cursors of Linux
-DRAWN = ('windows-11', 'mac')
-
-
-def theme_files(theme):
-    import cursor_quality
-    return [f'design/cursors-{theme}.json', f'docs/quality/{theme}.md', f'docs/quality/{theme}.csv', cursor_quality.REVIEWS[theme]]
-
-
-def contents():
-    """The files and folders that a release of today holds. tools/limits.py weighs them."""
-    return [*ALWAYS, *WHOLE, CREDITS, *(name for theme in DRAWN for name in theme_files(theme))]
 
 
 def verify_archive(commit, main, required=None):

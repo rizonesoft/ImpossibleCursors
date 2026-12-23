@@ -9,7 +9,7 @@ import struct
 from pathlib import Path
 from time import perf_counter
 
-from pack_inputs import CURSOR_ALIASES
+from pack_inputs import CURSOR_ALIASES, REVIEWS
 from PIL import Image, ImageChops, ImageDraw
 from xcursor import scale
 
@@ -20,7 +20,6 @@ SIZES = (24, 32, 48, 64, 96)
 LOOP_FRAMES = 24
 FRAMES_PER_SIZE = 23 + 2 * LOOP_FRAMES
 GROUNDS = ('#F3F3F3', '#202020')
-REVIEWS = {'windows-11': 'docs/reviews/05-cursors/D05-T01-s6.md', 'mac': 'docs/reviews/05-cursors/D05-T01-s7.md'}
 
 
 def require(ok, message):
