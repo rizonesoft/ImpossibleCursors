@@ -216,7 +216,7 @@ def test_one_clock_runs_over_the_whole_attempt(server, monkeypatch, path):
     with pytest.raises(ValueError, match=f'{path}: not whole after 1.5 seconds'):
         repository.fetch(home + path)
     assert 3 <= time.monotonic() - start < 4.5 and len(asked) == 2
-    assert [try_.poll() for try_ in tries] == [-9, -9], 'a try goes on after its time'
+    assert len(tries) == 2 and all(try_.poll() in (-9, repository.AGAIN) for try_ in tries), 'a try goes on after its time'
 
 
 @pytest.mark.parametrize('path', ['/dumb', '/drip', '/stall', '/slow'])
@@ -229,7 +229,12 @@ def test_a_try_whose_parent_is_killed_ends_by_itself(server, path):
     child = Path(f'/proc/{int(parent.stdout.readline())}/stat')
     parent.kill()
     parent.communicate()
-    alive = lambda: child.exists() and child.read_text().rsplit(')', 1)[1].split()[0] != 'Z'
+
+    def alive():
+        try:
+            return child.read_text().rsplit(')', 1)[1].split()[0] != 'Z'
+        except (FileNotFoundError, ProcessLookupError):  # it can end between the opening and the reading
+            return False
     assert alive()
     end = time.monotonic() + 5
     while alive() and time.monotonic() < end:

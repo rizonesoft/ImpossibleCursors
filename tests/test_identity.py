@@ -297,14 +297,12 @@ def test_each_size_of_the_icon_comes_from_its_master(tmp_path):
     files = [(int(p.stem.split('-')[1]), Image.open(p).convert('RGBA')) for p in (home / 'png').iterdir()]
     assert all(dict(pictures)[size].convert('RGBA').tobytes() == image.tobytes() for size, image in files), 'a frame is not its PNG file'
     pictures += files
-    # The files are, byte for byte, the ones of the record, on every computer. The renderer that made them, which GitHub
-    # uses too, gives the same pixels again. Another version rounds some shades otherwise, by eight levels at most.
+    # The files are, byte for byte, the ones of the record, and every frame equals its drawing. Another renderer rounds
+    # some shades otherwise and fails here. The one that made the files, 2.61.3, is the one that GitHub asks for.
     assert 'iodine' not in banners.stale(FACTS)
-    same = subprocess.run(['rsvg-convert', '--version'], capture_output=True, text=True, check=True).stdout.startswith('rsvg-convert version 2.61.3')
-    most = 0 if same else 8
     for size, image in pictures:
         right, wrong = ('icon-small', 'icon') if size <= 64 else ('icon', 'icon-small')
-        assert image.size == (size, size) and far(image, size, right) <= most and far(image, size, wrong) > 8, size
+        assert image.size == (size, size) and not far(image, size, right) and far(image, size, wrong) > 8, size
 
 
 @pytest.mark.parametrize('name', ['png/icon-32.png', 'png/icon-256.png', 'icon.ico', 'banner-light.png'])
