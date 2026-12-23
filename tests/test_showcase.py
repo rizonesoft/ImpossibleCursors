@@ -132,6 +132,26 @@ def test_a_page_that_cannot_be_written_stays_the_old_one(tmp_path, monkeypatch):
     assert (tmp_path / 'site/index.html').read_text() == 'old'
 
 
+def test_a_failed_run_changes_neither_page(tmp_path, monkeypatch):
+    (tmp_path / 'site').mkdir()
+    for name in showcase.PAGES:
+        (tmp_path / 'site' / name).write_text('old')
+    write = Path.write_text
+    monkeypatch.setattr(showcase, 'assets', lambda: FOUND)
+    monkeypatch.setattr(showcase, 'pages', lambda _: dict.fromkeys(showcase.PAGES, 'new'))
+    monkeypatch.setattr(showcase, 'ROOT', tmp_path)
+    monkeypatch.setattr(Path, 'write_text', lambda path, *a, **k: (_ for _ in ()).throw(OSError()) if showcase.PAGES[1] in path.name else write(path, *a, **k))
+    with pytest.raises(OSError):
+        showcase.main([])
+    assert {path.name: path.read_text() for path in (tmp_path / 'site').iterdir()} == dict.fromkeys(showcase.PAGES, 'old')
+
+
+def test_a_small_picture_opens_its_original():
+    for asset in FOUND:
+        if asset['kind'] in ('wallpaper', 'identity'):
+            assert re.search(rf'<a class="art[^>]*href="pack/{re.escape(asset["source"])}"[^>]*><img', showcase.card(asset)), asset['name']
+
+
 def test_every_link_of_a_card_gives_the_file_of_the_manifest(site):
     text = (site[0] / 'assets.html').read_text()
     cards = dict(re.findall(r'<li id="([^"]+)"(.*?)</li>', text))
@@ -190,6 +210,24 @@ def test_what_a_visitor_brings_stays_text(visit, path):
     assert page.locator('img[src=x]').count() == 0
 
 
+@pytest.mark.parametrize('saved', ['{', '5', '{"cursors":{"toString":null},"look":{"toString":null},"wallpaper":{"toString":null}}'])
+def test_a_choice_replaces_a_saved_text_that_is_none(visit, saved):
+    page = visit()
+    page.evaluate('saved => localStorage.setItem("impossible-brand", saved)', saved)
+    page.reload()
+    page.locator('#look').click()
+    page.get_by_role('button', name='Personalise').last.click()
+    window(page, 'Personalise').get_by_text('Mac', exact=True).click()
+    page.reload()
+    assert page.locator('html').get_attribute('data-look') == 'dark'
+    assert page.evaluate('getComputedStyle(document.querySelector("#desk")).cursor').count('/mac/') == 2
+
+
+@pytest.mark.parametrize('query', ['kind=wallpaper&theme=unknown', 'kind=unknown&theme=mac', 'kind=unknown', 'theme=unknown'])
+def test_a_wrong_value_in_the_address_shows_the_whole_list(visit, query):
+    assert visit(f'assets.html?{query}').locator('li[data-kind]:visible').count() == len(MANIFEST)
+
+
 @pytest.mark.parametrize('path', ['', 'assets.html'])
 def test_it_works_without_storage(visit, path):
     page = visit(path, storage='Object.defineProperty(window, "localStorage", { get() { throw new DOMException("no", "SecurityError") } })')
@@ -216,9 +254,10 @@ def test_the_look_goes_back_to_the_system(visit):
 def test_search_and_filters(visit):
     page = visit('assets.html')
     shown = page.locator('li[data-kind]:visible')
-    for word, kind in (('folder music', 'icon'), ('zoom in', 'cursor'), ('tideglass light', 'wallpaper'), ('social preview calculator', 'identity')):
+    for word, found in (('folder music', ['icon-folder_music']), ('minesweeper', ['icon-app_minesweeper', *sorted(a['address'] for a in FOUND if a['kind'] == 'identity' and 'minesweeper' in a['name'])]),
+                        ('zoom in', [f'cursor-{theme}-zoom-in' for theme in showcase.THEMES]), ('tideglass light', ['wallpaper-tideglass-light'])):
         page.locator('#q').fill(word)
-        assert kind in shown.evaluate_all('cards => cards.map(card => card.dataset.kind)')
+        assert sorted(shown.evaluate_all('cards => cards.map(card => card.id)')) == sorted(found), word
     page.locator('#q').fill('')
     page.locator('#theme').select_option('mac')
     mac = sum(a.get('theme') == 'mac' for a in MANIFEST)
@@ -259,7 +298,7 @@ def test_it_fits_and_reads(visit, path, theme, width):
 def test_each_control_has_a_name(visit, path):
     page = visit(path)
     unnamed = page.evaluate('''() => [...document.querySelectorAll("a, button, input, select")].filter(e =>
-        !(e.getAttribute("aria-label") || e.textContent.trim() || e.labels?.length)).map(e => e.outerHTML)''')
+        !(e.getAttribute("aria-label") || (e.matches("input, select") ? [...e.labels].some(label => [...label.childNodes].some(n => n.nodeType === 3 && n.data.trim())) : e.textContent.trim()))).map(e => e.outerHTML)''')
     assert unnamed == []
     assert page.evaluate('[...document.querySelectorAll("img")].every(i => i.hasAttribute("alt"))')
 
@@ -381,8 +420,7 @@ def test_the_desktop_by_keyboard(visit):
     sizes = window(page, 'Icon sizes')
     assert sizes.evaluate('e => e.contains(document.activeElement)') and sizes.locator('select').input_value() == 'sudoku'
     page.keyboard.press('Escape')
-    assert sizes.count() == 0 and page.evaluate('document.querySelector("#desk").contains(document.activeElement)')
-    start.focus()
+    assert sizes.count() == 0 and start.evaluate('e => e === document.activeElement')
     page.keyboard.press('Enter')
     page.keyboard.press('Escape')
     assert start.evaluate('e => e === document.activeElement') and window(page, 'Start').count() == 0
@@ -423,6 +461,43 @@ def test_a_window_moves_grows_and_stays_in_reach(visit):
     assert win.count() == 0
 
 
+def test_a_window_moves_and_grows_by_keyboard(visit):
+    page = visit()
+    page.locator('.taskbar [data-view=cursors]').press('Enter')
+    win = window(page, 'Cursors')
+    box = win.bounding_box()
+    for keys, change in (('ArrowRight', (24, 0, 0, 0)), ('ArrowUp', (24, -24, 0, 0)), ('Shift+ArrowLeft', (24, -24, -24, 0)), ('Shift+ArrowDown', (24, -24, -24, 24))):
+        page.keyboard.press(keys)
+        now = win.bounding_box()
+        assert tuple(round(now[k] - box[k]) for k in ('x', 'y', 'width', 'height')) == change, keys
+    now = win.bounding_box()
+    win.locator('input:checked').press('ArrowRight')
+    assert win.locator('input:checked').input_value() == 'mac' and win.bounding_box() == now
+
+
+def test_the_focus_brings_its_window_to_the_front(visit):
+    page = visit()
+    page.locator('.taskbar [data-view=cursors]').click()
+    window(page, 'File Explorer').locator('[data-key=drive]').focus()
+    assert page.locator('.window.active').get_attribute('aria-label') == 'File Explorer'
+
+
+def test_two_windows_name_one_cursor_theme(visit):
+    page = visit()
+    for name in ('Cursors', 'Personalise'):
+        page.locator('.taskbar').get_by_role('button', name=name).click()
+    window(page, 'Personalise').get_by_text('Adwaita', exact=True).click()
+    for name in ('Cursors', 'Personalise'):
+        assert window(page, name).locator('[name^=cursors]:checked').input_value() == 'linux'
+
+
+def test_an_open_window_stops_moving_when_less_motion_is_asked(visit):
+    page = visit()
+    page.locator('.taskbar [data-view=cursors]').click()
+    page.emulate_media(reduced_motion='reduce')
+    page.wait_for_function('document.querySelector("[data-role=wait] img").src.endsWith("wait.png")')
+
+
 def test_the_window_in_front_and_its_folder_are_marked(visit):
     page = visit()
     explorer, cursors = window(page, 'File Explorer'), window(page, 'Cursors')
@@ -457,6 +532,8 @@ def test_the_desktop_by_touch(visit, width):
     sizes = window(page, 'Icon sizes')
     assert sizes.locator('select').input_value() == 'clock'
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    clock, bar = page.locator('.taskbar time').bounding_box(), page.locator('.taskbar > div').bounding_box()
+    assert bar['x'] + bar['width'] <= clock['x'] and clock['x'] + clock['width'] <= width
     for button in sizes.locator('.title button:visible').all():
         assert min(button.bounding_box()['width'], button.bounding_box()['height']) >= 44
     sizes.get_by_role('button', name='Close Icon sizes').tap()
@@ -466,5 +543,5 @@ def test_the_desktop_by_touch(visit, width):
 def test_the_pages_lead_to_each_other(visit, site):
     for name in ('index.html', 'assets.html', 'icons.html'):
         links = set(re.findall(r'href="([^"#?]+)', (site[0] / name).read_text()))
-        assert {'assets.html', 'icons.html'} - {name} <= links, name
+        assert {'./', 'assets.html', 'icons.html'} - {name.replace('index.html', './')} <= links, name
     assert '$' not in re.sub(r'\$\{', '', (ROOT / 'site/index.html').read_text().split('<script type="application/json"')[0])

@@ -86,8 +86,12 @@ def preview(asset, size=48):
 def card(asset):
     shown = preview(asset)
     dark = "dark" in Path(asset["name"]).stem
+    ground = f'class="art{" night" if dark else ""}"'
     # loading stands before src: a copy of the picture takes its attributes in order, and would load at once otherwise.
     picture = f'<img loading="lazy" src="pack/{shown[0]}" width="{shown[1]}" height="{shown[2]}" alt="" decoding="async">'
+    art = f"<div {ground}>{picture}</div>"
+    if asset["kind"] in ("wallpaper", "identity"):  # a small copy opens its original
+        art = f'<a {ground} href="pack/{asset["source"]}" aria-label="Open {escape(asset["title"])}">{picture}</a>'
     if asset["kind"] == "icon":
         stem = asset["name"].removeprefix("app_")
         links = [(f"icons/color/{n}/{stem}.png", str(n)) for n in asset["sizes"]]
@@ -103,7 +107,7 @@ def card(asset):
         kind = TYPES[Path(asset["source"]).suffix]
         sizes = f'<p class="sizes">{" x ".join(map(str, size)) if kind != "Windows icon" else f"{size[0]} to {size[-1]} px"}{"" if not size else ", "}{kind}</p>'.replace('px, Windows icon', 'px')
     return (f'<li id="{asset["address"]}" class="{asset["kind"]}" data-kind="{asset["kind"]}" data-group="{asset["group"]}" tabindex="-1">'
-            f'<div class="art{" night" if dark else ""}">{picture}</div><h3><a href="#{asset["address"]}">{escape(asset["title"])}</a></h3>'
+            f'{art}<h3><a href="#{asset["address"]}">{escape(asset["title"])}</a></h3>'
             f'<code>{escape(asset["name"])}</code>{sizes}<p class="take"><a href="pack/{asset["source"]}" download>{kind}'
             f'<span class="hush"> of {escape(asset["title"])}</span></a> <a href="pack/{asset["licence"]}">Licence<span class="hush"> of {escape(asset["title"])}</span></a></p></li>')
 
@@ -143,7 +147,7 @@ def desktop(found):
     defaults = json.loads((ROOT / "defaults.json").read_bytes())
     first = defaults.get("wallpaper", "silk")
     return dict(wallpapers=sorted(pairs, key=lambda n: (n != first, n)), icons=icons, folders=FOLDERS, identity=identity, cursors=cursors,
-                themes={t: THEMES[t] for t in THEMES if t in cursors}, sizes=[16, 24, 32, 48, 64, 72, 96, 128, 256])
+                themes={t: THEMES[t] for t in THEMES if t in cursors}, sizes=list(gallery.SIZES))
 
 
 def pages(found=None):
@@ -188,9 +192,10 @@ def copy(folder, found):
         target = folder / path
         target.parent.mkdir(parents=True, exist_ok=True)
         image.save(target, **options)
+    for licence in {asset["licence"] for asset in found}:
+        put(licence)
     for asset in found:
         put(asset["source"], asset["sha256"])
-        put(asset["licence"])
         if asset["kind"] == "icon":
             for size in asset["sizes"]:
                 put(f"icons/color/{size}/{asset['name'].removeprefix('app_')}.png")
@@ -241,10 +246,15 @@ def main(arguments=None):
                 (whole / name).write_text(text, encoding="utf-8")
             whole.rename(options.out)  # the folder gets its name when it is whole
         return
-    for name, text in made.items():
-        draft = site / f".{name}.tmp"
-        draft.write_text(text, encoding="utf-8")
-        draft.replace(site / name)
+    drafts = {name: site / f".{name}.tmp" for name in made}
+    try:
+        for name, draft in drafts.items():
+            draft.write_text(made[name], encoding="utf-8")
+        for name, draft in drafts.items():  # both are written whole before the first page changes
+            draft.replace(site / name)
+    finally:
+        for draft in drafts.values():
+            draft.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
