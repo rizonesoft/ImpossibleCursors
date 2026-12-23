@@ -3871,7 +3871,7 @@
           "source": "icons/apps/stillframe.16.svg"
         },
         "24": {
-          "sha256": "cc2433d8e583cf82eddb3506a6bcfe7c892c467059aa92fe02367b7ccddaab6a",
+          "sha256": "8b54c69c12312397fbe6e419579b4e431940a5e9badc3d4a29730058ff0d9488",
           "source": "icons/apps/stillframe.24.svg"
         }
       }
@@ -3938,7 +3938,7 @@
       "kind": "icon",
       "name": "app_wordpad",
       "requested_by": [],
-      "sha256": "cb67d712896a77ac256f7499910d685f2212d6236cdc4fb1c1bb8108a1a655be",
+      "sha256": "57294603b658a80df4c0f67ed95d999532a67cf56e20acb937dc6d88e0da4855",
       "sizes": [
         16,
         24,
@@ -3954,11 +3954,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "f3c827e784fb82579792862eda80db320b7fc6d4fde97d57503773f1ad666ed7",
+          "sha256": "11b67fb70fec26b6cda8191cff03ebdc31a2787029f503691a85a0ee566213c9",
           "source": "icons/apps/wordpad.16.svg"
         },
         "24": {
-          "sha256": "f2c61a0f3e191a1a904d8566a6ba7afd4306e69569baf15cef5727f66f4cabe1",
+          "sha256": "1ea75e3bcbb54203e28bb779c7b268e074f5eda11f2124db2472ddf4d104d31b",
           "source": "icons/apps/wordpad.24.svg"
         }
       }
@@ -4924,7 +4924,7 @@
       "kind": "icon",
       "name": "file_image",
       "requested_by": [],
-      "sha256": "f6ced879dfad68470b2ec4e27ab5ef791d97b7206087c86b0d9023ad101a2815",
+      "sha256": "a3ef4948a788cc92a84e1a3421e976519a05bb6ac57f13ff2678c2dc246d70ab",
       "sizes": [
         16,
         24,
@@ -4940,11 +4940,11 @@
       "status": "generated",
       "variants": {
         "16": {
-          "sha256": "24a1f5da47c8481b1069cd2217b254037f6e32f9d28af340563e4126f6458dc7",
+          "sha256": "9a256d58f0cc9e18b181ea0e245da6ca231c238475e19cec5eeb481eb62fd3d5",
           "source": "icons/src/file_image.16.svg"
         },
         "24": {
-          "sha256": "ce9477f2eb32dea5d7b6eb53c1b080d1b542eb597cfd72ac0bb9b823083a497f",
+          "sha256": "de2e5ba8785bd64826be9e31d9a5530caf5179dd13c227d7973f8ff91da44525",
           "source": "icons/src/file_image.24.svg"
         }
       }
