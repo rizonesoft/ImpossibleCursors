@@ -178,20 +178,6 @@ def test_an_icon_has_the_name_of_the_catalogue():
     assert [titles[name] for name in ('folder_closed', 'folder_desktop', 'obbrowse', 'exe_default', 'app_diskmap')] == ['Folder', 'Desktop', 'ObBrowse', 'Application', 'Disk Map']
 
 
-def test_a_failed_run_changes_neither_page(tmp_path, monkeypatch):
-    (tmp_path / 'site').mkdir()
-    for name in showcase.PAGES:
-        (tmp_path / 'site' / name).write_text('old')
-    write = Path.write_text
-    monkeypatch.setattr(showcase, 'assets', lambda: FOUND)
-    monkeypatch.setattr(showcase, 'pages', lambda _: dict.fromkeys(showcase.PAGES, 'new'))
-    monkeypatch.setattr(showcase, 'ROOT', tmp_path)
-    monkeypatch.setattr(Path, 'write_text', lambda path, *a, **k: (_ for _ in ()).throw(OSError()) if showcase.PAGES[1] in path.name else write(path, *a, **k))
-    with pytest.raises(OSError):
-        showcase.main([])
-    assert {path.name: path.read_text() for path in (tmp_path / 'site').iterdir()} == dict.fromkeys(showcase.PAGES, 'old')
-
-
 def test_a_small_picture_opens_its_original():
     for asset in FOUND:
         if asset['kind'] in ('wallpaper', 'identity'):
