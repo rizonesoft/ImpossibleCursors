@@ -34,7 +34,7 @@ def family(root=ROOT):
     listed = json.loads((root / "design/family.json").read_bytes())
     for entry in [*listed["links"], *listed["programs"]]:
         rules = dict(name=r"[A-Za-z][A-Za-z0-9 ]*", address=r"https://[a-z0-9.-]+/[\w./-]*", repository=r"rizonesoft/[\w.-]+")
-        if not isinstance(entry, dict) or not all(re.fullmatch(rule, str(entry.get(key, ""))) for key, rule in rules.items()):
+        if not isinstance(entry, dict) or not all(isinstance(entry.get(key), str) and re.fullmatch(rule, entry[key]) for key, rule in rules.items()):
             raise ValueError(f"design/family.json: wrong entry {entry}")
     missing = CORE - {entry["repository"] for entry in listed["links"]}
     if missing:
@@ -75,13 +75,15 @@ def fetch(address):
         try:
             end, body = time.monotonic() + SECONDS, bytearray()
             with urllib.request.build_opener(OneHost).open(request, timeout=SECONDS) as reply:
-                while part := reply.read1(1 << 16):
+                while True:
+                    part = reply.read1(1 << 16)
+                    if time.monotonic() > end:  # also for the last part and the end of the answer
+                        raise TimeoutError(f"not whole after {SECONDS} seconds")
+                    if not part:
+                        return bytes(body)
                     body += part
                     if len(body) > MOST:
                         raise ValueError(f"{address}: sends more than {MOST} bytes")
-                    if time.monotonic() > end:
-                        raise TimeoutError(f"not whole after {SECONDS} seconds")
-            return bytes(body)
         except (urllib.error.URLError, OSError) as error:
             fault = error
     raise ValueError(f"{address}: {fault}")

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 
 from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
@@ -138,7 +139,9 @@ def test_the_symbols_are_the_ones_of_the_list():
     assert {p.stem for p in folder.iterdir()} == {name for name, *_ in rows}
     for name, _, _, digest in rows:
         assert sha256((folder / f'{name}.svg').read_bytes()).hexdigest() == digest
-    assert {style for _, style, *_ in rows} == {'Regular', 'Filled', 'Accent'}
+    # Named here again, from icons/<style>/ of Impossible SDK, so two styles cannot change places in the list.
+    styles = dict(Regular='Search Settings Folder Calendar Game', Filled='Home Save Heart Cloud', Accent='Mail Camera Lock Wifi Microphone Download')
+    assert {name: style for name, style, *_ in rows} == {name: style for style, names in styles.items() for name in names.split()}
     assert {name: digest for name, *_, digest in rows} == FACTS['iodine']['symbols']
 
 
@@ -291,10 +294,15 @@ def test_each_size_of_the_icon_comes_from_its_master(tmp_path):
     with Image.open(home / 'icon.ico') as icon:
         assert icon.ico.sizes() == {(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)}
         pictures = [(n, icon.ico.getimage((n, n)).copy()) for n, _ in icon.ico.sizes()]
-    pictures += [(int(p.stem.split('-')[1]), Image.open(p)) for p in (home / 'png').iterdir()]
+    files = [(int(p.stem.split('-')[1]), Image.open(p).convert('RGBA')) for p in (home / 'png').iterdir()]
+    assert all(dict(pictures)[size].convert('RGBA').tobytes() == image.tobytes() for size, image in files), 'a frame is not its PNG file'
+    pictures += files
+    # The renderer that made the files gives the same pixels again. Another version may round a shade otherwise.
+    same = subprocess.run(['rsvg-convert', '--version'], capture_output=True, text=True, check=True).stdout.startswith('rsvg-convert version 2.61.3')
+    most = 0 if same else 8
     for size, image in pictures:
         right, wrong = ('icon-small', 'icon') if size <= 64 else ('icon', 'icon-small')
-        assert image.size == (size, size) and far(image, size, right) <= 8 < far(image, size, wrong), size
+        assert image.size == (size, size) and far(image, size, right) <= most and far(image, size, wrong) > 8, size
 
 
 @pytest.mark.parametrize('name', ['png/icon-32.png', 'png/icon-256.png', 'icon.ico', 'banner-light.png'])

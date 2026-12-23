@@ -35,7 +35,7 @@ def test_a_project_added_to_the_family_is_missed_in_the_readme(tmp_path, monkeyp
     assert made.replace(' · [Chess](https://github.com/rizonesoft/Chess)', '') == README
 
 
-@pytest.mark.parametrize('field, value', [('address', 'javascript:alert(1)'), ('address', None), ('name', 'A"><b>'), ('repository', 'someone/else'), ('repository', ...)])
+@pytest.mark.parametrize('field, value', [('address', 'javascript:alert(1)'), ('address', None), ('name', 'A"><b>'), ('name', None), ('repository', 'someone/else'), ('repository', ...)])
 def test_a_wrong_family_entry_is_refused(tmp_path, field, value):
     listed = json.loads((repository.ROOT / 'design/family.json').read_bytes())
     listed['links'][0][field] = value
@@ -238,6 +238,16 @@ def test_the_showcase_shows_every_icon():
     assert all(p.is_file() for p in showcase.sources())
 
 
+def test_the_showcase_shows_the_twenty_cursors_and_every_wallpaper():
+    """Named here again, so a picture that falls out of the lists of the tool is missed."""
+    assert [p.stem for p in showcase.cursors()] == (
+        'arrow help crosshair text hand grab grabbing move ns-resize ew-resize nwse-resize nesw-resize col-resize row-resize '
+        'zoom-in zoom-out copy alias not-allowed cell').split()
+    for theme in ('light', 'dark'):
+        shown = [p.name for p in showcase.wallpapers(theme)]
+        assert sorted(shown) == sorted(p.name for p in (repository.ROOT / 'wallpapers').glob(f'*-{theme}.jpg')) and len(shown) == 5
+
+
 @pytest.mark.parametrize('theme', ['light', 'dark'])
 def test_each_picture_stands_once_in_the_page(theme):
     wanted = [*showcase.icons(), *showcase.cursors(), *showcase.wallpapers(theme)]
@@ -312,3 +322,24 @@ def test_a_record_that_cannot_be_written_leaves_the_old_showcase(tmp_path, monke
     with pytest.raises(OSError):
         showcase.main([])
     assert {p.read_bytes() for p in home.iterdir()} == {b'old'} and (tmp_path / 'record.json').read_text() == '{}'
+
+
+def test_an_answer_that_ends_too_late_is_a_fault(monkeypatch):
+    """The last part comes in time and the end of the answer does not."""
+    clock = iter([0, 10, repository.SECONDS + 1] * 2)
+    parts = iter([b'page', b''] * 2)
+
+    class Reply:
+        def open(self, request, timeout):
+            return self
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            return False
+        def read1(self, most):
+            return next(parts)
+    monkeypatch.setattr(repository.urllib.request, 'build_opener', lambda handler: Reply())
+    monkeypatch.setattr(repository.time, 'monotonic', lambda: next(clock))
+    with pytest.raises(ValueError, match='not whole after 30 seconds'):
+        repository.fetch('https://a.example/')
+    assert next(parts, None) is None
