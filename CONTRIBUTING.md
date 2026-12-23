@@ -16,6 +16,7 @@ Open an issue first when the change is large. Then send a pull request:
 ## How do I run it?
 
 ```
+git config core.hooksPath .githooks
 python3 -m pip install -r requirements.txt pytest numpy markdown-it-py
 python3 -m pytest -q tests
 python3 tools/website.py --out build/site

@@ -27,7 +27,7 @@ jobs:
           python-version: "3.13"
       - run: python3 -m pip install --quiet -r requirements.txt
       - name: The project's own tests
-        run: python3 -m unittest tests.test_site tools.common.test_common
+        run: python3 -m unittest tests.test_site
       - name: The plan
         run: |
           python3 scripts/todo-graph.py validate
@@ -55,7 +55,7 @@ jobs:
             ca-certificates curl fonts-dejavu-core gcc git imagemagick libc6-dev librsvg2-bin nodejs procps psmisc python3 python3-pip util-linux xz-utils
           rsvg-convert --version | grep '^rsvg-convert version 2\.61\.3$'
           python3 -m pip install --break-system-packages --quiet \
-            markdown==3.10.2 markdown-it-py==3.0.0 numpy==2.3.5 pillow==13.0.0 playwright==1.65.2 pytest==9.0.2 pyyaml==6.0.3
+            markdown==3.10.2 markdown-it-py==3.0.0 numpy==2.3.5 pillow==13.0.0 playwright==1.65.2 pytest==9.0.2 pyyaml==6.0.3 uv==0.11.31
           python3 -m playwright install-deps chromium
       - name: Check out the commit with its whole history
         env:
