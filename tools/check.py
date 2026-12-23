@@ -15,6 +15,7 @@ if __name__ == '__main__':
 import consistency
 import limits
 import palette
+import release
 import validate
 from pack_inputs import CURSOR_ALIASES
 from pack_inputs import INPUTS as PACK_INPUTS
@@ -23,7 +24,8 @@ from validate import drawing
 import contract
 
 PLANS = ("todo/*/TODO-*.md",)  # read beside the inputs, for the owners that icons/exceptions.json names
-INPUTS = (*PACK_INPUTS, "docs/icons.md", "parts", "tools/*.py", "tools/gallery.*", "tools/site", "defaults.json", "site")
+INPUTS = (*PACK_INPUTS, "docs/icons.md", "parts", "tools/*.py", "tools/gallery.*", "tools/site", "defaults.json", "site",
+          *release.contents())  # what a release ships is weighed, so a snapshot needs all of it
 
 ROOT = Path(__file__).resolve().parents[1]
 ERRORS = (ValueError, OSError, TypeError, KeyError, AttributeError, contract.ContractError,
@@ -217,10 +219,10 @@ def materialize(root, target):
 
 def raised(root, path):
     """The limits that the index raises over those of HEAD without saying why. The first version has none before it."""
-    before = subprocess.run(['git', '--no-replace-objects', 'show', f'HEAD:{limits.FILE}'], cwd=root, capture_output=True)
-    if before.returncode or not path.is_file():  # a file that is gone is the error of limits.problems
+    before = limits.committed(root, 'HEAD')
+    if before is None or not path.is_file():  # a file that is gone is the error of limits.problems
         return []
-    return list(limits.unexplained(before.stdout, path.read_bytes()))
+    return list(limits.unexplained(before, path.read_bytes()))
 
 
 def staged(root=ROOT):

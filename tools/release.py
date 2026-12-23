@@ -67,6 +67,22 @@ def archived_wallpapers(commit):
     return date, status, additions, hashes
 
 
+ALWAYS = ['defaults.json', 'design/wallpapers.json', 'wallpapers', 'cursors', 'pack/manifest.json', 'LICENSE']
+WHOLE = ['icons', 'identity', 'contract', 'palette.json', 'pack/identity.json', 'design/apps.json', 'design/system-icons.json']  # since the pack holds every icon
+CREDITS = 'CREDITS.md'  # since the cursors of Linux
+DRAWN = ('windows-11', 'mac')
+
+
+def theme_files(theme):
+    import cursor_quality
+    return [f'design/cursors-{theme}.json', f'docs/quality/{theme}.md', f'docs/quality/{theme}.csv', cursor_quality.REVIEWS[theme]]
+
+
+def contents():
+    """The files and folders that a release of today holds. tools/limits.py weighs them."""
+    return [*ALWAYS, *WHOLE, CREDITS, *(name for theme in DRAWN for name in theme_files(theme))]
+
+
 def verify_archive(commit, main, required=None):
     # Only ancestors of the last subset commit may use the original schema 1 inventory.
     last_subset = 'af7c950bb7df5cd99cf09cdf842ed39026b303e9'
@@ -95,21 +111,16 @@ def verify_archive(commit, main, required=None):
                 raise ValueError(f'fetch full Brand history including {cutoff} to verify exports') from error
             drawn.append(theme)
     windows = []
-    extra = [] if subset else ['icons', 'identity', 'contract', 'palette.json', 'pack/identity.json',
-                               'design/apps.json', 'design/system-icons.json']
+    extra = [] if subset else [*WHOLE]
     if not before_linux:
-        extra.append('CREDITS.md')
+        extra.append(CREDITS)
         windows.append('linux')
     for theme in drawn:
-        import cursor_quality
-        extra.extend([f'design/cursors-{theme}.json', f'docs/quality/{theme}.md', f'docs/quality/{theme}.csv',
-                      cursor_quality.REVIEWS[theme]])
+        extra.extend(theme_files(theme))
         windows.append(theme)
     with tempfile.TemporaryDirectory() as directory:
         archive = Path(directory) / 'release.tar'
-        git('archive', '--format=tar', f'--output={archive}', commit, 'defaults.json', 'design/wallpapers.json',
-                      'wallpapers',
-                      'cursors', 'pack/manifest.json', 'LICENSE', *extra)
+        git('archive', '--format=tar', f'--output={archive}', commit, *ALWAYS, *extra)
         with tarfile.open(archive) as files:
             if any(not (entry.isfile() or entry.isdir()) for entry in files):
                 raise ValueError('release assets must be regular files')
@@ -119,6 +130,7 @@ def verify_archive(commit, main, required=None):
         pack(root, subset=subset, windows=tuple(windows), before_categories=before_categories,
              before_themes=before_themes, archive_aliases=aliases, archive_wallpapers=archived_wallpapers(commit))
         for theme in drawn:
+            import cursor_quality
             evidence = cursor_quality.inspect(root, theme, None, aliases=aliases)
             for revision in cursor_quality.verify(root, theme, evidence).values():
                 git('merge-base', '--is-ancestor', revision, commit)

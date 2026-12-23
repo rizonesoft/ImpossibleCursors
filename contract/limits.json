@@ -6,7 +6,7 @@
   "cursors": 93978204,
   "identity": 20987756,
   "wallpapers": 9162212,
-  "all": 129176635
+  "all": 129436343
  },
  "main": {
   "bytes": 7261,
@@ -111,6 +111,13 @@
    "from": 160464,
    "to": 194488,
    "reason": "The first limits came from the computer of the writer. These are the readings of GitHub, where the tests judge them.",
+   "commit": "d4468d3ecaea09c169f308c0944fc05986fb0134"
+  },
+  {
+   "limit": "shipped.all",
+   "from": 142094299,
+   "to": 142379978,
+   "reason": "The first list left out twelve files that a release holds, such as design/apps.json. No file grew.",
    "commit": "d4468d3ecaea09c169f308c0944fc05986fb0134"
   }
  ]

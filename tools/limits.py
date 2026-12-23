@@ -25,7 +25,6 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[1]
 FILE = "contract/limits.json"
 FOLDERS = ("icons", "cursors", "identity", "wallpapers")
-SHIPPED = (*FOLDERS, "contract", "defaults.json", "palette.json", "pack/manifest.json", "LICENSE", "CREDITS.md")  # tools/release.py archives these
 WORK = ("bytes", "elements", "paths", "gradients")
 CHECKS = ("tools/check.py", "tools/check_icons.py", "tools/consistency.py", "tools/pack.py")
 KEYS = {"commit", "run", "shipped", "main", "small", "exceptions", "renders", "processor", "memory", "raised"}
@@ -43,6 +42,8 @@ def parse(data):
     """The limits by name, and the raises that the file explains."""
     try:
         file = json.loads(data)
+        if type(file["raised"]) is not list or type(file["exceptions"]) is not dict:
+            raise ValueError("raised needs a list and exceptions an object")
         if set(file) != KEYS or not text(file["commit"]) or not text(file["run"]):
             raise ValueError(f"needs exactly the keys {', '.join(sorted(KEYS))}")
         groups = {"shipped": {*FOLDERS, "all"}, "main": set(WORK), "small": set(WORK), "renders": set(CHECKS),
@@ -95,6 +96,39 @@ def unexplained(old, new):
             yield f"{FILE}: {name} goes from {a} to {b} and no new line of raised says why"
 
 
+def committed(root, revision):
+    """The limits file of a revision, or None where the revision or the file is not there. Git that cannot tell is an error."""
+    def git(*arguments):
+        done = subprocess.run(["git", "--no-replace-objects", *arguments], cwd=root, capture_output=True)
+        return done.returncode, done.stdout, done.stderr.decode(errors="replace").strip()
+    code, _, said = git("rev-parse", "--quiet", "--verify", f"{revision}^{{commit}}")
+    if code == 1 and not said:
+        return None  # the first commit has no parent, and a new repository no HEAD
+    if not code:
+        code, listed, said = git("ls-tree", revision, "--", FILE)
+        if not code and not listed:
+            return None
+    if not code:
+        code, data, said = git("cat-file", "blob", f"{revision}:{FILE}")
+    if code:
+        raise ValueError(f"{FILE}: git cannot read it at {revision}: {said}")
+    return data
+
+
+def verdict(limits, script, used, timed):
+    """Each limit of a check that one run of it went over. Time and memory count only where TIMED says so."""
+    for name, unit in (("renders", "calls of rsvg-convert"), ("processor", "ms of processor time"), ("memory", "KB of memory")):
+        if used[name] > limits[f"{name}.{script}"] and (timed or name == "renders"):
+            yield f"limits: {name}.{script}: {used[name]} {unit}, where the limit is {limits[f'{name}.{script}']}"
+
+
+def slow(limits, took):
+    """Each drawing whose render took more than its limit."""
+    for name, spent in took.items():
+        if spent > limits["processor.one render"]:
+            yield f"limits: {name}: {spent} ms of processor time for one render, where the limit is {limits['processor.one render']}"
+
+
 def drawing(path):
     data = path.read_bytes()
     tags = Counter(node.tag.rpartition("}")[2] for node in ElementTree.fromstring(data).iter() if isinstance(node.tag, str))
@@ -113,8 +147,9 @@ def problems(root):
     except (OSError, ValueError) as error:
         yield str(error) if str(error).startswith(FILE) else f"{FILE}: {error}"
         return
+    import release  # it knows what the pack ships, and needs more than the measurements do
     try:
-        sizes = {name: weight(root / name) for name in SHIPPED}
+        sizes = {name: weight(root / name) for name in release.contents()}
     except OSError as error:
         yield f"limits: {error}"
         return
@@ -152,32 +187,37 @@ def problems(root):
         yield f"limits: {name} has an exception and is no drawing"
 
 
-def spend(command, *, env=None, timeout=900, stdin=None, cwd=ROOT):
+def spend(command, *, env=None, timeout=900, cwd=ROOT):
     """Processor time in ms and the memory of the largest process in KB, of a command and every child it waited for."""
-    with tempfile.TemporaryFile() as output:
-        process = subprocess.Popen(command, cwd=cwd, env=env, stdin=stdin or subprocess.DEVNULL, stdout=output,
-                                   stderr=subprocess.STDOUT, start_new_session=True)
-        late = threading.Event()
+    process = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    late, last = threading.Event(), [b""]
 
-        def stop():
-            try:
-                os.killpg(process.pid, signal.SIGKILL)  # the command and whatever it started
-            except ProcessLookupError:
-                pass
-        timer = threading.Timer(timeout, lambda: (late.set(), stop()))
-        timer.start()
+    def read():  # only the end is kept, however much it says
+        while data := process.stdout.read1(65536):
+            last[0] = (last[0] + data)[-300:]
+
+    def stop():
         try:
-            _, status, used = os.wait4(process.pid, 0)
-        finally:
-            timer.cancel()
-            stop()
-        process.returncode = os.waitstatus_to_exitcode(status)
-        said = " ".join(map(str, command))
-        if late.is_set():
-            raise ValueError(f"{said} was stopped after {timeout} s")
-        if process.returncode:
-            output.seek(0)
-            raise ValueError(f"{said} ended with {process.returncode}: {output.read()[-300:].decode(errors='replace').strip()}")
+            os.killpg(process.pid, signal.SIGKILL)  # the command and whatever it started
+        except ProcessLookupError:
+            pass
+    timer = threading.Timer(timeout, lambda: (late.set(), stop()))
+    timer.start()
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    try:
+        _, status, used = os.wait4(process.pid, 0)
+    finally:
+        timer.cancel()
+        stop()
+        reader.join(10)
+        process.stdout.close()
+    process.returncode = os.waitstatus_to_exitcode(status)
+    said = " ".join(map(str, command))
+    if late.is_set():
+        raise ValueError(f"{said} was stopped after {timeout} s")
+    if process.returncode:
+        raise ValueError(f"{said} ended with {process.returncode}: {last[0].decode(errors='replace').strip()}")
     return dict(processor=max(1, round(1000 * (used.ru_utime + used.ru_stime))), memory=used.ru_maxrss)
 
 
@@ -209,6 +249,8 @@ def main(arguments=None):
     parser.add_argument("--measure", metavar="CHECK")
     parser.add_argument("--render", nargs="+", metavar="FILE", type=Path)
     args = parser.parse_args(arguments)
+    for number in (signal.SIGTERM, signal.SIGHUP):  # so that a stop ends what is being measured too
+        signal.signal(number, lambda number, _: sys.exit(128 + number))
     try:
         if args.measure:
             print(json.dumps(measure(args.measure)))
