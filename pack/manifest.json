@@ -4054,7 +4054,7 @@
       "kind": "icon",
       "name": "computer",
       "requested_by": [],
-      "sha256": "1794de0d1e19d7be2dc208317ddbe7654703602f1d487428bf236568fa45b985",
+      "sha256": "5e492ff209e1231e97bbafe47d906ad42a7efa990954c05407169878c9782fab",
       "sizes": [
         16,
         24,
@@ -5504,7 +5504,7 @@
       "kind": "icon",
       "name": "network",
       "requested_by": [],
-      "sha256": "ff040961fae70469848f9f917ff0ce4fb1317749ed0158efa3d9877a0731d090",
+      "sha256": "bb042357da1764a5d930fa3447b937d228462810208818d84af8eca635e2587f",
       "sizes": [
         16,
         24,
@@ -5520,11 +5520,11 @@
       "status": "generated",
       "variants": {
         "16": {
-          "sha256": "507dcdd623c6cb94e9f446183a351267a562b8d74ce194eb881229c138c36e41",
+          "sha256": "4f6a5e921980f3155e82951b56c0544c0d8584d9198f783a5a7648971d08860f",
           "source": "icons/src/network.16.svg"
         },
         "24": {
-          "sha256": "35f3cc2629a82e550bcd7dc99eb82cf966cf15d1ccc0733a840ca45c820b112a",
+          "sha256": "b74cc1b4bb5e781db9c22b3201cc1fd6032959175d70d754d80ede05485cf2bc",
           "source": "icons/src/network.24.svg"
         }
       }
@@ -5533,7 +5533,7 @@
       "kind": "icon",
       "name": "network_computer",
       "requested_by": [],
-      "sha256": "036b6ad38a56e5c2972393d2a4a7744608b79842ce78d849b3b8620c741941a8",
+      "sha256": "c0dfe621e8fedf940e9218357cb15bbe28bc4209cd5289989c8c91a43cdb5925",
       "sizes": [
         16,
         24,
@@ -5549,11 +5549,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "16c89e921f16acf73cbf81a8434df7c74e7733d9a4f681c09367e2a7353d8ad0",
+          "sha256": "a78ba8efd1159295ad449867a15f6992a0ff9c87919d2715b36ded68519294c1",
           "source": "icons/src/network_computer.16.svg"
         },
         "24": {
-          "sha256": "96f61a8cc68487c283314aeb974125c12a0678f0bbe2bce7d00333deca947f1a",
+          "sha256": "2b11fb960c2a4419cf102b55e7023c4f193d17f8778e3e23366d39dc759e4d45",
           "source": "icons/src/network_computer.24.svg"
         }
       }
@@ -5756,7 +5756,7 @@
           "source": "icons/src/resource_monitor.16.svg"
         },
         "24": {
-          "sha256": "a1fc6bd8530a7e2b2a3afa56e14c06bd147546397bf03474e46ea5b610328518",
+          "sha256": "aa614e2f12ebef3661f7fa2067ee800cf6ac56359049f9b06813b421a888cb67",
           "source": "icons/src/resource_monitor.24.svg"
         }
       }
@@ -6042,11 +6042,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "324b361da20795f74080589a01e3b41bf70faeb5a5a166cfae3359bf0cfcce6f",
+          "sha256": "d8d8c85375a325560114bd7eb9895dc1ae8d3f2d5bcf14cdbb9c8f63f8706f11",
           "source": "icons/src/settings_personalization.16.svg"
         },
         "24": {
-          "sha256": "1206084165be2f96ff8a34a6d6b0023eed60345e745c09461ccb90b7cca5005b",
+          "sha256": "78a64a69b2954e4a427529c9b8d8b267f39f586230d13a4d84bce8d1e5f156fe",
           "source": "icons/src/settings_personalization.24.svg"
         }
       }
@@ -6274,11 +6274,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "648b8ec7800b76338591fede3bacd1321bc7937ac49400123fd58782629b8ccf",
+          "sha256": "5feee2d11b621c378c4a8191f30603f952838697b33279710a6466f2ad1b9072",
           "source": "icons/src/system_information.16.svg"
         },
         "24": {
-          "sha256": "6b1dbc1b5190ad087379f1deabc6f747ff143669da6a3a2d1562fc5f89f83e7d",
+          "sha256": "9d7f57a424abdc7aae92b2e0231ca2268cdb7683bf2ae2d464a4574c41185053",
           "source": "icons/src/system_information.24.svg"
         }
       }
