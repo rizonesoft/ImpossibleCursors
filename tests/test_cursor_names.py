@@ -321,3 +321,23 @@ def test_mac_extremes_record():
     shortened = before + '## Views and coverage' + rest.split('## Views and coverage')[1]
     with pytest.raises(ValueError, match='backgrounds'):
         cursor_quality.verify_record('mac', evidence, shortened)
+
+
+@pytest.mark.parametrize('theme', ['mac', 'windows-11'])
+def test_the_diagonals_are_the_turned_straight_arrow(theme):
+    """One arrow at three angles: the sources differ in the angle alone, and each shipped picture points its own way."""
+    base = ROOT / 'cursors' / theme
+    hotspots = pack.read(base / 'src/hotspots.json')
+    aliases = {drawing: alias for alias, drawing in pack.read(ROOT / 'cursors/names.json').items()}
+    for name, way in (('nesw-resize', -1), ('nwse-resize', 1)):
+        shown = cursor_quality.frames((base / 'xcursor' / aliases[name]).read_bytes(), name, hotspots['hotspots'][name],
+                                      name in hotspots.get('pixel_centres', []))
+        for size, _, x, y, _, image in shown:
+            solid = [(i % size, i // size) for i, alpha in enumerate(image.getchannel('A').tobytes()) if alpha > 128]  # without the shadow
+            across, down = (sum(p[k] for p in solid) / len(solid) for k in (0, 1))
+            assert abs(across - x) <= 1 and abs(down - y) <= 1, f'{name} at {size} px is not on its point'
+            lean = sum((a - across) * (b - down) for a, b in solid) / len(solid)
+            assert lean * way > size**2 / 100, f'{name} at {size} px points the wrong way'
+    source = {name: (base / f'src/{name}-resize.svg').read_text().replace(f'rotate({angle} ', 'rotate(A ')
+              for name, angle in (('ew', 90), ('nesw', 45), ('nwse', -45))}
+    assert source['nwse'] == source['nesw'] == source['ew']
