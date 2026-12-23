@@ -292,3 +292,94 @@ def test_retired_programs(brand, name, repository):
     stale = sibling(brand, name)
     git(stale, 'remote', 'set-url', 'origin', f'git@github.com:rizonesoft/{repository}.git')
     assert refresh(brand) == before
+
+
+@pytest.fixture
+def art(tmp_path, monkeypatch):
+    """Brand and two programs, each with a remote, as real Git repositories."""
+    import consumers
+
+    def repository(name, files):
+        git(tmp_path, 'init', '-q', '--bare', '-b', 'main', f'{name}.git')
+        folder = tmp_path / name
+        git(tmp_path, 'init', '-q', '-b', 'main', name)
+        git(folder, 'remote', 'add', 'origin', str(tmp_path / f'{name}.git'))
+        push(folder, files)
+        return folder
+
+    def push(folder, files):
+        commit_files(folder, files)
+        git(folder, 'push', '-q', 'origin', 'HEAD:main')
+        git(folder, 'fetch', '-q', 'origin', '+main:refs/remotes/origin/main')
+        return git(folder, 'rev-parse', 'HEAD').strip()
+    monkeypatch.setattr(consumers.probe, 'consumer_checkout', lambda root, entry: ((root.parent / entry['name'], ''), None) if (root.parent / entry['name']).is_dir() else (None, 'no checkout'))
+    names = ['Chess', 'Sudoku']
+    brand = repository('Brand', {'consumers.json': json.dumps(expected(names))} | {f'icons/color/{n}/{name.lower()}.png': f'old {n} {name}' for n in (64, 256) for name in names})
+    for name in names:
+        repository(name, {f'identity/icon-{n}.png': f'old {n} {name}' for n in (64, 256)} | {'helio.conf': f'project: impossible\nlane: {name.lower()}\n'})
+    return brand, push, lambda **options: consumers.report(brand, **options)
+
+
+def test_a_copy_is_in_step_behind_changed_missing_or_not_taken(art, capsys):
+    brand, push, report = art
+    old = git(brand, 'rev-parse', 'HEAD').strip()
+    assert report() == 0 and capsys.readouterr().out == 'every copy that a program took is in step\n'
+    push(brand, {'icons/color/64/chess.png': 'new 64 Chess', 'identity/programs/sudoku/banner-light.png': 'banner'})
+    assert report() == 1
+    assert capsys.readouterr().out.splitlines() == [f'behind: Chess identity/icon-64.png from {old[:8]}', 'not taken yet: Sudoku identity/banner-light.png identity/programs/sudoku/banner-light.png']
+    push(brand.parent / 'Chess', {'identity/icon-64.png': 'new 64 Chess'})
+    assert report() == 0
+    push(brand.parent / 'Chess', {'identity/icon-64.png': 'its own'})
+    git(brand.parent / 'Sudoku', 'rm', '-q', 'identity/icon-256.png')
+    push(brand.parent / 'Sudoku', {'other': ''})
+    capsys.readouterr()
+    assert report() == 1
+    said = capsys.readouterr().out
+    assert 'changed there: Chess identity/icon-64.png icons/color/64/chess.png' in said and 'missing: Sudoku identity/icon-256.png' in said
+
+
+def test_an_old_main_and_a_missing_program_are_not_called_in_step(art, capsys):
+    brand, push, report = art
+    chess = brand.parent / 'Chess'
+    before = git(chess, 'rev-parse', 'refs/remotes/origin/main').strip()
+    push(chess, {'other': ''})
+    git(chess, 'update-ref', 'refs/remotes/origin/main', before)
+    shutil.rmtree(brand.parent / 'Sudoku')
+    assert report() == 3
+    assert capsys.readouterr().out.splitlines() == ['unreachable: Chess identity its origin/main is not the newest commit, run git fetch there', 'unreachable: Sudoku identity no checkout']
+    assert git(chess, 'rev-parse', 'refs/remotes/origin/main').strip() == before
+    push(brand, {'icons/color/64/chess.png': 'new'})
+    git(chess, 'fetch', '-q', 'origin', '+main:refs/remotes/origin/main')
+    assert report() == 1
+
+
+def test_each_program_that_is_behind_is_asked_once_for_one_drawing(art, capsys, monkeypatch, tmp_path):
+    brand, push, report = art
+    store = tmp_path / 'asked'
+    store.mkdir()
+    helio = tmp_path / 'bin/helio'
+    helio.parent.mkdir()
+    # As the real one: a message with a key that was sent before is dropped, and that is no failure.
+    helio.write_text(f"""#!{sys.executable}
+import pathlib, sys
+key = sys.argv[sys.argv.index('--key') + 1]
+if (pathlib.Path({str(store)!r}) / 'stop').exists() and 'sudoku' in key: sys.exit('no store')
+path = pathlib.Path({str(store)!r}) / key
+if not path.exists(): path.write_text(sys.argv[4] + chr(10) + sys.stdin.read())
+""")
+    helio.chmod(0o755)
+    monkeypatch.setenv('PATH', f"{helio.parent}:{__import__('os').environ['PATH']}")
+    target = push(brand, {'icons/color/64/chess.png': 'new', 'icons/color/64/sudoku.png': 'new'})
+    (store / 'stop').touch()
+    assert report(asking=True) == 1 and 'Sudoku: not asked: no store' in capsys.readouterr().out
+    (store / 'stop').unlink()
+    report(asking=True)
+    first = {path.name: path.read_text() for path in store.iterdir()}
+    assert set(first) == {f'art-chess-{target}', f'art-sudoku-{target}'}
+    text = first[f'art-chess-{target}']
+    assert text.startswith('impossible/chess\n') and f'at {target}' in text and '- icons/color/64/chess.png to identity/icon-64.png' in text and '256' not in text
+    newer = push(brand, {'icons/color/64/chess.png': 'newer'})
+    push(brand.parent / 'Sudoku', {'helio.conf': 'project: impossible\n'})
+    report(asking=True)
+    assert {path.name for path in store.iterdir()} == set(first) | {f'art-chess-{newer}'}
+    assert 'Sudoku: no lane in helio.conf' in capsys.readouterr().out

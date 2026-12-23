@@ -3,6 +3,7 @@ import argparse
 import io
 import json
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -35,6 +36,7 @@ def sources():
 
 
 def picture(text):
+    text = re.sub(r'\A<!-- page: [^\n]*-->\n', '', text)  # the mark of tools/repo_drift.py, which nobody sees
     opening, end, _ = text.partition('</picture>')
     prefix = 'identity/impossible-brand/banner-'
     qa.require(opening.startswith('<picture>') and end and opening.count('<source') == 2 and

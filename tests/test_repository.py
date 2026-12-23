@@ -12,7 +12,8 @@ import pytest
 
 from tools import readme_picture as showcase, repository
 
-README = (repository.ROOT / 'README.md').read_text()
+ROOT = repository.ROOT
+README = (ROOT / 'README.md').read_text()
 
 
 def test_the_public_face_is_current():
@@ -26,6 +27,8 @@ def test_a_project_added_to_the_family_is_missed_in_the_readme(tmp_path, monkeyp
     (tmp_path / 'design').mkdir()
     (tmp_path / 'design/family.json').write_text(json.dumps(listed))
     (tmp_path / 'README.md').write_text(README)
+    for folder in ('icons', 'wallpapers', 'identity'):
+        (tmp_path / folder).symlink_to(ROOT / folder)
     monkeypatch.setattr(repository, 'ROOT', tmp_path)
     monkeypatch.setattr(repository.family, '__defaults__', (tmp_path,))
     monkeypatch.setattr(repository.readme, '__defaults__', (tmp_path,))
@@ -38,7 +41,7 @@ def test_a_project_added_to_the_family_is_missed_in_the_readme(tmp_path, monkeyp
     assert made.replace(' · [Chess](https://github.com/rizonesoft/Chess)', '') == README
 
 
-@pytest.mark.parametrize('field, value', [('address', 'javascript:alert(1)'), ('address', None), ('name', 'A"><b>'), ('name', None), ('repository', 'someone/else'), ('repository', ...)])
+@pytest.mark.parametrize('field, value', [('address', 'javascript:alert(1)'), ('address', None), ('name', 'A"><b>'), ('name', None), ('repository', 'someone/else'), ('address', 'https://github.com/other/x'), ('address', 'https://impossibleos.co.evil.example/'), ('repository', ...)])
 def test_a_wrong_family_entry_is_refused(tmp_path, field, value):
     listed = json.loads((repository.ROOT / 'design/family.json').read_bytes())
     listed['links'][0][field] = value
@@ -380,3 +383,83 @@ def test_a_record_that_cannot_be_written_leaves_the_old_showcase(tmp_path, monke
     with pytest.raises(OSError):
         showcase.main([])
     assert {p.read_bytes() for p in home.iterdir()} == {b'old'} and (tmp_path / 'record.json').read_text() == '{}'
+
+
+@pytest.mark.parametrize('path, before, after', [
+    ('icons/defs/new.json', '19 system definitions', '20 system definitions'), ('icons/src/new.svg', '88 system icons', '89 system icons'),
+    ('icons/apps/new.svg', '40 app icons', '41 app icons'), ('icons/color/512/new.png', 'at nine sizes', 'at ten sizes'),
+    ('wallpapers/new-dark.jpg', 'Five 2560', 'Six 2560'), ('identity/programs/new/banner-light.png', 'banners of five', 'banners of six'),
+    ('icons/apps/calculator.32.svg', '40 app icons', '40 app icons')])
+def test_each_number_of_the_table_follows_its_source(tmp_path, path, before, after):
+    for old in [*(ROOT / 'icons').glob('*/*'), *(ROOT / 'wallpapers').glob('*'), *(ROOT / 'identity/programs').glob('*/*')]:
+        new = tmp_path / old.relative_to(ROOT)
+        new.parent.mkdir(parents=True, exist_ok=True)
+        new.mkdir() if old.is_dir() else new.touch()
+    (tmp_path / 'design').mkdir()
+    (tmp_path / 'design/family.json').write_bytes((ROOT / 'design/family.json').read_bytes())
+    assert repository.readme(README, tmp_path) == README and README.count(before) == 1
+    (tmp_path / path).parent.mkdir(exist_ok=True)
+    (tmp_path / path).touch()
+    made = repository.readme(README, tmp_path)
+    assert made == README.replace(before, after) and repository.readme(made, tmp_path) == made
+
+
+SDK = {'members': [
+    *(dict(name=name, short=short, kind='family', site=f'https://{host}impossibleos.co/', repository='https://github.com/rizonesoft/' + repository_)
+      for name, short, host, repository_ in (('Impossible OS', 'OS', '', 'impossible-os'), ('Impossible SDK', 'SDK', 'sdk.', 'ImpossibleSDK'), ('Impossible Brand', 'Brand', 'brand.', 'ImpossibleBrand'),
+                                             ('Impossible Fonts', 'Fonts', 'fonts.', 'ImpossibleFonts'), ('Impossible Iodine', 'Iodine', 'iodine.', 'Iodine'))),
+    *(dict(name=name, short=name, kind='program', site=None, repository='https://github.com/rizonesoft/' + name) for name in ('Calculator', 'Minesweeper', 'Sudoku', 'Screensavers'))]}
+
+
+@pytest.fixture
+def taken(tmp_path, monkeypatch):
+    (tmp_path / 'design').mkdir()
+    for name in ('family.json', 'repository.json'):
+        (tmp_path / 'design' / name).write_bytes((ROOT / 'design' / name).read_bytes())
+    monkeypatch.setattr(repository, 'ROOT', tmp_path)
+
+    def go(listed):
+        monkeypatch.setattr(repository, 'fetch', lambda address: listed if isinstance(listed, bytes) else json.dumps(listed).encode())
+        return repository.take_family()
+    return tmp_path / 'design/family.json', go
+
+
+def test_the_list_of_impossible_sdk_is_taken_by_repository(taken):
+    path, go = taken
+    before = path.read_bytes()
+    assert go(SDK) == [] and path.read_bytes() == before
+    listed = json.loads(json.dumps(SDK))
+    listed['members'][5]['site'] = 'https://calculator.impossibleos.co/'
+    listed['members'].append(dict(name='Chess', short='Chess', kind='program', site=None, repository='https://github.com/rizonesoft/Chess'))
+    assert go(listed) == ['Calculator', 'Chess']
+    programs = {e['repository']: e['address'] for e in json.loads(path.read_bytes())['programs']}
+    assert list(programs) == [f'rizonesoft/{n}' for n in ('Calculator', 'Chess', 'Command', 'Heliograph', 'Minesweeper', 'Screensavers', 'Sudoku')]
+    assert programs['rizonesoft/Calculator'] == 'https://calculator.impossibleos.co/' and programs['rizonesoft/Chess'] == 'https://github.com/rizonesoft/Chess'
+    after = path.read_bytes()
+    assert go(listed) == [] and path.read_bytes() == after
+
+
+@pytest.mark.parametrize('change', [lambda _: b'<html>', lambda _: b'[]', lambda _: b'{"members": [{"name": "x"}]}',
+                                    lambda s: s['members'][1].update(site='https://evil.example/') or s, lambda s: s['members'][1].update(repository='https://evil.example/x') or s])
+def test_a_wrong_list_leaves_the_last_good_one(taken, change):
+    path, go = taken
+    before = path.read_bytes()
+    with pytest.raises(ValueError):
+        go(change(json.loads(json.dumps(SDK))))
+    assert path.read_bytes() == before
+
+
+def test_a_failed_write_leaves_the_last_good_list(taken, monkeypatch):
+    path, go = taken
+    before, listed = path.read_bytes(), json.loads(json.dumps(SDK))
+    listed['members'][6]['name'] = 'Mines'
+    replace = repository.os.replace
+
+    def full(*_):
+        raise OSError('No space left on device')
+    monkeypatch.setattr(repository.os, 'replace', full)
+    with pytest.raises(OSError, match='No space'):
+        go(listed)
+    assert path.read_bytes() == before
+    monkeypatch.setattr(repository.os, 'replace', replace)
+    assert go(listed) == ['Mines']

@@ -1,9 +1,21 @@
-"""Refresh the Brand registry offline from sibling origin/main commits."""
+"""Refresh the Brand registry offline from sibling origin/main commits, and report the copies of its art that fell behind.
+
+  python3 tools/consumers.py refresh        write consumers.json
+  python3 tools/consumers.py behind         compare the art in identity/ of each program with this repository, both at
+                                            origin/main; exit code 1 when a copy is not in step, 3 when one is not known
+  python3 tools/consumers.py behind --ask   the same, and one Heliograph request to each program that is behind
+
+The rows of the public repositories stand in site/family.json of Impossible SDK, and its tools/family_sync.py looks at them.
+"""
 
 import argparse
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import os_probe as probe
@@ -133,10 +145,109 @@ def refresh(root=ROOT):
     return len(records)
 
 
+def art(name):
+    """The files that a program takes: its path of the file, and the path here."""
+    name = name.lower()
+    sizes = {f'icon-{n}.png': f'icons/color/{n}/{name}.png' for n in (64, 256)}
+    return sizes | {file: f'identity/programs/{name}/{file}' for file in ('banner-light.png', 'banner-dark.png', 'social-preview.png')}
+
+
+def behind(root=ROOT):
+    """Each copy in a program: its entry, its path, one word, and the commit here that an old one comes from."""
+    def git(folder, *args):
+        code, data = probe.run_git(list(args), folder, probe.FETCH_SECONDS, probe.Clock(probe.FETCH_SECONDS))
+        return None if code else data.decode()
+
+    main = 'refs/remotes/origin/main'
+
+    def stale(folder):
+        """Why its origin/main cannot be trusted. Nothing is fetched: another session may work there."""
+        done = subprocess.run(['git', '-C', folder, 'ls-remote', '--exit-code', 'origin', 'refs/heads/main'], capture_output=True, text=True,
+                              timeout=60, env=os.environ | {'GIT_TERMINAL_PROMPT': '0'})
+        if done.returncode:
+            return 'its remote does not answer'
+        if done.stdout.split()[0] != (git(folder, 'rev-parse', main) or '').strip():
+            return 'its origin/main is not the newest commit, run git fetch there'
+        return 'its history is shallow' if (git(folder, 'rev-parse', '--is-shallow-repository') or '').strip() != 'false' else None
+
+    if reason := stale(root):
+        raise ValueError(f'{root.name}: {reason}')
+    entries = [entry for entry in probe.parse_consumers(reconcile.read(root, FILE)) if entry['kind'] == 'program']
+    places = [probe.consumer_checkout(root, entry) for entry in entries]
+    with ThreadPoolExecutor(8) as pool:
+        reasons = list(pool.map(lambda place: stale(place[0][0]) if place[0] else place[1], places))
+    for entry, (found, _), reason in zip(entries, places, reasons):
+        listed = None if reason else git(found[0], 'ls-tree', '-r', '-z', main, '--', 'identity')
+        if listed is None:
+            yield entry, 'identity', 'unreachable', reason or 'cannot read origin/main'
+            continue
+        copies = {path.removeprefix('identity/'): head.split()[2] for head, _, path in (row.partition('\t') for row in listed.split('\0') if row)}
+        for file, source in art(entry['name']).items():
+            ours = git(root, 'rev-parse', '--verify', '--quiet', f'{main}:{source}')
+            if ours is None:  # there is no such art for it
+                continue
+            if file not in copies:
+                once = git(found[0], 'log', '-1', '--format=%h', main, '--', f'identity/{file}')
+                yield entry, file, 'missing' if once else 'not taken yet', source
+            elif copies[file] == ours.strip():
+                yield entry, file, 'in step', ''
+            else:
+                old = [commit for commit in (git(root, 'log', '--format=%H', main, '--', source) or '').split()
+                       if (git(root, 'rev-parse', '--verify', '--quiet', f'{commit}:{source}') or '').strip() == copies[file]]
+                yield (entry, file, 'behind', old[0]) if old else (entry, file, 'changed there', source)
+
+
+def ask(root, entry, files):
+    """Whether it was asked, and what to say of it. One request for one state of the art. Heliograph drops a second one with the same key."""
+    folder = root.parent / entry['name']
+    conf = subprocess.run(['git', '-C', folder, 'show', 'refs/remotes/origin/main:helio.conf'], capture_output=True, text=True).stdout
+    facts = dict(re.findall(r'^(project|lane): *([a-z0-9-]+)$', conf, re.M))
+    if len(facts) != 2:
+        return False, f"{entry['name']}: no lane in helio.conf, so nobody was asked"
+    commit = subprocess.check_output(['git', '-C', root, 'log', '-1', '--format=%H', 'refs/remotes/origin/main', '--', *files.values()], text=True).strip()
+    body = '\n'.join([f'Please take these files of rizonesoft/ImpossibleBrand at {commit}, byte for byte:', '',
+                      *(f'- {source} to identity/{file}' for file, source in files.items()), '',
+                      'Yours are an older drawing. An icon.ico or a shortcut that is made from them is made again. Close this once your main has them.'])
+    if not shutil.which('helio'):
+        return False, f"{entry['name']}: not asked: helio is not on the PATH"
+    done = subprocess.run(['helio', '--as', 'impossible/brand', 'ask', f"{facts['project']}/{facts['lane']}", 'Your icon or banners were drawn again',
+                           '--key', f"art-{entry['name'].lower()}-{commit}", '--whenever'], input=body, capture_output=True, text=True)
+    return not done.returncode, f"{entry['name']}: {'asked' if not done.returncode else 'not asked: ' + done.stderr.strip()}"
+
+
+def report(root=ROOT, asking=False):
+    """0: all in step. 1: a copy is not, or a request was not sent. 3: some could not be looked at, and the rest is in step."""
+    old, words = {}, set()
+    for entry, file, word, more in behind(root):
+        if word == 'in step':
+            continue
+        words.add(word)
+        print(f"{word}: {entry['name']} {file if file == 'identity' else 'identity/' + file} {'from ' + more[:8] if word == 'behind' else more}")
+        if word == 'behind':
+            old.setdefault(entry['name'], (entry, {}))[1][file] = art(entry['name'])[file]
+    if asking:
+        for entry, files in old.values():
+            sent, said = ask(root, entry, files)
+            print(said)
+            words |= set() if sent else {'not asked'}
+    words.discard('not taken yet')
+    if not words:
+        print('every copy that a program took is in step')
+    return 0 if not words else 3 if words == {'unreachable'} else 1
+
+
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['refresh'])
-    parser.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('command', choices=['refresh', 'behind'])
+    parser.add_argument('--ask', action='store_true')
+    options = parser.parse_args()
+    if options.ask and options.command != 'behind':
+        parser.error('--ask belongs to behind')
+    if options.command == 'behind':
+        try:
+            sys.exit(report(asking=options.ask))
+        except (ValueError, probe.NotMet, subprocess.TimeoutExpired) as error:
+            sys.exit(f'error: {error}')
     try:
         print(f'{FILE}: {refresh()} consumers')
     except (ValueError, OSError, probe.NotMet, probe.Unreadable) as error:

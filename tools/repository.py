@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Keep the public face of this repository equal to its sources.
 
-  python3 tools/repository.py           write the family links into README.md from design/family.json
+  python3 tools/repository.py           write the family links of design/family.json and the counts of icons/ into README.md
   python3 tools/repository.py --check   compare them and write nothing
   python3 tools/repository.py --links   ask every address, compare the badges with GitHub, and compare the listed programs
                                         with the public repositories of consumers.json
   python3 tools/repository.py --live    compare the published website with site/
+  python3 tools/repository.py --family  take the family list of Impossible SDK into design/family.json
   python3 tools/repository.py --about   set the About box on GitHub from design/repository.json and read it back
 
 tools/gallery.py puts the same family links on the website.
@@ -28,15 +29,20 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 CORE = {f"rizonesoft/{name}" for name in ("impossible-os", "ImpossibleSDK", "ImpossibleFonts", "Iodine")}
 SECONDS, MOST = 30, 32 << 20  # one try of one address, and the most bytes it may send
+FAMILY = "https://raw.githubusercontent.com/rizonesoft/ImpossibleSDK/HEAD/site/family.json"
+WORDS = "no one two three four five six seven eight nine ten eleven twelve".split()
 AGAIN = 75  # the exit code of a try that may be made again
 START, END = "<!-- made:family -->", "<!-- /made:family -->"
 
 
 def family(root=ROOT):
     """The projects and the programs of the family, each with a name, an address and a repository."""
-    listed = json.loads((root / "design/family.json").read_bytes())
+    return entries(json.loads((root / "design/family.json").read_bytes()))
+
+
+def entries(listed):
     for entry in [*listed["links"], *listed["programs"]]:
-        rules = dict(name=r"[A-Za-z][A-Za-z0-9 ]*", address=r"https://[a-z0-9.-]+/[\w./-]*", repository=r"rizonesoft/[\w.-]+")
+        rules = dict(name=r"[A-Za-z][A-Za-z0-9 ]*", address=r"https://(([a-z0-9-]+\.)*impossibleos\.co|github\.com/rizonesoft)/[\w./-]*", repository=r"rizonesoft/[\w.-]+")
         if not isinstance(entry, dict) or not all(isinstance(entry.get(key), str) and re.fullmatch(rule, entry[key]) for key, rule in rules.items()):
             raise ValueError(f"design/family.json: wrong entry {entry}")
     missing = CORE - {entry["repository"] for entry in listed["links"]}
@@ -53,7 +59,77 @@ def readme(text, root=ROOT):
     projects, programs = family(root)
     line = "\r\n" if f"{START}\r\n" in text else "\n"
     block = f"{START}\n{row(projects)}\n\nPrograms: {row(programs)}\n{END}".replace("\n", line)
-    return text[:text.index(START)] + block + text[text.index(END) + len(END):]
+    text = text[:text.index(START)] + block + text[text.index(END) + len(END):]
+    for folder, rule, number in counts(root):
+        text, found = re.subn(rf"(?m)^(\| \[`{folder}/`\]\({folder}/\) \| {rule[0]})\w+(?={rule[1]})", rf"\g<1>{number}", text)
+        if found != 1:
+            raise ValueError(f"README.md needs one row for {folder}/ with its number")
+    return text
+
+
+def counts(root):
+    """Each number of the table of folders: its row, the words before and behind it, and what it is now."""
+    word = lambda n: WORDS[n] if n < len(WORDS) else str(n)
+    drawings = lambda folder: sum(1 for path in (root / folder).iterdir() if path.name.count(".") == 1)  # a small drawing has two
+    pairs = len({path.stem.rsplit("-", 1)[0] for path in (root / "wallpapers").glob("*.jpg")})
+    programs = sum(1 for path in (root / "identity/programs").iterdir() if (path / "banner-light.png").is_file())
+    yield "icons/defs", ("", " system definitions"), drawings("icons/defs")
+    yield "icons/src", ("", " system icons"), drawings("icons/src")
+    yield "icons/apps", ("", " app icons"), drawings("icons/apps")
+    yield "icons/color", ("Both sets rendered as PNGs at ", " sizes"), word(sum(1 for path in (root / "icons/color").iterdir() if path.name.isdigit()))
+    yield "wallpapers", ("", " 2560 x 1440 JPEG wallpaper pairs"), word(pairs).capitalize()
+    yield "identity/programs", ("The banners of ", " programs"), word(programs)
+
+
+def members(listed, mine):
+    """design/family.json with the members of the list of Impossible SDK. An entry that only stands here stays."""
+    kinds = {"family": "links", "program": "programs"}
+    home, made = json.loads((ROOT / "design/repository.json").read_bytes())["repository"], {key: list(mine[key]) for key in ("links", "programs")}
+    try:
+        for member in listed["members"]:
+            repository = member["repository"].removeprefix("https://github.com/")
+            if member["kind"] not in kinds or repository == home:
+                continue
+            entry = dict(name=member["name"], address=member["site"] or member["repository"], repository=repository)
+            if member["kind"] == "family":
+                entry = dict(name=entry["name"], short=member["short"], address=entry["address"], repository=repository)
+            key = kinds[member["kind"]]
+            at = next((n for n, old in enumerate(made[key]) if old["repository"].lower() == repository.lower()), None)
+            if at is None:
+                made[key].append(entry)
+            else:
+                made[key][at] = entry
+    except (KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f"the list of Impossible SDK has another form: {error!r}") from None
+    made["programs"].sort(key=lambda entry: entry["name"])
+    return made
+
+
+def listing(data):
+    row = lambda entry: "  " + json.dumps(entry, ensure_ascii=False)
+    return "{\n" + ",\n".join(f' "{key}": [\n' + ",\n".join(map(row, data[key])) + "\n ]" for key in ("links", "programs")) + "\n}\n"
+
+
+def take_family(check=False):
+    path = ROOT / "design/family.json"
+    mine = json.loads(path.read_bytes())
+    try:
+        listed = json.loads(fetch(FAMILY))
+    except ValueError as error:
+        raise ValueError(f"{FAMILY}: {error}; design/family.json stays as it is") from None
+    made = members(listed, mine)
+    entries(made)
+    if made == mine:
+        return []
+    if not check:
+        write(path, listing(made).encode())
+    return [entry["name"] for key in made for entry in made[key] if entry not in mine[key]]
+
+
+def write(path, data):
+    draft = path.with_suffix(".tmp")
+    draft.write_bytes(data)
+    os.replace(draft, path)
 
 
 def addresses(root=ROOT):
@@ -71,20 +147,26 @@ class OneHost(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(request, reply, code, message, headers, address)
 
 
+def read(address, most, timeout=None):
+    """The parts of one answer. The time limit is that of each wait for the server, not of the whole answer."""
+    request, sent = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0 (link check)"}), 0
+    with urllib.request.build_opener(OneHost).open(request, timeout=timeout) as reply:
+        while part := reply.read1(1 << 16):
+            sent += len(part)
+            if sent > most:
+                raise ValueError(f"{address}: sends more than {most} bytes")
+            yield part
+
+
 def ask(address, most, seconds):
     """The child process of fetch: the bytes of one answer on its output, or its fault and an exit code. It holds the
     time limit too, so that it ends when nobody is left to end it."""
     clock = threading.Timer(seconds, os._exit, (AGAIN,))
     clock.daemon = True
     clock.start()
-    request, sent = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0 (link check)"}), 0
     try:
-        with urllib.request.build_opener(OneHost).open(request) as reply:
-            while part := reply.read1(1 << 16):
-                sent += len(part)
-                if sent > most:
-                    raise ValueError(f"{address}: sends more than {most} bytes")
-                sys.stdout.buffer.write(part)
+        for part in read(address, most):
+            sys.stdout.buffer.write(part)
         return 0
     except (OSError, http.client.HTTPException) as error:
         print(error, file=sys.stderr)
@@ -127,6 +209,16 @@ def gh(*arguments):
     return done.stdout
 
 
+def is_public(name):
+    """A login that may not see a private repository gets the answer that it does not exist."""
+    try:
+        return not json.loads(gh("api", f"repos/{name}"))["private"]
+    except SystemExit as error:
+        if "HTTP 404" in str(error):
+            return False
+        raise
+
+
 def links():
     asked = addresses()
     with ThreadPoolExecutor(8) as pool:
@@ -136,7 +228,7 @@ def links():
     listed = {entry["repository"] for entry in [*projects, *programs]}
     known = {entry["remote"] for entry in json.loads((ROOT / "consumers.json").read_bytes())["consumers"] if entry["kind"] == "program"}
     for name in sorted(listed | known):
-        public = not json.loads(gh("api", f"repos/{name}"))["private"]
+        public = is_public(name)
         if public != (name in listed):
             faults.append(f"{name}: a public program is missing in design/family.json" if public else f"{name}: a private repository is named")
     name = json.loads((ROOT / "design/repository.json").read_bytes())["repository"]
@@ -172,25 +264,25 @@ def live():
     print(f"{home} equals site/")
 
 
-def about():
+def about(check=False):
     wanted = json.loads((ROOT / "design/repository.json").read_bytes())
     name = wanted.pop("repository")
     read = lambda: {key: value for key, value in json.loads(gh("api", f"repos/{name}")).items() if key in wanted}
     before = read()
-    if before != wanted:
+    if before != wanted and not check:
         gh("api", f"repos/{name}", "-X", "PATCH", "-f", f"description={wanted['description']}", "-f", f"homepage={wanted['homepage']}")
         gh("api", f"repos/{name}/topics", "-X", "PUT", *[part for topic in wanted["topics"] for part in ("-f", f"names[]={topic}")])
     after = read()
     if after != wanted:
         wrong = [f"{key} reads {after.get(key)}, not {wanted[key]}" for key in wanted if after.get(key) != wanted[key]]
-        raise SystemExit("error: the About box did not take every field, run it again: " + "; ".join(wrong))
+        raise SystemExit("error: " + ("" if check else "the About box did not take every field, run it again: ") + "; ".join(wrong))
     print("About box equals design/repository.json" + ("" if before == wanted else ", changed"))
 
 
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     chosen = parser.add_mutually_exclusive_group()
-    for name in ("--check", "--links", "--live", "--about"):
+    for name in ("--check", "--links", "--live", "--family", "--about"):
         chosen.add_argument(name, action="store_true")
     chosen.add_argument("--ask", nargs=3, metavar=("ADDRESS", "MOST", "SECONDS"), help=argparse.SUPPRESS)
     options = parser.parse_args(arguments)
@@ -200,6 +292,10 @@ def main(arguments=None):
         return links()
     if options.live:
         return live()
+    if options.family:
+        changed = take_family()
+        print("design/family.json: " + (", ".join(changed) + " taken; now run python3 tools/repository.py" if changed else "equals the list of Impossible SDK"))
+        return None
     if options.about:
         return about()
     path = ROOT / "README.md"
@@ -207,11 +303,9 @@ def main(arguments=None):
     made = readme(text)
     if options.check:
         if made != text:
-            raise SystemExit("error: stale family links in README.md; run python3 tools/repository.py")
+            raise SystemExit("error: stale family links or counts in README.md; run python3 tools/repository.py")
     elif made != text:
-        draft = path.with_suffix(".tmp")
-        draft.write_bytes(made.encode())
-        os.replace(draft, path)
+        write(path, made.encode())
 
 
 if __name__ == "__main__":
