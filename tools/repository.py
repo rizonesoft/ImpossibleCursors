@@ -16,12 +16,9 @@ import http.client
 import json
 import os
 from pathlib import Path
-import queue
 import re
 import subprocess
 import sys
-import threading
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -29,6 +26,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 CORE = {f"rizonesoft/{name}" for name in ("impossible-os", "ImpossibleSDK", "ImpossibleFonts", "Iodine")}
 SECONDS, MOST = 30, 32 << 20  # one try of one address, and the most bytes it may send
+AGAIN = 75  # the exit code of a try that may be made again
 START, END = "<!-- made:family -->", "<!-- /made:family -->"
 
 
@@ -71,38 +69,39 @@ class OneHost(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(request, reply, code, message, headers, address)
 
 
-def attempt(address, stop):
-    """The bytes of one answer. It leaves at the next part once nobody waits for it."""
-    request, body = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0 (link check)"}), bytearray()
-    with urllib.request.build_opener(OneHost).open(request, timeout=SECONDS) as reply:
-        while not stop.is_set() and (part := reply.read1(1 << 16)):
-            body += part
-            if len(body) > MOST:
-                raise ValueError(f"{address}: sends more than {MOST} bytes")
-    return bytes(body)
+def ask(address, most):
+    """The child process of fetch: the bytes of one answer on its output, or its fault and an exit code."""
+    request, sent = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0 (link check)"}), 0
+    try:
+        with urllib.request.build_opener(OneHost).open(request) as reply:
+            while part := reply.read1(1 << 16):
+                sent += len(part)
+                if sent > most:
+                    raise ValueError(f"{address}: sends more than {most} bytes")
+                sys.stdout.buffer.write(part)
+        return 0
+    except (OSError, http.client.HTTPException) as error:
+        print(error, file=sys.stderr)
+        return AGAIN
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
 
 
 def fetch(address):
-    """The bytes of an address, asked twice at most and never taken from another host. One clock runs over the whole
-    attempt, from the name of the host to the last byte, because a limit on each read starts anew with every part."""
+    """The bytes of an address, asked twice at most and never taken from another host. Each try is a process of its own:
+    when its time is over it is killed, whatever it waits for, and its connection ends with it."""
     for _ in (1, 2):
-        found, stop = queue.SimpleQueue(), threading.Event()
-
-        def work(found=found, stop=stop):
-            try:
-                found.put((attempt(address, stop), None))
-            except Exception as error:
-                found.put((None, error))
-        threading.Thread(target=work, daemon=True).start()
         try:
-            body, fault = found.get(timeout=SECONDS)
-        except queue.Empty:
-            body, fault = None, TimeoutError(f"not whole after {SECONDS} seconds")
-            stop.set()
-        if fault is None:
-            return body
-        if not isinstance(fault, (OSError, http.client.HTTPException)):
-            raise fault
+            done = subprocess.run([sys.executable, __file__, "--ask", address, str(MOST)], capture_output=True, timeout=SECONDS)
+        except subprocess.TimeoutExpired:
+            fault = f"not whole after {SECONDS} seconds"
+            continue
+        if not done.returncode:
+            return done.stdout
+        fault = done.stderr.decode().strip()
+        if done.returncode != AGAIN:
+            raise ValueError(fault)
     raise ValueError(f"{address}: {fault}")
 
 
@@ -180,7 +179,10 @@ def main(arguments=None):
     chosen = parser.add_mutually_exclusive_group()
     for name in ("--check", "--links", "--live", "--about"):
         chosen.add_argument(name, action="store_true")
+    chosen.add_argument("--ask", nargs=2, metavar=("ADDRESS", "MOST"), help=argparse.SUPPRESS)
     options = parser.parse_args(arguments)
+    if options.ask:
+        return ask(options.ask[0], int(options.ask[1]))
     if options.links:
         return links()
     if options.live:

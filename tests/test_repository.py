@@ -154,8 +154,8 @@ def server():
         def do_GET(self):
             asked.append((self.headers['Host'].split(':')[0], self.path))
             if self.path == '/dumb':
-                time.sleep(3)
-            for n in range(60 if self.path == '/drip' else 0):  # a header that never ends
+                time.sleep(6)
+            for n in range(120 if self.path == '/drip' else 0):  # a header that never ends
                 self.wfile.write(b'HTTP/1.0 200 OK\r\n' if not n else b'X: y\r\n')
                 time.sleep(.05)
             self.send_response(302 if self.path in ('/away', '/near') else 200)
@@ -167,7 +167,7 @@ def server():
             try:
                 self.wfile.write(b'' if self.path in ('/away', '/near') else b'page')
                 self.wfile.flush()
-                time.sleep(3 if self.path == '/stall' else 0)
+                time.sleep(6 if self.path == '/stall' else 0)
                 for _ in range(200 if self.path in ('/slow', '/long') else 0):
                     self.wfile.write(b'x' * (1 << 16 if self.path == '/long' else 1))
                     time.sleep(0 if self.path == '/long' else .05)
@@ -185,7 +185,7 @@ def server():
 
 def test_a_reply_is_bounded_and_stays_on_its_host(server, monkeypatch):
     home, asked = server
-    monkeypatch.setattr(repository, 'SECONDS', .5)
+    monkeypatch.setattr(repository, 'SECONDS', 3)
     monkeypatch.setattr(repository, 'MOST', 1 << 20)
     assert repository.fetch(home + '/') == repository.fetch(home + '/near') == b'page'
     with pytest.raises(ValueError, match='leads to http://localhost'):
@@ -193,7 +193,7 @@ def test_a_reply_is_bounded_and_stays_on_its_host(server, monkeypatch):
     assert {host for host, _ in asked} == {'127.0.0.1'}  # the other host was never asked
     with pytest.raises(ValueError, match='/long: sends more than 1048576 bytes'):
         repository.fetch(home + '/long')
-    with pytest.raises(ValueError, match='/slow: not whole after 0.5 seconds'):
+    with pytest.raises(ValueError, match='/slow: not whole after 3 seconds'):
         repository.fetch(home + '/slow')
     assert asked.count(('127.0.0.1', '/slow')) == 2
 
@@ -202,11 +202,18 @@ def test_a_reply_is_bounded_and_stays_on_its_host(server, monkeypatch):
 def test_one_clock_runs_over_the_whole_attempt(server, monkeypatch, path):
     """No answer, a header without an end, a page that stops half way and one that comes a byte at a time."""
     home, asked = server
-    monkeypatch.setattr(repository, 'SECONDS', .6)
+    monkeypatch.setattr(repository, 'SECONDS', 1.5)
+    tries, real = [], repository.subprocess.Popen
+
+    def popen(*arguments, **options):
+        tries.append(real(*arguments, **options))
+        return tries[-1]
+    monkeypatch.setattr(repository.subprocess, 'Popen', popen)
     start = time.monotonic()
-    with pytest.raises(ValueError, match=f'{path}: not whole after 0.6 seconds'):
+    with pytest.raises(ValueError, match=f'{path}: not whole after 1.5 seconds'):
         repository.fetch(home + path)
-    assert 1.2 <= time.monotonic() - start < 2 and len(asked) == 2
+    assert 3 <= time.monotonic() - start < 4.5 and len(asked) == 2
+    assert [try_.poll() for try_ in tries] == [-9, -9], 'a try goes on after its time'
 
 
 @pytest.mark.parametrize('old', [None, 'https://brand.impossibleos.co/', 'https://brand.impossibleos.co/icons.html'])
