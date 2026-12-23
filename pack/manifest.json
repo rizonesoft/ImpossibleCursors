@@ -4518,7 +4518,7 @@
       "kind": "icon",
       "name": "drive_removable",
       "requested_by": [],
-      "sha256": "cc3fd9a933c3efbbd3073a422c0c5c9887ccf79e9b8c1d35c0c3b7d522dd57e1",
+      "sha256": "739d8c089e324d7674d7198cc5a86d67ca3159482ec27af2320ba6ea5462717d",
       "sizes": [
         16,
         24,
@@ -4534,11 +4534,11 @@
       "status": "generated",
       "variants": {
         "16": {
-          "sha256": "d1c16d7d138a799814d3df0c7ebba9f73d4385f8c7b5c18ed03db5ceb31f03d4",
+          "sha256": "95429bbbd19959aeb26c3bb5f646ded06176d17d438f1f96aae979d90df9c43c",
           "source": "icons/src/drive_removable.16.svg"
         },
         "24": {
-          "sha256": "1c5d06bce09d62e64ba3a6529990d7de56ea85da21096f51dbe7c42e32b507eb",
+          "sha256": "f677deb82f714c83ecde4294846b3d3ccfe4d9cd225b61d576b613b13682ed29",
           "source": "icons/src/drive_removable.24.svg"
         }
       }
