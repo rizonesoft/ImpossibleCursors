@@ -246,12 +246,18 @@ def main(arguments=None):
                 (whole / name).write_text(text, encoding="utf-8")
             whole.rename(options.out)  # the folder gets its name when it is whole
         return
-    drafts = {name: site / f".{name}.tmp" for name in made}
+    drafts, old = {name: site / f".{name}.tmp" for name in made}, {}
     try:
         for name, draft in drafts.items():
             draft.write_text(made[name], encoding="utf-8")
         for name, draft in drafts.items():  # both are written whole before the first page changes
+            before = (site / name).read_bytes() if (site / name).exists() else None
             draft.replace(site / name)
+            old[name] = before
+    except BaseException:
+        for name, before in old.items():
+            (site / name).write_bytes(before) if before is not None else (site / name).unlink()
+        raise
     finally:
         for draft in drafts.values():
             draft.unlink(missing_ok=True)

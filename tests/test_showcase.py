@@ -132,6 +132,22 @@ def test_a_page_that_cannot_be_written_stays_the_old_one(tmp_path, monkeypatch):
     assert (tmp_path / 'site/index.html').read_text() == 'old'
 
 
+@pytest.mark.parametrize('there', [showcase.PAGES, showcase.PAGES[1:]])
+@pytest.mark.parametrize('stop', [OSError, KeyboardInterrupt])
+def test_a_run_that_stops_between_the_pages_puts_the_first_back(tmp_path, monkeypatch, there, stop):
+    (tmp_path / 'site').mkdir()
+    for name in there:
+        (tmp_path / 'site' / name).write_text('old')
+    replace = Path.replace
+    monkeypatch.setattr(showcase, 'assets', lambda: FOUND)
+    monkeypatch.setattr(showcase, 'pages', lambda _: dict.fromkeys(showcase.PAGES, 'new'))
+    monkeypatch.setattr(showcase, 'ROOT', tmp_path)
+    monkeypatch.setattr(Path, 'replace', lambda path, to: (_ for _ in ()).throw(stop()) if to.name == showcase.PAGES[1] else replace(path, to))
+    with pytest.raises(stop):
+        showcase.main([])
+    assert {path.name: path.read_text() for path in (tmp_path / 'site').iterdir()} == dict.fromkeys(there, 'old')
+
+
 def test_a_failed_run_changes_neither_page(tmp_path, monkeypatch):
     (tmp_path / 'site').mkdir()
     for name in showcase.PAGES:
@@ -251,8 +267,9 @@ def test_the_look_goes_back_to_the_system(visit):
     page.wait_for_function('document.querySelector("#look").getAttribute("aria-pressed") === "false"')
 
 
-def test_search_and_filters(visit):
-    page = visit('assets.html')
+@pytest.mark.parametrize('path', ['', 'assets.html'])
+def test_search_and_filters(visit, path):
+    page = visit(path)
     shown = page.locator('li[data-kind]:visible')
     for word, found in (('folder music', ['icon-folder_music']), ('minesweeper', ['icon-app_minesweeper', *sorted(a['address'] for a in FOUND if a['kind'] == 'identity' and 'minesweeper' in a['name'])]),
                         ('zoom in', [f'cursor-{theme}-zoom-in' for theme in showcase.THEMES]), ('tideglass light', ['wallpaper-tideglass-light'])):
@@ -307,8 +324,59 @@ def test_each_control_has_a_name(visit, path):
 def test_the_list_works_without_javascript(visit, path):
     page = visit(path, java_script_enabled=False)
     assert page.locator('li[data-kind]').count() == len(MANIFEST) and not page.locator('#filters').is_visible()
+    seen = page.locator('li[data-kind], li[data-kind] .take a').evaluate_all('''all => all.filter(e => {
+        const box = e.closest("li").getBoundingClientRect(); return box.height > 100 && box.width > 100 && e.checkVisibility({visibilityProperty: true, opacityProperty: true})}).length''')
+    assert seen == 3 * len(MANIFEST)
     if not path:
         assert page.locator('.wall').is_visible() and page.locator('#desk p').is_visible()
+
+
+@pytest.mark.parametrize('phone', [False, True])
+def test_the_first_view_of_the_list_asks_for_no_wallpaper(visit, phone):
+    page = visit('assets.html', **(dict(viewport=dict(width=390, height=844), has_touch=True, is_mobile=True) if phone else {}))
+    assert not [url for url in page.asked if 'wallpapers/' in url]
+
+
+def test_the_list_by_keyboard(visit):
+    page = visit('assets.html')
+    held = lambda: page.evaluate('document.activeElement.id || document.activeElement.textContent.trim()')
+
+    def reach(name):
+        for _ in range(40):
+            if held() == name:
+                return
+            page.keyboard.press('Tab')
+        raise AssertionError(f'{name} is not reached, {held()} is')
+    reach('q')
+    page.keyboard.type('silk')
+    reach('kind')
+    page.keyboard.type('Wall')
+    assert page.locator('li[data-kind]:visible').evaluate_all('all => all.map(e => e.id)') == ['wallpaper-silk-dark', 'wallpaper-silk-light']
+    reach('JPEG of Silk dark')
+    with page.expect_download() as taken:
+        page.keyboard.press('Enter')
+    assert sha256(Path(taken.value.path()).read_bytes()).hexdigest() == next(a['sha256'] for a in MANIFEST if a['name'] == 'silk-dark')
+    page.keyboard.press('Shift+Tab')
+    for _ in range(40):
+        if held() == 'Reset':
+            break
+        page.keyboard.press('Shift+Tab')
+    page.keyboard.press('Enter')
+    page.wait_for_function('document.activeElement.id === "q"')
+    assert page.locator('li[data-kind]:visible').count() == len(MANIFEST)
+
+
+def test_the_list_by_touch(visit):
+    page = visit('assets.html', viewport=dict(width=390, height=844), has_touch=True, is_mobile=True)
+    page.locator('#q').tap()
+    page.keyboard.type('folder music')
+    card = page.locator('li[data-kind]:visible')
+    assert card.count() == 1
+    with page.expect_download() as taken:
+        card.get_by_role('link', name='SVG of Folder music').tap()
+    assert sha256(Path(taken.value.path()).read_bytes()).hexdigest() == next(a['sha256'] for a in MANIFEST if a['name'] == 'folder_music')
+    page.get_by_role('button', name='Reset').tap()
+    page.wait_for_function(f'document.querySelectorAll("li[data-kind]:not([hidden])").length === {len(MANIFEST)}')
 
 
 def test_the_first_view_is_light(visit):
@@ -538,6 +606,31 @@ def test_the_desktop_by_touch(visit, width):
         assert min(button.bounding_box()['width'], button.bounding_box()['height']) >= 44
     sizes.get_by_role('button', name='Close Icon sizes').tap()
     assert sizes.count() == 0
+
+
+def test_the_other_controls_by_touch(visit):
+    page = visit(viewport=dict(width=390, height=844), has_touch=True, is_mobile=True)
+    bar = page.locator('.taskbar')
+    bar.get_by_role('button', name='Personalise').tap()
+    look = window(page, 'Personalise')
+    look.get_by_text('Tideglass', exact=True).tap()
+    look.get_by_text('Dark', exact=True).tap()
+    page.wait_for_function('document.querySelector(".wall").currentSrc.includes("/tideglass-dark")')
+    look.get_by_role('button', name='Close Personalise').tap()
+    bar.get_by_role('button', name='Cursors').tap()
+    pads = window(page, 'Cursors')
+    pads.get_by_text('Mac', exact=True).tap()
+    wait = pads.locator('[data-role=wait]')
+    wait.scroll_into_view_if_needed()
+    wait.tap()
+    assert wait.locator('img').evaluate('async i => { await i.decode(); return i.src }').endswith('/mac/wait.webp') and not page.locator('#moving').is_visible()
+    pads.get_by_role('button', name='Close Cursors').tap()
+    bar.get_by_role('button', name='Start').tap()
+    start = window(page, 'Start')
+    start.get_by_role('searchbox').tap()
+    page.keyboard.type('sudoku')
+    start.locator('[data-icon]').tap()
+    assert window(page, 'Icon sizes').locator('select').input_value() == 'sudoku'
 
 
 def test_the_pages_lead_to_each_other(visit, site):
