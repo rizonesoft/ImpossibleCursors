@@ -32,6 +32,16 @@ SECONDS, MOST = 30, 32 << 20  # one try of one address, and the most bytes it ma
 FAMILY = "https://raw.githubusercontent.com/rizonesoft/ImpossibleSDK/HEAD/site/family.json"
 WORDS = "no one two three four five six seven eight nine ten eleven twelve".split()
 AGAIN = 75  # the exit code of a try that may be made again
+
+
+class Silent(ValueError):
+    """A server that did not answer. It proves nothing about what it holds."""
+
+
+class NoAnswer(SystemExit):
+    """The same for GitHub, or a login that may not ask."""
+
+
 START, END = "<!-- made:family -->", "<!-- /made:family -->"
 
 
@@ -45,6 +55,9 @@ def entries(listed):
         rules = dict(name=r"[A-Za-z][A-Za-z0-9 ]*", address=r"https://(([a-z0-9-]+\.)*impossibleos\.co|github\.com/rizonesoft)/[\w./-]*", repository=r"rizonesoft/[\w.-]+")
         if not isinstance(entry, dict) or not all(isinstance(entry.get(key), str) and re.fullmatch(rule, entry[key]) for key, rule in rules.items()):
             raise ValueError(f"design/family.json: wrong entry {entry}")
+    names = [entry["repository"].lower() for entry in [*listed["links"], *listed["programs"]]]
+    if twice := {name for name in names if names.count(name) > 1}:
+        raise ValueError(f"design/family.json: {', '.join(sorted(twice))} stands there twice")
     missing = CORE - {entry["repository"] for entry in listed["links"]}
     if missing:
         raise ValueError(f"design/family.json: {', '.join(sorted(missing))} is missing")
@@ -83,7 +96,7 @@ def counts(root):
 
 def members(listed, mine):
     """design/family.json with the members of the list of Impossible SDK. An entry that only stands here stays."""
-    kinds = {"family": "links", "program": "programs"}
+    kinds, asked = {"family": "links", "program": "programs"}, []
     home, made = json.loads((ROOT / "design/repository.json").read_bytes())["repository"], {key: list(mine[key]) for key in ("links", "programs")}
     try:
         for member in listed["members"]:
@@ -94,6 +107,9 @@ def members(listed, mine):
             if member["kind"] == "family":
                 entry = dict(name=entry["name"], short=member["short"], address=entry["address"], repository=repository)
             key = kinds[member["kind"]]
+            asked.append((key, repository))
+            for other in made:  # it may have changed its kind
+                made[other] = made[other] if other == key else [old for old in made[other] if old["repository"].lower() != repository.lower()]
             at = next((n for n, old in enumerate(made[key]) if old["repository"].lower() == repository.lower()), None)
             if at is None:
                 made[key].append(entry)
@@ -101,6 +117,10 @@ def members(listed, mine):
                 made[key][at] = entry
     except (KeyError, TypeError, AttributeError) as error:
         raise ValueError(f"the list of Impossible SDK has another form: {error!r}") from None
+    if missing := {("links", name) for name in CORE} - set(asked):
+        raise ValueError(f"the list of Impossible SDK is not whole: {', '.join(sorted(name for _, name in missing))} is missing")
+    if len({name.lower() for _, name in asked}) != len(asked):
+        raise ValueError("the list of Impossible SDK names a repository twice")
     made["programs"].sort(key=lambda entry: entry["name"])
     return made
 
@@ -116,7 +136,8 @@ def take_family(check=False):
     try:
         listed = json.loads(fetch(FAMILY))
     except ValueError as error:
-        raise ValueError(f"{FAMILY}: {error}; design/family.json stays as it is") from None
+        kind = Silent if isinstance(error, Silent) else ValueError
+        raise kind(f"{FAMILY}: {error}; design/family.json stays as it is") from None
     made = members(listed, mine)
     entries(made)
     if made == mine:
@@ -128,8 +149,11 @@ def take_family(check=False):
 
 def write(path, data):
     draft = path.with_suffix(".tmp")
-    draft.write_bytes(data)
-    os.replace(draft, path)
+    try:
+        draft.write_bytes(data)
+        os.replace(draft, path)
+    finally:
+        draft.unlink(missing_ok=True)
 
 
 def addresses(root=ROOT):
@@ -191,7 +215,8 @@ def fetch(address):
         fault = done.stderr.decode().strip() or late
         if done.returncode != AGAIN:
             raise ValueError(fault)
-    raise ValueError(f"{address}: {fault}")
+    gone = re.search(r"HTTP Error 4(?!08|29)", fault)  # a page that is not there, and not a server that is busy
+    raise (ValueError if gone else Silent)(f"{address}: {fault}")
 
 
 def answer(address):
@@ -203,9 +228,12 @@ def answer(address):
 
 
 def gh(*arguments):
-    done = subprocess.run(["gh", *arguments], capture_output=True, text=True, timeout=60)
+    try:
+        done = subprocess.run(["gh", *arguments], capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise NoAnswer(f"error: gh {arguments[0]} {arguments[1]}: no answer after 60 seconds") from None
     if done.returncode:
-        raise SystemExit(f"error: gh {arguments[0]} {arguments[1]}: {done.stderr.strip()}")
+        raise NoAnswer(f"error: gh {arguments[0]} {arguments[1]}: {done.stderr.strip()}")
     return done.stdout
 
 
@@ -243,7 +271,9 @@ def links():
         if not kind or shown != truth[kind]:
             faults.append(f"{badge}: shows {shown}, not {truth.get(kind)}")
     if faults:
-        raise SystemExit("error: " + "\n".join(faults))
+        failure = SystemExit("error: " + "\n".join(faults))
+        failure.silent = [str(reply) for reply in replies.values() if isinstance(reply, Silent)]
+        raise failure
     print(f"{len(asked)} addresses answer")
 
 

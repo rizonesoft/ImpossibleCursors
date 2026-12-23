@@ -439,8 +439,21 @@ def test_the_list_of_impossible_sdk_is_taken_by_repository(taken):
     assert go(listed) == [] and path.read_bytes() == after
 
 
+def test_a_program_that_became_a_project_stands_once(taken):
+    path, go = taken
+    listed = json.loads(json.dumps(SDK))
+    listed['members'][5]['kind'] = 'family'
+    go(listed)
+    made = json.loads(path.read_bytes())
+    assert 'rizonesoft/Calculator' in [e['repository'] for e in made['links']] and 'rizonesoft/Calculator' not in [e['repository'] for e in made['programs']]
+    made['programs'].append(made['links'][0])
+    with pytest.raises(ValueError, match='twice'):
+        repository.entries(made)
+
+
 @pytest.mark.parametrize('change', [lambda _: b'<html>', lambda _: b'[]', lambda _: b'{"members": [{"name": "x"}]}',
-                                    lambda s: s['members'][1].update(site='https://evil.example/') or s, lambda s: s['members'][1].update(repository='https://evil.example/x') or s])
+                                    lambda s: s['members'][1].update(site='https://evil.example/') or s, lambda s: s['members'][1].update(repository='https://evil.example/x') or s,
+                                    lambda _: {'members': []}, lambda s: s['members'].pop(3) and s, lambda s: s['members'].append(s['members'][5]) or s])
 def test_a_wrong_list_leaves_the_last_good_one(taken, change):
     path, go = taken
     before = path.read_bytes()
@@ -460,6 +473,6 @@ def test_a_failed_write_leaves_the_last_good_list(taken, monkeypatch):
     monkeypatch.setattr(repository.os, 'replace', full)
     with pytest.raises(OSError, match='No space'):
         go(listed)
-    assert path.read_bytes() == before
+    assert path.read_bytes() == before and not path.with_suffix('.tmp').exists()
     monkeypatch.setattr(repository.os, 'replace', replace)
     assert go(listed) == ['Mines']

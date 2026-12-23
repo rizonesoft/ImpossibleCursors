@@ -1,4 +1,5 @@
 """A planted fault in each place is named, with the repair that it needs."""
+import contextlib
 import functools
 import http.server
 import json
@@ -80,8 +81,9 @@ def test_a_second_publication_during_the_wait_is_found(live, monkeypatch):
     def sleep(_):
         shutil.copyfile(folder / 'fresh/index.html', folder / 'live/index.html')
         (folder / 'live/icons.html').write_bytes(b'newer')
-    times = iter([0, 1, 100])
-    monkeypatch.setattr(drift, 'time', types.SimpleNamespace(sleep=sleep, monotonic=lambda: next(times)))
+        now[0] = 100
+    now = [0]
+    monkeypatch.setattr(drift, 'time', types.SimpleNamespace(sleep=sleep, monotonic=lambda: now[0]))
     try:
         assert [f.place for f in drift.live(folder / 'fresh', 1)] == [home + 'icons.html']
     finally:
@@ -97,8 +99,18 @@ def test_a_server_that_asks_for_a_slower_pace_is_asked_again(monkeypatch):
             raise answer
         return answer
     monkeypatch.setattr(drift, 'published', fetch)
-    monkeypatch.setattr(drift.time, 'sleep', pauses.append)
-    assert drift.different('a', drift.digest(b'right'), 'publish') is None and pauses == [5, 20]
+    now = [0]
+
+    def sleep(seconds):
+        pauses.append(seconds)
+        now[0] += seconds
+    monkeypatch.setattr(drift, 'time', types.SimpleNamespace(sleep=sleep, monotonic=lambda: now[0]))
+    assert drift.different('a', drift.digest(b'right'), 'publish', 100) is None and pauses == [5, 20]
+    # A server that stays busy ends the look at its time, and the files that were not asked for by then are not asked for.
+    answers[:] = [ValueError('a: HTTP Error 429: x')] * 9
+    assert drift.different('a', '', 'publish', 100).repair == 'wait' and now[0] <= 100
+    now[0], left = 100, len(answers)
+    assert drift.different('b', '', 'publish', 100) == drift.Fault('b', 'was not asked: the server is too slow today', 'wait') and len(answers) == left
 
 
 def test_a_broken_answer_is_asked_for_once_more(monkeypatch):
@@ -143,6 +155,35 @@ def test_a_changed_source_is_named_and_never_repaired(tmp_path, monkeypatch, kin
     assert path.read_bytes() == b'changed'
 
 
+def test_a_check_that_was_killed_is_a_fault(monkeypatch):
+    monkeypatch.setattr(drift.subprocess, 'run', lambda command, **_: drift.subprocess.CompletedProcess(command, -9, '', ''))
+    monkeypatch.setattr(repository, 'take_family', lambda check: [])
+    assert [(f.place, f.repair) for f in drift.assets()] == [('tools/check.py', 'person')]
+    assert all('exit code -9' in f.text for f in [*drift.assets(), *drift.made()])
+
+
+def test_a_check_that_stops_hides_no_other_fault(monkeypatch):
+    fault = drift.Fault('a', 'b', 'person')
+
+    def broken():
+        raise KeyError('name')
+        yield
+    monkeypatch.setattr(drift, 'assets', broken)
+    for name in ('guides', 'made', 'outside', 'borrowed'):
+        monkeypatch.setattr(drift, name, lambda: iter([fault]))
+    first, *rest = drift.everything()
+    assert first.place == drift.SELF and "KeyError('name')" in first.text and rest == [fault] * 4
+
+
+@pytest.mark.parametrize('error, repair', [(repository.Silent('late'), 'wait'), (ValueError('another form'), 'person')])
+def test_a_broken_family_list_is_told_from_a_silent_server(monkeypatch, error, repair):
+    def take(check):
+        raise error
+    monkeypatch.setattr(drift.subprocess, 'run', lambda command, **_: drift.subprocess.CompletedProcess(command, 0, '', ''))
+    monkeypatch.setattr(repository, 'take_family', take)
+    assert [f.repair for f in drift.made()] == [repair]
+
+
 def test_a_stale_made_part_names_its_command(monkeypatch):
     def run(command, **_):
         stale = command[2] == 'tools/readme_picture.py'
@@ -163,9 +204,31 @@ def test_a_dead_link_and_a_changed_about_box_are_named(monkeypatch):
         return json.dumps(wanted | dict(homepage='https://old.example/'))
     monkeypatch.setattr(repository, 'links', links)
     monkeypatch.setattr(repository, 'gh', gh)
-    assert [(f.place, f.text) for f in drift.outside()] == [
+    assert {f.repair for f in drift.outside()} == {'person'} and [(f.place, f.text) for f in drift.outside()] == [
         ('links', 'https://a.example/: timed out'), ('links', 'rizonesoft/Chess: a public program is missing'),
         ('About box', 'homepage reads https://old.example/, not https://brand.impossibleos.co/')]
+
+
+def test_a_silent_link_is_told_from_a_dead_one(monkeypatch):
+    texts = {'https://a.example/': 'HTTP Error 404: Not Found', 'https://b.example/': 'timed out', 'https://c.example/': 'HTTP Error 503: x'}
+    monkeypatch.setattr(repository, 'addresses', lambda: list(texts))
+    monkeypatch.setattr(repository.subprocess, 'run', lambda command, **_: subprocess.CompletedProcess(command, repository.AGAIN, b'', texts[command[3]].encode()))
+    monkeypatch.setattr(repository, 'family', lambda: ([], []))
+    monkeypatch.setattr(repository, 'ROOT', drift.ROOT / 'nowhere')
+    monkeypatch.setattr(repository.Path, 'read_bytes', lambda _: b'{"consumers": [], "repository": "a/b"}')
+    monkeypatch.setattr(repository.Path, 'read_text', lambda _: '')
+    monkeypatch.setattr(repository, 'gh', lambda _, path: '[{"name": "x"}]' if 'tags' in path else '{"license": {"spdx_id": "x"}}')
+    monkeypatch.setattr(repository, 'about', lambda check: (_ for _ in ()).throw(repository.NoAnswer('error: gh api: HTTP 502')))
+    assert [(f.text.split(':')[1][2:3], f.repair) for f in drift.outside() if f.place == 'links'] == [('a', 'person'), ('b', 'wait'), ('c', 'wait')]
+    assert [f.repair for f in drift.outside() if f.place == 'About box'] == ['wait']
+
+
+@pytest.mark.parametrize('answer', [b'[{}]', b'<html>', b'[1]'])
+def test_another_form_of_the_symbol_list_is_a_fault(monkeypatch, answer):
+    monkeypatch.setattr(drift, 'different', lambda *_: None)
+    monkeypatch.setattr(repository, 'fetch', lambda _: answer)
+    (fault,) = drift.borrowed()
+    assert fault.place.endswith('icons/index.json') and fault.repair == 'person'
 
 
 @pytest.mark.parametrize('changed', [None, 'Screensavers/HEAD/design/frames/drift-38.png', 'ImpossibleSDK/HEAD/icons/accent/Mail.20.svg', 'ImpossibleSDK/HEAD/icons/index.json'])
@@ -191,8 +254,10 @@ def test_a_borrowed_picture_that_changed_there_is_named(monkeypatch, changed):
 
 
 def test_each_fault_keeps_one_issue_of_this_tool(monkeypatch):
-    person = dict(title='Drift: links', body='I saw a dead link')
-    issues, number, lost = {1: person}, iter(range(2, 9)), []
+    person = dict(title='Drift: links', body='<!-- repo_drift: links -->\nI copied a report', author=dict(login='somebody'))
+    bot = dict(login='app/github-actions')
+    site = dict(title='Drift: published website', body='<!-- repo_drift: published website -->', author=bot)
+    issues, number, lost = {1: person, 9: site}, iter(range(2, 9)), []
 
     def gh(_, task, *rest):
         if task == 'list':
@@ -200,7 +265,7 @@ def test_each_fault_keeps_one_issue_of_this_tool(monkeypatch):
             return json.dumps([dict(number=n, **i) for n, i in issues.items()])
         options = dict(zip(rest[0::2], rest[1::2])) if task == 'create' else dict(zip(rest[1::2], rest[2::2]))
         if task == 'create':
-            issues[next(number)] = dict(title=options['--title'], body=options['--body'])
+            issues[next(number)] = dict(title=options['--title'], body=options['--body'], author=bot)
             if lost:
                 raise SystemExit(lost.pop())
         elif task == 'edit':
@@ -215,30 +280,66 @@ def test_each_fault_keeps_one_issue_of_this_tool(monkeypatch):
         drift.report([links, drift.Fault('https://brand/', 'old', 'publish')])
     drift.report([links, page])
     drift.report([links, page])
-    assert {n: i['title'] for n, i in issues.items()} == {1: 'Drift: links', 2: 'Drift: links', 3: 'Drift: README.md'}
+    assert {n: i['title'] for n, i in issues.items()} == {1: 'Drift: links', 9: 'Drift: published website', 2: 'Drift: links', 3: 'Drift: README.md'}
     drift.report([links, links._replace(text='more')])
     assert '- more' in issues[2]['body'] and 3 not in issues
     drift.report([drift.Fault('x', 'does not answer', 'wait')])
     assert 2 in issues
+    drift.report([drift.Fault(drift.SELF, 'the check of links stopped', 'person')])
+    assert 2 in issues
     drift.report([])
+    assert issues == {1: person, 9: site}
+    drift.report([], drift.SITE)
     assert issues == {1: person}
+
+
+def test_only_the_workflow_reports(monkeypatch, capsys):
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
+    with pytest.raises(SystemExit):
+        drift.main(['--check', '--report'])
+    assert 'in the workflow only' in capsys.readouterr().err
+
+
+def test_the_repair_waits_for_the_website_that_it_publishes(live, monkeypatch):
+    """The real comparison before and after: the new files stand there only some time after the start."""
+    folder, home = live
+    (folder / 'live/index.html').write_bytes(b'old')
+    started, made, run = [], [], drift.subprocess.run
+
+    def gh(*arguments):
+        if arguments[0] == 'workflow':
+            started.append(arguments)
+        return json.dumps(dict(sha='head'))
+
+    def sleep(_):
+        assert started, 'it waited before it started a publication'
+        shutil.copyfile(folder / 'fresh/index.html', folder / 'live/index.html')
+    monkeypatch.setattr(drift, 'subprocess', types.SimpleNamespace(run=lambda *a, **k: made.append(a) or run(*a, **k), check_output=lambda *_, **__: 'head\n'))
+    monkeypatch.setattr(repository, 'gh', gh)
+    monkeypatch.setattr(drift.time, 'sleep', sleep)
+    assert drift.main(['--repair']) == 0
+    assert started == [('workflow', 'run', 'pages.yml', '--repo', 'rizonesoft/ImpossibleBrand', '--ref', 'main')] and len(made) == 1
 
 
 @pytest.fixture
 def publication(monkeypatch):
     """The answers that repair() gets: what differs before and after, and whether main moved on."""
     def go(before, after=(), moved=(), refused=False):
-        looks, heads, asked = [list(before), list(after)], list(moved), []
+        looks, heads, asked, told = [list(before), list(after)], list(moved), [], []
         head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=drift.ROOT, text=True).strip()
 
         def gh(*arguments):
             asked.append(arguments[0])
             if arguments[0] == 'workflow' and refused:
-                raise SystemExit('error: gh workflow run: refused')
+                raise repository.NoAnswer('error: gh workflow run: refused')
             return json.dumps(dict(sha='0' * 40 if arguments[0] == 'api' and heads and heads.pop(0) else head))
-        monkeypatch.setattr(drift, 'website', lambda minutes: looks.pop(0))
+        monkeypatch.setattr(drift, 'website', contextlib.nullcontext)
+        monkeypatch.setattr(drift, 'live', lambda folder, minutes=0: looks.pop(0))
+        monkeypatch.setattr(drift, 'report', lambda faults, only: told.append(([f.repair for f in faults], only)))
+        monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+        go.told = told
         monkeypatch.setattr(repository, 'gh', gh)
-        return drift.main(['--repair']), asked.count('workflow')
+        return drift.main(['--repair', '--report']), asked.count('workflow')
     return go
 
 
@@ -247,14 +348,19 @@ OLD, SILENT = drift.Fault('https://brand/', 'old', 'publish'), drift.Fault('http
 
 @pytest.mark.parametrize('answers, wanted', [
     (dict(before=[]), (0, 0)), (dict(before=[SILENT]), (3, 0)), (dict(before=[OLD]), (0, 1)), (dict(before=[OLD, SILENT]), (0, 1)),
-    (dict(before=[OLD], moved=[True]), (0, 0)), (dict(before=[OLD], after=[OLD]), (1, 1)), (dict(before=[OLD], after=[OLD], moved=[False, True]), (0, 1))])
+    (dict(before=[OLD], moved=[True]), (0, 0)), (dict(before=[OLD], after=[OLD]), (1, 1)), (dict(before=[OLD], after=[SILENT]), (3, 1)), (dict(before=[OLD], after=[OLD], moved=[False, True]), (0, 1))])
 def test_the_repair_publishes_once_and_only_for_a_difference(publication, answers, wanted):
     assert publication(**answers) == wanted
+    # An issue only for what stays after a new publication, and its end only after a whole comparison without a fault.
+    looks = [answers['before'], *([answers.get('after', [])] if wanted[1] else [])]
+    said = [] if any(answers.get('moved', ())) or looks[-1] == [SILENT] and len(looks) == 2 else [(['person'] if wanted[0] == 1 else [f.repair for f in looks[-1]], drift.SITE)]
+    assert publication.told == said
 
 
 def test_a_refused_publication_fails(publication):
     with pytest.raises(SystemExit, match='refused'):
         publication([OLD], refused=True)
+    assert publication.told == [(['person'], drift.SITE)]
 
 
 def test_the_schedule_repairs_and_then_reports_whatever_was_found():
@@ -265,7 +371,8 @@ def test_the_schedule_repairs_and_then_reports_whatever_was_found():
     install, wait, checkout, repair, report = steps
     assert all(f'{name}==' in install['run'] for name in ('markdown-it-py', 'numpy', 'pillow')) and '@sha256:' in flow['jobs']['compare']['container']['image']
     assert 'pages.yml' in wait['run'] and checkout['with']['ref'] == 'main'
-    assert repair['run'].startswith('python3 tools/repo_drift.py --repair') and report['run'] == 'python3 tools/repo_drift.py --check --report' and report['if'] == 'always()'
+    assert repair['run'].startswith('python3 tools/repo_drift.py --repair --report') and report['run'] == 'python3 tools/repo_drift.py --check --report' and report['if'] == 'always()'
+    assert repair['timeout-minutes'] + 45 <= flow['jobs']['compare']['timeout-minutes']
 
 
 @pytest.fixture
@@ -303,6 +410,18 @@ def test_each_wrong_word_of_a_guide_is_named(guide, old, new, said):
     page.write_text(page.read_text().replace(old, new))
     (fault,) = drift.guides()
     assert said in fault.text
+
+
+def test_an_option_belongs_to_its_command(guide):
+    (guide / 'tools/a.py').write_text("""import argparse
+root = argparse.ArgumentParser(); two = root.add_subparsers(); two.add_parser('refresh'); two.add_parser('behind').add_argument('--ask'); root.parse_args()
+""")
+    page = guide / 'docs/guide.md'
+    page.write_text(page.read_text().replace('--fast', 'behind --ask'))
+    drift.main(['--reviewed', 'docs/guide.md'])
+    assert not list(drift.guides())
+    page.write_text(page.read_text().replace('behind --ask', 'refresh --ask'))
+    assert [f.text for f in drift.guides()] == ['gives tools/a.py the option --ask, which it does not have with refresh']
 
 
 def test_the_guides_of_this_repository_are_current():

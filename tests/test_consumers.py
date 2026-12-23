@@ -375,11 +375,38 @@ if not path.exists(): path.write_text(sys.argv[4] + chr(10) + sys.stdin.read())
     (store / 'stop').unlink()
     report(asking=True)
     first = {path.name: path.read_text() for path in store.iterdir()}
-    assert set(first) == {f'art-chess-{target}', f'art-sudoku-{target}'}
-    text = first[f'art-chess-{target}']
-    assert text.startswith('impossible/chess\n') and f'at {target}' in text and '- icons/color/64/chess.png to identity/icon-64.png' in text and '256' not in text
+    assert {key.rsplit('-', 1)[0] for key in first} == {f'art-chess-{target}', f'art-sudoku-{target}'} and len(first) == 2
+    for key, text in first.items():
+        name = key.split('-')[1]
+        assert text.startswith(f'impossible/{name}\n') and f'at {target}' in text and f'- icons/color/64/{name}.png to identity/icon-64.png' in text and '256' not in text
+    # Another file that falls behind the same commit is a request of its own.
+    with monkeypatch.context() as other:
+        other.setattr(sys.modules['consumers'], 'behind', lambda root: [(dict(name='Chess'), f'icon-{n}.png', 'behind', target) for n in (64, 256)])
+        report(asking=True)
+    (more,) = {path.name for path in store.iterdir()} - set(first)
+    assert more.startswith(f'art-chess-{target}-') and 'identity/icon-256.png' in (store / more).read_text()
+    (store / more).unlink()
     newer = push(brand, {'icons/color/64/chess.png': 'newer'})
     push(brand.parent / 'Sudoku', {'helio.conf': 'project: impossible\n'})
     report(asking=True)
-    assert {path.name for path in store.iterdir()} == set(first) | {f'art-chess-{newer}'}
+    (key,) = {path.name for path in store.iterdir()} - set(first)
+    assert key.startswith(f'art-chess-{newer}-')
     assert 'Sudoku: no lane in helio.conf' in capsys.readouterr().out
+
+
+def test_one_program_that_does_not_answer_hides_no_other(art, capsys, monkeypatch):
+    brand, push, report = art
+    push(brand, {'icons/color/64/sudoku.png': 'new'})
+    probe, real = sys.modules['consumers'].probe, sys.modules['consumers'].probe.run_git
+
+    def slow(args, folder, *rest, **more):
+        if args[0] == 'ls-remote' and folder.name == slow.name:
+            raise probe.NotMet('git fetch failed: timeout')
+        return real(args, folder, *rest, **more)
+    monkeypatch.setattr(probe, 'run_git', slow)
+    slow.name = 'Chess'
+    assert report() == 1
+    said = capsys.readouterr().out
+    assert 'unreachable: Chess identity its remote does not answer' in said and 'behind: Sudoku identity/icon-64.png' in said
+    slow.name = 'Brand'
+    assert report() == 3 and capsys.readouterr().out == 'unreachable: Brand origin/main its remote does not answer\n'

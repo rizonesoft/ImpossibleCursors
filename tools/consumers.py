@@ -9,8 +9,8 @@ The rows of the public repositories stand in site/family.json of Impossible SDK,
 """
 
 import argparse
+from hashlib import sha256
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -162,16 +162,20 @@ def behind(root=ROOT):
 
     def stale(folder):
         """Why its origin/main cannot be trusted. Nothing is fetched: another session may work there."""
-        done = subprocess.run(['git', '-C', folder, 'ls-remote', '--exit-code', 'origin', 'refs/heads/main'], capture_output=True, text=True,
-                              timeout=60, env=os.environ | {'GIT_TERMINAL_PROMPT': '0'})
-        if done.returncode:
+        try:
+            newest = probe.run_git(['ls-remote', '--refs', 'origin', 'refs/heads/main'], folder, probe.FETCH_SECONDS, offline=False,
+                                   extra_env={'GIT_TERMINAL_PROMPT': '0'})[1].decode().split()
+        except probe.NotMet:
+            newest = []
+        if not newest:
             return 'its remote does not answer'
-        if done.stdout.split()[0] != (git(folder, 'rev-parse', main) or '').strip():
+        if newest[0] != (git(folder, 'rev-parse', main) or '').strip():
             return 'its origin/main is not the newest commit, run git fetch there'
         return 'its history is shallow' if (git(folder, 'rev-parse', '--is-shallow-repository') or '').strip() != 'false' else None
 
     if reason := stale(root):
-        raise ValueError(f'{root.name}: {reason}')
+        yield dict(name=root.name), 'origin/main', 'unreachable', reason
+        return
     entries = [entry for entry in probe.parse_consumers(reconcile.read(root, FILE)) if entry['kind'] == 'program']
     places = [probe.consumer_checkout(root, entry) for entry in entries]
     with ThreadPoolExecutor(8) as pool:
@@ -192,9 +196,9 @@ def behind(root=ROOT):
             elif copies[file] == ours.strip():
                 yield entry, file, 'in step', ''
             else:
-                old = [commit for commit in (git(root, 'log', '--format=%H', main, '--', source) or '').split()
-                       if (git(root, 'rev-parse', '--verify', '--quiet', f'{commit}:{source}') or '').strip() == copies[file]]
-                yield (entry, file, 'behind', old[0]) if old else (entry, file, 'changed there', source)
+                old = next((commit for commit in (git(root, 'log', '--format=%H', main, '--', source) or '').split()
+                            if (git(root, 'rev-parse', '--verify', '--quiet', f'{commit}:{source}') or '').strip() == copies[file]), None)
+                yield (entry, file, 'behind', old) if old else (entry, file, 'changed there', source)
 
 
 def ask(root, entry, files):
@@ -205,13 +209,14 @@ def ask(root, entry, files):
     if len(facts) != 2:
         return False, f"{entry['name']}: no lane in helio.conf, so nobody was asked"
     commit = subprocess.check_output(['git', '-C', root, 'log', '-1', '--format=%H', 'refs/remotes/origin/main', '--', *files.values()], text=True).strip()
+    state = sha256('\n'.join(sorted(files)).encode()).hexdigest()[:8]  # another file that is behind later is another request
     body = '\n'.join([f'Please take these files of rizonesoft/ImpossibleBrand at {commit}, byte for byte:', '',
                       *(f'- {source} to identity/{file}' for file, source in files.items()), '',
                       'Yours are an older drawing. An icon.ico or a shortcut that is made from them is made again. Close this once your main has them.'])
     if not shutil.which('helio'):
         return False, f"{entry['name']}: not asked: helio is not on the PATH"
     done = subprocess.run(['helio', '--as', 'impossible/brand', 'ask', f"{facts['project']}/{facts['lane']}", 'Your icon or banners were drawn again',
-                           '--key', f"art-{entry['name'].lower()}-{commit}", '--whenever'], input=body, capture_output=True, text=True)
+                           '--key', f"art-{entry['name'].lower()}-{commit}-{state}", '--whenever'], input=body, capture_output=True, text=True)
     return not done.returncode, f"{entry['name']}: {'asked' if not done.returncode else 'not asked: ' + done.stderr.strip()}"
 
 
@@ -222,7 +227,7 @@ def report(root=ROOT, asking=False):
         if word == 'in step':
             continue
         words.add(word)
-        print(f"{word}: {entry['name']} {file if file == 'identity' else 'identity/' + file} {'from ' + more[:8] if word == 'behind' else more}")
+        print(f"{word}: {entry['name']} {file if word == 'unreachable' else 'identity/' + file} {'from ' + more[:8] if word == 'behind' else more}")
         if word == 'behind':
             old.setdefault(entry['name'], (entry, {}))[1][file] = art(entry['name'])[file]
     if asking:
@@ -238,11 +243,10 @@ def report(root=ROOT, asking=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('command', choices=['refresh', 'behind'])
-    parser.add_argument('--ask', action='store_true')
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('refresh')
+    commands.add_parser('behind').add_argument('--ask', action='store_true')
     options = parser.parse_args()
-    if options.ask and options.command != 'behind':
-        parser.error('--ask belongs to behind')
     if options.command == 'behind':
         try:
             sys.exit(report(asking=options.ask))

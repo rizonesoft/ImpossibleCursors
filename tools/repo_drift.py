@@ -7,7 +7,8 @@
   --wait MINUTES  with --live: ask again for the files that differ, for a website that is on its way
   --repair        --live, and where it differs one new publication and a wait until the live website is right
   --reviewed GUIDE    write into the first line of a guide that it was read today against its sources
-  --report        with --check: one GitHub issue for each fault, updated by the next run and closed when the fault is gone
+  --report        in the workflow, with --check or --repair: one GitHub issue for each fault, updated by the next run and
+                  closed when the fault is gone
 
 Nothing here changes a source. Three kinds of repair, named with each fault: "publish" makes the live copy again,
 "make" is a command that makes a generated file again, and "person" needs one, so --report opens an issue.
@@ -15,10 +16,13 @@ Exit 0: no fault. Exit 1: a fault. Exit 3: only servers that did not answer.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+import functools
 from datetime import date, timedelta
 from hashlib import sha256
 import http.client
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -37,6 +41,9 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 RAW = "https://raw.githubusercontent.com/rizonesoft/"
 TITLE = "Drift: "
+LOOK = 600  # seconds for one look at all files of a server, which may ask for a slower pace
+SITE, SELF = "published website", "tools/repo_drift.py"  # places of an issue: the repair, and a check that stopped
+BOTS = ("app/github-actions", "github-actions[bot]")  # who writes the issues of the workflow
 
 
 class Fault(NamedTuple):
@@ -59,9 +66,11 @@ def published(address):
                 raise ValueError(f"{address}: {error}") from None
 
 
-def different(address, wanted, repair):
-    """The fault of one address whose bytes should have a digest, or None."""
+def different(address, wanted, repair, until):
+    """The fault of one address whose bytes should have a digest, or None. Nothing is asked after the time UNTIL."""
     for pause in (5, 20, 60, 60, 0):
+        if time.monotonic() >= until:
+            return Fault(address, "was not asked: the server is too slow today", "wait")
         try:
             if digest(published(address)) == wanted:
                 return None
@@ -71,7 +80,7 @@ def different(address, wanted, repair):
                 return Fault(address, "is missing", repair)
             if "HTTP Error 429" not in str(error) or not pause:
                 return Fault(address, f"does not answer: {error}", "wait")
-            time.sleep(pause)  # GitHub Pages asks for a slower pace
+            time.sleep(min(pause, max(0, until - time.monotonic())))  # GitHub Pages asks for a slower pace
 
 
 def assets():
@@ -84,7 +93,7 @@ def assets():
                 yield Fault(part["source"], f"is not the {asset['kind']} {asset['name']} of pack/manifest.json", "person")
     done = subprocess.run([sys.executable, "-B", "tools/check.py"], cwd=ROOT, capture_output=True, text=True)
     if done.returncode:
-        for line in done.stderr.splitlines():
+        for line in done.stderr.splitlines() or [f"stopped with exit code {done.returncode} and said nothing"]:
             yield Fault("tools/check.py", line, "person")
 
 
@@ -94,11 +103,11 @@ def made():
         for name in repository.take_family(check=True):
             yield Fault("design/family.json", f"differs from the list of Impossible SDK in {name} (python3 tools/repository.py --family, then python3 tools/repository.py)", "make")
     except ValueError as error:
-        yield Fault("design/family.json", str(error), "wait")
+        yield Fault("design/family.json", str(error), "wait" if isinstance(error, repository.Silent) else "person")
     for tool, place in (("repository.py", "README.md"), ("readme_picture.py", "docs/images"), ("showcase.py", "site"), ("program_banners.py", "identity/programs")):
         done = subprocess.run([sys.executable, "-B", f"tools/{tool}", "--check"], cwd=ROOT, capture_output=True, text=True)
         if done.returncode:
-            yield Fault(place, f"{done.stderr.strip()} (python3 tools/{tool})", "make")
+            yield Fault(place, f"{done.stderr.strip() or f'its check stopped with exit code {done.returncode}'} (python3 tools/{tool})", "make")
 
 
 def outside():
@@ -107,8 +116,9 @@ def outside():
         try:
             task()
         except (SystemExit, ValueError) as error:
+            silent = getattr(error, "silent", ())
             for line in str(error).removeprefix("error: ").splitlines():
-                yield Fault(place, line, "person")
+                yield Fault(place, line, "wait" if line in silent or isinstance(error, (repository.Silent, repository.NoAnswer)) else "person")
 
 
 def borrowed():
@@ -122,13 +132,17 @@ def borrowed():
         asked.append((f"{RAW}ImpossibleSDK/HEAD/icons/{style.lower()}/{name}.20.svg", wanted))
     if len(asked) != 21:
         raise ValueError("docs/program-banners.md: six scenes and fifteen symbols are listed there")
+    until = time.monotonic() + LOOK
     with ThreadPoolExecutor(8) as pool:
-        yield from filter(None, pool.map(lambda one: different(*one, "person"), asked))
+        yield from filter(None, pool.map(lambda one: different(*one, "person", until), asked))
     index = f"{RAW}ImpossibleSDK/HEAD/icons/index.json"
     try:
         points = {entry["name"]: entry["codepoint"] for entry in json.loads(repository.fetch(index))}
-    except ValueError as error:
+    except repository.Silent as error:
         yield Fault(index, f"does not answer: {error}", "wait")
+        return
+    except (ValueError, KeyError, TypeError) as error:
+        yield Fault(index, f"is not the list of the symbols: {error!r}", "person")
         return
     for name, _, point, _ in symbols:
         if points.get(name) != point:
@@ -144,8 +158,9 @@ def live(folder, minutes=0):
     wanted = every = {home + quote(path.relative_to(folder).as_posix()): digest(path.read_bytes()) for path in files}
     end = time.monotonic() + 60 * minutes
     while True:
+        until = time.monotonic() + LOOK
         with ThreadPoolExecutor(8) as pool:
-            faults = list(filter(None, pool.map(lambda address: different(address, wanted[address], "publish"), wanted)))
+            faults = list(filter(None, pool.map(lambda address: different(address, wanted[address], "publish", until), wanted)))
         if not faults and len(wanted) < len(files):  # another publication may have changed what was right before
             wanted = every
             continue
@@ -175,6 +190,16 @@ def reviewed(guide):
     return 0
 
 
+@functools.cache
+def known(tool, command):
+    """The options that a tool has, with this command of it. A tool without a parser is only read, never run."""
+    text = tool.read_text(encoding="utf-8")
+    if "argparse" in text:
+        asked = subprocess.run([sys.executable, "-B", tool, *command.split(), "--help"], cwd=ROOT, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+        text = asked.stdout if not asked.returncode else text
+    return set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", text))
+
+
 def guides():
     """What a guide names and is not there, and whether its sources changed since somebody read it against them."""
     for guide in GUIDES:
@@ -200,71 +225,89 @@ def guides():
             if not (ROOT / tool).is_file():
                 yield Fault(guide, f"names {tool}, which is not there", "person")
                 continue
-            source = (ROOT / tool).read_text(encoding="utf-8")
-            for option in re.findall(r"(?<!\S)--[a-z][a-z-]*", options):
-                if option != "--help" and option not in source:
-                    yield Fault(guide, f"gives {tool} the option {option}, which it does not have", "person")
+            for option in set(re.findall(r"(?<!\S)--[a-z][a-z-]*", options)) - {"--help"}:
+                command = re.match(r"(?: \w[\w-]*(?!\S))*", options)[0].strip()  # the words before the first option
+                if option not in known(ROOT / tool, command):
+                    yield Fault(guide, f"gives {tool} the option {option}, which it does not have" + (f" with {command}" if command else ""), "person")
 
 
-def repair():
+def repair(reporting=False):
     """Publish once more where the live website differs, unless main moved on and brings its own publication."""
-    faults = website(0)
-    for fault in faults[:20]:
-        print(f"{fault.repair}: {fault.place} {fault.text}")
-    if not any(fault.repair == "publish" for fault in faults):
-        print("the live website equals this commit" if not faults else "some files did not answer, so nothing is known")
-        return 3 if faults else 0
+    tell = report if reporting else lambda *_: None
     name = json.loads((ROOT / "design/repository.json").read_bytes())["repository"]
     moved = lambda: json.loads(repository.gh("api", f"repos/{name}/commits/main"))["sha"] != subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    if moved():
-        print("main moved on, and its own publication brings the new website")
-        return 0
-    repository.gh("workflow", "run", "pages.yml", "--repo", name, "--ref", "main")
-    faults = website(20)
+    with website() as folder:
+        faults = live(folder)
+        for fault in faults[:20]:
+            print(f"{fault.repair}: {fault.place} {fault.text}")
+        if not any(fault.repair == "publish" for fault in faults):
+            print("the live website equals this commit" if not faults else "some files did not answer, so nothing is known")
+            tell(faults, SITE)
+            return 3 if faults else 0
+        if moved():
+            print("main moved on, and its own publication brings the new website")
+            return 0
+        try:
+            repository.gh("workflow", "run", "pages.yml", "--repo", name, "--ref", "main")
+        except SystemExit as error:
+            tell([Fault(SITE, f"differs from main, and a new publication was refused: {error}", "person")], SITE)
+            raise
+        faults = live(folder, 20)
     if not faults:
         print("published again, and the live website equals this commit")
+        tell([], SITE)
         return 0
     if moved():
         print("main moved on during the wait, and its own publication brings the new website")
         return 0
-    print(f"{len(faults)} files still differ after a new publication, such as {faults[0].place}")
+    still = [fault for fault in faults if fault.repair == "publish"]
+    if not still:
+        print("some files did not answer after the new publication, so nothing is known")
+        return 3
+    print(f"{len(still)} files still differ after a new publication, such as {still[0].place}")
+    tell([Fault(SITE, f"{len(still)} files still differ after a new publication, such as {still[0].place}", "person")], SITE)
     return 1
 
 
 def everything():
-    yield from assets()
-    yield from guides()
-    yield from made()
-    yield from outside()
-    yield from borrowed()
+    """Every check. One that stops is a fault itself, and the others go on."""
+    for check in (assets, guides, made, outside, borrowed):
+        try:
+            yield from check()
+        except (Exception, SystemExit) as error:
+            yield Fault(SELF, f"the check of {check.__name__} stopped: {error!r}", "person")
 
 
-def website(minutes):
+@contextmanager
+def website():
+    """The folder of a website that is made now."""
     with tempfile.TemporaryDirectory() as temporary:
         folder = Path(temporary) / "website"
         subprocess.run([sys.executable, "-B", "tools/showcase.py", "--out", folder], cwd=ROOT, check=True)
-        return live(folder, minutes)
+        yield folder
 
 
-def report(faults):
-    """One open issue for each place that a person must repair. A run without that fault closes it."""
+def report(faults, only=None):
+    """One open issue for each place that a person must repair. A run without that fault closes it. The repair looks after
+    the issue of the published website ONLY, and the check after all others."""
     name = json.loads((ROOT / "design/repository.json").read_bytes())["repository"]
     wanted = {}
     for fault in faults:
         if fault.repair in ("person", "make"):
             wanted.setdefault(fault.place, []).append(f"- {fault.text}")
-    # The mark in its text makes an issue ours. The list, unlike the search, has a new issue at once.
-    listed = json.loads(repository.gh("issue", "list", "--repo", name, "--state", "open", "--limit", "1000", "--json", "number,body"))
-    opened = {found[1]: issue for issue in listed if (found := re.match(r"<!-- repo_drift: (.+?) -->", issue["body"]))}
+    # The mark in its text and the workflow as its writer make an issue ours. The list, unlike the search, has a new issue at once.
+    listed = json.loads(repository.gh("issue", "list", "--repo", name, "--state", "open", "--limit", "1000", "--json", "number,body,author"))
+    opened = {found[1]: issue for issue in listed if (found := re.match(r"<!-- repo_drift: (.+?) -->", issue["body"]))
+              and issue["author"]["login"] in BOTS and (found[1] == SITE) == (only == SITE)}
     for place, lines in wanted.items():
-        body = "\n".join([f"<!-- repo_drift: {place} -->", *lines, "", "Found by `python3 tools/repo_drift.py --check`. The next run without this fault closes the issue."])
+        body = "\n".join([f"<!-- repo_drift: {place} -->", *lines, "", "Found by `python3 tools/repo_drift.py`, in the workflow Live site. The next run without this fault closes the issue."])
         if place not in opened:
             repository.gh("issue", "create", "--repo", name, "--title", TITLE + place, "--body", body)
         elif opened[place]["body"].replace("\r", "").strip() != body:
             repository.gh("issue", "edit", str(opened[place]["number"]), "--repo", name, "--body", body)
-    waiting = any(fault.repair == "wait" for fault in faults)
+    waiting = any(fault.repair == "wait" or fault.place == SELF for fault in faults)
     for place, issue in opened.items():
-        if place not in wanted and not waiting:  # a server that did not answer proves nothing
+        if place not in wanted and not waiting:  # a server that did not answer and a check that stopped prove nothing
             repository.gh("issue", "close", str(issue["number"]), "--repo", name, "--comment", "The fault is gone.")
 
 
@@ -278,13 +321,19 @@ def main(arguments=None):
     parser.add_argument("--wait", type=float, metavar="MINUTES")
     parser.add_argument("--report", action="store_true")
     options = parser.parse_args(arguments)
-    if options.report and not options.check or options.wait is not None and not options.live:
-        parser.error("--report belongs to --check, and --wait to --live")
+    if options.report and not (options.check or options.repair) or options.wait is not None and not options.live:
+        parser.error("--report belongs to --check and --repair, and --wait to --live")
+    if options.report and not os.environ.get("GITHUB_ACTIONS"):
+        parser.error("--report runs in the workflow only: the next run knows its own issues by their writer")
     if options.reviewed:
         return reviewed(options.reviewed)
     if options.repair:
-        return repair()
-    faults = list(website(options.wait or 0) if options.live else everything())
+        return repair(options.report)
+    if options.live:
+        with website() as folder:
+            faults = live(folder, options.wait or 0)
+    else:
+        faults = list(everything())
     for fault in faults:
         print(f"{fault.repair}: {fault.place} {fault.text}")
     if options.report:
