@@ -3171,11 +3171,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "e67a993342541b0b49ced5e60bfea36fab79db2f1a0268a78ca5fcbcb19541a8",
+          "sha256": "346fbd5b9c589c8a10f0516483df56a4ce6fdfcd6618a2686a71654bf4785128",
           "source": "icons/apps/diskmap.16.svg"
         },
         "24": {
-          "sha256": "b1dd722725ca4d54593729e3ee60ec7da46201bd17de8323799f0c9a4b27d311",
+          "sha256": "a08f92d56f620768b013effdaabcbab82c8e518914db590df74bf15505b0a9cf",
           "source": "icons/apps/diskmap.24.svg"
         }
       }
@@ -4431,7 +4431,7 @@
       "kind": "icon",
       "name": "drive_fixed",
       "requested_by": [],
-      "sha256": "e9e77f0677534300e5413138ffe30003960b9a86bab628c3d6d56b3c2726b876",
+      "sha256": "b98260240d368980c8e5e14de7c3a2b2ddec66e73b66574e8f5b71903563b266",
       "sizes": [
         16,
         24,
@@ -4447,11 +4447,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "f8f11e4ad2ebfd8cf69a1ead6bbc04c1dbc9b497c58e912dd6b2cfba7732be8e",
+          "sha256": "d8df3c940b91029ddcbf83d57902a40d124031e0adcc888ae08b918e2d3e4d01",
           "source": "icons/src/drive_fixed.16.svg"
         },
         "24": {
-          "sha256": "07a3db199def0179445347fa6373fe8bff9c1510613cc7e318acc2e9ded86881",
+          "sha256": "90ac18cbba1af68d87afef3427c26d29ba07041cccded9a32c8312d486d66041",
           "source": "icons/src/drive_fixed.24.svg"
         }
       }
@@ -4460,7 +4460,7 @@
       "kind": "icon",
       "name": "drive_network",
       "requested_by": [],
-      "sha256": "1749ef4b61c718b06803bc1171d9351056504572b5661fcfd01bb5e261902404",
+      "sha256": "3977414dbf7673ef2c278817ff515805447e9adc22c084c52de05ddac013d744",
       "sizes": [
         16,
         24,
@@ -4476,11 +4476,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "a49b9ad96cb4fcf8f693725fa78b7cf4f7227f94110b30c47dfd0d5ae7d613e9",
+          "sha256": "1f688ea08b29f8281f98b583b2621c4aa26a2a75121b4f075b7896c697242032",
           "source": "icons/src/drive_network.16.svg"
         },
         "24": {
-          "sha256": "551621af8e5eb59160f09687e5b9fd1788c502a53305660265a1f28c0d332951",
+          "sha256": "e138a0b1645ebf504259bf3610ed70c5eb77317986dd4ba6616bcae4a38436be",
           "source": "icons/src/drive_network.24.svg"
         }
       }
@@ -4489,7 +4489,7 @@
       "kind": "icon",
       "name": "drive_optical",
       "requested_by": [],
-      "sha256": "8e97eb1639d643dd4f7a34919ed34eff6b38f3a2c235fad23372f8d3b8cecb40",
+      "sha256": "db557e423cc33822012850c975df8c652e66b4fe0e8d48159c462fd559a7c8c7",
       "sizes": [
         16,
         24,
@@ -4505,11 +4505,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "074fd64c83c833d5e7b217dabea24d5f8901e123b173a05072532f00360dd34a",
+          "sha256": "3eb38dc1c9d0c4416218c53f7317be7574037a14e335955ab811566e92c990f6",
           "source": "icons/src/drive_optical.16.svg"
         },
         "24": {
-          "sha256": "c2c23f89b227236a1f45a39b3221249021ed039a90f3b16cdb9cb8e7cb4331a5",
+          "sha256": "11c4e31f38399fd8d34fdf25a0c2d1649215472bb937206e28437da726f308bc",
           "source": "icons/src/drive_optical.24.svg"
         }
       }
@@ -4547,7 +4547,7 @@
       "kind": "icon",
       "name": "drive_system",
       "requested_by": [],
-      "sha256": "c39bf7802a442ebb52b8d4d772dcfc09b032cefd620e61a1a024cc20fd9490aa",
+      "sha256": "0d7e8d2dd3b505e6fc1d9a83620795649e5563f32dab9f302b0c14263fd7ac2c",
       "sizes": [
         16,
         24,
@@ -4563,11 +4563,11 @@
       "status": "generated",
       "variants": {
         "16": {
-          "sha256": "5bd7832d7955434690f1347321b8b01125aa718445c583f82f1ad9ad177d92c3",
+          "sha256": "173f13f530243915cc5ab800ae4081f4789db591360c972772a5ca0f6844b3fe",
           "source": "icons/src/drive_system.16.svg"
         },
         "24": {
-          "sha256": "96f1e0b59e122fd2d9867549c08ecba5f506f81aa9cc2c2ffe9867b65f87a58d",
+          "sha256": "713d88db1299eb29b044b8554e966e28556a8747f95cfadaf1761dbe7433d0f1",
           "source": "icons/src/drive_system.24.svg"
         }
       }
