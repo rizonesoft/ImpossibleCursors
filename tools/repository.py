@@ -19,6 +19,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -69,8 +70,12 @@ class OneHost(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(request, reply, code, message, headers, address)
 
 
-def ask(address, most):
-    """The child process of fetch: the bytes of one answer on its output, or its fault and an exit code."""
+def ask(address, most, seconds):
+    """The child process of fetch: the bytes of one answer on its output, or its fault and an exit code. It holds the
+    time limit too, so that it ends when nobody is left to end it."""
+    clock = threading.Timer(seconds, os._exit, (AGAIN,))
+    clock.daemon = True
+    clock.start()
     request, sent = urllib.request.Request(address, headers={"User-Agent": "Mozilla/5.0 (link check)"}), 0
     try:
         with urllib.request.build_opener(OneHost).open(request) as reply:
@@ -91,15 +96,16 @@ def ask(address, most):
 def fetch(address):
     """The bytes of an address, asked twice at most and never taken from another host. Each try is a process of its own:
     when its time is over it is killed, whatever it waits for, and its connection ends with it."""
+    late = f"not whole after {SECONDS} seconds"
     for _ in (1, 2):
         try:
-            done = subprocess.run([sys.executable, __file__, "--ask", address, str(MOST)], capture_output=True, timeout=SECONDS)
+            done = subprocess.run([sys.executable, __file__, "--ask", address, str(MOST), str(SECONDS)], capture_output=True, timeout=SECONDS)
         except subprocess.TimeoutExpired:
-            fault = f"not whole after {SECONDS} seconds"
+            fault = late
             continue
         if not done.returncode:
             return done.stdout
-        fault = done.stderr.decode().strip()
+        fault = done.stderr.decode().strip() or late
         if done.returncode != AGAIN:
             raise ValueError(fault)
     raise ValueError(f"{address}: {fault}")
@@ -179,10 +185,10 @@ def main(arguments=None):
     chosen = parser.add_mutually_exclusive_group()
     for name in ("--check", "--links", "--live", "--about"):
         chosen.add_argument(name, action="store_true")
-    chosen.add_argument("--ask", nargs=2, metavar=("ADDRESS", "MOST"), help=argparse.SUPPRESS)
+    chosen.add_argument("--ask", nargs=3, metavar=("ADDRESS", "MOST", "SECONDS"), help=argparse.SUPPRESS)
     options = parser.parse_args(arguments)
     if options.ask:
-        return ask(options.ask[0], int(options.ask[1]))
+        return ask(options.ask[0], int(options.ask[1]), float(options.ask[2]))
     if options.links:
         return links()
     if options.live:

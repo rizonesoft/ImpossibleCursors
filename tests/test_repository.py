@@ -1,7 +1,10 @@
 """README.md, the website and the showcase follow their sources."""
 import http.server
 import json
+from pathlib import Path
 import re
+import subprocess
+import sys
 import threading
 import time
 
@@ -214,6 +217,24 @@ def test_one_clock_runs_over_the_whole_attempt(server, monkeypatch, path):
         repository.fetch(home + path)
     assert 3 <= time.monotonic() - start < 4.5 and len(asked) == 2
     assert [try_.poll() for try_ in tries] == [-9, -9], 'a try goes on after its time'
+
+
+@pytest.mark.parametrize('path', ['/dumb', '/drip', '/stall', '/slow'])
+def test_a_try_whose_parent_is_killed_ends_by_itself(server, path):
+    """The parent here starts the try and is killed at once, so only the try itself can keep the limit."""
+    home, _ = server
+    parent = subprocess.Popen([sys.executable, '-c', 'import subprocess, sys, time; print(subprocess.Popen(sys.argv[1:], '
+                               'stdout=subprocess.DEVNULL).pid, flush=True); time.sleep(60)', sys.executable, repository.__file__,
+                               '--ask', home + path, '99999', '1.5'], stdout=subprocess.PIPE, text=True)
+    child = Path(f'/proc/{int(parent.stdout.readline())}/stat')
+    parent.kill()
+    parent.communicate()
+    alive = lambda: child.exists() and child.read_text().rsplit(')', 1)[1].split()[0] != 'Z'
+    assert alive()
+    end = time.monotonic() + 5
+    while alive() and time.monotonic() < end:
+        time.sleep(.05)
+    assert not alive(), 'a try goes on without its parent'
 
 
 @pytest.mark.parametrize('old', [None, 'https://brand.impossibleos.co/', 'https://brand.impossibleos.co/icons.html'])

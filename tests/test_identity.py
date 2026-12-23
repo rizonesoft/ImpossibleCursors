@@ -297,13 +297,14 @@ def test_each_size_of_the_icon_comes_from_its_master(tmp_path):
     files = [(int(p.stem.split('-')[1]), Image.open(p).convert('RGBA')) for p in (home / 'png').iterdir()]
     assert all(dict(pictures)[size].convert('RGBA').tobytes() == image.tobytes() for size, image in files), 'a frame is not its PNG file'
     pictures += files
-    # The files are, byte for byte, the ones of the record, on every computer. On the renderer that made them each
-    # frame then equals its drawing. Another version rounds some shades otherwise, so there it can prove nothing more.
+    # The files are, byte for byte, the ones of the record, on every computer. The renderer that made them, which GitHub
+    # uses too, gives the same pixels again. Another version rounds some shades otherwise, by eight levels at most.
     assert 'iodine' not in banners.stale(FACTS)
-    maker = subprocess.run(['rsvg-convert', '--version'], capture_output=True, text=True, check=True).stdout.startswith('rsvg-convert version 2.61.3')
+    same = subprocess.run(['rsvg-convert', '--version'], capture_output=True, text=True, check=True).stdout.startswith('rsvg-convert version 2.61.3')
+    most = 0 if same else 8
     for size, image in pictures:
         right, wrong = ('icon-small', 'icon') if size <= 64 else ('icon', 'icon-small')
-        assert image.size == (size, size) and (not maker or not far(image, size, right)) and far(image, size, right) < far(image, size, wrong), size
+        assert image.size == (size, size) and far(image, size, right) <= most and far(image, size, wrong) > 8, size
 
 
 @pytest.mark.parametrize('name', ['png/icon-32.png', 'png/icon-256.png', 'icon.ico', 'banner-light.png'])
