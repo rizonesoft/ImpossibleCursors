@@ -18,7 +18,8 @@ import palette
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = (16, 20, 24, 32, 48, 64, 72, 96, 128, 256)
-FAMILIES = {"apps": SIZES, "system-16": (16,), "system-24": (20, 24), "system-main": SIZES[3:]}
+FAMILIES = {"apps": SIZES, "system-16": (16,), "system-24": (20, 24), "system-main": SIZES[3:],
+            "later": SIZES}
 GROUNDS = {"light": 243, "dark": 32}
 
 
@@ -32,16 +33,30 @@ def hashes(root):
     return entries
 
 
+def drawings(directory, names):
+    return {f"icons/{directory}/{name}{suffix}.svg" for name in names for suffix in ("", ".16", ".24")}
+
+
 def inventory(root, family="apps"):
+    """List the families of one group: an approved record of design/, or the system families drawn after it."""
     directory, file, count, key = ("apps", "apps", 40, "programs") if family == "apps" else (
         "src", "system-icons", 88, "icons")
     design = json.loads((root / f"design/{file}.json").read_bytes())
     names = sorted(Path(f).stem for f in design["files"] if f.count(".") == 1)
-    expected = {f"icons/{directory}/{name}{suffix}.svg" for name in names for suffix in ("", ".16", ".24")}
+    later = {}
+    if directory == "src":
+        records = json.loads((root / "icons/status.json").read_bytes())
+        later = {name: record for name, record in records.items()
+                 if not name.startswith("app_") and name not in names}
+    expected = drawings(directory, names)
     actual = {p.relative_to(root).as_posix() for p in (root / "icons" / directory).rglob("*") if p.is_file()}
+    extra = drawings(directory, later)
     if (len(names) != count or len(set(names)) != design[key] or sorted(expected) != sorted(design["files"])
-            or actual != expected):
-        raise ValueError(f"{family} inventory differs from the {count} approved triples: {actual ^ expected}")
+            or actual != expected | extra):
+        raise ValueError(f"{family} inventory differs from the {count} approved triples and the later families "
+                         f"of icons/status.json: {sorted(actual ^ (expected | extra))}")
+    if family == "later":
+        names = sorted(name for name, record in later.items() if record["status"] != "draft")
     exports = {f"{size}/{name}.png" for name in names for size in SIZES if size != 20}
     folder = root / "icons/color"
     found = {p.relative_to(folder).as_posix() for p in folder.rglob("*.png") if p.stem in names}
@@ -400,7 +415,7 @@ def main():
                 writer = csv.DictWriter(output, fieldnames=list(row), lineterminator="\n")
                 writer.writeheader()
             writer.writerow(row)
-    if system:
+    if system and args.family != "later":  # the two bins are in the approved groups
         for pair in states.values():
             check_states(pair)
     path = ROOT / f"docs/quality/{args.family}.csv"

@@ -344,6 +344,7 @@ def test_system_catalogue(tmp_path, problem):
 
     guide = tmp_path / 'docs/icons.md'
     guide.parent.mkdir()
+    shutil.copytree(REPO / 'icons/polish', tmp_path / 'icons/polish')  # the scores of the later families
     original = (REPO / 'docs/icons.md').read_text()
     row = next(line for line in original.splitlines() if '| `computer.svg` |' in line)
     sources = {p.name for p in (REPO / 'icons/src').glob('*.svg') if p.name.count('.') == 1}
@@ -373,6 +374,7 @@ def test_catalogue_boundaries(tmp_path, case):
 
     guide = tmp_path / 'docs/icons.md'
     guide.parent.mkdir()
+    shutil.copytree(REPO / 'icons/polish', tmp_path / 'icons/polish')  # the scores of the later families
     text = (REPO / 'docs/icons.md').read_text()
     header = '| Icon | File | Used for |\n'
     ghost = '| Ghost | ghost.svg | unused |\n'

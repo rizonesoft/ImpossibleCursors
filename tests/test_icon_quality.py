@@ -124,9 +124,56 @@ def test_cli_reads_own_report(tmp_path, monkeypatch, family):
 def test_missing_system_drawing(tmp_path, size):
     (tmp_path / "design").symlink_to(REPO / "design")
     shutil.copytree(REPO / "icons/src", tmp_path / "icons/src")
+    shutil.copy2(REPO / "icons/status.json", tmp_path / "icons")
     (tmp_path / f"icons/src/camera.{size}.svg").unlink()
     with pytest.raises(ValueError, match=f"camera.{size}.svg"):
         qa.inventory(tmp_path, f"system-{size}")
+
+
+@pytest.fixture
+def later(tmp_path):
+    (tmp_path / "design").symlink_to(REPO / "design")
+    shutil.copytree(REPO / "icons", tmp_path / "icons")
+    return tmp_path
+
+
+def test_a_later_family_stays_out_of_the_approved_groups(later):
+    assert "folder_fonts" in qa.inventory(later, "later")
+    for family in ("system-16", "system-24", "system-main"):
+        assert len(qa.inventory(later, family)) == 88 and "folder_fonts" not in qa.inventory(later, family)
+
+
+@pytest.mark.parametrize("family", ["later", "system-16", "system-24", "system-main"])
+@pytest.mark.parametrize("problem,match", [("missing", "folder_fonts.24.svg"), ("unregistered", "stray.svg")])
+def test_a_later_family_is_complete_and_registered(later, family, problem, match):
+    if problem == "missing":
+        (later / "icons/src/folder_fonts.24.svg").unlink()
+    else:
+        shutil.copy2(later / "icons/src/folder_fonts.svg", later / "icons/src/stray.svg")
+    with pytest.raises(ValueError, match=match):
+        qa.inventory(later, family)
+
+
+def test_a_later_family_needs_its_own_exports_and_evidence(later):
+    path = REPO / "docs/quality/later.csv"
+    data, report = path.read_bytes(), path.with_suffix(".md").read_text()
+    names = qa.inventory(later, "later")
+    assert qa.verify(names, data, data, report, qa.FAMILIES["later"]) == []
+    with pytest.raises(ValueError, match="observations"):
+        qa.verify([*names, "folder_new"], data, data, report, qa.FAMILIES["later"])
+    shutil.copy2(later / "icons/color/16/folder_music.png", later / "icons/color/16/folder_fonts.png")
+    with pytest.raises(ValueError, match="stale fingerprint 16/folder_fonts.png"):
+        qa.measure(later, "folder_fonts", 16, qa.hashes(later), "src")
+    (later / "icons/color/16/folder_fonts.png").unlink()
+    with pytest.raises(ValueError, match="16/folder_fonts.png"):
+        qa.inventory(later, "later")
+
+
+def test_the_readme_counts_the_live_drawings():
+    text = (REPO / "README.md").read_text()
+    definitions = len(list((REPO / "icons/defs").glob("*.json")))
+    families = len([p for p in (REPO / "icons/src").glob("*.svg") if p.name.count(".") == 1])
+    assert f"| {definitions} system definitions composed" in text and f"| {families} system icons with main" in text
 
 
 def test_system_measurements_and_observations():

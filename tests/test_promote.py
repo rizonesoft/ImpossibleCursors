@@ -235,10 +235,15 @@ promote.run('app_nibble')
             'status': mode,
         }
         assert (name, False) not in part_new.draft_rows(guide.read_bytes())[2]
+    # A stop between the promotion and the rebuild: the check refuses the tree, and the builds alone repair it.
+    history = {p: p.read_bytes() for p in (root / 'icons/polish').glob('*.json')}
+    command(root, CHECK, error='stale icon gallery')
     command(root, ENGINE, 'build')
+    command(root, 'tools/pack.py', 'build')
     command(root, 'tools/gallery.py')
     command(root, CHECK)
     assert artwork() == assets
+    assert history and {p: p.read_bytes() for p in (root / 'icons/polish').glob('*.json')} == history
 
 
 def test_passed_floor_and_live_edit(draft):

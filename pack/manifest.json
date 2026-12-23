@@ -5183,6 +5183,37 @@
     },
     {
       "kind": "icon",
+      "name": "folder_fonts",
+      "requested_by": [
+        "impossible-os"
+      ],
+      "sha256": "74748288deadb6c4c9e2806f93b095ebff0e1b14cfa6c0f44d60c8c77ee23c0e",
+      "sizes": [
+        16,
+        24,
+        32,
+        48,
+        64,
+        72,
+        96,
+        128,
+        256
+      ],
+      "source": "icons/src/folder_fonts.svg",
+      "status": "generated",
+      "variants": {
+        "16": {
+          "sha256": "9a2da5af68591f6ab6433907409bf5682f351d2e7c0fcedf3bb979bd68df3cc7",
+          "source": "icons/src/folder_fonts.16.svg"
+        },
+        "24": {
+          "sha256": "7aa2efde21ad72c7600dc6cf38987590156cfc2cf2ed628a6c15a43831753287",
+          "source": "icons/src/folder_fonts.24.svg"
+        }
+      }
+    },
+    {
+      "kind": "icon",
       "name": "folder_libraries",
       "requested_by": [],
       "sha256": "90a20cdfc2230a745ab305e309c44abaf98146756ef4bdb518c46539457f95d3",
