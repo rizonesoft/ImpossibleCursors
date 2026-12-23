@@ -387,6 +387,14 @@ def test_the_schedule_repairs_and_then_reports_whatever_was_found():
     assert repair['timeout-minutes'] + 45 <= flow['jobs']['compare']['timeout-minutes']
 
 
+def test_the_family_list_is_compared_each_day_and_changes_nothing_here():
+    flow = yaml.safe_load((drift.ROOT / '.github/workflows/family.yml').read_text())
+    assert len(flow[True]['schedule']) == 1 and flow['permissions'] == dict(contents='read')
+    (job,) = flow['jobs'].values()
+    assert job['uses'] == 'rizonesoft/ImpossibleSDK/.github/workflows/program-repair.yml@main'
+    assert 'with' not in job  # with a proof it would commit to main past scripts/prove.py
+
+
 @pytest.fixture
 def guide(tmp_path, monkeypatch):
     """A small repository with one guide and its source."""
