@@ -28,7 +28,9 @@ def handoff(workflow):
     (deploy,) = [
         s for s in steps if s.get("uses", "").startswith("actions/deploy-pages@")
     ]
-    assert upload["with"]["path"] == "site"
+    made = [s for s in steps[: steps.index(upload)] if "tools/showcase.py --out " in s.get("run", "")]
+    path = made[0]["run"].split("tools/showcase.py --out ")[1].split()[0] if made else "site"
+    assert upload["with"]["path"] == path
     assert steps.index(upload) < steps.index(deploy)
     names = []
     for attempt in ("1", "2"):

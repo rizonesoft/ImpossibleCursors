@@ -242,14 +242,21 @@ def test_a_try_whose_parent_is_killed_ends_by_itself(server, path):
     assert not alive(), 'a try goes on without its parent'
 
 
-@pytest.mark.parametrize('old', [None, 'https://brand.impossibleos.co/', 'https://brand.impossibleos.co/icons.html'])
+HOME = 'https://brand.impossibleos.co/'
+
+
+@pytest.mark.parametrize('old', [None, HOME, HOME + 'assets.html', HOME + 'icons.html', HOME + 'pack/CURSOR'])
 def test_an_old_website_is_named(monkeypatch, old):
-    site = repository.ROOT / 'site'
-    pages = {'https://brand.impossibleos.co/': 'index.html', 'https://brand.impossibleos.co/icons.html': 'icons.html'}
-    monkeypatch.setattr(repository, 'fetch', lambda a: b'old' if a == old else (site / pages[a]).read_bytes())
+    def fetch(address):
+        if address == (old and old.replace('CURSOR', cursor)):
+            return b'old'
+        path = address.removeprefix(HOME)
+        return (repository.ROOT / (path.removeprefix('pack/') if path.startswith('pack/') else 'site/' + (path or 'index.html'))).read_bytes()
+    cursor = [a for a in json.loads((repository.ROOT / 'pack/manifest.json').read_bytes())['assets'] if a['kind'] == 'cursor'][-1]['source']
+    monkeypatch.setattr(repository, 'fetch', fetch)
     if not old:
         return repository.main(['--live'])
-    with pytest.raises(SystemExit, match=f'{old} is not site/'):
+    with pytest.raises(SystemExit, match=re.escape(old.replace('CURSOR', cursor)) + ' is not '):
         repository.main(['--live'])
 
 

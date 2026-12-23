@@ -9,6 +9,7 @@ import gallery
 import pytest
 import render
 import score
+import showcase
 from gitfixtures import PACK_TIMEOUT, REPO, git, run_tree
 from markdown_it import MarkdownIt
 from playwright.sync_api import sync_playwright
@@ -50,13 +51,12 @@ def browser():
 def offline(browser, folder, width):
     page = browser.new_page(viewport={'width': width, 'height': 900}, offline=True)
     traffic = []
-    allowed = {(folder / name).as_uri() for name in ('index.html', 'icons.html')}
+    allowed = {(folder / 'icons.html').as_uri()}
     page.on(
         'request',
         lambda r: traffic.append(r.url) if r.url not in allowed and not r.url.startswith('data:') else None,
     )
-    page.goto((folder / 'index.html').as_uri())
-    page.wait_for_url('**/icons.html')
+    page.goto((folder / 'icons.html').as_uri())
     page.wait_for_load_state()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     return page, traffic
@@ -138,7 +138,8 @@ def fixtures(root):
             png.parent.mkdir(parents=True, exist_ok=True)
             Image.new('RGBA', (size, size), 'blue').save(png)
     (root / 'pack').mkdir(exist_ok=True)
-    (root / 'pack/manifest.json').write_text(json.dumps({'assets': assets}))
+    (root / 'pack/manifest.json').write_text(json.dumps({'assets': assets, 'themes': []}))
+    shutil.copy2(REPO / 'defaults.json', root / 'defaults.json')
     mark = 'identity/png/os_logo_32.png'
     (root / mark).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(REPO / mark, root / mark)
@@ -283,6 +284,7 @@ def test_changed_batch(draft, monkeypatch):
         return html
 
     monkeypatch.setattr(gallery, 'card', edit)
+    monkeypatch.setattr(showcase, 'pages', dict)
     with pytest.raises(ValueError, match='changed during'):
         gallery.outputs(SPEC, write_scores=True)
     assert not list((draft / 'build/icons').glob('*.score.json'))

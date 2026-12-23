@@ -12,6 +12,7 @@ tools/gallery.py puts the same family links on the website.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 import http.client
 import json
 import os
@@ -155,13 +156,19 @@ def links():
 
 
 def live():
-    """The published root and gallery hold the bytes of site/, and the root leads to the gallery."""
+    """The published pages hold the bytes of site/, the root leads to the others, and one file of each kind has its digest."""
     home = json.loads((ROOT / "design/repository.json").read_bytes())["homepage"]
-    for name, address in (("index.html", home), ("icons.html", home + "icons.html")):
-        if fetch(address) != (ROOT / "site" / name).read_bytes():
-            raise SystemExit(f"error: {address} is not site/{name}")
-    if b'url=icons.html"' not in (ROOT / "site/index.html").read_bytes():
-        raise SystemExit("error: site/index.html does not lead to the gallery")
+    root = (ROOT / "site/index.html").read_text(encoding="utf-8")
+    for page in sorted((ROOT / "site").glob("*.html")):
+        address = home if page.name == "index.html" else home + page.name
+        if fetch(address) != page.read_bytes():
+            raise SystemExit(f"error: {address} is not site/{page.name}")
+        if address != home and f'href="{page.name}"' not in root:
+            raise SystemExit(f"error: site/index.html does not lead to {page.name}")
+    kinds = {asset["kind"]: asset for asset in json.loads((ROOT / "pack/manifest.json").read_bytes())["assets"]}
+    for asset in kinds.values():
+        if sha256(fetch(f"{home}pack/{asset['source']}")).hexdigest() != asset["sha256"]:
+            raise SystemExit(f"error: {home}pack/{asset['source']} is not the file of the manifest")
     print(f"{home} equals site/")
 
 

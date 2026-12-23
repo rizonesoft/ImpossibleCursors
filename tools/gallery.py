@@ -30,11 +30,6 @@ SIZES = render.SIZES
 VERDICTS = {'needs-review': 'Needs review', 'pending': 'Pending', 'finished': 'Finished'}
 STATES = {'draft': 'Draft', 'rejected': 'Rejected', 'generated': 'Generated', 'hand-authored': 'Hand-authored'}
 GROUPS = {'folder': 'Folders', 'drive': 'Drives', 'file': 'Files', 'system': 'System', 'app': 'Apps'}
-INDEX = b"""<!doctype html>
-<html lang="en"><meta charset="utf-8"><title>Impossible OS Icon gallery</title>
-<meta http-equiv="refresh" content="0;url=icons.html">
-<a href="icons.html">Open the icon gallery</a></html>
-"""
 
 
 def read(path):
@@ -288,7 +283,7 @@ def page(cards):
 
 def inputs():
     paths = ['design/family.json', 'pack/manifest.json', 'identity/png/os_logo_32.png', 'docs/icons.md']
-    for base, pattern in [('icons', '**/*'), ('tools', 'gallery.*')]:
+    for base, pattern in [('icons', '**/*'), ('tools', 'gallery.*'), ('tools/site', '*')]:
         for path in (ROOT / base).glob(pattern):
             if path.is_symlink():
                 raise ValueError(f'linked gallery input: {path}')
@@ -328,7 +323,9 @@ def outputs(spec, write_scores=False, validated=None, *, verify_site=False, rast
             paths[key].parent.name == 'drafts',
         )
         cards.append((group, record['category'], key, html))
-    result = {'site/index.html': INDEX, 'site/icons.html': page(cards)}
+    import showcase  # it reads the inventory of this module
+    result = {f'site/{name}': text.encode() for name, text in showcase.pages().items()}
+    result['site/icons.html'] = page(cards)
     if inputs() != before:
         raise ValueError('inputs changed during gallery build')
     for filename, (old, data) in scores.items():
@@ -355,7 +352,7 @@ def main():
         promote.check_table(ROOT)
         for path, data in outputs(spec, write_scores=True).items():
             engine.publish(path, reconcile.read(ROOT, path), data)
-        print('Generated site/icons.html and site/index.html')
+        print('Generated the three pages of site/')
 
 
 if __name__ == '__main__':
