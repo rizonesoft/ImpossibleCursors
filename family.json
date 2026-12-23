@@ -78,27 +78,9 @@
       "short": "Brand",
       "header": true,
       "kind": "family",
-      "line": "The icons, cursors, logo, banners and wallpapers",
+      "line": "The logo, the banners, the colours and the drawing rules",
       "site": "https://brand.impossibleos.co/",
       "repository": "https://github.com/rizonesoft/ImpossibleBrand"
-    },
-    {
-      "name": "Impossible Fonts",
-      "short": "Fonts",
-      "header": true,
-      "kind": "family",
-      "line": "The system fonts, with the widths that documents expect",
-      "site": "https://fonts.impossibleos.co/",
-      "repository": "https://github.com/rizonesoft/ImpossibleFonts"
-    },
-    {
-      "name": "Impossible Iodine",
-      "short": "Iodine",
-      "header": false,
-      "kind": "family",
-      "line": "Every interface symbol, to search and to export",
-      "site": "https://iodine.impossibleos.co/",
-      "repository": "https://github.com/rizonesoft/Iodine"
     },
     {
       "name": "Impossible Icons",
@@ -137,6 +119,24 @@
       "repository": "https://github.com/rizonesoft/ImpossibleSounds"
     },
     {
+      "name": "Impossible Fonts",
+      "short": "Fonts",
+      "header": true,
+      "kind": "family",
+      "line": "The system fonts, with the widths that documents expect",
+      "site": "https://fonts.impossibleos.co/",
+      "repository": "https://github.com/rizonesoft/ImpossibleFonts"
+    },
+    {
+      "name": "Impossible Iodine",
+      "short": "Iodine",
+      "header": false,
+      "kind": "family",
+      "line": "Every interface symbol, to search and to export",
+      "site": "https://iodine.impossibleos.co/",
+      "repository": "https://github.com/rizonesoft/Iodine"
+    },
+    {
       "name": "Calculator",
       "short": "Calculator",
       "header": false,
@@ -168,7 +168,7 @@
       "short": "Screensavers",
       "header": false,
       "kind": "program",
-      "line": "Original screensavers in one program",
+      "line": "Six original screensavers for Windows, drawn live",
       "site": null,
       "repository": "https://github.com/rizonesoft/Screensavers"
     }
