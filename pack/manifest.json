@@ -3967,7 +3967,7 @@
       "kind": "icon",
       "name": "app_zip",
       "requested_by": [],
-      "sha256": "dae89e818358a66a9034935de28dbaed56e28387a825017e48366c76faafd770",
+      "sha256": "672b594abc68b70005573a48b11068dfa9cc8f0834e123cbe386ec3e47444947",
       "sizes": [
         16,
         24,
@@ -3983,11 +3983,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "a700a9d9dcd3eba5f2fae006dd78db5d162f94fe5a80511d35e24c10c7f8b916",
+          "sha256": "281fc760eeb26a27a6c9a4f29a786f372e6292d53964c4daa68030e1e656cd09",
           "source": "icons/apps/zip.16.svg"
         },
         "24": {
-          "sha256": "36a855321cffb3ddd229a1948d5776312a90f78f9febfdc7dbf08a35df4c9a56",
+          "sha256": "ca0380650d4bb6bec6a36b2614b401246017d192a8b31ead621246325db7d193",
           "source": "icons/apps/zip.24.svg"
         }
       }
