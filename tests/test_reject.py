@@ -5,6 +5,7 @@ import shutil
 from datetime import UTC, datetime
 
 import consistency
+import limits
 import part_new
 import pytest
 import score
@@ -46,7 +47,11 @@ def brand(tmp_path):
 
 
 def accept(root):
-    """Accept the values of drawings that are older than the rules of tools/consistency.py."""
+    """Accept the values of drawings that are older than the rules of tools/consistency.py and tools/limits.py."""
+    file = json.loads((REPO / limits.FILE).read_bytes())
+    for path in (root / 'icons').glob('*/*.[12][64].svg'):
+        file['small'] = {name: max(file['small'][name], value) for name, value in limits.drawing(path).items()}
+    (root / limits.FILE).write_text(json.dumps(file))
     records = []
     for icon in result(root, STATUS):
         for (rule, size), value in consistency.family(icon, consistency.source(icon, root)).items():

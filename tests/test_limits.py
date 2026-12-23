@@ -152,8 +152,14 @@ def test_what_has_no_limit_is_an_error(tree):
     assert list(limits.problems(root)) == ['limits: sounds/ holds assets and has no limit']
     (root / 'pack/manifest.json').write_text('{')
     assert [line.startswith('limits: pack/manifest.json: ') for line in limits.problems(root)] == [True]
+
+
+def test_a_file_that_is_gone_weighs_nothing(tree):
+    """tools/release.py refuses a release without it. The size only has to be right for what is there."""
+    root, write = tree
     (root / 'LICENSE').unlink()
-    assert ['LICENSE' in line for line in limits.problems(root)] == [True]
+    assert write() == []
+    assert write(lambda file: file['shipped'].update(all=1))[0].startswith('limits: shipped.all: ')
 
 
 def test_an_exception_without_its_drawing_is_an_error(tree):

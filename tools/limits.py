@@ -149,11 +149,11 @@ def problems(root):
         return
     import release  # it knows what the pack ships, and needs more than the measurements do
     try:
-        sizes = {name: weight(root / name) for name in release.contents()}
+        sizes = {name: weight(root / name) for name in release.contents() if (root / name).exists()}  # tools/release.py misses a file, not this
     except OSError as error:
         yield f"limits: {error}"
         return
-    for name, value in [*((name, sizes[name]) for name in FOLDERS), ("all", sum(sizes.values()))]:
+    for name, value in [*((name, sizes.get(name, 0)) for name in FOLDERS), ("all", sum(sizes.values()))]:
         if value > limits[f"shipped.{name}"]:
             yield f"limits: shipped.{name}: {value} bytes, where the limit is {limits[f'shipped.{name}']}"
     try:
