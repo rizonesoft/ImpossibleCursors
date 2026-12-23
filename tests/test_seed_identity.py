@@ -13,6 +13,7 @@ DRIVES = {'drive_system', 'drive_removable'}
 FOLDERS = {'folder_' + name for name in ['closed', 'open', 'desktop', 'documents', 'downloads', 'music', 'pictures', 'videos']}
 PAGES = {'file_default', 'file_image', 'file_archive', 'dll_default', 'text_file'}
 BIN = 'recycle_bin_full'
+MIGRATION = 'd8d8338'  # the commit whose icons/status.json first named all 128 families
 NAMES = MONITORS | DRIVES | FOLDERS | PAGES | {BIN, 'exe_default'}
 
 
@@ -35,10 +36,25 @@ def assets(root):
 
 
 def baseline(root):
+    """The 128 families of the migration, with the art of the last approved change. A family that came later is no part
+    of it: its files, its records and its hashes are left out."""
     archive = root / 'approved.tar'
     git(REPO, 'archive', '-o', str(archive), APPROVED_ART, 'icons', 'pack/manifest.json')
     with tarfile.open(archive) as files:
         files.extractall(root, filter='data')
+    status, manifest, hashes = root / 'icons/status.json', root / 'pack/manifest.json', root / 'icons/color/SOURCES.sha256'
+    first = json.loads(git(REPO, 'show', f'{MIGRATION}:icons/status.json'))
+    records, pack = read(status), read(manifest)
+    later = records.keys() - first.keys()
+    assert first.keys() <= records.keys()
+    status.write_text(json.dumps({name: records[name] for name in records if name not in later}))
+    pack['assets'] = [a for a in pack['assets'] if a['kind'] != 'icon' or a['name'] not in later]
+    manifest.write_text(json.dumps(pack))
+    hashes.write_text(''.join(line for line in hashes.read_text().splitlines(keepends=True)
+                              if Path(line.split()[1]).name.split('.')[0] not in later))
+    for name in later:
+        for file in [*(root / 'icons/src').glob(f'{name}.*'), *(root / 'icons/color').glob(f'*/{name}.png')]:
+            file.unlink()
 
 
 @pytest.fixture(scope='module', params=['live', 'extended'])

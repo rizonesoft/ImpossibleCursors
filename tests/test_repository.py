@@ -388,7 +388,7 @@ def test_a_record_that_cannot_be_written_leaves_the_old_showcase(tmp_path, monke
 
 
 @pytest.mark.parametrize('path, before, after', [
-    ('icons/defs/new.json', '19 system definitions', '20 system definitions'), ('icons/src/new.svg', '88 system icons', '89 system icons'),
+    ('icons/defs/new.json', '20 system definitions', '21 system definitions'), ('icons/src/new.svg', '89 system icons', '90 system icons'),
     ('icons/apps/new.svg', '40 app icons', '41 app icons'), ('icons/color/512/new.png', 'at nine sizes', 'at ten sizes'),
     ('wallpapers/new-dark.jpg', 'Five 2560', 'Five 2560'), ('wallpapers/new-light.jpg', 'Five 2560', 'Six 2560'), ('identity/programs/new/banner-light.png', 'banners of five', 'banners of six'),
     ('icons/apps/calculator.32.svg', '40 app icons', '40 app icons')])

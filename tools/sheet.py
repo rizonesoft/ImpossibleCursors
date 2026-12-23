@@ -199,12 +199,13 @@ def encode(executable, pixels):
     return data
 
 
-def compute(key, spec, inputs, *, subject_pixels=None, paired_root=None):
+def compute(key, spec, inputs, *, subject_pixels=None, cache=None, paired_root=None):
     executable = shutil.which('magick') or shutil.which('convert')
     if not executable:
         raise ValueError('Install ImageMagick (magick or convert) to render a sheet')
     try:
-        pixels, closest = layout(key, spec, inputs, subject_pixels=subject_pixels, paired_root=paired_root)
+        pixels, closest = layout(key, spec, inputs, subject_pixels=subject_pixels, cache=cache,
+                                 paired_root=paired_root)
         return encode(executable, pixels), closest
     except subprocess.TimeoutExpired as error:
         raise ValueError(f'sheet: {error}') from error

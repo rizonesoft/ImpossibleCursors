@@ -135,7 +135,9 @@ def judgement(key, report, spec, *, cache=None):
         return judged, label
     last = rounds[-1]
     pixels = bytearray()
-    png, _ = sheet.compute(key, spec, sheet.sources(ROOT, key, spec), subject_pixels=pixels)
+    cache = {} if cache is None else cache  # the drawings that the other cards have rendered already
+    views = sheet.sources(ROOT, key, spec, validated=cache.setdefault('validated', {}))
+    png, _ = sheet.compute(key, spec, views, subject_pixels=pixels, cache=cache.setdefault('pictures', {}))
     current = (
         render.digest(png) == last['sheet_sha256']
         and render.digest(pixels) == last['subject']
