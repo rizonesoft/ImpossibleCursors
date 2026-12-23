@@ -10,7 +10,7 @@ from html import escape
 from PIL import Image
 
 import xcursor
-from common.shell import Refused, archive, main
+from common.shell import Refused, archive, embed, main, slug
 
 SIZES = (24, 32, 48, 64, 96)
 START, PROOF = "windows-11", 32
@@ -61,6 +61,8 @@ def build(site):
     root = site.root
     listed = json.loads((root / "catalogue.json").read_bytes())
     sets, cursors, names = listed["sets"], listed["cursors"], json.loads((root / "cursors/names.json").read_bytes())
+    for name in [*sets, *cursors, *(g for g, _ in listed["groups"]), *(c["css"] for c in cursors.values())]:
+        slug(name)
     if set(names.values()) != cursors.keys():
         raise Refused(f"catalogue.json and cursors/names.json differ: {', '.join(sorted(set(names.values()) ^ cursors.keys()))}")
     order = [n for g, _ in listed["groups"] for n, c in cursors.items() if c["group"] == g]
@@ -71,7 +73,7 @@ def build(site):
         made = drawings(root, theme, cursors)
         licence, pictures = copying if theme == "linux" else mit, {}
         spots[theme] = {n: [made[n][s][0][1] for s in SIZES] for n in cursors}
-        frames[theme] = {n: len(made[n][32]) for n in cursors if len(made[n][32]) > 1}
+        frames[theme] = {n: [d for _, _, d in made[n][32]] for n in cursors if len(made[n][32]) > 1}
         for name in cursors:
             for size in SIZES:
                 here = made[name][size]
@@ -117,7 +119,7 @@ def build(site):
         raise Refused("site/index.html asks for something that is not made")
     facts = dict(sets=[START, *(t for t in sets if t != START)], sizes=SIZES, spots=spots, frames=frames, css={n: c["css"] for n, c in cursors.items()}, said={n: [c["title"], c["says"]] for n, c in cursors.items()}, lines={t: s["line"] for t, s in sets.items()})
     site.page("", "Impossible Cursors: pointers for Windows, Mac and Linux to try live", f"Three complete sets of mouse pointers, {len(cursors)} in each, sharp from 24 to 96 pixels. Try them on the page and download them for Windows, Linux and your own programs.",
-              f'{text}<script type="application/json" id="facts">{json.dumps(facts, separators=(",", ":"))}</script><script src="{site.stamp("cursors.js")}"></script>\n', head=head + '<style id="worn"></style>\n', here="/")
+              f'{text}<script type="application/json" id="facts">{embed(facts)}</script><script src="{site.stamp("cursors.js")}"></script>\n', head=head + '<style id="worn"></style>\n', here="/")
 
     for i, name in enumerate(order):
         c, parts = cursors[name], []
@@ -125,9 +127,12 @@ def build(site):
             x, y = spots[theme][name][SIZES.index(PROOF)]
             moves = name in frames[theme]
             picture = f"/moving/{theme}/96/{name}.png" if moves else f"/png/{theme}/96/{name}.png"
+            # Who asks for less motion gets the first picture of it.
+            calm = f'<source media="(prefers-reduced-motion:reduce)" srcset="/png/{theme}/96/{name}.png">' if moves else ""
+            show = lambda alt, calm=calm, picture=picture: f'<picture>{calm}<img src="{picture}" width="96" height="96" alt="{alt}"></picture>'
             suffix = "ani" if moves else "cur"
             html = f"cursor: url({name}.png) {x} {y}, {c['css']};"
-            parts.append(f'<article><h2>{escape(about["title"])}</h2><div class="pad"><div>{f"""<img src="{picture}" width="96" height="96" alt="{escape(c["title"])}, {escape(about["title"])}">"""}</div><div><img src="{picture}" width="96" height="96" alt=""></div></div>'
+            parts.append(f'<article><h2>{escape(about["title"])}</h2><div class="pad"><div>{show(f"{escape(c['title'])}, {escape(about['title'])}")}</div><div>{show("")}</div></div>'
                          f'<div class="pixels"><div class="zoom" style="--n:{PROOF};--x:{x};--y:{y}"><img src="/png/{theme}/{PROOF}/{name}.png" width="{PROOF}" height="{PROOF}" alt=""><i></i></div><p>At {PROOF} pixels.<br>The red square is the point that clicks: {x}, {y}.</p></div>'
                          f'<div class="get"><a class="btn" href="/windows/{theme}/{name}.{suffix}" download>{suffix.upper()}</a>{"" if theme == "linux" else f"""<a class="btn" href="/svg/{theme}/{name}.svg" download>SVG</a>"""}'
                          + "".join(f'<a class="btn" href="/png/{theme}/{s}/{name}.png" download>{s} px</a>' for s in SIZES)

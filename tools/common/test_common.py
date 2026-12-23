@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from common import drift, readme, shell
+from common import drift, issue, readme, shell
 
 
 class Pages(unittest.TestCase):
@@ -55,6 +55,29 @@ class Pages(unittest.TestCase):
                 shell.write({"a": b"a"}, Path(place))
             self.assertEqual((Path(place) / "mine.txt").read_text(), "mine")
 
+    def test_a_build_leaves_what_stands_beside_it(self):
+        with tempfile.TemporaryDirectory() as place:
+            for name in ("site.new", "site.old"):
+                (Path(place) / name).mkdir()
+                (Path(place) / name / "mine.txt").write_text("mine")
+            for content in (b"1", b"2"):
+                shell.write({shell.MARK: content}, Path(place) / "site")
+            self.assertEqual((Path(place) / "site" / shell.MARK).read_bytes(), b"2")
+            self.assertEqual(sorted(p.name for p in Path(place).iterdir()), ["site", "site.new", "site.old"])
+
+    def test_a_name_or_a_path_that_leads_away_is_refused(self):
+        for path in ("../x", "/x", "a/../../x", "a//x"):
+            with self.assertRaises(shell.Refused):
+                shell.Site(commit="0" * 40).add(path, b"")
+        for path in ("web/../LICENSE", "../x", "/etc/hosts"):
+            with self.assertRaises(shell.Refused):
+                shell.inside(shell.ROOT, path, "web")
+        for name in ('a"b', "A", "", "a/b", "a b", None):
+            with self.assertRaises(shell.Refused):
+                shell.slug(name)
+        self.assertEqual(json.loads(shell.embed({"a": "</script>"})), {"a": "</script>"})
+        self.assertNotIn("<", shell.embed({"a": "</script>"}))
+
     def test_the_readme_is_renewed(self):
         self.assertEqual(subprocess.run([sys.executable, "tools/readme.py"], cwd=shell.ROOT).returncode, 0)
         old = "<!-- made:x -->\nold\n<!-- /made:x -->\n"
@@ -67,7 +90,7 @@ class Drift(unittest.TestCase):
         self.addCleanup(self.place.cleanup)
         self.root = Path(self.place.name)
         there = {"art/a.svg": b"new", "art/b.svg": b"b"}
-        for p in (mock.patch.object(drift, "ROOT", self.root), mock.patch.object(drift, "tree", lambda o: ("c" * 40, {k: drift.blob(v) for k, v in there.items()})),
+        for p in (mock.patch.object(drift, "ROOT", self.root), mock.patch.object(drift, "tree", lambda o: ("c" * 40, {k: (drift.blob(v), k == "art/b.svg") for k, v in there.items()})),
                   mock.patch.object(drift, "get", lambda url, **_: there.get(url.split("c" * 40 + "/")[-1]))):
             p.start()
             self.addCleanup(p.stop)
@@ -77,16 +100,59 @@ class Drift(unittest.TestCase):
         self.row = {"name": "art", "kind": "copy", "owner": "x/y", "folders": {"mine": "art"}}
 
     def test_an_old_a_missing_and_a_dropped_file_are_found_and_repaired(self):
-        faults, done = drift.copy(self.row, False)
+        faults, done, _ = drift.copy(self.row, False)
         self.assertEqual((len(faults), done, (self.root / "mine/a.svg").read_bytes()), (3, [], b"old"))
-        faults, done = drift.copy(self.row, True)
-        self.assertEqual((len(faults), len(done)), (3, 3))
+        faults, done, left = drift.copy(self.row, True)
+        self.assertEqual((len(faults), len(done), left), (3, 3, []))
         self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, {"a.svg": b"new", "b.svg": b"b"})
-        self.assertEqual(drift.copy(self.row, False), ([], []))
+        self.assertTrue((self.root / "mine/b.svg").stat().st_mode & 0o100)
+        self.assertEqual(drift.copy(self.row, False), ([], [], []))
+        (self.root / "mine/b.svg").chmod(0o644)
+        self.assertEqual(drift.copy(self.row, True)[1], ["mine/b.svg"])
+
+    def test_a_download_that_fails_changes_nothing(self):
+        with mock.patch.object(drift, "get", lambda url, **_: b"new" if url.endswith("a.svg") else None), self.assertRaises(drift.Unreachable):
+            drift.copy(self.row, True)
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, {"a.svg": b"old", "gone.svg": b"gone"})
+
+    def test_a_named_file_that_the_owner_dropped_waits_for_a_person(self):
+        row = {"name": "art", "kind": "copy", "owner": "x/y", "files": {"mine/a.svg": "art/a.svg", "mine/gone.svg": "art/gone.svg"}}
+        faults, done, left = drift.copy(row, True)
+        self.assertEqual((len(faults), done, left), (2, ["mine/a.svg"], ["mine/gone.svg: the owner has it no more"]))
+        self.assertTrue((self.root / "mine/gone.svg").exists())
+
+    def test_a_website_that_cannot_be_read_back_is_not_proven(self):
+        rows = {"rows": [{"name": "website", "kind": "live"}]}
+        for answer, status in ((drift.Unreachable("down"), 1), ([["one file"]], 1), ([[]], 0)):
+            with mock.patch.object(drift, "facts", lambda: rows), mock.patch.object(drift, "live", side_effect=answer), mock.patch.object(sys, "argv", ["drift.py", "--built", str(self.root), "--live-only"]), mock.patch("builtins.print"):
+                self.assertEqual(drift.main(), status)
+
+    def test_what_others_are_made_of_is_repaired_first(self):
+        seen = []
+        rows = {"rows": [{"name": k, "kind": k} for k in ("live", "made", "links", "family", "copy")]}
+        with mock.patch.object(drift, "facts", lambda: rows), mock.patch.object(drift, "look", lambda row, given: seen.append(row["kind"]) or dict(name="", state="in step", faults=[], repaired=[], left=[])), \
+                mock.patch.object(sys, "argv", ["drift.py", "--built", str(self.root)]), mock.patch("builtins.print"):
+            drift.main()
+        self.assertEqual(seen, ["family", "copy", "made", "links", "live"])
+
+    def test_a_list_with_a_wrong_address_is_not_taken(self):
+        for site in ('https://x.co/" onclick="y', "javascript:x", "http://x.co/"):
+            member = {"name": shell.facts()["name"], "short": "x", "kind": "family", "line": "x", "site": site, "repository": "https://github.com/x/y"}
+            with mock.patch.object(drift, "get", lambda url, **_: json.dumps({"members": [member]}).encode()):
+                faults, done, left = drift.family(True)
+            self.assertEqual((len(faults), done, left), (1, [], faults))
+
+    def test_an_issue_stays_while_nobody_can_say(self):
+        row = lambda **more: dict(name="art", state="changed", repaired=[], left=["x"], faults=["x"]) | more
+        self.assertEqual(issue.settle([row()]), ([("art", ["x"])], False))
+        self.assertEqual(issue.settle([row(repaired=["y"])]), ([("art", ["x"])], False))
+        self.assertEqual(issue.settle([row(left=[], repaired=["y"])]), ([], True))
+        self.assertEqual(issue.settle([row(state="unreachable")]), ([], False))
+        self.assertEqual(issue.settle([], "its tests failed"), ([("repair", ["its tests failed"])], False))
 
     def test_a_source_that_is_gone_deletes_nothing(self):
         row = self.row | {"folders": {"mine": "nowhere"}}
-        self.assertEqual(drift.copy(row, True), (["its source is gone"], []))
+        self.assertEqual(drift.copy(row, True), (["its source is gone"], [], ["its source is gone"]))
         self.assertTrue((self.root / "mine/a.svg").exists())
 
     def test_a_value_of_the_owner_is_kept(self):

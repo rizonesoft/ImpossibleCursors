@@ -3,6 +3,13 @@
   "repository": "rizonesoft/ImpossibleCursors",
   "line": "Mouse pointers for Windows, Mac and Linux, sharp at every size.",
   "licence": "MIT",
+  "other_licences": [
+    {
+      "name": "Linux set",
+      "licence": "CC BY-SA 3.0 or LGPL 3.0",
+      "file": "cursors/COPYING"
+    }
+  ],
   "about": {
     "description": "The mouse pointers of Impossible OS: three complete sets for Windows, Mac and Linux, sharp from 24 to 96 pixels.",
     "homepage": "https://cursors.impossibleos.co",

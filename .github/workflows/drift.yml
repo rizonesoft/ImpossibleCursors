@@ -2,7 +2,8 @@ name: Drift
 
 # Every six hours everything taken, made or published here is compared with its source: the files of the other
 # repositories, the README, the box on GitHub, the family and every file of the live website. What a machine may repair
-# is repaired, tested and published; the rest becomes one issue, which closes by itself when all is in step.
+# is repaired, tested and only then put on main and published; the rest becomes one issue, which closes by itself.
+# The job that runs code of another repository can write nothing: it hands its repair on as a patch.
 on:
   schedule:
     - cron: "53 */6 * * *"
@@ -20,60 +21,127 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    permissions:
-      contents: write
-      issues: write
     outputs:
-      commit: ${{ steps.drift.outputs.commit }}
-      pushed: ${{ steps.drift.outputs.pushed }}
-      publish: ${{ steps.drift.outputs.publish }}
-    env:
-      GH_TOKEN: ${{ github.token }}
+      commit: ${{ steps.sources.outputs.commit }}
+      repaired: ${{ steps.sources.outputs.repaired }}
+      publish: ${{ steps.website.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: main
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: python3 -m pip install --quiet -r requirements.txt
+      - id: sources
+        name: Compare with the sources and repair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          mkdir -p build/drift
+          python3 tools/drift.py --repair --report build/drift/sources.json || true
+          test -s build/drift/sources.json
+          git add -A
+          git diff --cached --binary > build/drift/repair.patch
+          if [ -s build/drift/repair.patch ]; then echo repaired=yes >> "$GITHUB_OUTPUT"; fi
       - name: Build
         run: python3 tools/website.py --out build/site
-      - id: drift
-        name: Compare and repair
+      - id: website
+        name: Compare the live website
+        if: steps.sources.outputs.repaired != 'yes'     # a repair is published anyway
         run: |
-          python3 tools/drift.py --built build/site --repair --report build/drift.json || true
-          test -s build/drift.json
-          grep -q '"name": "website", "state": "changed"' build/drift.json && echo publish=yes >> "$GITHUB_OUTPUT"
-          if [ -n "$(git status --porcelain)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A
-            git commit -qm "drift: what is taken or made here is what its source says again"
-            git push origin HEAD:main
-            echo pushed=yes >> "$GITHUB_OUTPUT"
-            echo publish=yes >> "$GITHUB_OUTPUT"
-          fi
-          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: One issue for what needs a person
-        run: python3 tools/common/issue.py build/drift.json
+          python3 tools/drift.py --built build/site --live-only --report build/drift/website.json || true
+          test -s build/drift/website.json
+          if grep -q '"name": "website", "state": "changed"' build/drift/website.json; then echo publish=yes >> "$GITHUB_OUTPUT"; fi
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: drift
+          path: build/drift
+          if-no-files-found: ignore
 
-  # A push made with GitHub's own token starts nothing, so its tests are part of this run.
-  tests:
+  # Only git runs here. The repair waits on a branch of its own until its tests pass.
+  propose:
     needs: look
-    if: needs.look.outputs.publish
+    if: needs.look.outputs.repaired
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.look.outputs.commit }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: drift
+          path: ${{ runner.temp }}/drift
+      - id: commit
+        run: |
+          git apply --index "$RUNNER_TEMP/drift/repair.patch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "drift: what is taken or made here is what its source says again"
+          git push --force origin HEAD:refs/heads/drift-repair
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # A push made with GitHub's own token starts nothing, so the tests are part of this run.
+  tests:
+    needs: [look, propose]
+    if: ${{ !failure() && !cancelled() && (needs.look.outputs.repaired || needs.look.outputs.publish) }}
     permissions:
       contents: read
     uses: ./.github/workflows/tests.yml
     with:
-      commit: ${{ needs.look.outputs.commit }}
+      commit: ${{ needs.propose.outputs.commit || needs.look.outputs.commit }}
+
+  land:
+    needs: [propose, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.propose.outputs.commit }}
+          fetch-depth: 0
+      # Never forced: when main went on meanwhile, the next look in six hours repairs the newer one.
+      - env:
+          COMMIT: ${{ needs.propose.outputs.commit }}
+        run: git push origin "$COMMIT:refs/heads/main" && git push origin --delete drift-repair
 
   site:
-    needs: [look, tests]
+    needs: [look, propose, tests, land]
+    if: ${{ !failure() && !cancelled() && needs.tests.result == 'success' }}
     permissions:
       contents: read
       pages: write
       id-token: write
     uses: ./.github/workflows/pages.yml
     with:
-      commit: ${{ needs.look.outputs.commit }}
+      commit: ${{ needs.propose.outputs.commit || needs.look.outputs.commit }}
+
+  issue:
+    needs: [look, propose, tests, land]
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7     # the commit this run started from, never the repair
+      - uses: actions/download-artifact@v8
+        with:
+          name: drift
+          path: ${{ runner.temp }}/drift
+      - name: One issue for what needs a person
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED: ${{ needs.look.outputs.repaired && needs.land.result != 'success' && format('the repair is not on main, see {0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) || '' }}
+        run: python3 tools/common/issue.py "$RUNNER_TEMP"/drift/*.json

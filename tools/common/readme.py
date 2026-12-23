@@ -23,6 +23,7 @@ def parts(own, root=ROOT):
     badges = [f"[![{t}]({repo}/actions/workflows/{w}.yml/badge.svg?branch=main)]({repo}/actions/workflows/{w}.yml)" for t, w in flows]
     badges += [f"[![{t}: {v}]({badge(t, v, '0078D4')})]({a})" for t, v, a in own["badges"]]
     badges.append(f"[![License: {f['licence']}]({badge('License', f['licence'], 'blue')})](LICENSE)")
+    badges += [f"[![{o['name']}: {o['licence']}]({badge(o['name'], o['licence'], 'blue')})]({o['file']})" for o in f.get("other_licences", [])]
     family = [m for m in f["links"] if m["kind"] == "family" and m["name"] != f["name"]]
     return {"badges": "\n".join(badges), "family": " · ".join(f"[{m['name']}]({m['site']})" for m in family)} | {k: v for k, v in own.items() if k != "badges"}
 

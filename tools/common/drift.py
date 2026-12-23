@@ -1,12 +1,12 @@
 """Is everything taken, made or published here still what its source says? What is not is repaired.
 
     python3 tools/drift.py --built build/site                 name each difference and change nothing
-    python3 tools/drift.py --built build/site --repair        write what a machine may write
+    python3 tools/drift.py --repair                           write what a machine may write (then build again)
     python3 tools/drift.py --about                            this computer: put description, address and topics on GitHub
     python3 tools/drift.py --built build/site --live-only --wait 900     after a publication: every file is the built one
 
 family.json has a row for each thing. A row is in step, changed (what is here is not what its source says) or
-unreachable (nobody can say now). The kinds:
+unreachable (nobody can say now). What a repair could not settle is "left" for a person. The kinds:
   copy   files of another repository; "files" names them here and there, "folders" whole folders. Repaired.
   values keys of a JSON file, "under" names their place: each one here has the value the owner gives it. Not repaired,
          because the art was drawn with the old value.
@@ -19,6 +19,7 @@ unreachable (nobody can say now). The kinds:
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -32,6 +33,9 @@ from common.shell import MARK, ROOT, digest, facts
 
 SDK = "rizonesoft/ImpossibleSDK"
 KEYS = ("name", "short", "header", "kind", "line", "site", "repository")
+# What others are made of comes first: the README is made from the family and from copied files.
+ORDER = ("family", "copy", "values", "made", "about", "links", "live")
+ADDRESS = re.compile(r"https://[a-z0-9.-]+(?:/[A-Za-z0-9._-]+)*/?")
 
 
 class Unreachable(Exception):
@@ -61,42 +65,56 @@ def blob(data):
 
 
 def tree(owner):
+    """The commit, and {path: (digest, may it be run)} of every file."""
     answer = json.loads(get(f"https://api.github.com/repos/{owner}/git/trees/main?recursive=1") or b"{}")
     if "tree" not in answer or answer.get("truncated"):
         raise Unreachable(f"{owner}: its files could not be listed")
-    return answer["sha"], {e["path"]: e["sha"] for e in answer["tree"] if e["type"] == "blob"}
+    return answer["sha"], {e["path"]: (e["sha"], e["mode"] == "100755") for e in answer["tree"] if e["type"] == "blob"}
 
 
 def copy(row, repair):
+    """All of a row is fetched before one file of it is written, so a download that fails leaves everything as it was."""
     commit, there = tree(row["owner"])
-    pairs = dict(row.get("files", {}))
+    pairs, whole = dict(row.get("files", {})), {}
     for here, source in row.get("folders", {}).items():
         own = sorted(p for p in (ROOT / here).rglob("*") if p.is_file() and "__pycache__" not in p.parts and "node_modules" not in p.parts)
-        pairs |= {str(p.relative_to(ROOT)): f"{source}/{p.relative_to(ROOT / here)}" for p in own}
-        pairs |= {here + p.removeprefix(source): p for p in there if p.startswith(source + "/")}
-    if not any(source in there for source in pairs.values()):
-        return ["its source is gone"], []
-    faults, done = [], []
-    for here, source in sorted(pairs.items()):
+        whole |= {str(p.relative_to(ROOT)): f"{source}/{p.relative_to(ROOT / here)}" for p in own}
+        whole |= {here + p.removeprefix(source): p for p in there if p.startswith(source + "/")}
+    if not any(source in there for source in (*pairs.values(), *whole.values())):
+        return ["its source is gone"], [], ["its source is gone"]
+    faults, left, gone, fetch = [], [], [], {}
+    for here, source in sorted((whole | pairs).items()):
         path = ROOT / here
         if source not in there:
             faults.append(f"{here}: the owner has it no more")
-            if repair:
-                path.unlink()
-                done.append(here)
-        elif not path.is_file() or blob(path.read_bytes()) != there[source]:
+            if here in pairs:      # family.json names this file, so a person says what takes its place
+                left.append(faults[-1])
+            else:
+                gone.append(here)
+        elif not path.is_file() or (blob(path.read_bytes()), bool(path.stat().st_mode & 0o100)) != there[source]:
             faults.append(f"{here}: not the file of the owner")
-            if repair:
-                data = get(f"https://raw.githubusercontent.com/{row['owner']}/{commit if len(commit) == 40 else 'main'}/{quote(source)}")
-                data = data if data is not None and blob(data) == there[source] else get(f"https://raw.githubusercontent.com/{row['owner']}/main/{quote(source)}")
-                if data is None or blob(data) != there[source]:
-                    raise Unreachable(f"{source}: what came is not what the owner lists")
-                path.parent.mkdir(parents=True, exist_ok=True)
-                new = path.with_name(path.name + ".new")
-                new.write_bytes(data)
-                new.replace(path)
-                done.append(here)
-    return faults, done
+            fetch[here] = source
+    if not repair:
+        return faults, [], faults
+    new = {}
+    for here, source in fetch.items():
+        for place in ([commit] if len(commit) == 40 else []) + ["main"]:
+            data = get(f"https://raw.githubusercontent.com/{row['owner']}/{place}/{quote(source)}")
+            if data is not None and blob(data) == there[source][0]:
+                new[here] = data
+                break
+        else:
+            raise Unreachable(f"{source}: what came is not what the owner lists")
+    for here, data in new.items():
+        path = ROOT / here
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(path.name + ".new")
+        part.write_bytes(data)
+        part.chmod(0o755 if there[fetch[here]][1] else 0o644)
+        part.replace(path)
+    for here in gone:
+        (ROOT / here).unlink()
+    return faults, sorted([*new, *gone]), left
 
 
 def values(row):
@@ -111,12 +129,12 @@ def made(row, repair):
     run = lambda command: subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     first = run(row["check"])
     if not first.returncode:
-        return [], []
+        return [], [], []
     faults = [(first.stdout + first.stderr).strip()[-400:] or "its check fails"]
     if not repair or "make" not in row:
-        return faults, []
+        return faults, [], faults
     done = run(row["make"])
-    return (faults, row["here"]) if not done.returncode and not run(row["check"]).returncode else (faults, [])
+    return (faults, row["here"], []) if not done.returncode and not run(row["check"]).returncode else (faults, [], faults)
 
 
 def live(row, built, wait=0):
@@ -160,16 +178,21 @@ def family(repair):
     said = json.loads(get(f"https://raw.githubusercontent.com/{SDK}/main/site/family.json") or b"{}").get("members")
     if not said:
         raise Unreachable("Impossible SDK shows no members")
+    wrong = [str(m.get("name")) for m in said if not all(isinstance(m.get(k), str) for k in ("name", "short", "kind", "line", "repository"))
+             or not all(ADDRESS.fullmatch(m[k]) for k in ("site", "repository") if m.get(k))]
+    if wrong:
+        faults = [f"{n}: its row in the list of Impossible SDK is not whole, or an address is not one" for n in wrong]
+        return faults, [], faults
     said, f = [{k: m.get(k) for k in KEYS} for m in said], facts()
     if said == f["links"]:
-        return [], []
+        return [], [], []
     names = lambda members: {m["name"] for m in members}
     faults = [f"{n}: only {'there' if n in names(said) else 'here'}" for n in sorted(names(said) ^ names(f["links"]))] or ["a line or an address differs"]
     if not repair or f["name"] not in names(said):      # a list that does not know this repository yet is not taken
-        return faults, []
+        return faults, [], faults
     f["links"] = said
     (ROOT / "family.json").write_text(json.dumps(f, indent=2, ensure_ascii=False) + "\n")
-    return faults, ["family.json"]
+    return faults, ["family.json"], []
 
 
 def links():
@@ -179,23 +202,23 @@ def links():
 
 
 def look(row, given):
-    done = []
+    done, left = [], None
     try:
         if row["kind"] == "copy":
-            faults, done = copy(row, given.repair)
+            faults, done, left = copy(row, given.repair)
         elif row["kind"] == "made":
-            faults, done = made(row, given.repair)
+            faults, done, left = made(row, given.repair)
         elif row["kind"] == "values":
             faults = values(row)
         elif row["kind"] == "family":
-            faults, done = family(given.repair)
+            faults, done, left = family(given.repair)
         elif row["kind"] == "live":
             faults = live(row, given.built, given.wait)
         else:
             faults = {"about": about, "links": links}[row["kind"]]()
     except Unreachable as error:
-        return dict(name=row["name"], state="unreachable", faults=[str(error)], repaired=[])
-    return dict(name=row["name"], state="changed" if faults else "in step", faults=faults, repaired=done)
+        return dict(name=row["name"], state="unreachable", faults=[str(error)], repaired=[], left=[str(error)])
+    return dict(name=row["name"], state="changed" if faults else "in step", faults=faults, repaired=done, left=faults if left is None else left)
 
 
 def main():
@@ -213,9 +236,11 @@ def main():
         print("\n".join(faults) or "GitHub says what family.json says")
         return bool(faults)
     rows = [r for r in facts()["rows"] if (r["kind"] == "live" or not given.live_only) and (r["kind"] != "live" or given.built)]
+    rows.sort(key=lambda r: ORDER.index(r["kind"]))
     found = [look(row, given) for row in rows]
     for r in found:
         print(f"{r['name']}: {r['state']}" + "".join(f"\n  {f}" for f in r["faults"][:8]) + (f"\n  repaired: {', '.join(r['repaired'][:8])}" if r["repaired"] else ""))
     if given.report:
         given.report.write_text(json.dumps(found, ensure_ascii=False))
-    return int(any(r["state"] == "changed" and not r["repaired"] for r in found))
+    # After a publication "nobody can say" is not good enough: the website is proven or it is not.
+    return int(any(r["left"] and (r["state"] == "changed" or given.live_only) for r in found))

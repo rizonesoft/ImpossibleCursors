@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from hashlib import sha256
 from html import escape, unescape
@@ -32,6 +33,26 @@ def compact(value):
 
 def digest(data):
     return sha256(data).hexdigest()
+
+
+def embed(value):
+    """JSON for a <script> element: no text in it can end the element."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+
+
+def slug(name):
+    """A name that may stand in an address, an attribute and a file name as it is."""
+    if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9]+(?:[-_][a-z0-9]+)*", name):
+        raise Refused(f"{name!r} is not a name of small letters, digits, - and _")
+    return name
+
+
+def inside(root, path, folder):
+    """The file that a manifest names, only when it stands under the folder it belongs to."""
+    there = (root / path).resolve()
+    if not there.is_relative_to((root / folder).resolve()) or str(PurePosixPath(path)) != path:
+        raise Refused(f"{path!r} is not a file of {folder}/")
+    return there
 
 
 def facts(root=ROOT):
@@ -76,6 +97,8 @@ class Site:
         self.batch = digest(style + self.files["frame.js"])[:10]
 
     def add(self, path, content):
+        if path != str(PurePosixPath(path)) or path.startswith("/") or ".." in PurePosixPath(path).parts:
+            raise Refused(f"{path!r} is not a place in the website")
         if path in self.files:
             raise Refused(f"{path}: made twice")
         self.files[path] = content if isinstance(content, bytes) else content.encode()
@@ -88,12 +111,12 @@ class Site:
         index = not path or path.endswith("/")
         about = f'<link rel="canonical" href="{self.home}/{path}">\n' if index else '<meta name="robots" content="noindex">\n'
         family = [m for m in self.facts["links"] if m["name"] != self.name]
-        links = "".join(f'<a href="{m["site"]}" title="{escape(m["name"])}">{escape(m["short"])}</a>' for m in family if m.get("header"))
+        links = "".join(f'<a href="{escape(m["site"])}" title="{escape(m["name"])}">{escape(m["short"])}</a>' for m in family if m.get("header"))
         own = "".join(f'<a href="{a}"{" aria-current=page" if a == here else ""}>{escape(t)}</a>' for t, a in self.facts["menu"])
-        foot = "".join(f'<li><a href="{m["site"] or m["repository"]}">{escape(m["name"])}</a><span>{escape(m["line"])}</span></li>' for m in family)
+        foot = "".join(f'<li><a href="{escape(m["site"] or m["repository"])}">{escape(m["name"])}</a><span>{escape(m["line"])}</span></li>' for m in family)
         values = dict(title=escape(title), description=escape(description), head=about + head, family=links, own=own, foot=foot, name=escape(self.name),
                       short=escape(self.short), home=self.home, repository=self.repository, commit=self.commit, seven=self.commit[:7], line=escape(self.facts["line"]),
-                      licence=self.facts["licence"], batch=self.batch, **{"icon_" + k: v for k, v in self.icons.items()})
+                      licence=escape(self.facts["licence"] + "".join(f"; {o['name']}: {o['licence']}" for o in self.facts.get("other_licences", []))), batch=self.batch, **{"icon_" + k: v for k, v in self.icons.items()})
         shell = re.sub(r"\{\{(\w+)\}\}", lambda m: values[m[1]] if m[1] != "main" else "\0", self.frame)
         self.add(path + "index.html" if index else path, shell.replace("\0", main))
 
@@ -165,18 +188,21 @@ def write(files, out):
     """Beside its place first; the old site leaves only when the new one is whole."""
     if out.exists() and any(out.iterdir()) and not (out / MARK).is_file():
         raise Refused(f"{out} holds something else than a built site")
-    new, old = out.with_name(out.name + ".new"), out.with_name(out.name + ".old")
-    for left in (new, old):
-        if left.exists():
-            shutil.rmtree(left)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=out.name + ".", dir=out.parent))     # a folder of this run alone
+    new, old = stage / "new", stage / "old"
     for path, content in files.items():
         (new / path).parent.mkdir(parents=True, exist_ok=True)
         (new / path).write_bytes(content)
     if out.exists():
         out.rename(old)
-    new.rename(out)
-    if old.exists():
-        shutil.rmtree(old)
+    try:
+        new.rename(out)
+    except OSError:
+        if old.exists():
+            old.rename(out)
+        raise
+    shutil.rmtree(stage)
 
 
 def main(build, about):

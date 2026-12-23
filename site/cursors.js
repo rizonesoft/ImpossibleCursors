@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id), facts = JSON.parse($('facts').textContent), stage = $('stage');
 const state = {set: facts.sets[0], size: 32}, still = matchMedia('(prefers-reduced-motion: reduce)');
 const ghost = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true});
-let turn = 0, over = null, held = null;
+let turn = 0, due = 0, over = null, held = null;
 const picture = (name, size, frame) => `/png/${state.set}/${size}/${name}${frame === undefined ? '' : '.' + String(frame).padStart(2, '0')}.png`;
 const spot = (name, size) => facts.spots[state.set][name][facts.sizes.indexOf(size)];
 /* On a screen with two pixels to one the picture of twice the size is used, so it is as sharp as the system's own. */
@@ -17,13 +17,15 @@ function dress() {
     + Object.keys(facts.css).map(n => `:root:root:root :is([data-cursor="${n}"],[data-cursor="${n}"] :not([data-cursor],[data-cursor] *)){cursor:${css(n)}}`).join('') + `.holding,.holding *{cursor:${css('grabbing')}!important}`;
 }
 /* A pointer that moves is drawn picture by picture, only while the pointer is on it. */
-setInterval(() => {
-  const now = over?.dataset.cursor;
-  if (document.hidden || !now || !(now in facts.frames[state.set])) return;
-  turn = (turn + 1) % facts.frames[state.set][now];
+function move(time) {
+  requestAnimationFrame(move);
+  const now = over?.dataset.cursor, delays = now && facts.frames[state.set][now];
+  if (!delays || still.matches || time < due) return;
+  turn = (turn + 1) % delays.length; due = Math.max(due + delays[turn], time);   // each picture stays as long as its file says
   over.style.cursor = css(now, turn);
   if (!ghost.hidden) ghost.src = picture(now, state.size, turn);
-}, 60);
+}
+requestAnimationFrame(move);
 function say(name) {
   const c = facts.said[name];
   if (!c || $('now').dataset.name === name) return;
@@ -54,6 +56,10 @@ document.querySelector('.all').addEventListener('pointerover', e => { const t = 
 
 /* Things that can be taken: the letter, the window, and its edges. */
 const box = $('window'), file = $('file');
+const HOME = 'A copy is in the folder.', SAID = {copy: HOME, alias: 'A shortcut is in the folder.', 'no-drop': 'The bin is locked. The letter went back.'};
+/* What a drag does, a key does too, and what happened is said to a screen reader. */
+function tell(text) { $('now').lastChild.textContent = text; $('now').dataset.name = ''; $('done').textContent = text; }
+function land(kind) { file.style.left = file.style.top = ''; say(kind); tell(SAID[kind]); }
 function under(e) { const all = document.elementsFromPoint(e.clientX, e.clientY); return all.find(n => n.dataset?.drop); }
 /* Safari would otherwise start its own drag of a picture or a selection, and the page would hear nothing more of the pointer. */
 stage.addEventListener('dragstart', e => e.preventDefault());
@@ -90,12 +96,23 @@ function let_go(e) {
   if (held.letter) {
     const target = under(e);
     stage.classList.remove('holding'); file.classList.remove('held'); file.dataset.cursor = 'grab'; stage.querySelectorAll('.over').forEach(n => n.classList.remove('over'));
-    if (target) { file.style.left = file.style.top = ''; const kind = target.dataset.drop; say(kind); $('now').lastChild.textContent = {copy: 'A copy is in the folder.', alias: 'A shortcut is in the folder.', 'no-drop': 'The bin is locked. The letter went back.'}[kind]; $('now').dataset.name = ''; }
+    if (target && e.type === 'pointerup') land(target.dataset.drop); else file.style.left = file.style.top = '';     // outside a folder it goes back
   }
   held = null;
 }
 stage.addEventListener('pointerup', let_go); stage.addEventListener('pointercancel', let_go);
-$('zoom').addEventListener('click', e => { const big = e.currentTarget.classList.toggle('big'); e.currentTarget.dataset.cursor = big ? 'zoom-out' : 'zoom-in'; say(e.currentTarget.dataset.cursor); });
+let next = 0;
+file.addEventListener('click', e => { if (!e.detail) land(Object.keys(SAID)[next++ % 3]); });     // Enter or Space: each folder in its turn
+$('title').addEventListener('keydown', e => {
+  const step = {ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16]}[e.key];
+  if (!step) return;
+  e.preventDefault();
+  const b = box.getBoundingClientRect(), s = stage.getBoundingClientRect(), fit = (v, low, high) => Math.min(Math.max(v, low), high) + 'px';
+  if (e.shiftKey) Object.assign(box.style, {left: b.left - s.left + 'px', width: Math.max(250, b.width + step[0]) + 'px', height: Math.max(120, b.height + step[1]) + 'px', right: 'auto'});
+  else Object.assign(box.style, {left: fit(b.left - s.left + step[0], 60 - b.width, s.width - 60), top: fit(b.top - s.top + step[1], 0, s.height - 40), width: b.width + 'px', height: b.height + 'px', right: 'auto'});
+  say(e.shiftKey ? step[0] ? 'ew-resize' : 'ns-resize' : 'move');
+});
+$('zoom').addEventListener('click', e => { const big = e.currentTarget.classList.toggle('big'); e.currentTarget.setAttribute('aria-pressed', big); e.currentTarget.dataset.cursor = big ? 'zoom-out' : 'zoom-in'; say(e.currentTarget.dataset.cursor); });
 /* A finger hides what is under it: the pointer is drawn a little ahead of it. */
 stage.addEventListener('pointermove', e => {
   if (e.pointerType !== 'touch') { ghost.hidden = true; return; }

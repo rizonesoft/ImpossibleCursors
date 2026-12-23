@@ -37,10 +37,30 @@ export default async function ({browser, engine, address, say, shots}) {
     await page.mouse.up();
   }
   const back = await middle('#file'); if (Math.hypot(back[0] - start[0], back[1] - start[1]) > 2) say(`${engine}: the letter does not go back`);
+  // Let go outside a folder, also outside the desktop, it goes back too.
+  for (const to of [[start[0] + 420, start[1] + 330], [start[0], 2]]) {
+    await page.mouse.move(...start); await page.mouse.down(); await page.mouse.move(start[0] + 8, start[1] + 12); await page.mouse.move(...to); await page.mouse.up();
+    const now = await middle('#file'); if (Math.hypot(now[0] - start[0], now[1] - start[1]) > 2) say(`${engine}: let go at ${to}, the letter stays there`);
+  }
+  // The same without a mouse, and it is said aloud.
+  await page.focus('#file'); await page.keyboard.press('Enter');
+  if (await page.textContent('#done') !== 'A copy is in the folder.') say(`${engine}: Enter on the letter says ${await page.textContent('#done')}`);
+  const still = await box(); await page.focus('#title'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Shift+ArrowDown');
+  const moved = await box(); if (Math.abs(moved[0] - still[0] - 16) > 2 || Math.abs(moved[3] - still[3] - 16) > 2) say(`${engine}: the arrow keys change the window from ${still} to ${moved}`);
+  await page.focus('#zoom'); await page.keyboard.press('Enter');
+  if (await page.getAttribute('#zoom', 'aria-pressed') !== 'true') say(`${engine}: Enter does not zoom`);
   // A busy pointer turns.
   await page.locator('.fields [data-cursor=wait]').hover();
   const seen = new Set(); for (let i = 0; i < 12; i++) { seen.add(await page.evaluate(() => document.querySelector('.fields [data-cursor=wait]').style.cursor)); await page.waitForTimeout(70); }
   if (seen.size < 4) say(`${engine}: the busy pointer stands still`);
+  // Who asks for less motion sees none, here and on the page of a pointer.
+  await page.emulateMedia({reducedMotion: 'reduce'}); await page.waitForTimeout(120);
+  const held = await worn('.fields [data-cursor=wait]'); await page.waitForTimeout(400);
+  if (await worn('.fields [data-cursor=wait]') !== held) say(`${engine}: the busy pointer turns although less motion is asked for`);
+  const calm = await context.newPage(); await calm.emulateMedia({reducedMotion: 'reduce'}); await calm.goto(address + '/cursors/wait/', {waitUntil: 'load'});
+  const turning = await calm.evaluate(() => [...document.images].map(i => i.currentSrc).filter(s => s.includes('/moving/')));
+  if (turning.length) say(`${engine}: ${turning[0]} moves although less motion is asked for`);
+  await calm.close(); await page.emulateMedia({reducedMotion: 'no-preference'});
   // The hot spot in the CUR file is the one the page uses.
   const spots = await page.evaluate(async () => {
     const facts = JSON.parse(document.getElementById('facts').textContent), wrong = [];

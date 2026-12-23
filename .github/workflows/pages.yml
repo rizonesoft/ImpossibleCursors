@@ -1,8 +1,11 @@
 name: Site
 
-# The website is built from this commit, tested in three browsers, published and read back. It is never kept in git.
+# The website is built from a commit whose tests passed, tested in three browsers, published and read back. It is never
+# kept in git. By hand (workflow_dispatch) it publishes the newest commit without waiting for its tests.
 on:
-  push:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
   workflow_call:   # drift.yml, for the commit it tested
@@ -20,14 +23,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # One commit for the whole run, and only the newest: a run started again never brings an old site back.
+  which:
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.which.outputs.commit }}
+    steps:
+      - id: which
+        env:
+          COMMIT: ${{ inputs.commit || github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          newest=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          test -n "$newest"
+          if [ "$COMMIT" = "$newest" ]; then echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"; else echo "$COMMIT is no longer the newest: $newest publishes itself"; fi
+
   build:
-    if: github.ref == 'refs/heads/main'
+    needs: which
+    if: needs.which.outputs.commit
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.commit || 'main' }}   # the newest, so that a run started again never brings an old site back
+          ref: ${{ needs.which.outputs.commit }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -46,7 +69,7 @@ jobs:
           path: build/site
 
   deploy:
-    needs: build
+    needs: [which, build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -61,7 +84,7 @@ jobs:
         uses: actions/deploy-pages@v5
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.commit || 'main' }}
+          ref: ${{ needs.which.outputs.commit }}
       - uses: actions/download-artifact@v8
         with:
           name: github-pages

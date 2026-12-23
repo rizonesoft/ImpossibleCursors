@@ -18,6 +18,7 @@
 [![Pointers: 25 in each set](https://img.shields.io/badge/Pointers-25%20in%20each%20set-0078D4)](https://cursors.impossibleos.co/)
 [![Sizes: 24 to 96 px](https://img.shields.io/badge/Sizes-24%20to%2096%20px-0078D4)](https://cursors.impossibleos.co/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+[![Linux set: CC BY-SA 3.0 or LGPL 3.0](https://img.shields.io/badge/Linux%20set-CC%20BY--SA%203.0%20or%20LGPL%203.0-blue)](cursors/COPYING)
 <!-- /made:badges -->
 
 <!-- made:family -->
