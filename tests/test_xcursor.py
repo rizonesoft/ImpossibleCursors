@@ -73,10 +73,10 @@ def test_bad_image(offset, value):
         xcursor.decode(bytes(data), 'bad.cursor')
 
 
-# SHA-256 over sorted name, NUL and file digest from git archive e4991239.
+# SHA-256 over sorted name, NUL and file digest, last approved with the one resize arrow (D06 T03 §10).
 APPROVED = {
-    'mac': '5a92af323a6f038120908be9967160001075feeca4584ade694fa456047dc8ba',
-    'windows-11': '57fcf7e951fc9a67d82d29f5b88039c0768b73ab5c4212374413271b034302dd',
+    'mac': 'a6ec9aa09971e3b0d5c6b507b7f5aef4aea01a2cb722d4bbda16b723787d92bb',
+    'windows-11': 'eac48eb2f5a4a5fa66b3762edcc1bf40aa12e5600a84cfb9f90b46b9a3460d58',
 }
 
 

@@ -16,7 +16,7 @@ I checked the same 71 stills and animation frames at all five sizes on white and
 
 The [710 measurements](mac.csv) cover 25 drawings, including 23 stills and two 24-frame loops, at 24, 32, 48, 64 and 96 px. Each row below applies to every frame, size and ground for that name in the CSV. The CSV pass flag covers visibility and structure. The table records the visual decision. The RGB hashes tie the inspection to the decoded exports on #F3F3F3 and #202020.
 
-CSV SHA-256 `4194daca2006e8d732c95d01ad6dc53c5bdd6e6ae98db17eb683acf3a9170d9c`.
+CSV SHA-256 `f6222754062227f74b0001254f9fb4d4181a12a25fd896400902ed871c1b32fb`.
 
 | Drawing | Verdict | Visual evidence on all four backgrounds |
 | --- | --- | --- |
@@ -33,11 +33,11 @@ CSV SHA-256 `4194daca2006e8d732c95d01ad6dc53c5bdd6e6ae98db17eb683acf3a9170d9c`.
 | hand | Fixed | The (9,1) click point follows the index finger. |
 | help | Fixed | The question mark and its centred dot clear the ring. |
 | move | Pass | Four balanced points remain distinct against the lower shadow. |
-| nesw-resize | Fixed | Lower-left shadow now falls straight down. Both tips stay clear. |
+| nesw-resize | Fixed | The rising arrow is the level arrow turned by 45 degrees. Its shadow falls down. |
 | no-drop | Fixed | The white backing isolates the slash from the arrow shadow. |
 | not-allowed | Fixed | The diagonal meets the ring without seams. |
 | ns-resize | Pass | Tips align with the central shaft and the lower shadow stays clear. |
-| nwse-resize | Fixed | Lower-right shadow now falls straight down. Tips still align. |
+| nwse-resize | Fixed | The falling arrow mirrors the rising arrow. Its shadow falls down. |
 | progress | Fixed | The wheel turns without gaps and the arrow stays still from 23 to 00. |
 | row-resize | Fixed | Bar and both arrows now cast down together without closing the gaps. |
 | text | Fixed | Central notch meets the 96 px hotspot and both ends stay distinct. |

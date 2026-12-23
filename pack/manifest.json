@@ -3809,11 +3809,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "00e746f3b06d6c55f848cb9ca1fb52a8759af83eb1be5454dc0e0e7f789ea300",
+          "sha256": "0001df63a5a83048016dec2b14c5606ee03dbffc9ee96c4b5c8e03a5930ea80b",
           "source": "icons/apps/ssh.16.svg"
         },
         "24": {
-          "sha256": "0f94016ea047249235587fa72d693ff686191b0e48244b8df26fba830c37ba2c",
+          "sha256": "9049ca86d857136142cfe22cb3a30099a7a15151e21d29461d71e15690b529a2",
           "source": "icons/apps/ssh.24.svg"
         }
       }
@@ -3954,11 +3954,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "11b67fb70fec26b6cda8191cff03ebdc31a2787029f503691a85a0ee566213c9",
+          "sha256": "1ac2ec70ddf9ce83dd0eb4353e6ce2962039dd7ff30013dbf827e1bfa0dca2f6",
           "source": "icons/apps/wordpad.16.svg"
         },
         "24": {
-          "sha256": "1ea75e3bcbb54203e28bb779c7b268e074f5eda11f2124db2472ddf4d104d31b",
+          "sha256": "2620c07cd3fdf6c34af421be0b390e42514725285bf948adff2a5f0ecb6dead9",
           "source": "icons/apps/wordpad.24.svg"
         }
       }
@@ -3983,11 +3983,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "281fc760eeb26a27a6c9a4f29a786f372e6292d53964c4daa68030e1e656cd09",
+          "sha256": "d9200ca58e9ed14a4470840f675a48d19fadc2fbfef910be597e8edc0452fe31",
           "source": "icons/apps/zip.16.svg"
         },
         "24": {
-          "sha256": "ca0380650d4bb6bec6a36b2614b401246017d192a8b31ead621246325db7d193",
+          "sha256": "3c1597bfc6632fb3ea2a218e55c006d741634eee3422317d89864a9187d99d9a",
           "source": "icons/apps/zip.24.svg"
         }
       }
@@ -4099,11 +4099,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "bb0197c8df20759efa85d7266c4e63ecddb1beea06f854e1c9f2f699bcde3a8e",
+          "sha256": "b2041d8d894ff2d3631d84545cb1568673e5e533f4326cd1478a48810a0e137c",
           "source": "icons/src/computer_management.16.svg"
         },
         "24": {
-          "sha256": "5613efab835c56facc006eb3f192a0c55c412f354cab97206f549a3509eb15df",
+          "sha256": "065d8a06f4fd66f741530cb86eade7dfe3f2de3bc9da2588fcf9ef66df6e86e2",
           "source": "icons/src/computer_management.24.svg"
         }
       }
@@ -4422,7 +4422,7 @@
           "source": "icons/src/dll_default.16.svg"
         },
         "24": {
-          "sha256": "49eeeb3cb7093d4524cb395f63f397aecee81a3baa0557963e2786e9ad2a5511",
+          "sha256": "69d292d76dd9b3d9c0db662a314317da287df550ca9e36e38c2bfc274240df8a",
           "source": "icons/src/dll_default.24.svg"
         }
       }
@@ -4518,7 +4518,7 @@
       "kind": "icon",
       "name": "drive_removable",
       "requested_by": [],
-      "sha256": "739d8c089e324d7674d7198cc5a86d67ca3159482ec27af2320ba6ea5462717d",
+      "sha256": "7140aedf1a6027ea7d168a659f4fe597a197f3aa14c490ca2de78d0225bb664b",
       "sizes": [
         16,
         24,
@@ -4534,11 +4534,11 @@
       "status": "generated",
       "variants": {
         "16": {
-          "sha256": "95429bbbd19959aeb26c3bb5f646ded06176d17d438f1f96aae979d90df9c43c",
+          "sha256": "9489f8e38cb20e2546347040c0561f43e2f09fa92d27cda6f4859ded672d81e3",
           "source": "icons/src/drive_removable.16.svg"
         },
         "24": {
-          "sha256": "f677deb82f714c83ecde4294846b3d3ccfe4d9cd225b61d576b613b13682ed29",
+          "sha256": "f58e1c1d27a26c714d9fd0b8a6aef2aaf18f8c2193f6b5e96149423cb1376ad5",
           "source": "icons/src/drive_removable.24.svg"
         }
       }
@@ -4563,11 +4563,11 @@
       "status": "generated",
       "variants": {
         "16": {
-          "sha256": "173f13f530243915cc5ab800ae4081f4789db591360c972772a5ca0f6844b3fe",
+          "sha256": "e3670c31cad38b784faa41317cb059ecffebc87f33fd2c66ffe987b0a5ccd1e3",
           "source": "icons/src/drive_system.16.svg"
         },
         "24": {
-          "sha256": "713d88db1299eb29b044b8554e966e28556a8747f95cfadaf1761dbe7433d0f1",
+          "sha256": "a3293939e81e73c8eaa45190f9f7774a8ce6f638e1a0fa9e940071614da2ebae",
           "source": "icons/src/drive_system.24.svg"
         }
       }
@@ -4654,7 +4654,7 @@
           "source": "icons/src/file_archive.16.svg"
         },
         "24": {
-          "sha256": "1aee407869c4e65b477912fa6e492a6cde6488576c98606c65b67d73d80f6dae",
+          "sha256": "19e722834b61e42f0210c6b2df16e9663b59e3f8979d5dc26f90f408f25c1d46",
           "source": "icons/src/file_archive.24.svg"
         }
       }
@@ -4770,7 +4770,7 @@
           "source": "icons/src/file_default.16.svg"
         },
         "24": {
-          "sha256": "1ba9883092a8e5495d1ce6c678635ae1973229d03d1ad346ded94b67fd74b0f6",
+          "sha256": "4f3ddeaac17f3ed4a1a9d34eff942f964043e49656e8759a991fbd7386c3ca3f",
           "source": "icons/src/file_default.24.svg"
         }
       }
@@ -4944,7 +4944,7 @@
           "source": "icons/src/file_image.16.svg"
         },
         "24": {
-          "sha256": "de2e5ba8785bd64826be9e31d9a5530caf5179dd13c227d7973f8ff91da44525",
+          "sha256": "e4d1847bb2b2ebed040a3aab72229ea5f0d56499213e3ad8b140c24e65dd14ef",
           "source": "icons/src/file_image.24.svg"
         }
       }
@@ -5810,11 +5810,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "c7346d4e5a5edca49870618ceb9827797411b97ee8a3a5ff3328de0e72142941",
+          "sha256": "e8b8e7bb0d268d6ecd7fcc229834e8452569f5dba13863c4a88a08b1f24f0e45",
           "source": "icons/src/services.16.svg"
         },
         "24": {
-          "sha256": "5f94d061a6cbdae0818d19fb381ac81a6e4ea36cf362604c3885411504e498be",
+          "sha256": "209130122a35a105b31ea48222eca1485ab9145847072a3f21c2dd9c6905e070",
           "source": "icons/src/services.24.svg"
         }
       }
@@ -6345,7 +6345,7 @@
       "kind": "icon",
       "name": "terminal",
       "requested_by": [],
-      "sha256": "5f540af1d877c6e1b493e24c4446175b95874a4dc6f87d1384cce5e9cbabb535",
+      "sha256": "215e5faa332aec8fb54629cf9326a95202f15bf51ed3ce48366150b1dea2dff0",
       "sizes": [
         16,
         24,
@@ -6361,11 +6361,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "1e4563e699e931331a7efcf4fa8a391ded87f3898597c8e1830ffe0c519d2263",
+          "sha256": "b2e01be9728c48869a63bbe04b4aaec3bd5117a6616a6fca47ffcee03ed9ea0c",
           "source": "icons/src/terminal.16.svg"
         },
         "24": {
-          "sha256": "50de5051749909fdebd08e52d84352e31b3d35f4c31236223d142b784064c486",
+          "sha256": "1050e4f6e6bbd7d75c3d43786ed8c29daf19ee5d84ae514f56477b2c9955ac77",
           "source": "icons/src/terminal.24.svg"
         }
       }
@@ -6394,7 +6394,7 @@
           "source": "icons/src/text_file.16.svg"
         },
         "24": {
-          "sha256": "5fd8bb3026dc98deef29c8b71216d40b340bee5055f4e63ca1e565a0710acda2",
+          "sha256": "c524322644e33c18d7c27f398fc2070ab72043ff5dcacd35d18667a03d9804cf",
           "source": "icons/src/text_file.24.svg"
         }
       }
@@ -6539,7 +6539,7 @@
           "source": "icons/src/windows_tools.16.svg"
         },
         "24": {
-          "sha256": "b9821635bf207e88516e7fa5b9f4d7caeb2be8a5fed91fa58cdee374059f9996",
+          "sha256": "b510844853c8f3e3a355919ade4fe112f7b49287f421e0233124115a0ba995c0",
           "source": "icons/src/windows_tools.24.svg"
         }
       }
@@ -6560,7 +6560,7 @@
       "kind": "identity",
       "name": "impossible-brand/banner-dark.png",
       "requested_by": [],
-      "sha256": "33af48927ea3d282d1d71cc5478921e4c637d18b983c8ce94ed4f7180a186408",
+      "sha256": "629ea4b54a20d4c1632cde795c0a8bb1e962733b7b27e1504de6b6c08a7e0dc3",
       "sizes": [
         2560,
         720
@@ -6572,7 +6572,7 @@
       "kind": "identity",
       "name": "impossible-brand/banner-light.png",
       "requested_by": [],
-      "sha256": "1c69d7dc7ded771c2f061cfb8a97619389357fe397568ec032b099128efd8922",
+      "sha256": "aaf43d130ea4fddd002678e6d6c06b38cf61bbad8196a629307ca31c4f1ec896",
       "sizes": [
         2560,
         720
@@ -6718,7 +6718,7 @@
       "kind": "identity",
       "name": "impossible-brand/social-preview.png",
       "requested_by": [],
-      "sha256": "45f5027d365bfc21b6bd7e9cff88e9012200f1c1abd31569fb36139545fa5dd1",
+      "sha256": "df460254fe88001c37fb76b1472e471865f3b2551aa244e731f09c5686edabd6",
       "sizes": [
         1280,
         640

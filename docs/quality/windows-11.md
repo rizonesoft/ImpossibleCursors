@@ -12,7 +12,7 @@ From the commit containing this report run `sheets=$(mktemp -d) && python3 tools
 
 [All 710 views](windows-11.csv) record clearance in pixels, hotspot, delay, count of opaque and partly covered pixels, maximum absolute luminance-channel difference on an 8-bit scale and the RGB digest. The result column records visible output after header, alias, frame and cadence checks. It does not rate artistry. The visual findings below apply to every view unless called out.
 
-CSV SHA-256 `a5c628f4b2160d2c7c12d2223117f80416c0e851f76280822e5f5495d69d66dc`.
+CSV SHA-256 `368efddf5513b48bab19fc55759dfafaceb4e5755246146bf52842711d82409c`.
 
 ## Findings
 
@@ -112,11 +112,11 @@ At 66fffbe I checked all five sizes on pure white and black as well as the two g
 | hand | Pass | The long index finger reaches the click point above the other fingers. |
 | help | Pass | The question mark keeps a separate dot against both backgrounds. |
 | move | Pass | All four heads remain distinct around the centre. |
-| nesw-resize | Pass | The rising diagonal reaches the upper right and lower left. |
+| nesw-resize | Pass | The rising arrow is the level arrow turned by 45 degrees. Both heads stay whole. |
 | no-drop | Pass | The small red slash stays legible beside the pointer. |
 | not-allowed | Pass | The full red ring has a continuous slash and a light edge on black. |
 | ns-resize | Pass | The upper and lower points share a vertical axis. |
-| nwse-resize | Pass | The falling diagonal mirrors the rising diagonal. |
+| nwse-resize | Pass | The falling arrow mirrors the rising arrow. Both heads stay whole. |
 | progress | Pass | The tip stays at (1,1) as the blue arc advances 15 degrees from frame 23 to 00. |
 | row-resize | Pass | Two horizontal lines separate the up and down arrows. |
 | text | Pass | The upright I-beam keeps both caps and a centred stem. |

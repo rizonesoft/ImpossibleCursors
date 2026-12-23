@@ -338,7 +338,8 @@ def test_measurable_document(draft):
     prepare(draft, key=key, mechanical='contrast', fail=None)
     assert 'contrast' in polish(draft, key=key)
     (entry,) = json.loads((draft / 'icons/polish/plain_page.json').read_bytes())['rounds']
-    assert entry['score']['points']['contrast']['measurements']['light/16']['value'] == 0
+    # The page has only its fine edge: far fewer than the 26 contrasting pixels that 16 px needs.
+    assert entry['score']['points']['contrast']['measurements']['light/16']['value'] == 15
     assert 'contrast' in entry['failed']
 
 

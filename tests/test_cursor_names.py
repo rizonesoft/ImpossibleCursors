@@ -1,8 +1,10 @@
 """Shipped alias contract and cursor catalogue."""
 import json
+import re
 import shutil
 import struct
 from pathlib import Path
+from xml.etree import ElementTree
 
 import adwaita_quality
 import check
@@ -338,6 +340,10 @@ def test_the_diagonals_are_the_turned_straight_arrow(theme):
             assert abs(across - x) <= 1 and abs(down - y) <= 1, f'{name} at {size} px is not on its point'
             lean = sum((a - across) * (b - down) for a, b in solid) / len(solid)
             assert lean * way > size**2 / 100, f'{name} at {size} px points the wrong way'
-    source = {name: (base / f'src/{name}-resize.svg').read_text().replace(f'rotate({angle} ', 'rotate(A ')
-              for name, angle in (('ew', 90), ('nesw', 45), ('nwse', -45))}
-    assert source['nwse'] == source['nesw'] == source['ew']
+    drawn = {}
+    for name, angle in (('ew', 90), ('nesw', 45), ('nwse', -45)):
+        tags = [(e.tag, dict(e.attrib)) for e in ElementTree.parse(base / f'src/{name}-resize.svg').iter()]
+        turns = [a['transform'] for _, a in tags if a.get('transform', '').startswith('rotate(')]
+        assert turns and all(float(re.match(r'rotate\(([-.\d]+)', t)[1]) == angle for t in turns), name
+        drawn[name] = [(tag, {k: re.sub(r'^rotate\([-.\d]+', 'rotate(', v) for k, v in a.items()}) for tag, a in tags]
+    assert drawn['nwse'] == drawn['nesw'] == drawn['ew']  # one arrow: the same shapes and paints, turned

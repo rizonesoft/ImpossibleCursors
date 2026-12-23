@@ -62,6 +62,11 @@ def offline(browser, folder, width):
     return page, traffic
 
 
+def test_no_card_of_the_gallery_is_pending():
+    # A new drawing changes the picture of each icon that it stands next to, so those approvals are due again too.
+    assert 'data-verdict="pending"' not in (REPO / 'site/icons.html').read_text()
+
+
 def test_published_artifact(tmp_path, browser):
     import base64
 

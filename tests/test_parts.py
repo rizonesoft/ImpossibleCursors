@@ -34,16 +34,16 @@ CASES = {
 # The pre-definition artwork also works in a shallow checkout while its bytes match.
 SEED = 'bff50b9fe30e20e7cc1640fbe24cd6d6e55b6603'
 DIGESTS = {
-    'computer': '1794de0d1e19d7be2dc208317ddbe7654703602f1d487428bf236568fa45b985',
-    'network': 'ff040961fae70469848f9f917ff0ce4fb1317749ed0158efa3d9877a0731d090',
+    'computer': '5e492ff209e1231e97bbafe47d906ad42a7efa990954c05407169878c9782fab',
+    'network': 'bb042357da1764a5d930fa3447b937d228462810208818d84af8eca635e2587f',
     'folder_open': '19ccff9bc5f8d34708fb83178b531a5f8c33bd568ec1a96e65d932a3f3005de7',
     'folder_closed': '8dee3b28d1b50ed7e2ca9256cfb02428a3366cd43aefe5ef3349dac93192bffe',
     'folder_documents': 'db7d490aa1aa537090044914afbde5173d81b2181fc19fecaae9ac6382c95809',
-    'drive_system': 'c39bf7802a442ebb52b8d4d772dcfc09b032cefd620e61a1a024cc20fd9490aa',
-    'drive_removable': 'cc3fd9a933c3efbbd3073a422c0c5c9887ccf79e9b8c1d35c0c3b7d522dd57e1',
+    'drive_system': '0d7e8d2dd3b505e6fc1d9a83620795649e5563f32dab9f302b0c14263fd7ac2c',
+    'drive_removable': '7140aedf1a6027ea7d168a659f4fe597a197f3aa14c490ca2de78d0225bb664b',
     'recycle_bin_empty': '654b2cf9e77e5fb3f7af837cd310f2a0969b265f9983aa5f4e30cd18c3115cad',
     'recycle_bin_full': '659271c9f2f3e404006fe46f9c5caf54c35de2dc85959b84c7d410ddf10d5ac6',
-    'file_default': 'c4f39e2655259e825cb8047bc7759886ef17a8538e38449b53fc16901dbc5ba1',
+    'file_default': '0d76f2a1c19e4ceb4ffd7ebef14b5464db2aae8660e169bfa3a12148732224c2',
 }
 
 

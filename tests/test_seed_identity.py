@@ -157,10 +157,10 @@ def check_family_edits(root):
     ledger = read(root / 'icons/fingerprints.json')
     for file, old, new, names in [
         ('monitor.py', 'logo.blue.mid', 'paper.white', MONITORS),
-        ('drive.py', 'x="4.5"', 'x="4.4"', DRIVES),
+        ('drive.py', 'stroke-opacity=".28"', 'stroke-opacity=".6"', DRIVES),
         ('folder.py', 'manila.highlight', 'paper.white', FOLDERS),
         ('glyph.py', 'folder.glyph.top', 'paper.white', FOLDERS - {'folder_open', 'folder_closed'}),
-        ('document.py', 'neutral.748', 'paper.white', PAGES),
+        ('document.py', 'stroke-opacity=".7"', 'stroke-opacity=".1"', PAGES),
         ('mark.py', ' fill="', ' fill-opacity=".4" fill="', PAGES - {'file_default'}),
         ('paper.json', 'paper.facet.210', 'paper.white', {BIN}),
     ]:
