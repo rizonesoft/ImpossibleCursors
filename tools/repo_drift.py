@@ -78,9 +78,9 @@ def different(address, wanted, repair, until):
         except ValueError as error:
             if "HTTP Error 404" in str(error):
                 return Fault(address, "is missing", repair)
-            if "HTTP Error 429" not in str(error) or not pause:
+            if not re.search(r"HTTP Error (429|50[0234])", str(error)) or not pause:
                 return Fault(address, f"does not answer: {error}", "wait")
-            time.sleep(min(pause, max(0, until - time.monotonic())))  # GitHub Pages asks for a slower pace
+            time.sleep(min(pause, max(0, until - time.monotonic())))  # GitHub Pages is busy, or asks for a slower pace
 
 
 def assets():

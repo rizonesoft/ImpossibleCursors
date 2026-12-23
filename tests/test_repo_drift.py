@@ -90,8 +90,9 @@ def test_a_second_publication_during_the_wait_is_found(live, monkeypatch):
         shutil.copyfile(folder / 'fresh/icons.html', folder / 'live/icons.html')
 
 
-def test_a_server_that_asks_for_a_slower_pace_is_asked_again(monkeypatch):
-    answers, pauses = [ValueError('a: HTTP Error 429: x')] * 2 + [b'right'], []
+@pytest.mark.parametrize('code', [429, 500, 502, 503, 504])
+def test_a_server_that_is_busy_is_asked_again(monkeypatch, code):
+    answers, pauses = [ValueError(f'a: HTTP Error {code}: x')] * 2 + [b'right'], []
 
     def fetch(_):
         answer = answers.pop(0)
@@ -107,7 +108,7 @@ def test_a_server_that_asks_for_a_slower_pace_is_asked_again(monkeypatch):
     monkeypatch.setattr(drift, 'time', types.SimpleNamespace(sleep=sleep, monotonic=lambda: now[0]))
     assert drift.different('a', drift.digest(b'right'), 'publish', 100) is None and pauses == [5, 20]
     # A server that stays busy ends the look at its time, and the files that were not asked for by then are not asked for.
-    answers[:] = [ValueError('a: HTTP Error 429: x')] * 9
+    answers[:] = [ValueError(f'a: HTTP Error {code}: x')] * 9
     assert drift.different('a', '', 'publish', 100).repair == 'wait' and now[0] <= 100
     now[0], left = 100, len(answers)
     assert drift.different('b', '', 'publish', 100) == drift.Fault('b', 'was not asked: the server is too slow today', 'wait') and len(answers) == left
@@ -381,6 +382,7 @@ def test_the_schedule_repairs_and_then_reports_whatever_was_found():
     assert flow['permissions'] == dict(contents='read', actions='write', issues='write')
     steps = flow['jobs']['compare']['steps']
     install, wait, checkout, repair, report = steps
+    assert {'gh', 'git', 'imagemagick', 'librsvg2-bin', 'python3'} <= set(install['run'].split())  # tools/check.py draws comparison sheets
     assert all(f'{name}==' in install['run'] for name in ('markdown-it-py', 'numpy', 'pillow')) and '@sha256:' in flow['jobs']['compare']['container']['image']
     assert 'pages.yml' in wait['run'] and checkout['with']['ref'] == 'main'
     assert repair['run'] == 'python3 tools/repo_drift.py --repair --report' and report['run'] == 'python3 tools/repo_drift.py --check --report' and report['if'] == 'always()'
