@@ -113,9 +113,9 @@ def test_refuse_bad_rebuild(small, problem):
         path.symlink_to('00.svg')
         said = '01.svg'
     elif problem == 'wrong_bytes':
-        shutil.copyfile(exports / 'help.cur', exports / 'arrow.cur')
+        shutil.copyfile(ROOT / 'cursors/mac/windows/help.cur', exports / 'arrow.cur')
     else:
         # A visibly different drawing leaves the Windows export behind its source.
-        shutil.copyfile(small / 'cursors/mac/src/wait/02.svg', small / 'cursors/mac/src/arrow.svg')
+        shutil.copyfile(ROOT / 'cursors/mac/src/help.svg', small / 'cursors/mac/src/arrow.svg')
     assert said.encode() in command(small, 'build', False)
     assert before == (small / MANIFEST).read_bytes()

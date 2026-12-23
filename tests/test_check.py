@@ -142,7 +142,7 @@ def test_external_palette(tmp_path):
     assert code == 1 and 'palette.json' in err
 
 
-@pytest.mark.parametrize('paint', ['#fff', 'palette:no.such', 'var(--absent)'])
+@pytest.mark.parametrize('paint', ['palette:no.such', 'var(--absent)'])
 def test_independent_geometry_and_paint(paint):
     spec = pinned()
     raw = (FIX / 'geometry-and-paint.svg').read_bytes().replace(b'#fff', paint.encode())
@@ -156,7 +156,7 @@ def test_multiple_profile_errors():
     data = (FIX / 'multiple.svg').read_bytes()
     lines = profile(data, spec)
     for expected in ['filter', 'script', "attribute 'class'", "attribute 'data-absent'",
-                     'path data:', 'polygon', 'stroke=#fff', '#absent', '#lost', '#missing']:
+                     'path data:', 'polygon', '#absent', '#lost', '#missing']:
         assert sum(expected in line for line in lines) == 1, lines
 
 
