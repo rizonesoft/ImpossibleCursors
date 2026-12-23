@@ -39,6 +39,7 @@
  "tests/test_gen_recycle_bin.py": 8,
  "tests/test_icon_quality.py": 45,
  "tests/test_import_drawings.py": 1,
+ "tests/test_limits.py": 300,
  "tests/test_migrate.py": 3,
  "tests/test_offer_pulls.py": 60,
  "tests/test_os_identity_quality.py": 4,

@@ -1,0 +1,95 @@
+{
+ "commit": "8e879738a506809d9e6da8cef110fc6d8a8f0109",
+ "run": "three readings on the computer of the writer, on 2026-12-23",
+ "shipped": {
+  "icons": 4601131,
+  "cursors": 93978204,
+  "identity": 20987756,
+  "wallpapers": 9162212,
+  "all": 129176635
+ },
+ "main": {
+  "bytes": 7261,
+  "elements": 60,
+  "paths": 36,
+  "gradients": 12
+ },
+ "small": {
+  "bytes": 3721,
+  "elements": 35,
+  "paths": 30,
+  "gradients": 8
+ },
+ "exceptions": {
+  "icons/src/recycle_bin_full.svg": {
+   "reason": "The crumpled paper in the full bin is one shape for each fold, 260 in all.",
+   "bytes": 48145,
+   "elements": 296,
+   "paths": 260,
+   "gradients": 5
+  },
+  "icons/src/registry_editor.svg": {
+   "reason": "Every small cube is drawn as three separate sides.",
+   "bytes": 14156,
+   "elements": 178,
+   "paths": 0,
+   "gradients": 4
+  }
+ },
+ "renders": {
+  "tools/check.py": 2978,
+  "tools/check_icons.py": 1337,
+  "tools/consistency.py": 388,
+  "tools/pack.py": 710
+ },
+ "processor": {
+  "tools/check.py": [
+   108509,
+   149639,
+   133931
+  ],
+  "tools/check_icons.py": [
+   33482,
+   41548,
+   41548
+  ],
+  "tools/consistency.py": [
+   13502,
+   18401,
+   18401
+  ],
+  "tools/pack.py": [
+   15436,
+   19384,
+   19384
+  ],
+  "one render": [
+   60,
+   68,
+   68
+  ]
+ },
+ "memory": {
+  "tools/check.py": [
+   186428,
+   186168,
+   186472
+  ],
+  "tools/check_icons.py": [
+   42112,
+   42320,
+   42320
+  ],
+  "tools/consistency.py": [
+   37828,
+   37968,
+   37968
+  ],
+  "tools/pack.py": [
+   80136,
+   80232,
+   80232
+  ]
+ },
+ "raised": []
+}

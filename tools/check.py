@@ -13,6 +13,7 @@ if __name__ == '__main__':
     sys.dont_write_bytecode = True
 
 import consistency
+import limits
 import palette
 import validate
 from pack_inputs import CURSOR_ALIASES
@@ -167,6 +168,8 @@ def verify(root, snapshot, *, website=False, required=None):
         pack.pack(root, snapshot=snapshot)
     except ERRORS as error:
         errors.extend(str(error).splitlines())
+    if website:
+        errors.extend(limits.problems(root))
     if website and not errors:
         import gallery
         try:
@@ -212,6 +215,14 @@ def materialize(root, target):
             raise subprocess.CalledProcessError(git.returncode, command)
 
 
+def raised(root, path):
+    """The limits that the index raises over those of HEAD without saying why. The first version has none before it."""
+    before = subprocess.run(['git', '--no-replace-objects', 'show', f'HEAD:{limits.FILE}'], cwd=root, capture_output=True)
+    if before.returncode or not path.is_file():  # a file that is gone is the error of limits.problems
+        return []
+    return list(limits.unexplained(before.stdout, path.read_bytes()))
+
+
 def staged(root=ROOT):
     try:
         diff = subprocess.run(['git', '--no-replace-objects', 'diff', '--cached', '--quiet', '--no-renames', '--', *INPUTS], cwd=root, check=False)
@@ -220,6 +231,10 @@ def staged(root=ROOT):
             return 0
         with tempfile.TemporaryDirectory(prefix='brand-index-') as folder:
             materialize(root, Path(folder))
+            found = raised(root, Path(folder) / limits.FILE)
+            if found:
+                print('\n'.join(found), file=sys.stderr)
+                return 1
             # Import the same rule modules the commit will contain.
             return subprocess.run([sys.executable, '-B', 'tools/check.py'], cwd=folder, check=False).returncode
     except ERRORS as error:
