@@ -5011,7 +5011,7 @@
       "kind": "icon",
       "name": "file_recovery",
       "requested_by": [],
-      "sha256": "c5d0c0725eda2aad345bc532b582622d5cfbcae8f18fd3ecef6e28cffb5f709c",
+      "sha256": "fbb9be34814b0788c47fd8255cd799720263f3a6417b718e9d80c85f51df49c7",
       "sizes": [
         16,
         24,
@@ -5027,11 +5027,11 @@
       "status": "hand-authored",
       "variants": {
         "16": {
-          "sha256": "b101f336d18f5e0eb3e9528cd977445f941c92e302385852fdbfb4d89f4ff2f1",
+          "sha256": "1cbcfaad6dcebeb13eb2e5ed24b120d67924445491ef4f8bfdfcd82871db01b1",
           "source": "icons/src/file_recovery.16.svg"
         },
         "24": {
-          "sha256": "8e91f424b19c329020d4e212fda410a5094fecde3522b5fe15331a84b63d15e7",
+          "sha256": "296304e816cc9457caddb2aeb08bdb2c4f810c0d0f82643e120656ea72fcd601",
           "source": "icons/src/file_recovery.24.svg"
         }
       }
