@@ -171,6 +171,15 @@
       "line": "Six original screensavers for Windows, drawn live",
       "site": "https://screensavers.impossibleos.co/",
       "repository": "https://github.com/rizonesoft/Screensavers"
+    },
+    {
+      "name": "Heliograph",
+      "short": "Heliograph",
+      "header": false,
+      "kind": "program",
+      "line": "Messages and jobs between agent sessions on one machine",
+      "site": null,
+      "repository": "https://github.com/rizonesoft/Heliograph"
     }
   ],
   "rows": [
