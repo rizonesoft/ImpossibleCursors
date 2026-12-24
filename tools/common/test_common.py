@@ -83,6 +83,13 @@ class Pages(unittest.TestCase):
         old = "<!-- made:x -->\nold\n<!-- /made:x -->\n"
         self.assertEqual(readme.renew(old, {"x": "new"}), old.replace("old", "new"))
 
+    def test_the_family_in_the_readme_is_who_has_a_website(self):
+        made = {"name": "Mine", "repository": "x/y", "licence": "MIT", "links": [
+            {"name": "Mine", "kind": "family", "site": "https://mine.co/"}, {"name": "Fonts", "kind": "family", "site": "https://f.co/"},
+            {"name": "Savers", "kind": "program", "site": "https://s.co/"}, {"name": "Sums", "kind": "program", "site": None}]}
+        with mock.patch.object(readme, "facts", lambda root: made):
+            self.assertEqual(readme.parts({"badges": []})["family"], "[Fonts](https://f.co/) \u00b7 [Savers](https://s.co/)")
+
 
 class Drift(unittest.TestCase):
     def setUp(self):

@@ -24,7 +24,7 @@ def parts(own, root=ROOT):
     badges += [f"[![{t}: {v}]({badge(t, v, '0078D4')})]({a})" for t, v, a in own["badges"]]
     badges.append(f"[![License: {f['licence']}]({badge('License', f['licence'], 'blue')})](LICENSE)")
     badges += [f"[![{o['name']}: {o['licence']}]({badge(o['name'], o['licence'], 'blue')})]({o['file']})" for o in f.get("other_licences", [])]
-    family = [m for m in f["links"] if m["kind"] == "family" and m["name"] != f["name"]]
+    family = [m for m in f["links"] if m.get("site") and m["name"] != f["name"]]  # a program too, from the day it has a website
     return {"badges": "\n".join(badges), "family": " · ".join(f"[{m['name']}]({m['site']})" for m in family)} | {k: v for k, v in own.items() if k != "badges"}
 
 
