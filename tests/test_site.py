@@ -133,6 +133,8 @@ class Site(Pages):
         [theme] = re.findall(r"^tar xzf impossible-cursors-\*-(\S+)-linux\.tar\.gz", guide, re.M)
         [chosen] = re.findall(r"^gsettings set \S+ cursor-theme (\S+)$", guide, re.M)
         self.assertEqual(chosen, held[theme])
+        self.assertIn("\n\nThis installs Desktop. For another set, ", guide)
+        self.assertEqual(theme, "desktop")
 
     LICENCES = {"windows-11": {"LICENSE.txt": "LICENSE"}, "mac": {"LICENSE.txt": "LICENSE"}, "desktop": {"LICENSE.txt": "LICENSE"}, "linux": {"COPYING": "cursors/COPYING", "AUTHORS.txt": None}}
 
