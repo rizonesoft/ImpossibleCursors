@@ -1,0 +1,7 @@
+# These two servers of the user-wide configuration belong to Impossible OS and read its checkout. They are marked
+# required there, so a busy computer that starts them too slowly would stop every Codex review of this repository.
+[mcp_servers.todo-graph]
+enabled = false
+
+[mcp_servers.lsp-bridge]
+enabled = false
