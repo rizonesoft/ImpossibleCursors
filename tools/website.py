@@ -10,7 +10,9 @@ from html import escape
 from PIL import Image
 
 import changes
+import contract
 import cursors as exports
+import pack
 import pack_inputs
 import wincursor
 import xcursor
@@ -115,6 +117,8 @@ def build(site):
         every = has[theme]
         made = drawings(root, theme, cursors, every)
         licence, pictures = copying if theme == "linux" else mit, {}
+        # The drawings as they are rendered: a source names some of its colours, and only the tools here know those names.
+        drawn = {} if theme == "linux" else pack.theme_drawings(root, theme, names, contract.load(root)[0])
         spots[theme] = {n: [made[n][s][0][1] for s in every] for n in cursors}
         frames[theme] = {n: [d for _, _, d in made[n][32]] for n in cursors if len(made[n][32]) > 1}
         for name in cursors:
@@ -130,11 +134,12 @@ def build(site):
             suffix = "ani" if name in frames[theme] else "cur"
             site.add(f"windows/{theme}/{name}.{suffix}", (root / f"cursors/{theme}/windows/{cursors[name]['css']}.{suffix}").read_bytes())
             if theme != "linux":
-                drawing = root / f"cursors/{theme}/src/{name}"
+                steps = drawn[name].frames
                 if name in frames[theme]:
-                    site.add(f"svg/{theme}/{name}.zip", archive({p.name: p.read_bytes() for p in drawing.iterdir()} | licence))
+                    times = (steps[0].path.parent / "frames.json").read_bytes()
+                    site.add(f"svg/{theme}/{name}.zip", archive({s.path.name: s.source for s in steps} | {"frames.json": times} | licence))
                 else:
-                    site.add(f"svg/{theme}/{name}.svg", drawing.with_suffix(".svg").read_bytes())
+                    site.add(f"svg/{theme}/{name}.svg", steps[0].source)
         folder = root / f"cursors/{theme}/windows"
         # The scheme needs the files that install.inf names; the other names are for programs and stand in the repository.
         scheme = {p.name: p.read_bytes() for p in sorted(folder.iterdir()) if p.name == "install.inf" or f"\n{p.name}=1" in (folder / "install.inf").read_text(encoding="utf-8-sig").replace("\r", "")}

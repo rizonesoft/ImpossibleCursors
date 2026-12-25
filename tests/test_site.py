@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -96,6 +97,23 @@ class Site(Pages):
         self.assertIn('href="/moving/mac/48/wait.png" download="wait-48.png"', page)
         with zipfile.ZipFile(io.BytesIO(self.files["svg/mac/wait.zip"])) as pack:
             self.assertEqual({n for n in pack.namelist() if n != "LICENSE.txt"}, {p.name for p in (ROOT / "cursors/mac/src/wait").iterdir()})
+
+    def test_a_drawing_that_is_given_out_is_the_pointer(self):
+        """Any program can draw it: no colour has a name that only the tools of this repository know."""
+        for theme in ("windows-11", "mac", "desktop"):
+            for name in json.loads((ROOT / "catalogue.json").read_bytes())["cursors"]:
+                if single := self.files.get(f"svg/{theme}/{name}.svg"):
+                    given = {f"png/{theme}/32/{name}.png": single}
+                else:
+                    with zipfile.ZipFile(io.BytesIO(self.files[f"svg/{theme}/{name}.zip"])) as pack:
+                        given = {f"png/{theme}/32/{name}.{n[:2]}.png": pack.read(n) for n in pack.namelist() if n.endswith(".svg")}
+                    self.assertEqual(len(given), 24)
+                for at, drawing in given.items():
+                    self.assertNotIn(b"palette:", drawing, at)
+                at = min(given)
+                made = subprocess.check_output(["rsvg-convert", "-w", "32", "-h", "32"], input=given[at])
+                with Image.open(io.BytesIO(made)) as one, Image.open(io.BytesIO(self.files[at])) as two:
+                    self.assertEqual(one.convert("RGBA").tobytes(), two.convert("RGBA").tobytes(), at)
 
     def test_the_archive_for_windows_holds_what_its_installer_names(self):
         for theme in ("windows-11", "mac", "desktop", "linux"):
