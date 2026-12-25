@@ -27,6 +27,10 @@ class Site(Pages):
             self.assertIn(f"cursors/{name}/index.html", self.files)
             self.assertIn(f'<a href="/cursors/{name}/"', front)
 
+    def test_red_on_purpose(self):
+        """D01 T01 §1: this commit must never be published. The next push takes it back."""
+        self.fail("red on purpose")
+
     def test_a_pointer_in_no_group_stops_the_build(self):
         listed = json.loads((ROOT / "catalogue.json").read_bytes())
         listed["cursors"]["hand"]["group"] = "piont"
