@@ -35,7 +35,7 @@ from pathlib import Path, PurePosixPath
 from queue import Empty, SimpleQueue
 from urllib.parse import quote
 
-from common.shell import MARK, ROOT, digest, facts, save
+from common.shell import MARK, PART, ROOT, digest, facts, save
 
 SDK = "rizonesoft/ImpossibleSDK"
 KEYS = ("name", "short", "header", "kind", "line", "site", "repository")
@@ -150,7 +150,7 @@ def copy(row, repair):
         whole |= {here + p.removeprefix(source): p for p in there if p.startswith(source + "/")}
     for here in [h for h, source in whole.items() if h not in ours and source not in there]:     # save() was killed: its part stands beside a file of this row
         path = PurePosixPath(here)
-        if path.name[0] == "." and path.suffix == ".part" and str(path.with_name(path.name[1:-5])) in whole:
+        if (said := PART.fullmatch(path.name)) and str(path.with_name(said[1])) in whole:
             parts.append(ROOT / here)
             del whole[here]
     if not any(source in there for source in (*pairs.values(), *whole.values())):
@@ -352,6 +352,10 @@ def main():
     parser.add_argument("--wait", type=int, default=0, help="seconds a publication may take to arrive")
     parser.add_argument("--report", type=Path)
     given = parser.parse_args()
+    if given.about and (given.built or given.repair or given.live_only or given.wait or given.report):
+        parser.error("--about writes the box on GitHub and does nothing else, so it stands alone")
+    if given.live_only and given.repair or given.wait and not given.built:
+        parser.error("--live-only repairs nothing, and --wait is for a website with --built")
     if given.about:
         faults = about(write=True)
         print("\n".join(faults) or "GitHub says what family.json says")

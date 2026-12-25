@@ -11,6 +11,7 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -210,12 +211,18 @@ class Addresses(HTMLParser):
             self.links.append(has.get("content", ""))
 
 
+PART = re.compile(r"\.(.+)\.[0-9a-f]{16}\.site-kit-part")     # what save() writes beside a file, and nobody else
+
+
 def save(path, data, mode=None):
-    """A whole file or none: whatever goes wrong, the old one stays as it was. A run that is killed leaves only the part."""
+    """A whole file or none: whatever goes wrong, the old one stays as it was. A run that is killed leaves only its part,
+    which the next one takes away. No other file beside it is touched, also none that ends in .part."""
     path = Path(path)
-    part = path.with_name(f".{path.name}.part")
+    part = path.with_name(f".{path.name}.{secrets.token_hex(8)}.site-kit-part")
     mode = mode or (path.stat().st_mode & 0o777 if path.exists() else 0o644)
-    part.unlink(missing_ok=True)     # left by a killed run; never opened, because it may be a link to something else
+    for old in list(path.parent.iterdir()):
+        if (said := PART.fullmatch(old.name)) and said[1] == path.name:
+            old.unlink()     # never opened: it may be a link to something else
     try:
         with open(part, "xb") as out:
             out.write(data if isinstance(data, bytes) else data.encode())
