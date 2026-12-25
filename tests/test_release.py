@@ -280,6 +280,12 @@ class Opened(unittest.TestCase):
 
 
 class Needed(unittest.TestCase):
+    def test_the_release_is_made_with_a_gh_that_knows_what_is_asked_of_it(self):
+        """The one that Ubuntu 26.04 has does not know gh api --slurp, and the first release ended there."""
+        job = (ROOT / ".github/workflows/release.yml").read_text().split("  opens:")[0]
+        self.assertNotRegex(job, r"apt-get install.* gh ")
+        self.assertGreaterEqual(tuple(map(int, re.search(r"/v(\d+)\.(\d+)\.\d+/gh_", job).groups())), (2, 48))
+
     def test_what_the_tools_import_is_installed_where_they_run(self):
         """The release runs with requirements.txt alone, and the tests with a longer list of their own that hid what was missing."""
         tools, needs = [*(ROOT / "tools").glob("*.py"), *(ROOT / "tools/common").glob("*.py")], set()
