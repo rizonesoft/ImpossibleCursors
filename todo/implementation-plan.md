@@ -20,7 +20,7 @@ Sections: 3 | Checklist items: 19
 
 | Status | Reference  | Deliverable                                         | Needs       | Items |
 | ------ | ---------- | --------------------------------------------------- | ----------- | ----- |
-| [ ]    | D01 T01 §2 | Releases with a version and checksums               | none        | 6     |
+| [x]    | D01 T01 §2 | Releases with a version and checksums               | none        | 6     |
 | [ ]    | D01 T01 §3 | Rows of the family list and proof of every importer | third-party | 5     |
 | [ ]    | D01 T01 §4 | Rest of the sizes of Windows                        | none        | 8     |
 
@@ -51,6 +51,6 @@ Sections: 1 | Checklist items: 2
 | ------ | ----------- | ---------------------------------- | -------- | ----- |
 | [ ]    | D01 T01 §10 | Picture for shared links on GitHub | operator | 2     |
 
-Progress: 1/10 verified sections, 1 ready to run now.
+Progress: 2/10 verified sections, 2 ready to run now.
 
-Checklist: 10/53 items completed (includes Commit items).
+Checklist: 11/53 items completed (includes Commit items).

@@ -34,7 +34,7 @@ title: "TODO-01 -- Impossible Cursors"
 | Order | Section | Deliverable | Depends On | Status |
 | ----- | ------- | ----------- | ---------- | ------ |
 | 1 | §1 | Outside review of the first version | -- | [x] |
-| 2 | §2 | Releases with a version and checksums | §1 | [ ] |
+| 2 | §2 | Releases with a version and checksums | §1 | [x] |
 | 3 | §3 | Rows of the family list and proof of every importer | §1 | [ ] |
 | 4 | §4 | Rest of the sizes of Windows | §2 | [ ] |
 | 5 | §5 | Linux set drawn here | §4 | [ ] |
@@ -104,9 +104,12 @@ Who installs or imports the cursors by hand needs one file with a version. A rel
 - [x] Publish from `.github/workflows/release.yml` with `tools/release.py --publish <tag>`, on a tag `v*` of a commit that is on `main`, whose last `Tests` passed and whose drawings have their approval: make the release as a draft with every file, read the names, the notes and each file back against this checkout, look at the tag again, and only then publish it and read it back as the public; a published release is never touched. Done when: `tests/test_release.py` proves each refusal, a missing and a changed file, a run that was cut off and a second start, and the digests of the published files equal `SHA256SUMS`. Cheaper substitute: an upload that is not read back.
 - [x] Show version, date and the notes on the front page beside the downloads, and the version in `README.md` through `tools/readme.py`. Done when: both name the version of `CHANGELOG.md`, the page shows its date and notes and gives `SHA256SUMS` and the list of releases, `docs/use.md` says how to check one download on each system, and a README with an older version is a fault of `tools/drift.py` (the row `readme`). Cheaper substitute: a link to the list of releases.
 - [x] Once the tool is pushed and its tests passed, publish 1.0.0 and ask Impossible OS to adopt it with `tools/release.py`. Done when: it can be downloaded without signing in, `sha256sum -c SHA256SUMS` passes on it, the live website offers the same bytes, and the request has its number in the record. Cheaper substitute: a draft.
-- [ ] Commit: `release: archives with a version and checksums`
+- [x] Commit: `release: archives with a version and checksums`
 
 **Test checkpoint:** `python3 -m unittest tests.test_release` exits 0 and fails when one byte of an archive is changed.
+
+> **Verified:** 2026-12-25 | §2 | 27169d33140fd0e2e7ddb9250c9c4505891d40e7
+> **Review:** `docs/reviews/d01-t01-s2.json`
 
 ## 3. Rows of the family list and proof of every importer
 
