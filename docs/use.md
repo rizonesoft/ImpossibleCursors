@@ -2,21 +2,30 @@
 
 Choose a set on [the website](https://cursors.impossibleos.co/) and try it before you take it. Every set can be removed again.
 
+| Set | In the name of the download | Scheme in Windows | Theme in Linux |
+| --- | --- | --- | --- |
+| Windows 11 | `windows-11` | Impossible windows-11 | `Impossible-Windows-11` |
+| Mac | `mac` | Impossible mac | `Impossible-Mac` |
+| Desktop | `desktop` | Impossible desktop | `Impossible-Desktop` |
+| Linux | `linux` | Impossible linux | `Impossible-Linux` |
+
 ## How do I install a set in Windows?
 
 1. Download "For Windows" of the set and extract the whole folder.
 2. Right-click `install.inf` and choose "Install". Windows 11 shows it under "Show more options".
-3. Open "Mouse Properties" (press Start and type `main.cpl`), go to "Pointers" and choose the scheme, for example "Impossible windows-11".
+3. Open "Mouse Properties" (press Start and type `main.cpl`), go to "Pointers" and choose the scheme that the table names for your set.
 4. Press "Apply".
 
 To go back, choose "Windows Default" in the same place.
 
 ## How do I install a set in Linux?
 
+This installs Desktop. For another set, put its two names from the table in the place of `desktop` and `Impossible-Desktop`.
+
 ```
 mkdir -p ~/.local/share/icons
-tar xzf impossible-cursors-*-windows-11-linux.tar.gz -C ~/.local/share/icons
-gsettings set org.gnome.desktop.interface cursor-theme Impossible-Windows-11
+tar xzf impossible-cursors-*-desktop-linux.tar.gz -C ~/.local/share/icons
+gsettings set org.gnome.desktop.interface cursor-theme Impossible-Desktop
 ```
 
 The last line is for GNOME. In KDE Plasma open "System Settings", "Cursors" and choose the set. Some programs notice it only after you sign in again.

@@ -220,7 +220,7 @@ Many people cannot find a thin pointer on a bright page. Windows has black, inve
 2. Make the ready ones. Done when: they can be chosen and installed.
 
 - [ ] Let `tools/xcursor.py` take the fill and the edge of our two sets as named colours. Done when: the default files stay equal byte by byte. Cheaper substitute: a second set of drawings.
-- [ ] Make each set in black, white, yellow, green, pink and orange, each with an edge that passes 3:1 on any ground. Done when: the contrast is measured on white, black and mid grey at every size. Cheaper substitute: a colour without an edge.
+- [ ] Make each set in black, white, yellow, green, pink and orange, each with an edge that passes 3:1 on any ground. Done when: the contrast is measured on white, black and mid grey at every size, and Desktop, which is black, has its white counterpart with all 25 pointers looked at in nine sizes (found by the completion review of §5). Cheaper substitute: a colour without an edge.
 - [ ] Add a thicker edge at 48 pixels and more as the variant `bold`. Done when: the arrow is found on a busy wallpaper in the pictures of `docs/quality/`. Cheaper substitute: the same edge enlarged.
 - [ ] Let the visitor choose the colour on the website, see it on the desktop, and take the set in it. Done when: the browser check downloads a coloured set and reads its colour back. Cheaper substitute: a page that only tells about it.
 - [ ] Draw the eight steps of the slider of Windows that are still scaled (80, 112, 144, 160, 176, 208, 224 and 240), if the files can hold them: a step of an ANI may have about 100 KB. Done when: `python3 tests/windows_sizes.py <set>` finds each of the fifteen steps as it is drawn, still and moving, or the record has the measured size at which Windows refuses the file and the page names the steps that are scaled. (Found by the completion review of §4.) Cheaper substitute: scaled steps that nobody measured.
@@ -247,6 +247,7 @@ Extracting a folder, finding Install and choosing a scheme are four steps too ma
 - [ ] Write `install/linux.sh` for GNOME and Plasma with the same `--remove`. Done when: both desktops show the set in a container and go back. Cheaper substitute: a line to copy.
 - [ ] Run both in `.github/workflows/cursor-install.yml` on clean machines: install, select, compare, remove. Done when: a planted wrong file makes it red. Cheaper substitute: a run on this computer.
 - [ ] Put them into the archives and rewrite `docs/use.md`. Done when: each step was followed once as written. Cheaper substitute: old steps beside new ones.
+- [ ] Give Linux one command that fetches a set, compares it with its checksum, installs it and selects it, as packages of other sets do. Done when: the command in `docs/use.md`, pasted into a clean container, shows Desktop as the chosen theme, and a file that does not fit its checksum is not installed. (Found by the completion review of §5.) Cheaper substitute: a download, a folder and an extraction by hand.
 - [ ] Commit: `install: one step on, one step back`
 
 **Test checkpoint:** `.github/workflows/cursor-install.yml` is green for all sets on Windows and Linux and red when one file is changed.

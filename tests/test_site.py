@@ -118,6 +118,22 @@ class Site(Pages):
             at = re.search(rf'href="/(download/[^"]+)" download="{re.escape(name)}"', page)[1]
             self.assertEqual(hashlib.sha256(self.files[at]).hexdigest(), digest)
 
+    def test_the_guide_names_each_set_as_its_archives_do(self):
+        """What somebody copies from the guide installs the set of the download, and the table has the names of every set."""
+        guide = (ROOT / "docs/use.md").read_text()
+        held = {}
+        for theme in HAS:
+            with tarfile.open(fileobj=io.BytesIO(self.files[f"download/{theme}-linux.tar.gz"])) as pack:
+                [folder] = {m.name.split("/")[0] for m in pack}
+            with zipfile.ZipFile(io.BytesIO(self.files[f"download/{theme}-windows.zip"])) as pack:
+                scheme = re.search(r'Schemes","([^"]+)"', pack.read("install.inf").decode("utf-8-sig"))[1]
+            title = json.loads((ROOT / "catalogue.json").read_bytes())["sets"][theme]["title"]
+            self.assertIn(f"| {title} | `{theme}` | {scheme} | `{folder}` |", guide)
+            held[theme] = folder
+        [theme] = re.findall(r"^tar xzf impossible-cursors-\*-(\S+)-linux\.tar\.gz", guide, re.M)
+        [chosen] = re.findall(r"^gsettings set \S+ cursor-theme (\S+)$", guide, re.M)
+        self.assertEqual(chosen, held[theme])
+
     LICENCES = {"windows-11": {"LICENSE.txt": "LICENSE"}, "mac": {"LICENSE.txt": "LICENSE"}, "desktop": {"LICENSE.txt": "LICENSE"}, "linux": {"COPYING": "cursors/COPYING", "AUTHORS.txt": None}}
 
     def test_the_archive_for_linux_is_a_whole_theme(self):

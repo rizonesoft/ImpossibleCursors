@@ -9,9 +9,14 @@
 | Desktop | A letter to drag, two folders and a bin that refuses, a window that moves and resizes, words, a table and fields: each of the 25 pointers has a reason to appear |
 | The word below | Names the pointer that shows now and says what it means |
 | All pointers | In six groups, at the chosen size, on four grounds; the busy ones move |
-| Take a set | Windows, Linux and pictures for each set |
+| Take a set | Windows, Linux and pictures for each set, each with its licence |
 | Page of a pointer | All four sets on light and dark, the pixels with the point that clicks, all files (a moving one moves, its drawings come together) with the point of each size, the line of code for the 32, the licence, every name, and the names for which Adwaita has a picture of its own |
 | Family footer | Every other website of the family |
+
+| Set | Where it comes from | Licence |
+| --- | --- | --- |
+| Windows 11, Mac, Desktop | Drawn here | MIT |
+| Linux | Adwaita of the GNOME Project, taken as it is | CC BY-SA 3.0 or LGPL 3.0 |
 
 - The address keeps the choice: `/?set=mac&size=48&on=dark`, to the page of a pointer and back.
 - On a touch screen the pointer is drawn ahead of the finger, so that people see what it does. Its point counts, not the finger, and with the finger it goes.
