@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 import website
 import xcursor
+from PIL import Image, ImageChops
 from common import shell
 from common.test_common import Drift, Pages     # noqa: F401  the tests of the site kit
 
@@ -77,7 +78,7 @@ class Site(Pages):
                 self.assertGreaterEqual(len(named), 17)
                 for name in named:
                     self.assertEqual(hashlib.sha256(pack.read(name)).digest(), hashlib.sha256((ROOT / f"cursors/{theme}/windows" / name).read_bytes()).digest())
-                self.assertEqual({n for n in pack.namelist() if n not in self.LICENCES[theme]}, {"install.inf", *named})
+                self.assertEqual(set(pack.namelist()), {"install.inf", *named, *self.LICENCES[theme]})     # the one for Linux installs its notices too
 
     LICENCES = {"windows-11": {"LICENSE.txt": "LICENSE"}, "mac": {"LICENSE.txt": "LICENSE"}, "linux": {"COPYING": "cursors/COPYING", "AUTHORS.txt": None}}
 
@@ -106,7 +107,13 @@ class Site(Pages):
                 for size in (24, 32, 48, 64, 96):
                     frames = [i for i in images if i.nominal == size]
                     self.assertEqual(points[name][str(size)], [frames[0].x, frames[0].y])
-                    wanted |= {f"{size}/{name}{f'.{i:02}' if len(frames) > 1 else ''}.png" for i in range(len(frames))}
+                    for i, frame in enumerate(frames):
+                        wanted.add(file := f"{size}/{name}{f'.{i:02}' if len(frames) > 1 else ''}.png")
+                        # An Xcursor holds the colours times their alpha and a PNG does not: that rounds a colour by one at most.
+                        with Image.open(io.BytesIO(held[file])) as picture:
+                            got = Image.frombytes("RGBa", picture.size, picture.convert("RGBa").tobytes("raw", "BGRa"))
+                        *colours, alpha = ImageChops.difference(got, Image.frombytes("RGBa", (frame.width, frame.height), frame.pixels)).getextrema()
+                        self.assertTrue(alpha == (0, 0) and all(most <= 1 for _, most in colours), f"{theme} {file}")
             self.assertEqual(set(held), wanted)
 
     def licences(self, theme, held):

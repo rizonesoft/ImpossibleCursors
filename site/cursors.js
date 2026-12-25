@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id), facts = JSON.parse($('facts').textContent), stage = $('stage');
 const state = {set: facts.sets[0], size: 32}, still = matchMedia('(prefers-reduced-motion: reduce)');
 const ghost = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true});
-let dragged = false, turn = 0, due = 0, over = null, held = null, drawn = null, led = null;
+let dragged = false, turn = 0, due = 0, over = null, held = null, drawn = null, led = null, ratio = devicePixelRatio;
 const calm = () => still.matches || $('rest').getAttribute('aria-pressed') === 'true';
 const picture = (name, size, frame) => `/png/${state.set}/${size}/${name}${frame === undefined ? '' : '.' + String(frame).padStart(2, '0')}.png`;
 const spot = (name, size) => facts.spots[state.set][name][facts.sizes.indexOf(size)];
@@ -28,6 +28,8 @@ function dress() {
 /* A pointer that moves is drawn picture by picture, only while the pointer is on it. */
 function move(time) {
   requestAnimationFrame(move);
+  // The window went to a screen with more or fewer pixels to one, or the page was zoomed: other pictures, other points.
+  if (ratio !== devicePixelRatio) { ratio = devicePixelRatio; wear(); }
   const now = ghost.hidden ? over?.dataset.cursor : drawn, delays = now && facts.frames[state.set][now];
   if (!delays || calm() || time < due) return;
   turn = (turn + 1) % delays.length; due = Math.max(due + delays[turn], time);   // each picture stays as long as its file says
@@ -143,8 +145,7 @@ $('title').addEventListener('keydown', e => {
 });
 $('zoom').addEventListener('click', e => { const big = e.currentTarget.classList.toggle('big'); e.currentTarget.setAttribute('aria-pressed', big); e.currentTarget.dataset.cursor = big ? 'zoom-out' : 'zoom-in'; say(e.currentTarget.dataset.cursor); });
 stage.addEventListener('pointermove', e => {
-  if (e.pointerType !== 'touch') { ghost.hidden = true; return; }
-  if (other(e)) return;
+  if (e.pointerType !== 'touch' || other(e)) return;
   led = e.pointerId;
   if (!ghost.isConnected) stage.prepend(ghost);
   const s = stage.getBoundingClientRect(), [x, y] = tip(e), at = document.elementsFromPoint(x, y).find(n => n.dataset?.cursor && stage.contains(n)), name = held?.letter ? (stage.classList.contains('holding') ? 'grabbing' : file.dataset.cursor) : held ? held.side === 'move' ? 'move' : e.target.closest('[data-cursor]')?.dataset.cursor ?? 'arrow' : at?.dataset.cursor ?? 'arrow';

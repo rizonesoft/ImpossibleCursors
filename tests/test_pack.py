@@ -123,12 +123,28 @@ def test_refuse_bad_rebuild(small, problem):
 
 def test_a_killed_build_is_built_again(small):
     """Killed while it wrote a pointer, it leaves a file that the strict folder would refuse for ever."""
-    left = small / 'cursors/mac/xcursor/.pack-killed'
-    left.write_bytes(b'half')
+    left, frame = small / 'cursors/mac/xcursor/.pack-killed', small / 'build/cursor-frames/.pack-killed'
+    frame.parent.mkdir(parents=True, exist_ok=True)
+    for path in (left, frame):
+        path.write_bytes(b'half')
     command(small, 'check', False)
     command(small, 'build')
-    assert not left.exists()
+    assert not left.exists() and not frame.exists()
     command(small, 'check')
+
+
+@pytest.mark.parametrize('folder', ['pack', 'build/cursor-frames', 'cursors/mac/xcursor'])
+def test_the_clean_up_stays_inside_the_repository(small, tmp_path, folder):
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    (outside / '.pack-backup').write_bytes(b'of somebody else')
+    linked = small / folder
+    if linked.exists():
+        shutil.rmtree(linked)
+    linked.parent.mkdir(parents=True, exist_ok=True)
+    linked.symlink_to(outside, target_is_directory=True)
+    command(small, 'build', False)
+    assert (outside / '.pack-backup').read_bytes() == b'of somebody else'
 
 
 def test_a_name_that_the_system_asks_for_and_nobody_draws_stops_the_pack(small):

@@ -311,8 +311,13 @@ def test_a_pull_keeps_what_is_ours_in_the_folder(os_world, monkeypatch):
     root = os_world["brand"]
     contract.pull(os_world["older"], root)
     (root / "contract/limits.json").write_text("ours")
+    (root / "contract/link").symlink_to("limits.json")
+    (root / "contract/folder").mkdir()
+    (root / "contract/folder/note").write_text("too")
     contract.pull(os_world["tip"], root)
     assert (root / "contract/limits.json").read_text() == "ours"
+    assert os.readlink(root / "contract/link") == "limits.json"
+    assert (root / "contract/folder/note").read_text() == "too"
     interrupt(monkeypatch, "rename2")
     with pytest.raises(Stop):
         contract.pull(os_world["older"], root)

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pack_inputs
 import palette
-from safe_files import render_lock
+from safe_files import checked, render_lock
 from xcursor import FrameCache, encode, load_drawings, validate_os
 
 import contract
@@ -166,9 +166,10 @@ def outputs(root, cache=None, *, snapshot=None, archive_aliases=None):
 
 
 def sweep(root):
-    """What a killed build left half written. Only under the render lock, where no other build is writing."""
-    for folder in (root / 'pack', *(root / 'cursors').glob('*/xcursor')):
-        for path in folder.glob(STAGED + '*'):
+    """What a killed build left half written. Only under the render lock, where no other build is writing. A linked
+    folder is refused first: what it leads to is not ours to delete from."""
+    for folder in (root / 'pack', root / 'build/cursor-frames', *(root / 'cursors').glob('*/xcursor')):
+        for path in checked(folder, root).glob(STAGED + '*'):
             path.unlink()
 
 

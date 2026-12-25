@@ -1,8 +1,8 @@
 /* What only this website does: the page wears the chosen set, the desktop reacts, and each hot spot is the one of the file. */
 import {join} from 'node:path';
-/* In the page: what it really wears for each pointer that stands still, against the header of the CUR file. On a screen
-   with two pixels to one the file's picture of twice the size counts, where there is one, in pixels of the page. Moving ones have the same
-   point in every picture, which the build proves. Chromium cuts half a pixel off a point, so that is no fault. */
+/* In the page: what it really wears for each pointer, against the header of the file for Windows. On a screen
+   with two pixels to one the file's picture of twice the size counts, where there is one, in pixels of the page. Of one
+   that moves the first picture of its ANI counts: that all have the same point is proven by the build. Chromium cuts half a pixel off a point, so that is no fault. */
 async function hotspots([density, size]) {
   const facts = JSON.parse(document.getElementById('facts').textContent), wrong = [];
   const probe = document.createElement('i'); document.getElementById('stage').append(probe);
@@ -10,8 +10,8 @@ async function hotspots([density, size]) {
   for (const set of facts.sets) {
     document.querySelector(`[name=set][value="${set}"]`).click();
     for (const name of Object.keys(facts.css)) {
-      if (name in facts.frames[set]) continue;
-      const v = new DataView(await (await fetch(`/windows/${set}/${name}.cur`)).arrayBuffer()), file = {};
+      const moves = name in facts.frames[set], bytes = await (await fetch(`/windows/${set}/${name}.${moves ? 'ani' : 'cur'}`)).arrayBuffer(), file = {};
+      const v = new DataView(bytes, moves ? new TextDecoder('latin1').decode(bytes).indexOf('icon') + 8 : 0);
       for (let i = 0; i < v.getUint16(4, true); i++) { const at = 6 + 16 * i; file[v.getUint8(at)] = [v.getUint16(at + 4, true), v.getUint16(at + 6, true)]; }
       if (facts.sizes.some((s, n) => String(file[s]) !== String(facts.spots[set][name][n]))) wrong.push(`${set}/${name}: the page and the file differ`);
       probe.dataset.cursor = name;
@@ -143,13 +143,21 @@ export default async function ({browser, engine, address, say, shots}) {
     }
   }
   await inner.close();
+  // The window goes to a screen with two pixels to one: the picture and the point change with it, and back.
+  if (engine === 'chromium') {
+    await page.goto(address + '/?set=linux', {waitUntil: 'load'});
+    const cdp = await context.newCDPSession(page), hand = [];
+    for (const deviceScaleFactor of [2, 1]) { await cdp.send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 1000, deviceScaleFactor, mobile: false}); await page.waitForTimeout(150); hand.push((await worn('a.btn')).replace(/^.*\) (\d+) (\d+),.*$/, '$1 $2')); }
+    if (hand.join() !== '10 6,10 7') say(`${engine}: on a finer screen and back the Linux hand points at ${hand}`);
+    await cdp.send('Emulation.clearDeviceMetricsOverride'); await page.goto(address + '/?set=linux&size=96&on=dark', {waitUntil: 'load'});
+  }
   // To the page of a pointer and back, and nothing that was chosen is lost. What a copy button did is seen.
   await page.click('.grid a[data-cursor=hand]'); await page.waitForURL('**/cursors/hand/**');
   for (const refused of [false, true]) {
-    await page.evaluate(no => { Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async t => { if (no) throw new Error('no'); window.taken = t; }}}); }, refused);
+    await page.evaluate(no => { Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async t => { if (no) throw new Error('no'); window.taken = t; }}}); window.taken = null; }, refused);
     await page.locator('.snip button').first().click();
     const said = await page.waitForFunction(() => document.querySelector('.snip [data-said]')?.dataset.said, null, {timeout: 3000}).then(h => h.jsonValue(), () => 'nothing');
-    const same = await page.evaluate(() => window.taken === document.querySelector('.snip pre').textContent);
+    const same = await page.evaluate(no => window.taken === (no ? null : document.querySelector('.snip pre').textContent), refused);
     if (said !== (refused ? 'Not copied: the browser refuses it' : 'Copied') || !same) say(`${engine}: a copy that is ${refused ? 'refused' : 'taken'} says ${said}, and the line is ${same ? 'right' : 'wrong'}`);
     await page.waitForFunction(() => !document.querySelector('.snip [data-said]'));
   }
@@ -186,7 +194,8 @@ export default async function ({browser, engine, address, say, shots}) {
     const send = (target, type, [clientX, clientY], pointerId = 7) => target.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId, isPrimary: pointerId === 7, clientX, clientY, button: 0, bubbles: true}));
     const said = [], [x, y] = middle(document.querySelector('[data-drop=copy]')), ghost = () => document.querySelector('.ghost');
     send(file, 'pointerdown', middle(file)); send(file, 'pointermove', [x, y + 54]); said.push(document.querySelector('#now b').textContent);
-    send(stage, 'pointerdown', [x + 90, y], 8); send(stage, 'pointermove', [x + 90, y], 8); send(stage, 'pointerup', [x + 90, y], 8);     // a second finger changes nothing
+    send(stage, 'pointerdown', [x + 90, y], 8); send(stage, 'pointermove', [x + 90, y], 8); send(stage, 'pointerup', [x + 90, y], 8);     // a second finger changes nothing, and a mouse neither
+    stage.dispatchEvent(new PointerEvent('pointermove', {pointerType: 'mouse', pointerId: 1, isPrimary: true, clientX: x + 90, clientY: y, bubbles: true}));
     said.push(String(!ghost().hidden && file.classList.contains('held')));
     send(file, 'pointerup', [x, y + 54]); said.push(document.getElementById('done').textContent, String(ghost().hidden));
     const busy = document.querySelector('.fields [data-cursor=wait]'); busy.scrollIntoView({block: 'center'}); const [bx, by] = middle(busy);
@@ -224,9 +233,16 @@ export default async function ({browser, engine, address, say, shots}) {
   if (given.length !== 3 * sets.length) say(`${engine}: without scripts there are ${given.length} downloads`);
   for (const a of given) if (!(await a.isVisible()) || !(await bare.request.head(address + await a.getAttribute('href'))).ok()) say(`${engine}: without scripts ${await a.getAttribute('href')} cannot be taken`);
   // The page of a pointer too: its files, its way back, and no button that needs a script.
-  await bare.goto(address + '/cursors/wait/', {waitUntil: 'load'});
-  if (await bare.locator('.snip button:visible').count()) say(`${engine}: without scripts the page of a pointer has a copy button that does nothing`);
-  for (const a of await bare.locator('.get a[download]').all()) if (!(await bare.request.head(address + await a.getAttribute('href'))).ok()) say(`${engine}: without scripts ${await a.getAttribute('href')} cannot be taken`);
+  const all = [...new Set(await bare.locator('.grid a').evaluateAll(l => l.map(a => a.pathname)))];
+  if (all.length !== 25) say(`${engine}: without scripts the front page leads to ${all.length} pointers`);
+  for (const at of all) {
+    await bare.goto(address + at, {waitUntil: 'load'});
+    if (await bare.locator('main button:visible').count()) say(`${engine}: without scripts ${at} has a button that does nothing`);
+    // Three times CUR or ANI and five sizes, and two drawings: Adwaita gives none.
+    const files = await bare.locator('.get a[download]:visible').evaluateAll(l => l.map(a => a.getAttribute('href'))), gone = [];
+    await Promise.all(files.map(async f => { if (!(await bare.request.head(address + f)).ok()) gone.push(f); }));
+    if (files.length !== 20 || gone.length) say(`${engine}: without scripts ${at} has ${files.length} downloads, and these cannot be taken: ${gone}`);
+  }
   await bare.click('.trail a'); if (new URL(bare.url()).pathname !== '/') say(`${engine}: without scripts the way back goes to ${bare.url()}`);
   await plain.close();
 }

@@ -17,7 +17,7 @@
 - On a touch screen the pointer is drawn ahead of the finger, so that people see what it does. Its point counts, not the finger, and with the finger it goes.
 - On a screen with two pixels to one, the picture of twice the size is used, as the system does it, in the page too, with the point that clicks of that picture.
 - Widths: 390 and 1280 pixels are drawn on purpose; everything between flows. Light and dark both. Who asks for less movement sees the busy pointers stand still.
-- With the keyboard the parts of the desktop take the focus, the word below names the pointer, and a screen reader hears what a key or a click did.
+- With the keyboard the letter, the title of the window, its links and its buttons take the focus (the text and the lines of the table do nothing, so they do not), the word below names the pointer, and a screen reader hears what a key or a click did.
 - Without scripts all pointers, their pages and downloads are there.
 - Colours and type come from the site kit in `tools/common/site/`, which is a copy of the one in Impossible Icons.
 

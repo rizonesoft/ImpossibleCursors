@@ -61,11 +61,15 @@ Impossible Icons owns `tools/common/`. Reported on 2026-12-25 as Heliograph requ
 
 ## Broken on purpose
 
-In a scratch clone of commit d2b0165 on 2026-12-25: one byte added to `site/icons/file_document.png`, `site/silk-dark.jpg` deleted, `accent.amber` changed in `palette.json`, a wrong count in `README.md`.
+On 2026-12-25 each fault was planted alone, in a fresh clone (the first three of commit 6d14299, the others of 89be292), and `python3 tools/drift.py`, `python3 tools/drift.py --repair` and `python3 tools/drift.py` ran in it one after the other. Impossible Icons had published a newer site kit that morning, so the row `site kit` was a real drift in every clone: named by the first look, repaired by the second command, in step in the third. No row was unreachable. The other rows were in step but for these:
 
-- `python3 tools/drift.py` named `wallpapers`, `icons`, `colours` and `readme` as changed, every other row in step, none unreachable, exit 1.
-- `python3 tools/drift.py --repair` wrote the two files and the README again and left the colour to a person, exit 1 because of the colour.
-- A second look had `wallpapers`, `icons` and `readme` in step and only `colours` changed, exit 1.
+- One byte added to `site/icons/file_document.png`: `icons: changed`, exit 1; repaired, exit 0; all in step, exit 0.
+- `site/silk-dark.jpg` deleted: `wallpapers: changed`, exit 1; repaired, exit 0; all in step, exit 0.
+- `accent.amber` changed in `palette.json`: `colours: changed` with both values, exit 1; left to a person, exit 1; still named, exit 1.
+- 58 names in place of 59 in `README.md`: `readme: changed`, exit 1; repaired, exit 0; all in step, exit 0.
+- Another description in `family.json`: `about: changed` with both texts, exit 1; left to a person, exit 1; still named, exit 1.
+- The last member taken off the family in `family.json`: `family: changed`, "Heliograph: only there", exit 1; repaired, exit 0; all in step, exit 0.
+- The repository of Impossible OS changed to one that does not exist: `family: changed` and `links: changed`, "not found", exit 1; the list of the family repaired and the dead link with it, exit 0; all in step, exit 0.
 - A website that is not the built one: `python3 tools/drift.py --built build/site --live-only` with the repaired build against the older live website said `website: changed`, 59 of 1694 files are not the built ones, exit 1.
 - The same with a proxy that refuses every connection said `website: unreachable`, exit 1.
 

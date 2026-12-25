@@ -502,8 +502,14 @@ def _publish(root, raw, source):
         tmp.mkdir()
         _write(tmp / "os.json", raw)
         _write(tmp / "source.json", (json.dumps(source, indent=2, sort_keys=True) + "\n").encode())
-        for other in sorted(live.iterdir()) if live.exists() else ():  # contract/limits.json is ours and stays
-            if other.name not in ("os.json", "source.json"):
+        for other in sorted(live.iterdir()) if live.exists() else ():  # contract/limits.json is ours and stays, as it is
+            if other.name in ("os.json", "source.json"):
+                continue
+            if other.is_symlink():
+                os.symlink(os.readlink(other), tmp / other.name)
+            elif other.is_dir():
+                shutil.copytree(other, tmp / other.name, symlinks=True)
+            else:
                 _write(tmp / other.name, other.read_bytes())
         _sync_dir(tmp)
         if live.exists():
