@@ -44,11 +44,12 @@ class Unreachable(Exception):
 
 def get(url, tries=4, method="GET"):
     head = {"User-Agent": "impossible-drift", "Cache-Control": "no-cache"}
-    if url.startswith("https://api.github.com/") and os.environ.get("GH_TOKEN"):
-        head["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
     for turn in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=head, method=method), timeout=40) as answer:
+            call = urllib.request.Request(url, headers=head, method=method)     # a new one each time: urllib leaves its proxy and its redirects in it
+            if url.startswith("https://api.github.com/") and os.environ.get("GH_TOKEN"):
+                call.add_unredirected_header("Authorization", "Bearer " + os.environ["GH_TOKEN"])     # an ordinary header goes along to any host an answer sends to
+            with urllib.request.urlopen(call, timeout=40) as answer:
                 return answer.read()
         except urllib.error.HTTPError as error:
             if error.code in (404, 410):

@@ -1,10 +1,15 @@
 """The site kit itself, the same tests in each of its four repositories. tests/test_site.py runs them."""
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.request
+import urllib.response
+from email.message import Message
+from io import BytesIO
 from pathlib import Path
 from unittest import mock
 
@@ -92,6 +97,8 @@ class Pages(unittest.TestCase):
 
 
 class Drift(unittest.TestCase):
+    get = staticmethod(drift.get)     # the real one: setUp puts another in its place
+
     def setUp(self):
         self.place = tempfile.TemporaryDirectory()
         self.addCleanup(self.place.cleanup)
@@ -121,6 +128,41 @@ class Drift(unittest.TestCase):
         with mock.patch.object(drift, "get", lambda url, **_: b"new" if url.endswith("a.svg") else None), self.assertRaises(drift.Unreachable):
             drift.copy(self.row, True)
         self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, {"a.svg": b"old", "gone.svg": b"gone"})
+
+    def test_only_github_gets_the_token(self):
+        """The real urllib follows the redirect and the proxy; only the network under it is made up."""
+        asked, down = [], []
+
+        class Network(urllib.request.HTTPSHandler, urllib.request.HTTPHandler):
+            def https_open(self, call):
+                asked.append((call.type, call.host, call.get_header("Authorization")))
+                if down:
+                    raise down.pop()
+                there = Message()
+                there["Location"] = "https://example.org/elsewhere"
+                code = 302 if call.full_url.startswith("https://api.github.com/") else 200
+                answer = urllib.response.addinfourl(BytesIO(b"the answer"), there, call.full_url, code)
+                answer.msg = "made up"
+                return answer
+            http_open = https_open
+
+        def ask(url, tries=1, **proxies):
+            asked.clear()
+            network = urllib.request.build_opener(urllib.request.ProxyHandler(proxies), Network)
+            with mock.patch.dict(os.environ, GH_TOKEN="made-up"), mock.patch("urllib.request.urlopen", network.open), mock.patch("time.sleep"), mock.patch("urllib.request.proxy_bypass", return_value=False):
+                self.assertEqual(self.get(url, tries), b"the answer")
+            return asked
+        first, second = ("https", "api.github.com", "Bearer made-up"), ("https", "example.org", None)
+        self.assertEqual(ask("https://api.github.com/repos/x/y"), [first, second])
+        self.assertEqual(ask("https://example.org/first"), [second])
+        down[:] = [OSError("down")]
+        self.assertEqual(ask("https://api.github.com/repos/x/y", 2), [first, first, second])
+        down[:] = [OSError("down")]     # a request that is used twice goes to the proxy without TLS the second time
+        self.assertEqual([one[0] for one in ask("https://api.github.com/repos/x/y", 2, https="http://proxy.invalid:3128")], ["https"] * 3)
+
+    def test_an_address_that_is_none_is_said(self):
+        for url in ("https://[invalid/", "no address"):
+            self.assertRaisesRegex(drift.Unreachable, re.escape(url), self.get, url, 1)
 
     def test_a_named_file_that_the_owner_dropped_waits_for_a_person(self):
         row = {"name": "art", "kind": "copy", "owner": "x/y", "files": {"mine/a.svg": "art/a.svg", "mine/gone.svg": "art/gone.svg"}}
