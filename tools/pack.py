@@ -96,12 +96,12 @@ def cursor_sources(src, drawings):
         raise ValueError(f'{src}: cursor source inventory mismatch: {sorted(mismatch)}')
 
 
-def theme_drawings(root, theme, names, spec):
+def theme_drawings(root, theme, names, spec, colours=None):
     src = root / 'cursors' / theme / 'src'
     keys = set(names.values())
     cursor_sources(src, keys)
     roles = palette.read(root / 'palette.json')['roles']
-    return load_drawings(src, keys, spec, roles)
+    return load_drawings(src, keys, spec, roles, colours)
 
 
 def outputs(root, cache=None, *, snapshot=None, archive_aliases=None, archive_themes=None):

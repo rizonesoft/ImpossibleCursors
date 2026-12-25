@@ -176,17 +176,28 @@ def resolve_frame(path, spec, paints):
         raise ValueError(f'{path}: {error}') from error
 
 
-def load_drawings(src, keys, spec, roles):
-    """Read one validated snapshot shared by previews and the Xcursor encoder."""
+def look(info, src, colours=None):
+    """The paints of the two colours of a pointer, its fill and its edge. Some shapes of a set have them the other way round
+    in the set's own look, as the white hands of Mac: these name the inverse, and in other COLOURS they are like the rest."""
+    own = [info.get('fill'), info.get('edge')]
+    if any(not isinstance(value, str) or not palette.HEX.fullmatch(value) for value in own):
+        raise ValueError(f'{src}: invalid fill or edge {own}')
+    fill, edge = colours or own
+    turned = (fill, edge) if colours else (edge, fill)
+    return dict(zip(('palette:cursor.fill', 'palette:cursor.edge', 'palette:cursor.fill.inverse', 'palette:cursor.edge.inverse'), (fill, edge, *turned)))
+
+
+def load_drawings(src, keys, spec, roles, colours=None):
+    """Read one validated snapshot shared by previews and the Xcursor encoder. COLOURS is (fill, edge) for another look."""
     if not isinstance(roles, dict):
         raise TypeError('palette.json: expected a cursor role map')
     paints = palette.theme_lookup(roles=roles)
-    colours = LITERALS.split()
-    paints.update({f'#{colour}': f'#{colour}' for colour in colours})
+    paints.update({f'#{literal}': f'#{literal}' for literal in LITERALS.split()})
     paints['white'] = '#FFFFFF'
     info = palette.read(src / 'hotspots.json')
     if not isinstance(info, dict) or info.get('grid') != 32 or not isinstance(info.get('hotspots'), dict):
         raise ValueError(f'{src}: expected a 32-grid hotspot map')
+    paints.update(look(info, src, colours))
     hotspots = info['hotspots']
     if keys != hotspots.keys():
         raise ValueError(f'{src}: hotspot map mismatch: {sorted(keys ^ hotspots.keys())}')

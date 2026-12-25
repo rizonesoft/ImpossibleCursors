@@ -1,5 +1,7 @@
 {
   "grid": 32,
+  "fill": "#000000",
+  "edge": "#FFFFFF",
   "hotspots": {
     "arrow": [
       1,
