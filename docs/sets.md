@@ -1,6 +1,6 @@
 # The three sets
 
-Every set has the same 25 pointers, and every pointer has the same names, so one can take the place of another.
+Every set has the same 25 pointers and answers to the same 59 names, so one can take the place of another. In our two sets the names of a pointer share one drawing. Adwaita has 34 drawings: for `hand1`, the single sides and the single corners it has a picture of its own, and the page of each pointer shows it.
 
 | Set | Looks like | Comes from | Licence |
 | --- | --- | --- | --- |
@@ -12,7 +12,7 @@ The Windows 11 and the Mac set follow what people know from those systems, so th
 
 ## What was changed in the Linux set?
 
-The point that clicks of two pointers, copy and no-drop, was one or more pixels too low. It is corrected here. The set was also written as Windows files. Everything else is as the GNOME Project made it.
+The point that clicks of two pointers, copy and no-drop, was two to six pixels too high. It is corrected here. The set was also written as Windows files. Everything else is as the GNOME Project made it.
 
 ## May I use them in something I sell?
 

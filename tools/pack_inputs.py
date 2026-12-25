@@ -1,7 +1,7 @@
 """Pack paths shared by verification and staged change detection, without renderer imports."""
 import json
 
-# Alias map reviewed at 7fb01f6, independent of the editable catalogue.
+# Alias map reviewed at 435dd72, independent of the editable catalogue.
 CURSOR_ALIASES = '790557d45e979b3b67bd310dd89e44e03b70a6f0fb7dab05fa0bd2eac1f50f05'
 
 

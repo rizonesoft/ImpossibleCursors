@@ -110,7 +110,7 @@ def announce(tag, changes):
             git('ls-remote', 'origin', ref, ref + '^{}', 'refs/heads/main').decode().splitlines())}
     if refs.get('refs/heads/main') != main or refs.get(ref + '^{}', refs.get(ref)) != commit:
         raise ValueError('remote main changed or remote tag missing or different')
-    subprocess.run(['helio', '--as', 'impossible/cursors', 'tell', 'impossible/main',
+    subprocess.run(['helio', '--as', 'impossible/cursors', 'ask', 'impossible/main',
                     subject, '--key', 'cursors-release-' + hashlib.sha256(tag.encode()).hexdigest()],
                    input=body, text=True, check=True, cwd=ROOT)
     print(f'Announced {tag} {commit}')

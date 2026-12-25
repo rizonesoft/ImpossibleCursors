@@ -502,6 +502,9 @@ def _publish(root, raw, source):
         tmp.mkdir()
         _write(tmp / "os.json", raw)
         _write(tmp / "source.json", (json.dumps(source, indent=2, sort_keys=True) + "\n").encode())
+        for other in sorted(live.iterdir()) if live.exists() else ():  # contract/limits.json is ours and stays
+            if other.name not in ("os.json", "source.json"):
+                _write(tmp / other.name, other.read_bytes())
         _sync_dir(tmp)
         if live.exists():
             os.rename(live, prev)

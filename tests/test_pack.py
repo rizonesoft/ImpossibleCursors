@@ -119,3 +119,21 @@ def test_refuse_bad_rebuild(small, problem):
         shutil.copyfile(ROOT / 'cursors/mac/src/help.svg', small / 'cursors/mac/src/arrow.svg')
     assert said.encode() in command(small, 'build', False)
     assert before == (small / MANIFEST).read_bytes()
+
+
+def test_a_killed_build_is_built_again(small):
+    """Killed while it wrote a pointer, it leaves a file that the strict folder would refuse for ever."""
+    left = small / 'cursors/mac/xcursor/.pack-killed'
+    left.write_bytes(b'half')
+    command(small, 'check', False)
+    command(small, 'build')
+    assert not left.exists()
+    command(small, 'check')
+
+
+def test_a_name_that_the_system_asks_for_and_nobody_draws_stops_the_pack(small):
+    """tools/release.py verifies an archive through the same function."""
+    code = ("import sys; sys.path.insert(0, 'tools'); import contract, pack; from pathlib import Path; "
+            "spec, pin = contract.load(Path.cwd()); spec['cursors']['files'].append({'name': 'nobody-draws-this'}); "
+            "pack.outputs(Path.cwd(), snapshot=(spec, pin))")
+    assert b"missing contract cursor names ['nobody-draws-this']" in run(small, sys.executable, '-c', code, ok=False)

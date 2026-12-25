@@ -122,6 +122,7 @@ jobs:
     needs: [look, propose, tests, land]
     if: ${{ !failure() && !cancelled() && needs.tests.result == 'success' }}
     permissions:
+      actions: read     # pages.yml asks for it
       contents: read
       pages: write
       id-token: write

@@ -27,15 +27,15 @@ No. macOS shows its own pointers everywhere and lets you change only their size 
 
 ## How do I use one on a website?
 
-Every pointer has a page with the line to copy. The two numbers are the point that clicks:
+Every pointer has a page with the line to copy. The two numbers are the point that clicks in the picture of 32 pixels; every other size has its own, and the page shows it beside the size:
 
 ```css
-.map { cursor: url(crosshair.png) 16 16, crosshair; }
+.map { cursor: url(crosshair-32.png) 16 16, crosshair; }
 ```
 
-The word at the end is what the browser shows when it cannot load the picture. Browsers refuse a picture larger than 128 pixels, and some show one larger than 32 only inside the page.
+This is the crosshair of the Windows 11 and the Mac set. The word at the end is what the browser shows when it cannot load the picture. Browsers refuse a picture larger than 128 pixels, and some show one larger than 32 only inside the page.
 
-For a sharp pointer on every screen give two pictures:
+For a sharp pointer on every screen give two pictures. The browser counts the point in pixels of the page, so it is half of the one of the 64:
 
 ```css
 .map { cursor: image-set(url(crosshair-32.png) 1x, url(crosshair-64.png) 2x) 16 16, crosshair; }

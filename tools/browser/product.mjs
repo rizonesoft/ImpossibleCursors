@@ -1,5 +1,28 @@
 /* What only this website does: the page wears the chosen set, the desktop reacts, and each hot spot is the one of the file. */
 import {join} from 'node:path';
+/* In the page: what it really wears for each pointer that stands still, against the header of the CUR file. On a screen
+   with two pixels to one the file's picture of twice the size counts, in pixels of the page. Moving ones have the same
+   point in every picture, which the build proves. Chromium cuts half a pixel off a point, so that is no fault. */
+async function hotspots(density) {
+  const facts = JSON.parse(document.getElementById('facts').textContent), wrong = [];
+  const probe = document.createElement('i'); document.getElementById('stage').append(probe);
+  document.querySelector('[name=size][value="32"]').click();
+  for (const set of facts.sets) {
+    document.querySelector(`[name=set][value="${set}"]`).click();
+    for (const name of Object.keys(facts.css)) {
+      if (name in facts.frames[set]) continue;
+      const v = new DataView(await (await fetch(`/windows/${set}/${name}.cur`)).arrayBuffer()), file = {};
+      for (let i = 0; i < v.getUint16(4, true); i++) { const at = 6 + 16 * i; file[v.getUint8(at)] = [v.getUint16(at + 4, true), v.getUint16(at + 6, true)]; }
+      if (facts.sizes.some((s, n) => String(file[s]) !== String(facts.spots[set][name][n]))) wrong.push(`${set}/${name}: the page and the file differ`);
+      probe.dataset.cursor = name;
+      const worn = getComputedStyle(probe).cursor.match(/\)\s+([\d.]+)\s+([\d.]+),/)?.slice(1).map(Number), want = file[32 * density].map(n => n / density);
+      if (!worn || worn.some((n, i) => n !== want[i] && n !== Math.floor(want[i]))) wrong.push(`${set}/${name} wears ${worn}, not ${want}`);
+    }
+  }
+  probe.remove(); document.querySelector(`[name=set][value="${facts.sets[0]}"]`).click();
+  return wrong;
+}
+
 export default async function ({browser, engine, address, say, shots}) {
   const context = await browser.newContext({viewport: {width: 1280, height: 1000}}), page = await context.newPage();
   page.on('pageerror', e => say(`${engine}: ${e.message}`));
@@ -70,18 +93,108 @@ export default async function ({browser, engine, address, say, shots}) {
   if (turning.length) say(`${engine}: ${turning[0]} moves although less motion is asked for`);
   await calm.close(); await page.emulateMedia({reducedMotion: 'no-preference'});
   // The hot spot in the CUR file is the one the page uses.
-  const spots = await page.evaluate(async () => {
-    const facts = JSON.parse(document.getElementById('facts').textContent), wrong = [];
-    for (const set of facts.sets) for (const name of Object.keys(facts.css)) {
-      if (name in facts.frames[set]) continue;
-      const v = new DataView(await (await fetch(`/windows/${set}/${name}.cur`)).arrayBuffer());
-      for (let i = 0; i < v.getUint16(4, true); i++) {
-        const at = 6 + 16 * i, size = v.getUint8(at), n = facts.sizes.indexOf(size), want = facts.spots[set][name][n];
-        if (n >= 0 && (v.getUint16(at + 4, true) !== want[0] || v.getUint16(at + 6, true) !== want[1])) wrong.push(`${set}/${name} ${size}`);
-      }
-    }
-    return wrong;
-  });
+  const spots = await page.evaluate(hotspots, 1);
   if (spots.length) say(`${engine}: other hot spots in ${spots.slice(0, 4).join(', ')}`);
+  // Every set is worn at every size, and an address that somebody sends on shows what the sender saw.
+  const {sets, sizes} = await page.evaluate(() => JSON.parse(document.getElementById('facts').textContent));
+  for (const set of sets) for (const size of sizes) {
+    await page.click(`#set label:has([value="${set}"])`); await page.click(`#size label:has([value="${size}"])`);
+    await wants('body', `/png/${set}/${size}/arrow.png`, 'this set is not worn at this size');
+  }
+  // A window that hangs over the edge comes back when the page gets narrow, and a small one still shows what has the focus.
+  await page.evaluate(() => { document.getElementById('window').style.left = '700px'; });
+  await page.setViewportSize({width: 390, height: 844}); await page.waitForTimeout(150);
+  const [stage, small] = await page.evaluate(() => ['stage', 'window'].map(i => { const b = document.getElementById(i).getBoundingClientRect(); return [b.left, b.right]; }));
+  if (small[0] < stage[0] || small[1] > stage[1]) say(`${engine}: on a narrow page the window stands at ${small}, the desktop at ${stage}`);
+  await page.setViewportSize({width: 1280, height: 1000}); await page.waitForTimeout(150);
+  await page.evaluate(() => { document.getElementById('window').style.height = '120px'; });
+  await page.focus('#zoom');
+  if (!await page.evaluate(() => { const z = document.getElementById('zoom').getBoundingClientRect(), b = document.getElementById('window').getBoundingClientRect(); return z.top < b.bottom - 8 && z.bottom > b.top + 8; })) say(`${engine}: the focus is on something that the small window hides`);
+  // The keyboard hears what a mouse shows.
+  await page.focus('.fields [data-cursor=crosshair]');
+  if (await page.textContent('#now b') !== 'Crosshair') say(`${engine}: with the focus on Aim it says ${await page.textContent('#now b')}`);
+  await page.keyboard.press('Enter');
+  if (!(await page.textContent('#done')).startsWith('Crosshair. ')) say(`${engine}: Enter on Aim says ${await page.textContent('#done')}`);
+  await page.focus('#title'); await page.keyboard.press('ArrowLeft');
+  if (!/^The window is \d+ wide/.test(await page.textContent('#done'))) say(`${engine}: after a key the window says ${await page.textContent('#done')}`);
+  await page.evaluate(() => { const b = document.getElementById('window'); b.style.left = '-400px'; b.style.width = '460px'; });
+  await page.focus('#title'); for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowLeft');
+  const left = await page.evaluate(() => document.getElementById('window').getBoundingClientRect().right - document.getElementById('stage').getBoundingClientRect().left);
+  if (left < 59) say(`${engine}: a window made small with the keyboard has ${left} pixels on the desktop`);
+  // A pointer that moves stops when the mouse leaves its tile, also for the part below.
+  await page.hover('.grid a[data-cursor=wait]'); await page.waitForTimeout(250); await page.hover('.takes h3');
+  if (await page.evaluate(() => document.querySelector('.grid a[data-cursor=wait]').style.cursor)) say(`${engine}: a tile goes on moving after the mouse has left`);
+  await page.goto(address + '/?set=linux&size=96&on=dark', {waitUntil: 'load'});
+  await wants('body', '/png/linux/96/arrow.png', 'an address opened again');
+  const chosen = await page.evaluate(() => [...document.querySelectorAll('.cursors input:checked')].map(i => i.value).concat(document.getElementById('all').dataset.ground).join());
+  if (chosen !== 'linux,96,dark,dark') say(`${engine}: an address opened again shows ${chosen}`);
+  // On the page of every pointer nothing is cut off at the side of its card, and every picture is there.
+  const inner = await context.newPage();
+  for (const name of await page.evaluate(() => Object.keys(JSON.parse(document.getElementById('facts').textContent).css))) {
+    await inner.goto(`${address}/cursors/${name}/`, {waitUntil: 'load'});
+    for (const width of [1280, 390]) {
+      await inner.setViewportSize({width, height: 1000});
+      const bad = await inner.evaluate(() => [...[...document.querySelectorAll('.three article')].filter(n => n.scrollWidth > n.clientWidth).map(n => n.querySelector('h2').textContent + ' is cut off'), ...[...document.images].filter(n => n.loading !== 'lazy' && !n.naturalWidth).map(n => n.src + ' is not there')]);
+      if (bad.length) say(`${engine}: ${name} at ${width}: ${bad.slice(0, 3).join(', ')}`);
+    }
+  }
+  await inner.close();
+  // To the page of a pointer and back, and nothing that was chosen is lost. What a copy button did is seen.
+  await page.click('.grid a[data-cursor=hand]'); await page.waitForURL('**/cursors/hand/**');
+  const copy = page.locator('.snip button').first(); await copy.click(); await page.waitForFunction(() => document.querySelector('.snip [data-said]'), null, {timeout: 3000}).catch(() => say(`${engine}: nobody sees whether the line was copied`));
+  await page.click('.trail a'); await page.waitForURL(/#all$/);
+  await wants('body', '/png/linux/96/arrow.png', 'back from the page of a pointer');
   await context.close();
+  // On a screen with two pixels to one the picture of twice the size is worn.
+  const fine = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, hasTouch: true}), phone = await fine.newPage();
+  await phone.goto(address, {waitUntil: 'load'});
+  const twice = await phone.evaluate(() => getComputedStyle(document.body).cursor);
+  if (!twice.includes('/64/arrow.png')) say(`${engine}: at two pixels to one the page wears ${twice.slice(0, 160)}`);
+  const fineSpots = await phone.evaluate(hotspots, 2);
+  if (fineSpots.length) say(`${engine}: at two pixels to one ${fineSpots.slice(0, 4).join(', ')}`);
+  const tile = await phone.evaluate(() => document.querySelector('[data-shown=arrow]').currentSrc);
+  if (!tile.endsWith('/64/arrow.png')) say(`${engine}: at two pixels to one a tile shows ${tile}`);
+  // A finger has the pointer ahead of it, with its hot spot 54 pixels above the finger.
+  const ahead = await phone.evaluate(() => {
+    const stage = document.getElementById('stage'), s = stage.getBoundingClientRect(), [x, y] = [s.left + 60, s.bottom - 200];
+    stage.dispatchEvent(new PointerEvent('pointermove', {pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true}));
+    const g = document.querySelector('.ghost'), at = g?.getBoundingClientRect(), facts = JSON.parse(document.getElementById('facts').textContent);
+    const name = g?.src.match(/([a-z-]+)(\.\d+)?\.png$/)?.[1], [hx, hy] = name ? facts.spots['windows-11'][name][facts.sizes.indexOf(32)] : [0, 0];
+    return g && !g.hidden ? [at.left + hx - x, at.top + hy - (y - 54)] : null;
+  });
+  if (!ahead || Math.hypot(...ahead) > 1.5) say(`${engine}: the pointer ahead of a finger is off by ${ahead}`);
+  // Its point is what counts: over a folder it says so and drops there, a busy one turns, and with the finger it is gone.
+  const finger = await phone.evaluate(async () => {
+    const stage = document.getElementById('stage'), file = document.getElementById('file'), middle = n => { const b = n.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
+    file.setPointerCapture = () => {};
+    const send = (target, type, [clientX, clientY], pointerId = 7) => target.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId, isPrimary: pointerId === 7, clientX, clientY, button: 0, bubbles: true}));
+    const said = [], [x, y] = middle(document.querySelector('[data-drop=copy]')), ghost = () => document.querySelector('.ghost');
+    send(file, 'pointerdown', middle(file)); send(file, 'pointermove', [x, y + 54]); said.push(document.querySelector('#now b').textContent);
+    send(stage, 'pointerdown', [x + 90, y], 8); send(stage, 'pointermove', [x + 90, y], 8); send(stage, 'pointerup', [x + 90, y], 8);     // a second finger changes nothing
+    said.push(String(!ghost().hidden && file.classList.contains('held')));
+    send(file, 'pointerup', [x, y + 54]); said.push(document.getElementById('done').textContent, String(ghost().hidden));
+    const busy = document.querySelector('.fields [data-cursor=wait]'); busy.scrollIntoView({block: 'center'}); const [bx, by] = middle(busy);
+    send(stage, 'pointermove', [bx, by + 54]); const seen = new Set();
+    for (let i = 0; i < 12; i++) { seen.add(ghost().src); await new Promise(r => setTimeout(r, 70)); }
+    said.push(String(seen.size > 3 && [...seen].every(s => s.includes('/wait.')))); send(stage, 'pointercancel', [bx, by + 54]); said.push(String(ghost().hidden));
+    return said.join('|');
+  });
+  if (finger !== 'Copy|true|A copy is in the folder.|true|true|true') say(`${engine}: a finger gets ${finger}`);
+  const tipped = await phone.evaluate(async () => {
+    document.querySelector('[name=set][value=linux]').click();
+    const link = document.querySelector('.window .link'); link.scrollIntoView({block: 'center'}); const b = link.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+    document.getElementById('stage').dispatchEvent(new PointerEvent('pointermove', {pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: x, clientY: y + 54, bubbles: true}));
+    const g = document.querySelector('.ghost'), at = g.getBoundingClientRect(), facts = JSON.parse(document.getElementById('facts').textContent), [hx, hy] = facts.spots.linux.hand[facts.sizes.indexOf(64)];
+    await g.decode(); return g.currentSrc.endsWith('/linux/64/hand.png') ? [at.left + hx / 2 - x, at.top + hy / 2 - y] : g.currentSrc;
+  });
+  if (typeof tipped === 'string' || Math.hypot(...tipped) > .3) say(`${engine}: at two pixels to one the fingertip of the Linux hand is off by ${tipped}`);
+  await fine.close();
+  // Without scripts every set can still be taken.
+  const plain = await browser.newContext({javaScriptEnabled: false}), bare = await plain.newPage();
+  await bare.goto(address, {waitUntil: 'load'});
+  if (await bare.locator('#rest').isVisible()) say(`${engine}: without scripts there is a button that does nothing`);
+  const given = await bare.locator('.takes a[download]').all();
+  if (given.length !== 3 * sets.length) say(`${engine}: without scripts there are ${given.length} downloads`);
+  for (const a of given) if (!(await a.isVisible()) || !(await bare.request.head(address + await a.getAttribute('href'))).ok()) say(`${engine}: without scripts ${await a.getAttribute('href')} cannot be taken`);
+  await plain.close();
 }

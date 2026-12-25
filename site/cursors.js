@@ -2,16 +2,24 @@
 const $ = id => document.getElementById(id), facts = JSON.parse($('facts').textContent), stage = $('stage');
 const state = {set: facts.sets[0], size: 32}, still = matchMedia('(prefers-reduced-motion: reduce)');
 const ghost = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true});
-let dragged = false, turn = 0, due = 0, over = null, held = null;
+let dragged = false, turn = 0, due = 0, over = null, held = null, drawn = null, led = null;
 const calm = () => still.matches || $('rest').getAttribute('aria-pressed') === 'true';
 const picture = (name, size, frame) => `/png/${state.set}/${size}/${name}${frame === undefined ? '' : '.' + String(frame).padStart(2, '0')}.png`;
 const spot = (name, size) => facts.spots[state.set][name][facts.sizes.indexOf(size)];
-/* On a screen with two pixels to one the picture of twice the size is used, so it is as sharp as the system's own. */
+/* On a screen with two pixels to one the picture of twice the size is used, so it is as sharp as the system's own. The
+   point that clicks belongs to the picture that shows: the one of twice the size has its own, counted in pixels of the page. */
+const twice = () => facts.sizes.includes(state.size * 2) && devicePixelRatio > 1.4;
+const point = name => twice() ? spot(name, state.size * 2).map(n => n / 2) : spot(name, state.size);
 function css(name, frame) {
-  const s = state.size, [x, y] = spot(name, s), moves = name in facts.frames[state.set] ? frame ?? 0 : undefined;
-  const twice = facts.sizes.includes(s * 2) && devicePixelRatio > 1.4 ? `image-set(url(${picture(name, s, moves)}) 1x, url(${picture(name, s * 2, moves)}) 2x)` : `url(${picture(name, s, moves)})`;
-  return `${twice} ${x} ${y}, ${facts.css[name]}`;
+  const s = state.size, [x, y] = point(name), moves = name in facts.frames[state.set] ? frame ?? 0 : undefined;
+  return `${twice() ? `image-set(url(${picture(name, s, moves)}) 1x, url(${picture(name, s * 2, moves)}) 2x)` : `url(${picture(name, s, moves)})`} ${x} ${y}, ${facts.css[name]}`;
 }
+/* The same for a picture in the page: address(size) gives its place. */
+function put(image, address) {
+  image.srcset = facts.sizes.includes(state.size * 2) ? `${address(state.size)} 1x, ${address(state.size * 2)} 2x` : '';
+  image.src = address(state.size);
+}
+const draw = name => { drawn = name; put(ghost, s => picture(name, s, name in facts.frames[state.set] ? turn % facts.frames[state.set][name].length : undefined)); };
 function dress() {
   const sheet = $('worn');
   sheet.textContent = `:root{cursor:${css('arrow')}}:root:root :is(a,button,label,summary){cursor:${css('hand')}}:root:root :is(p,h1,h2,h3,li,pre){cursor:${css('text')}}`
@@ -20,11 +28,10 @@ function dress() {
 /* A pointer that moves is drawn picture by picture, only while the pointer is on it. */
 function move(time) {
   requestAnimationFrame(move);
-  const now = over?.dataset.cursor, delays = now && facts.frames[state.set][now];
+  const now = ghost.hidden ? over?.dataset.cursor : drawn, delays = now && facts.frames[state.set][now];
   if (!delays || calm() || time < due) return;
   turn = (turn + 1) % delays.length; due = Math.max(due + delays[turn], time);   // each picture stays as long as its file says
-  over.style.cursor = css(now, turn);
-  if (!ghost.hidden) ghost.src = picture(now, state.size, turn);
+  if (ghost.hidden) over.style.cursor = css(now, turn); else draw(now);
 }
 requestAnimationFrame(move);
 function say(name) {
@@ -34,8 +41,9 @@ function say(name) {
   b.textContent = c[0]; s.textContent = c[1]; $('now').append(b, s);
 }
 function wear() {
+  if (over) over.style.cursor = '';
   dress();
-  document.querySelectorAll('[data-shown]').forEach(i => { i.src = i.dataset.shown in facts.frames[state.set] && !calm() ? `/moving/${state.set}/${state.size}/${i.dataset.shown}.png` : picture(i.dataset.shown, state.size); });
+  document.querySelectorAll('[data-shown]').forEach(i => put(i, s => i.dataset.shown in facts.frames[state.set] && !calm() ? `/moving/${state.set}/${s}/${i.dataset.shown}.png` : picture(i.dataset.shown, s)));
   $('all').style.setProperty('--s', state.size + 'px');
   $('line').textContent = facts.lines[state.set];
   const p = new URLSearchParams(), g = document.querySelector('[name=ground]:checked').value;
@@ -44,7 +52,7 @@ function wear() {
   if (g !== 'page') p.set('on', g);
   g === 'page' ? delete $('all').dataset.ground : $('all').dataset.ground = g;
   history.replaceState(null, '', (p.size ? '?' + p : location.pathname) + location.hash);
-  document.querySelectorAll('.grid a, .own').forEach(a => { a.search = state.set === facts.sets[0] ? '' : 'set=' + state.set; });
+  document.querySelectorAll('.grid a, .own').forEach(a => { a.search = p; });
 }
 still.addEventListener('change', wear);
 $('rest').addEventListener('click', e => { e.currentTarget.setAttribute('aria-pressed', e.currentTarget.getAttribute('aria-pressed') !== 'true'); wear(); });
@@ -54,8 +62,9 @@ document.addEventListener('change', e => {
   if (['set', 'size', 'ground'].includes(e.target.name)) wear();
 });
 stage.addEventListener('pointerover', e => { const t = e.target.closest('[data-cursor]'); if (over && over !== t) over.style.cursor = ''; over = t; if (!held) say(t?.dataset.cursor ?? 'arrow'); });
-stage.addEventListener('pointerleave', () => { if (over) over.style.cursor = ''; over = null; });
-document.querySelector('.all').addEventListener('pointerover', e => { const t = e.target.closest('[data-cursor]'); if (over && over !== t) over.style.cursor = ''; over = t; });
+const all = document.querySelector('.all');
+for (const part of [stage, all]) part.addEventListener('pointerleave', () => { if (over) over.style.cursor = ''; over = null; });
+all.addEventListener('pointerover', e => { const t = e.target.closest('[data-cursor]'); if (over && over !== t) over.style.cursor = ''; over = t; });
 
 /* Things that can be taken: the letter, the window, and its edges. */
 const box = $('window'), file = $('file');
@@ -63,21 +72,28 @@ const HOME = 'A copy is in the folder.', SAID = {copy: HOME, alias: 'A shortcut 
 /* What a drag does, a key does too, and what happened is said to a screen reader. */
 function tell(text) { $('now').lastChild.textContent = text; $('now').dataset.name = ''; $('done').textContent = text; }
 function land(kind) { file.style.left = file.style.top = ''; say(kind); tell(SAID[kind]); }
-function under(e) { const all = document.elementsFromPoint(e.clientX, e.clientY); return all.find(n => n.dataset?.drop); }
+/* A finger hides what is under it, so the pointer is drawn a little ahead of it, and its point is what counts. */
+const tip = e => [e.clientX, e.clientY - (e.pointerType === 'touch' ? 54 : 0)];
+const under = e => document.elementsFromPoint(...tip(e)).find(n => n.dataset?.drop);
+/* What one finger holds, a second one neither moves nor drops. */
+const other = e => held ? e.pointerId !== held.id : !e.isPrimary;
+/* The words for whoever does not see the desktop. */
+const aloud = text => { $('done').textContent = text; };
+const where = () => { const b = box.getBoundingClientRect(), s = stage.getBoundingClientRect(); return `The window is ${Math.round(b.width)} wide and ${Math.round(b.height)} high, ${Math.round(b.left - s.left)} from the left and ${Math.round(b.top - s.top)} from the top.`; };
 /* Safari would otherwise start its own drag of a picture or a selection, and the page would hear nothing more of the pointer. */
 stage.addEventListener('dragstart', e => e.preventDefault());
 stage.addEventListener('mousedown', e => { if (e.target.closest('[data-side], #file')) e.preventDefault(); });
 stage.addEventListener('pointerdown', e => {
   const side = e.target.closest('[data-side]')?.dataset.side, letter = e.target.closest('#file');
-  if (e.button || !(side || letter)) return;
+  if (held || e.button || !(side || letter)) return;
   dragged = false;
   const b = box.getBoundingClientRect(), s = stage.getBoundingClientRect(), f = file.getBoundingClientRect();
-  held = {side, letter, x: e.clientX, y: e.clientY, left: b.left - s.left, top: b.top - s.top, width: b.width, height: b.height, fx: f.left - s.left, fy: f.top - s.top, s};
+  held = {id: e.pointerId, side, letter, x: e.clientX, y: e.clientY, left: b.left - s.left, top: b.top - s.top, width: b.width, height: b.height, fx: f.left - s.left, fy: f.top - s.top, s};
   e.target.setPointerCapture(e.pointerId);
   if (letter) { stage.classList.add('holding'); file.classList.add('held'); say('grabbing'); }
 });
 stage.addEventListener('pointermove', e => {
-  if (!held) return;
+  if (!held || other(e)) return;
   const dx = e.clientX - held.x, dy = e.clientY - held.y, {side, s} = held;
   if (Math.hypot(dx, dy) > 4) dragged = true;
   if (held.letter) {
@@ -97,7 +113,7 @@ stage.addEventListener('pointermove', e => {
   Object.assign(box.style, {left: Math.min(Math.max(left, 60 - width), s.width - 60) + 'px', top: Math.min(Math.max(top, 0), s.height - 40) + 'px', width: Math.max(250, width) + 'px', height: Math.max(120, height) + 'px', right: 'auto'});
 });
 function let_go(e) {
-  if (!held) return;
+  if (!held || other(e)) return;
   if (held.letter) {
     const target = under(e);
     stage.classList.remove('holding'); file.classList.remove('held'); file.dataset.cursor = 'grab'; stage.querySelectorAll('.over').forEach(n => n.classList.remove('over'));
@@ -106,6 +122,13 @@ function let_go(e) {
   held = null;
 }
 stage.addEventListener('pointerup', let_go); stage.addEventListener('pointercancel', let_go);
+/* The finger is gone, and so is the pointer ahead of it. */
+for (const end of ['pointerup', 'pointercancel']) stage.addEventListener(end, e => { if (e.pointerType === 'touch' && e.pointerId === led) { ghost.hidden = true; drawn = null; } });
+/* Whoever comes with the keyboard is told what a mouse shows. */
+stage.addEventListener('focusin', e => { const t = e.target.closest('[data-cursor]'); if (t) say(t.dataset.cursor); });
+stage.addEventListener('click', e => { const t = e.target.closest('button[data-cursor]'); if (t && !t.id) { say(t.dataset.cursor); aloud(facts.said[t.dataset.cursor].join('. ')); } });
+/* A window that was moved or pulled goes back to its place when the page gets too narrow for it. */
+new ResizeObserver(() => { const b = box.getBoundingClientRect(), s = stage.getBoundingClientRect(); if (b.left < s.left - 1 && b.right > s.right + 1 || b.left > s.right - 60 || b.right < s.left + 60 || innerWidth <= 800 && (b.left < s.left - 1 || b.right > s.right + 1)) box.removeAttribute('style'); }).observe(stage);
 let next = 0;
 file.addEventListener('click', e => { if (!e.detail || !dragged) land(Object.keys(SAID)[next++ % 3]); });     // a click, Enter or Space: each folder in its turn
 $('title').addEventListener('keydown', e => {
@@ -113,18 +136,20 @@ $('title').addEventListener('keydown', e => {
   if (!step) return;
   e.preventDefault();
   const b = box.getBoundingClientRect(), s = stage.getBoundingClientRect(), fit = (v, low, high) => Math.min(Math.max(v, low), high) + 'px';
-  if (e.shiftKey) Object.assign(box.style, {left: b.left - s.left + 'px', width: Math.max(250, b.width + step[0]) + 'px', height: Math.max(120, b.height + step[1]) + 'px', right: 'auto'});
+  const width = Math.max(250, b.width + step[0]);
+  if (e.shiftKey) Object.assign(box.style, {left: fit(b.left - s.left, 60 - width, s.width - 60), width: width + 'px', height: Math.max(120, b.height + step[1]) + 'px', right: 'auto'});
   else Object.assign(box.style, {left: fit(b.left - s.left + step[0], 60 - b.width, s.width - 60), top: fit(b.top - s.top + step[1], 0, s.height - 40), width: b.width + 'px', height: b.height + 'px', right: 'auto'});
-  say(e.shiftKey ? step[0] ? 'ew-resize' : 'ns-resize' : 'move');
+  say(e.shiftKey ? step[0] ? 'ew-resize' : 'ns-resize' : 'move'); aloud(where());
 });
 $('zoom').addEventListener('click', e => { const big = e.currentTarget.classList.toggle('big'); e.currentTarget.setAttribute('aria-pressed', big); e.currentTarget.dataset.cursor = big ? 'zoom-out' : 'zoom-in'; say(e.currentTarget.dataset.cursor); });
-/* A finger hides what is under it: the pointer is drawn a little ahead of it. */
 stage.addEventListener('pointermove', e => {
   if (e.pointerType !== 'touch') { ghost.hidden = true; return; }
+  if (other(e)) return;
+  led = e.pointerId;
   if (!ghost.isConnected) stage.prepend(ghost);
-  const s = stage.getBoundingClientRect(), x = e.clientX, y = e.clientY - 54, at = document.elementsFromPoint(x, y).find(n => n.dataset?.cursor && stage.contains(n)), name = held?.letter ? (stage.classList.contains('holding') ? 'grabbing' : file.dataset.cursor) : held ? held.side === 'move' ? 'move' : e.target.closest('[data-cursor]')?.dataset.cursor ?? 'arrow' : at?.dataset.cursor ?? 'arrow';
-  const [hx, hy] = spot(name, state.size);
-  ghost.hidden = false; ghost.width = ghost.height = state.size; ghost.src = picture(name, state.size, name in facts.frames[state.set] ? turn : undefined);
+  const s = stage.getBoundingClientRect(), [x, y] = tip(e), at = document.elementsFromPoint(x, y).find(n => n.dataset?.cursor && stage.contains(n)), name = held?.letter ? (stage.classList.contains('holding') ? 'grabbing' : file.dataset.cursor) : held ? held.side === 'move' ? 'move' : e.target.closest('[data-cursor]')?.dataset.cursor ?? 'arrow' : at?.dataset.cursor ?? 'arrow';
+  const [hx, hy] = point(name);
+  ghost.hidden = false; ghost.width = ghost.height = state.size; if (name !== drawn || !ghost.src) draw(name);
   ghost.style.left = x - s.left - hx + 'px'; ghost.style.top = y - s.top - hy + 'px'; say(name);
 });
 

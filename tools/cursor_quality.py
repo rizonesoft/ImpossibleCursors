@@ -49,7 +49,7 @@ def frames(data, drawing, hotspot, pixel_centre=False):
 def inspect(root, theme, destination, *, extremes=False, aliases=CURSOR_ALIASES):
     base = root / 'cursors'
     names = json.loads((base / 'names.json').read_bytes())
-    # Fingerprint of the reviewed mapping at 7fb01f6, also usable from a source archive.
+    # Fingerprint of the reviewed mapping at 435dd72, also usable from a source archive.
     mapping = hashlib.sha256((base / 'names.json').read_bytes()).hexdigest()
     require(mapping == aliases,
             'cursor alias map changed')

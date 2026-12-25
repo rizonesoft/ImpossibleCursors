@@ -1,0 +1,75 @@
+# Outside read of the first version
+
+Codex (`gpt-6.3-astra`, read-only, effort medium) read the repository on 2026-12-25 in four reads: A and B at commit d2b0165, C at 01d5f9b, which changed no code, and D on the repairs of the first three. Together they name every file of `tools/`, `site/`, `tests/` and `.github/workflows/` but the pictures and the fonts. Each finding was then traced in the code by Claude (`claude-opus-5-6`) before it was accepted. Files without a line below had no finding.
+
+- Read A: `tools/website.py`, `tools/readme.py`, `tools/drift.py`, `tools/common/shell.py`, `tools/common/readme.py`, `tools/common/drift.py`, `tools/common/issue.py`, `family.json`, `catalogue.json`, `README.md`, `.github/workflows/cursor-install.yml`, `.github/workflows/drift.yml`, `.github/workflows/kit-tests.yml`, `.github/workflows/pages.yml`, `.github/workflows/pre-commit-commits.yml`, `.github/workflows/tests.yml`.
+- Read B: `site/index.html`, `site/cursors.js`, `site/copy.js`, `site/cursors.css`, `tools/browser/product.mjs`, `tools/common/browser/check.mjs`, `tools/xcursor.py`, `tools/wincursor.py`, `tools/check.py`, `tools/limits.py`, `tools/safe_files.py`, `tests/test_site.py`, `tests/test_xcursor.py`, `tests/test_wincursor.py`, `tests/test_check.py`.
+- Read C: `tools/adwaita_quality.py`, `tools/contract.py`, `tools/cursor_quality.py`, `tools/cursors.py`, `tools/os_probe.py`, `tools/pack.py`, `tools/pack_inputs.py`, `tools/palette.py`, `tools/preview.py`, `tools/preview_stage.py`, `tools/release.py`, `tools/supervised.py`, `tools/svg_profile.py`, `tools/windows_host.py`, `tests/CursorProbe.cs`, `tests/conftest.py`, `tests/gitfixtures.py`, `tests/test_adwaita_quality.py`, `tests/test_contract.py`, `tests/test_cursor_names.py`, `tests/test_cursor_render.py`, `tests/test_defaults.py`, `tests/test_limits.py`, `tests/test_os_pack.py`, `tests/test_os_probe.py`, `tests/test_pack.py`, `tests/test_palette.py`, `tests/test_preview.py`, `docs/cursors.md`, `docs/drawing.md`, `docs/use.md`, `docs/sets.md`, `AGENTS.md`.
+- Read D: `tools/adwaita_host.c`, `tools/common/__init__.py`, `tools/common/test_common.py`, `tools/common/browser/serve.mjs`, `tools/common/browser/install.sh`, `tools/common/browser/package.json`, `tools/common/browser/package-lock.json`, `tools/common/site/page.html`, `tools/common/site/frame.js`, `tools/common/site/style.css`, `tools/common/site/fonts/faces.css`, `tools/common/site/fonts/OFL-inter.txt`, `tools/common/site/fonts/OFL-plus-jakarta-sans.txt`, `tests/allowed-skips.json`, `tests/test-times.json`, `tests/fixtures/check/missing.json`, `tests/fixtures/check/profile.json`.
+
+## Faults of this repository
+
+All of them were true. "Test" names what fails without the repair; `product.mjs` is `tools/browser/product.mjs`.
+
+- A4 P1: A set was published before Windows had installed it, and the installed files were not the archive. Repaired: `tests.yml` calls `cursor-install.yml`, which installs the archives.
+- A5 B2 P1: At two pixels to one the click was beside the drawn point. Repaired: `site/cursors.js` `css()`; product.mjs `hotspots(2)`.
+- A6 P1: Single Linux files came without the notice of the GNOME Project. Repaired: `licence/`; `test_one_file_comes_with_its_notice_too`.
+- B1 C1 P1: A contract pull deleted `contract/limits.json`. Repaired: `tools/contract.py`; `test_a_pull_keeps_what_is_ours_in_the_folder`.
+- A10 B3 P1: The copied line of code had the point of 32 for a picture of any size. Repaired: names carry the size; `test_the_page_says_the_point_...`.
+- A9 C6 P2: Adwaita's own pictures for 18 names were not shown. Repaired: `adwaita()`; `test_a_name_with_a_picture_of_its_own_shows_it`.
+- A11 P2: Busy and Working were given as one still picture. Repaired: `test_a_pointer_that_moves_is_given_whole`.
+- A12 B7 B8 B9 P2: The pointer ahead of a finger stayed, stood still and dropped elsewhere. Repaired: `tip()` and `draw()`; product.mjs, "a finger gets".
+- A13 B14 P2: Tiles were not sharp at two pixels to one. Repaired: `put()`; product.mjs, "a tile shows".
+- A14 B15 P2: A pointer in a mistyped group vanished without a word. Repaired: `test_a_pointer_in_no_group_stops_the_build`.
+- B10 P2: On a page made narrow the window could be out of reach. Repaired: `ResizeObserver`; product.mjs, "on a narrow page".
+- B11 P2: A small window hid what had the focus. Repaired: `.body` scrolls; product.mjs, "hides".
+- B12 P2: The keyboard met few pointers and was told nothing. Repaired: buttons, `focusin`, `aloud()`; product.mjs, "Enter on Aim".
+- B13 P2: The choice was lost on the way to a pointer and back. Repaired: `.keep`; product.mjs, "back from the page".
+- B16 P2: The test of the click points never looked at what the page wears. Repaired: `hotspots()` in product.mjs.
+- C2 P2: A killed build left a file that every later build refused. Repaired: `sweep()`; `test_a_killed_build_is_built_again`.
+- C3 P2: A release could lack a name that Impossible OS asks for. Repaired: `outputs()`; `test_a_name_that_the_system_asks_for_...`.
+- C4 P2: A release was told, not asked, so nobody was woken. Repaired: `helio ask`; `test_os_pack.py`.
+- C5 P2: The test drew a palette role unresolved. Repaired: `resolved.svg` in `test_os_pack.py`.
+- C7 P2: The example in the guide did not fit the Linux set. Repaired: `docs/use.md`.
+- B18 P3: Nobody saw whether a line was copied. Repaired: `tell()`; product.mjs, "nobody sees".
+- B19 B20 P3: A dead button without scripts; a zoom that moves for who asked for calm. Repaired: `site/cursors.css`; product.mjs, "does nothing".
+- A18 A19 C8 C9 P3: Four wrong sentences and two commits that do not exist here. Repaired: README, `docs/sets.md`, `docs/cursors.md`, comments.
+- D5 P1: A person could publish by hand a commit whose tests, and so its installation, had failed. Repaired: `pages.yml` asks GitHub for a passed `Tests` run of that commit; proven by the runs below.
+- D6 P1: At two pixels to one the pointer ahead of a finger was drawn with the point of the smaller picture. Repaired: `point()` for both; product.mjs, "the fingertip of the Linux hand".
+- D10 P2: A second finger dropped what the first one held. Repaired: `other()`; product.mjs, "a finger gets".
+- D11 P2: A window made small with the keyboard could leave the desktop. Repaired: `site/cursors.js`; product.mjs, "made small with the keyboard".
+- D12 P2: A tile went on moving after the mouse had left it. Repaired: `pointerleave` of the grid; product.mjs, "goes on moving".
+
+Every Python test named here failed on commit 01d5f9b, and every check of product.mjs on the build before its repair.
+
+## Faults of the shared site kit
+
+Impossible Icons owns `tools/common/`. Reported on 2026-12-25 as Heliograph request 1798167686431946-e38e7b; `drift.yml` copies the repair.
+
+- A1 B5: a folder with `site.json` is replaced whole, whatever else is in it. True, small.
+- A2: `--repair` deletes a file in a copied folder that the owner never had. True.
+- A3 B4: `family.json` and `README.md` are written in place. True.
+- A7 B6: killed between two renames, the built website is gone from its place. True.
+- A8: a file left by a killed repair stops the next one. True.
+- A15: `--live-only` without `--built` compares nothing and passes. True.
+- A16: a file that was right once is not asked for again. True.
+- B17: the shared check has no touch. True, small; `product.mjs` has it for this website.
+- D13: the preview server answers `/docs` with the 404 page, where GitHub Pages goes on to `/docs/`. True, small. Added to the same request.
+- D1 to D4 and D7 to D9 say again what A1, A2, A3, A7, A8, A15 and A16 say.
+- A17: a member that Impossible SDK takes off its list goes here too. **False:** the SDK owns that list, and a list without this repository is not taken.
+
+## Broken on purpose
+
+In a scratch clone of commit d2b0165 on 2026-12-25: one byte added to `site/icons/file_document.png`, `site/silk-dark.jpg` deleted, `accent.amber` changed in `palette.json`, a wrong count in `README.md`.
+
+- `python3 tools/drift.py` named `wallpapers`, `icons`, `colours` and `readme` as changed, every other row in step, none unreachable, exit 1.
+- `python3 tools/drift.py --repair` wrote the two files and the README again and left the colour to a person, exit 1 because of the colour.
+- A second look had `wallpapers`, `icons` and `readme` in step and only `colours` changed, exit 1.
+- A website that is not the built one: `python3 tools/drift.py --built build/site --live-only` with the repaired build against the older live website said `website: changed`, 59 of 1694 files are not the built ones, exit 1.
+- The same with a proxy that refuses every connection said `website: unreachable`, exit 1.
+
+## Seen in the browser
+
+Every page was looked at again after the repairs, at 1280 and 390 pixels, light and dark. That showed one more fault, made by the repair of A11: a card of a pointer that moves was cut off at its side (430 pixels in 382). Repaired in `site/cursors.css`; product.mjs now looks for it on the page of every pointer, at both widths, and failed on the build before.
+
+Chromium cuts half a pixel off the point that clicks. At two pixels to one a Linux pointer with an odd point is therefore one pixel of the screen beside it there. The page asks for the right point, and Firefox uses it.

@@ -1,7 +1,7 @@
 name: Site
 
 # The website is built from a commit whose tests passed, tested in three browsers, published and read back. It is never
-# kept in git. By hand (workflow_dispatch) it publishes the newest commit without waiting for its tests.
+# kept in git. By hand (workflow_dispatch) it publishes the newest commit again, and only when its tests passed.
 on:
   workflow_run:
     workflows: [Tests]
@@ -31,13 +31,21 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
     outputs:
       commit: ${{ steps.which.outputs.commit }}
     steps:
       - id: which
         env:
           COMMIT: ${{ inputs.commit || github.event.workflow_run.head_sha || github.sha }}
+          BY_HAND: ${{ !inputs.commit && github.event_name == 'workflow_dispatch' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$BY_HAND" = true ]; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?head_sha=$COMMIT&status=success" --jq .total_count)
+            if ! [ "$passed" -gt 0 ]; then echo "::error::The tests of $COMMIT have not passed"; exit 1; fi
+          fi
           newest=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
           test -n "$newest"
           if [ "$COMMIT" = "$newest" ]; then echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"; else echo "$COMMIT is no longer the newest: $newest publishes itself"; fi

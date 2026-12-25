@@ -4,6 +4,7 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import struct
 import sys
@@ -40,6 +41,7 @@ def test_import(tmp_path):
     assert manifest['assets'] == sorted(manifest['assets'], key=lambda a: (a['kind'], a['name'], a['source']))
     sources = set()
     names = read(tmp_path / 'cursors/names.json')
+    roles = read(ROOT / 'palette.json')['roles']
     assert len(names) == 59
     registry = read(tmp_path / 'cursors/themes.json')['themes']
     assert manifest['defaults']['cursor_theme'] in {row['name'] for row in registry}
@@ -84,7 +86,9 @@ def test_import(tmp_path):
                     expected = [(v*size+16)//32 for v in (x, y)]
                 assert struct.unpack_from('<9I', data, pos) == (
                     36, kind, size, 1, size, size, *expected, delays[index])
-                png = run(src, 'rsvg-convert', '-w', str(size), '-h', str(size), frames[index])
+                resolved = tmp_path / 'resolved.svg'  # a role is what palette.json says, worked out apart from tools/palette.py
+                resolved.write_text(re.sub(r'palette:([a-z0-9.-]+)', lambda m: roles[m[1]]['light'], frames[index].read_text()))
+                png = run(src, 'rsvg-convert', '-w', str(size), '-h', str(size), resolved)
                 rgba = Image.open(io.BytesIO(png)).convert('RGBA')
                 pixels = bytes(v for r, g, b, a in rgba.get_flattened_data()
                                for v in ((b*a+127)//255, (g*a+127)//255, (r*a+127)//255, a))
@@ -318,7 +322,7 @@ sys.exit(int(os.getenv('FAIL') == 'after'))
     release('one', fail='before')
     assert not log.exists()
     release('one', fail='after')
-    assert list(read(log).values()) == [[['--as', 'impossible/cursors', 'tell', 'impossible/main',
+    assert list(read(log).values()) == [[['--as', 'impossible/cursors', 'ask', 'impossible/main',
                                          'Cursors release one: Cursor themes'], f'one {pin}\nCursor themes\n']]
     release('one', True)
     release('two', True)

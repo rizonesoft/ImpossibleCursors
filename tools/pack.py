@@ -16,6 +16,7 @@ from xcursor import FrameCache, encode, load_drawings, validate_os
 import contract
 
 ROOT = Path(__file__).resolve().parents[1]
+STAGED = '.pack-'  # the start of the name of a file that is not whole yet
 DRAWN_EXPORTS = ('windows-11', 'mac')
 
 
@@ -118,6 +119,10 @@ def outputs(root, cache=None, *, snapshot=None, archive_aliases=None):
         raise ValueError(str(error)) from error
     defaults = pack_inputs.defaults(root)
     names, registered = cursor_catalogue(root, archive_aliases=archive_aliases)
+    # An archived release passes here too, so a pull that brought a new name stops both.
+    missing = {item['name'] for item in spec['cursors']['files']} - names.keys()
+    if missing:
+        raise ValueError(f'cursors/names.json: missing contract cursor names {sorted(missing)}')
     from cursors import approval, verify_drawn, verify_linux
     verify_linux(root, names, registered)
     if name(defaults['cursor_theme']) not in registered:
@@ -160,9 +165,16 @@ def outputs(root, cache=None, *, snapshot=None, archive_aliases=None):
     return files
 
 
+def sweep(root):
+    """What a killed build left half written. Only under the render lock, where no other build is writing."""
+    for folder in (root / 'pack', *(root / 'cursors').glob('*/xcursor')):
+        for path in folder.glob(STAGED + '*'):
+            path.unlink()
+
+
 def publish(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=STAGED, delete=False) as stream:
         temp = Path(stream.name)
         try:
             stream.write(data)
@@ -180,6 +192,7 @@ def pack(root, build=False, *, snapshot=None, archive_aliases=None):
         raise ValueError('historical approvals are for archive verification only')
     if build:
         with render_lock(root):
+            sweep(root)
             return _pack(root, build, snapshot, archive_aliases)
     return _pack(root, build, snapshot, archive_aliases)
 

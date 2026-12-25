@@ -1,40 +1,59 @@
 name: Verify Windows cursor installation
+
+# Installs what a visitor downloads: the archives of a build of the website, on clean Windows machines. tests.yml calls
+# it, so nothing is published that did not install.
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/cursor-install.yml'
-      - 'cursors/linux/windows/**'
-      - 'cursors/windows-11/windows/**'
-      - 'cursors/mac/windows/**'
-      - 'docs/reviews/05-cursors/D05-T01-s7.md'
-      - 'docs/reviews/05-cursors/D05-T01-s6.md'
-      - 'docs/reviews/05-cursors/D05-T01-s5.md'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 jobs:
+  archives:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python3 -m pip install --quiet -r requirements.txt
+      - run: python3 tools/website.py --out build/site
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-archives
+          path: build/site/download/*-windows.zip
+          if-no-files-found: error
+
   install:
+    needs: archives
     runs-on: windows-2025
-    timeout-minutes: 5
+    timeout-minutes: 10
     strategy:
       matrix:
         theme: [linux, windows-11, mac]
     env:
       CURSOR_THEME: ${{ matrix.theme }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
         with:
-          persist-credentials: false
+          name: windows-archives
       - name: Install the shipped scheme and read back the result
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable hosted VM' }
           $theme = $env:CURSOR_THEME
-          $source = Resolve-Path "cursors/$theme/windows"
+          Expand-Archive -LiteralPath "$theme-windows.zip" -DestinationPath "extracted\$theme"
+          $source = Resolve-Path "extracted\$theme"
           $folder = Join-Path $env:windir "Cursors\Impossible-$theme"
           $key = 'HKCU:\Control Panel\Cursors\Schemes'
           $scheme = "Impossible $theme"
@@ -89,7 +108,7 @@ jobs:
             $expected = Get-FileHash -LiteralPath (Join-Path $source $name)
             if ($actual.Hash -ne $expected.Hash) { throw "Installed bytes differ for $name" }
           }
-          Write-Output "Verified $theme 17 ordered registry paths and $($copies.Count) installed files at $env:GITHUB_SHA"
+          Write-Output "Verified $theme 17 ordered registry paths and $($copies.Count) installed files from the archive of the website"
           if ($theme -eq 'mac') {
             $paths[0] = $paths[1]
             $custom = $paths -join ','
@@ -101,7 +120,7 @@ jobs:
                 (Get-FileHash -LiteralPath $probe).Hash -ne (Get-FileHash (Join-Path $source 'arrow.cur')).Hash) {
               throw 'Reinstall failed to restore the file or replaced custom assignments'
             }
-            Write-Output "Verified mac reinstall preserved custom assignments at $env:GITHUB_SHA"
+            Write-Output "Verified mac reinstall preserved custom assignments from the archive of the website"
             Set-ItemProperty -LiteralPath $key -Name $scheme -Value $value
             Remove-ItemProperty -LiteralPath $key -Name $scheme
             foreach ($name in $copies) {
@@ -112,5 +131,5 @@ jobs:
               throw 'Removal left files or changed other schemes'
             }
             Remove-ItemProperty -LiteralPath $key -Name $control
-            Write-Output "Verified mac removal and preserved other schemes at $env:GITHUB_SHA"
+            Write-Output "Verified mac removal and preserved other schemes from the archive of the website"
           }

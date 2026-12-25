@@ -49,7 +49,7 @@ def cursor_names(root, spec):
     missing = {item['name'] for item in spec['cursors']['files']} - names.keys()
     if missing:
         raise ValueError(f'cursors/names.json: missing contract cursor names {sorted(missing)}')
-    # Reviewed at 7fb01f6, independently of the editable theme catalogue.
+    # Reviewed at 435dd72, independently of the editable theme catalogue.
     if hashlib.sha256(data).hexdigest() != CURSOR_ALIASES:
         raise ValueError('cursors/names.json: cursor alias map changed')
     return names

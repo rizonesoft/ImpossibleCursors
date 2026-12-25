@@ -40,7 +40,7 @@
 ## Which sets are there?
 
 <!-- made:counts -->
-**3 sets, 25 pointers in each.** Every pointer comes in 24, 32, 48, 64 and 96 pixels, and answers to 59 names that programs ask for.
+**3 sets, 25 pointers in each.** Every pointer comes in 24, 32, 48, 64 and 96 pixels, and together they answer to 59 names that programs ask for.
 <!-- /made:counts -->
 
 <!-- made:sets -->
@@ -65,7 +65,7 @@
 ## How do I install one?
 
 1. Download a set for Windows or Linux on [the website](https://cursors.impossibleos.co/#take).
-2. Follow [the steps for your system](docs/use.md). Windows needs a right-click and "Install", Linux one command.
+2. Follow [the steps for your system](docs/use.md). Windows needs a right-click and "Install", Linux three lines in a terminal.
 3. For a website or a program take one pointer from its own page, with the line of code to copy.
 
 ## What makes them different?

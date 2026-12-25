@@ -306,6 +306,21 @@ def test_a_refused_pull_still_recovers_first(os_world, monkeypatch):
     assert not (root / "contract.prev").exists() and pair(root) == before
 
 
+def test_a_pull_keeps_what_is_ours_in_the_folder(os_world, monkeypatch):
+    """contract/limits.json stands beside the pin and is no part of it."""
+    root = os_world["brand"]
+    contract.pull(os_world["older"], root)
+    (root / "contract/limits.json").write_text("ours")
+    contract.pull(os_world["tip"], root)
+    assert (root / "contract/limits.json").read_text() == "ours"
+    interrupt(monkeypatch, "rename2")
+    with pytest.raises(Stop):
+        contract.pull(os_world["older"], root)
+    monkeypatch.undo()
+    contract.show(root)
+    assert (root / "contract/limits.json").read_text() == "ours"
+
+
 def test_an_interrupted_first_pull_leaves_no_pair(os_world, monkeypatch):
     root = os_world["brand"]
     interrupt(monkeypatch, "rename1")

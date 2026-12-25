@@ -33,6 +33,12 @@ jobs:
           python3 scripts/todo-graph.py validate
           python3 scripts/todo-graph.py plan --check
 
+  # A set that does not install on Windows is a red test, so it is never published.
+  windows:
+    uses: ./.github/workflows/cursor-install.yml
+    with:
+      commit: ${{ inputs.commit || github.sha }}
+
   # The tests of the drawings and their tools. The image is the distribution whose librsvg drew the pointers, so
   # tools/check.py compares them byte for byte.
   pointers:

@@ -39,8 +39,22 @@ def drawings(root, theme, listed):
         for image in xcursor.decode(path.read_bytes(), path):
             b, g, r, a = Image.frombytes("RGBA", (image.width, image.height), image.pixels).split()
             made[name].setdefault(image.nominal, []).append((Image.merge("RGBa", (r, g, b, a)).convert("RGBA"), (image.x, image.y), image.delay))
+        if any(len({at for _, at, _ in frames}) > 1 for frames in made[name].values()):
+            raise Refused(f"{theme}/{name}: its point that clicks moves")
         if set(made[name]) != set(SIZES) or any(i.size != (s, s) for s, frames in made[name].items() for i, _, _ in frames):
             raise Refused(f"{theme}/{name}: its sizes are {sorted(made[name])}")
+    return made
+
+
+def adwaita(root, listed, names):
+    """{name: (pointer, hot spot, picture)} where the Linux set has another picture for a name than for its pointer."""
+    made = {}
+    for name, pointer in names.items():
+        path = root / FOLDERS["linux"] / name
+        if path.read_bytes() != (root / FOLDERS["linux"] / listed[pointer]["css"]).read_bytes():
+            image = next(i for i in xcursor.decode(path.read_bytes(), path) if i.nominal == PROOF)
+            b, g, r, a = Image.frombytes("RGBA", (image.width, image.height), image.pixels).split()
+            made[name] = pointer, (image.x, image.y), png(Image.merge("RGBa", (r, g, b, a)).convert("RGBA"))
     return made
 
 
@@ -66,9 +80,14 @@ def build(site):
     if set(names.values()) != cursors.keys():
         raise Refused(f"catalogue.json and cursors/names.json differ: {', '.join(sorted(set(names.values()) ^ cursors.keys()))}")
     order = [n for g, _ in listed["groups"] for n, c in cursors.items() if c["group"] == g]
+    if sorted(order) != sorted(cursors):
+        raise Refused(f"catalogue.json: in no group, or in two: {', '.join(sorted(n for n in cursors if order.count(n) != 1))}")
     copying = {"COPYING": (root / "cursors/COPYING").read_bytes(), "AUTHORS.txt": (root / "cursors/linux/windows/AUTHORS.txt").read_bytes()}
     mit = {"LICENSE.txt": (root / "LICENSE").read_bytes()}
     spots, frames, sizes = {}, {}, {}
+    # Who takes one file takes the notice with it: the page of each pointer links to these.
+    site.add("licence/linux.txt", copying["AUTHORS.txt"] + b"\n" + copying["COPYING"])
+    site.add("licence/mit.txt", mit["LICENSE.txt"])
     for theme, about in sets.items():
         made = drawings(root, theme, cursors)
         licence, pictures = copying if theme == "linux" else mit, {}
@@ -87,8 +106,11 @@ def build(site):
             suffix = "ani" if name in frames[theme] else "cur"
             site.add(f"windows/{theme}/{name}.{suffix}", (root / f"cursors/{theme}/windows/{cursors[name]['css']}.{suffix}").read_bytes())
             if theme != "linux":
-                drawing = root / f"cursors/{theme}/src/{name}{'/00' if name in frames[theme] else ''}.svg"
-                site.add(f"svg/{theme}/{name}.svg", drawing.read_bytes())
+                drawing = root / f"cursors/{theme}/src/{name}"
+                if name in frames[theme]:
+                    site.add(f"svg/{theme}/{name}.zip", archive({p.name: p.read_bytes() for p in drawing.iterdir()} | licence))
+                else:
+                    site.add(f"svg/{theme}/{name}.svg", drawing.with_suffix(".svg").read_bytes())
         folder = root / f"cursors/{theme}/windows"
         # The scheme needs the files that install.inf names; the other names are for programs and stand in the repository.
         scheme = {p.name: p.read_bytes() for p in sorted(folder.iterdir()) if p.name == "install.inf" or f"\n{p.name}=1" in (folder / "install.inf").read_text(encoding="utf-8-sig").replace("\r", "")}
@@ -98,6 +120,9 @@ def build(site):
         for name, data in given.items():
             site.add(f"download/{theme}-{name}", data)
             sizes[theme, name] = f"{len(data) / 1e6:.1f} MB"
+    others = adwaita(root, cursors, names)
+    for name, (_, _, data) in others.items():
+        site.add(f"names/{slug(name.replace('_', '-'))}.png", data)
     for name in ("cursors.css", "cursors.js", "copy.js", "silk-light.jpg", "silk-dark.jpg"):
         site.add(name, (root / "site" / name).read_bytes())
     for picture in sorted((root / "site/icons").glob("*.png")):
@@ -131,19 +156,26 @@ def build(site):
             calm = f'<source media="(prefers-reduced-motion:reduce)" srcset="/png/{theme}/96/{name}.png">' if moves else ""
             show = lambda alt, calm=calm, picture=picture: f'<picture>{calm}<img src="{picture}" width="96" height="96" alt="{alt}"></picture>'
             suffix = "ani" if moves else "cur"
-            html = f"cursor: url({name}.png) {x} {y}, {c['css']};"
+            html = f"cursor: url({name}-{PROOF}.png) {x} {y}, {c['css']};"
+            points = spots[theme][name]
+            drawn = "" if theme == "linux" else f'<a class="btn" href="/svg/{theme}/{name}.zip" download>SVG, all pictures</a>' if moves else f'<a class="btn" href="/svg/{theme}/{name}.svg" download>SVG</a>'
+            by = "By the GNOME Project, " if theme == "linux" else ""
+            notice = f'<a href="/licence/{"linux" if theme == "linux" else "mit"}.txt">{escape(about["licence"].removesuffix(", GNOME Project"))}</a>'
             parts.append(f'<article><h2>{escape(about["title"])}</h2><div class="pad"><div>{show(f"{escape(c['title'])}, {escape(about['title'])}")}</div><div>{show("")}</div></div>'
                          f'<div class="pixels"><div class="zoom" style="--n:{PROOF};--x:{x};--y:{y}"><img src="/png/{theme}/{PROOF}/{name}.png" width="{PROOF}" height="{PROOF}" alt=""><i></i></div><p>At {PROOF} pixels.<br>The red square is the point that clicks: {x}, {y}.</p></div>'
-                         f'<div class="get"><a class="btn" href="/windows/{theme}/{name}.{suffix}" download>{suffix.upper()}</a>{"" if theme == "linux" else f"""<a class="btn" href="/svg/{theme}/{name}.svg" download>SVG</a>"""}'
-                         + "".join(f'<a class="btn" href="/png/{theme}/{s}/{name}.png" download>{s} px</a>' for s in SIZES)
-                         + f'<div class="snip" style="grid-column:1/-1"><pre tabindex="0"><code>{escape(html)}</code></pre><button class="ib" type="button" aria-label="Copy the code for {escape(about["title"])}" data-copy="{escape(html)}">{site.icons["copy"]}</button></div></div></article>')
+                         f'<div class="get"><a class="btn" href="/windows/{theme}/{name}.{suffix}" download>{suffix.upper()}</a>{drawn}'
+                         + "".join(f'<a class="btn" href="/{"moving" if moves else "png"}/{theme}/{s}/{name}.png" download="{name}-{s}.png">{s} px<small>{at[0]}, {at[1]}</small></a>' for s, at in zip(SIZES, points))
+                         + f'<p>Beside each size: the point that clicks in it. This line is for the picture of {PROOF} px:</p>'
+                         + f'<div class="snip" style="grid-column:1/-1"><pre tabindex="0"><code>{escape(html)}</code></pre><button class="ib" type="button" aria-label="Copy the code for {escape(about["title"])}" data-copy="{escape(html)}">{site.icons["copy"]}</button></div><p>{by}{notice}.</p></div></article>')
         same = sorted(n for n, d in names.items() if d == name)
-        near = "".join(f'<a href="/cursors/{n}/">{shown(n)}{escape(cursors[n]["title"])}</a>' for n in order if cursors[n]["group"] == c["group"] and n != name)
+        own = "".join(f'<li><img src="/names/{n.replace("_", "-")}.png" alt="" width="32" height="32"><code>{escape(n)}</code><span>{others[n][1][0]}, {others[n][1][1]}</span></li>' for n in same if n in others)
+        own = own and f'<h3>Drawn otherwise in the Linux set</h3><p>Adwaita has a picture of its own for these names, here at {PROOF} pixels with its point that clicks:</p><ul class="own-names">{own}</ul>'
+        near = "".join(f'<a class="keep" href="/cursors/{n}/">{shown(n)}{escape(cursors[n]["title"])}</a>' for n in order if cursors[n]["group"] == c["group"] and n != name)
         before, after = order[i - 1], order[(i + 1) % len(order)]
         site.page(f"cursors/{name}/", f"{c['title']} pointer for Windows, Mac and Linux, {site.name}", f"The {c['title'].lower()} pointer in three sets, as CUR or ANI, SVG and PNG from 24 to 96 pixels, with the exact point that clicks. {c['says']}",
-                  f'<main id="main" tabindex="-1" class="wrap page"><p class="trail"><a href="/#all">All pointers</a> / <a href="/cursors/{before}/">{escape(cursors[before]["title"])}</a> / <a href="/cursors/{after}/">{escape(cursors[after]["title"])}</a></p>'
+                  f'<main id="main" tabindex="-1" class="wrap page"><p class="trail"><a class="keep" href="/#all">All pointers</a> / <a class="keep" href="/cursors/{before}/">{escape(cursors[before]["title"])}</a> / <a class="keep" href="/cursors/{after}/">{escape(cursors[after]["title"])}</a></p>'
                   f'<header><h1>{escape(c["title"])}</h1><p>{escape(c["says"])}</p></header><div class="three">{"".join(parts)}</div>'
-                  f'<section><h2>Which names does it have?</h2><p>A website asks for it as <code>{c["css"]}</code>. Linux programs use these names:</p><ul class="names">{"".join(f"<li><code>{escape(n)}</code></li>" for n in same)}</ul></section>'
+                  f'<section><h2>Which names does it have?</h2><p>A website asks for it as <code>{c["css"]}</code>. Linux programs use these names:</p><ul class="names">{"".join(f"<li><code>{escape(n)}</code></li>" for n in same)}</ul>{own}</section>'
                   f'<section><h2>From the same group</h2><div class="more">{near}</div></section></main>', head=head + f'<script src="{site.stamp("copy.js")}" defer></script>\n', here="/")
 
 

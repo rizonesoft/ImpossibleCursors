@@ -10,13 +10,14 @@
 | The word below | Names the pointer that shows now and says what it means |
 | All pointers | In six groups, at the chosen size, on four grounds; the busy ones move |
 | Take a set | Windows, Linux and pictures for each set |
-| Page of a pointer | All three sets on light and dark, the pixels with the point that clicks, all files, the line of code, every name |
+| Page of a pointer | All three sets on light and dark, the pixels with the point that clicks, all files (a moving one moves, its drawings come together) with the point of each size, the line of code for the 32, the licence, every name, and the names for which Adwaita has a picture of its own |
 | Family footer | Every other website of the family |
 
-- The address keeps the choice: `/?set=mac&size=48&on=dark`.
-- On a touch screen the pointer is drawn ahead of the finger, so that people see what it does.
-- On a screen with two pixels to one, the picture of twice the size is used, as the system does it.
+- The address keeps the choice: `/?set=mac&size=48&on=dark`, to the page of a pointer and back.
+- On a touch screen the pointer is drawn ahead of the finger, so that people see what it does. Its point counts, not the finger, and with the finger it goes.
+- On a screen with two pixels to one, the picture of twice the size is used, as the system does it, in the page too, with the point that clicks of that picture.
 - Widths: 390 and 1280 pixels are drawn on purpose; everything between flows. Light and dark both. Who asks for less movement sees the busy pointers stand still.
+- With the keyboard the parts of the desktop take the focus, the word below names the pointer, and a screen reader hears what a key or a click did.
 - Without scripts all pointers, their pages and downloads are there.
 - Colours and type come from the site kit in `tools/common/site/`, which is a copy of the one in Impossible Icons.
 
