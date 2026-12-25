@@ -53,6 +53,7 @@ All of them were true. "Test" names what fails without the repair; `product.mjs`
 - First reconciliation, 11, P1: on Linux and macOS a list with one archive twice and one missing passed. Repaired: `.github/workflows/release.yml`; `test_one_that_is_missing_twice_or_different_ends_it` runs that step.
 - Second reconciliation, 11 and 12, P1: nine names of the right pattern passed when one was of another version, and a line that is no checksum was only a warning. Repaired in 7f1fb39: the list has to hold exactly the nine names of this version, each with 64 digits, on all three systems; `test_one_that_is_missing_twice_or_different_ends_it` has both cases, and each fails it when its line of the workflow is taken out. The step for Windows was run here in PowerShell 7 with a good list (exit 0, nine archives) and with another version, one twice, one missing and a bad checksum (exit 1 each).
 - Third reconciliation, 10, P2: a second start still deleted a draft of the workflow, also when a person had given it another title or put another archive under one of its names. Repaired in 9b1efc3: `publish()` deletes nothing and writes over nothing. It reads the draft back, goes on only when the title, the notes and every file that is there are its own, and adds the files that are missing. `test_a_run_that_was_cut_off_goes_on` and `test_the_draft_that_a_person_touched_is_left_alone` fail on the tool before it.
+- Fourth reconciliation, 10, P2: with nothing deleted any more, a second start would have filled and published a draft that a person had begun under the same title and notes. Repaired in d27c100: it goes on only with a draft that the workflow made, in which the workflow put every file, and in which nothing that a person can set differs: title, notes, files byte by byte, their labels and the mark of a trial version. Each of the four new checks taken out makes `test_the_draft_that_a_person_touched_is_left_alone` fail.
 
 The failures before each repair, all run again on 2026-12-25:
 
@@ -128,9 +129,11 @@ After it:
 
 ## Proof on the last commit
 
-9b1efc3 is the last commit that changed a tool (`tools/release.py`, which only a release runs) and its test, 7f1fb39 the last that changed a workflow, ea8b453 before it changed one test, and e98ddf6 is the last that changed a page or what a file of the sets holds. The checkpoint of the section on them, in a clone of its own on this computer (WSL, Ubuntu 26.04):
+d27c100 is the last commit that changed a tool (`tools/release.py`, which only a release runs) and its test, 9b1efc3 before it changed the same two, 7f1fb39 the last that changed a workflow, ea8b453 before it changed one test, and e98ddf6 is the last that changed a page or what a file of the sets holds. The checkpoint of the section on them, in a clone of its own on this computer (WSL, Ubuntu 26.04):
 
-- `python3 -m pytest -q -p no:cacheprovider tests` on 9b1efc3, all in one call: 666 passed in 26 minutes, exit 0.
+- `python3 -m pytest -q -p no:cacheprovider tests` on d27c100, all in one call: 666 passed in 1799.44s (0:29:59), exit 0.
+- [Tests 51769380145](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51769380145) and [Site 51769970125](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51769970125) on d27c100: success.
+- The same call on 9b1efc3: 666 passed in 26 minutes, exit 0.
 - [Tests 51765329376](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51765329376) and [Site 51765835557](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51765835557) on 9b1efc3: success.
 - The same call on 7f1fb39: 666 passed in 31 minutes, exit 0.
 - [Tests 51755629146](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51755629146) and [Site 51756257784](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51756257784) on 7f1fb39: success.
