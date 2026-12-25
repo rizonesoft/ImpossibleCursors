@@ -319,11 +319,12 @@ def test_a_check_that_fails_is_no_measurement(tmp_path):
 
 def test_a_check_that_says_much_keeps_only_the_end(tmp_path):
     text = 'import sys\nfor _ in range(300): sys.stdout.write("x" * 1_000_000)\nprint("the end"); sys.exit(1)'
-    code = f"""import resource, sys
+    # VmHWM is the peak of this program alone. ru_maxrss begins with that of the process that started it, here all of pytest.
+    code = f"""import re, sys
 sys.path.insert(0, {str(ROOT / 'tools')!r})
 import limits
 try: limits.measure({program(tmp_path, text)!r})
-except ValueError as error: print(str(error)[-7:], resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)"""
+except ValueError as error: print(str(error)[-7:], re.search('VmHWM:\\\\s+([0-9]+)', open('/proc/self/status').read())[1])"""
     said, memory = subprocess.run([sys.executable, '-c', code], check=True, capture_output=True, text=True).stdout.rsplit(' ', 1)
     assert said == 'the end' and int(memory) < 100_000
 
