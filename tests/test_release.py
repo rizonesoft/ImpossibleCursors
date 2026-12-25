@@ -135,18 +135,24 @@ class GitHub:
         return self.COMMIT.encode() if args[0] == "rev-parse" else b"v1.0.0\n" + b"".join(self.newer) if args[0] == "tag" else b""
 
     def gh(self, *args):
-        self.asked.append(args[:2] if args[0] == "release" else "delete" if "-X" in args else "read")
-        if args[0] == "api" and "-X" in args:
-            self.release = None
-        elif args[0] == "run":
+        self.asked.append(args[:2] if args[0] == "release" else "read")
+        if "-X" in args or args[1] == "delete":
+            raise AssertionError(f"nothing is ever deleted: {args}")
+        if args[0] == "run":
             return json.dumps([{"conclusion": c, "updatedAt": f"2027-01-0{i}T00:00:00Z"} for i, c in enumerate(self.tests, 1)]).encode()
         elif args[0] == "api":
             return json.dumps([[self.release] if self.release else []]).encode()
         elif args[1] == "create":
             files = [Path(a) for a in args[args.index("--notes-file") + 2:]]
             self.held = {f.name: f.read_bytes() for f in files}
-            self.release = {"id": 1, "tag_name": "v1.0.0", "draft": True, "author": {"login": "github-actions[bot]"}, "body": Path(args[args.index("--notes-file") + 1]).read_text(),
+            self.release = {"id": 1, "tag_name": "v1.0.0", "draft": True, "name": args[args.index("--title") + 1], "body": Path(args[args.index("--notes-file") + 1]).read_text(),
                             "assets": [{"name": f.name} for f in files if f.name not in self.drop]}
+        elif args[1] == "upload":
+            for f in map(Path, args[args.index("--repo") + 2:]):
+                if f.name in {a["name"] for a in self.release["assets"]}:
+                    raise AssertionError(f"{f.name} would be written over")
+                self.held[f.name] = f.read_bytes()
+                self.release["assets"].append({"name": f.name})
         elif args[1] == "download":
             for asset in self.release["assets"]:
                 (Path(args[-1]) / asset["name"]).write_bytes(self.spoil(asset["name"], self.held[asset["name"]]))
@@ -167,7 +173,7 @@ class Publishing(unittest.TestCase):
             release.publish("v1.0.0")
 
     def published(self, **other):
-        return {"id": 1, "tag_name": "v1.0.0", "draft": False, "author": {"login": "github-actions[bot]"}, "body": "- One.\r\n", "assets": [{"name": n} for n in self.FILES]} | other
+        return {"id": 1, "tag_name": "v1.0.0", "draft": False, "name": "Impossible Cursors 1.0.0", "body": "- One.\r\n", "assets": [{"name": n} for n in self.FILES]} | other
 
     def test_a_draft_is_read_back_before_it_is_published(self):
         hub = GitHub(self.FILES)
@@ -192,17 +198,22 @@ class Publishing(unittest.TestCase):
             self.assertTrue(hub.release["draft"])
 
     def test_a_run_that_was_cut_off_goes_on(self):
-        hub = GitHub(self.FILES, held=self.published(draft=True, assets=[]))
-        self.publish(hub)
-        self.assertIn("delete", hub.asked)
-        self.assertFalse(hub.release["draft"])
+        for there in ([], ["a.zip"], list(self.FILES)):
+            hub = GitHub(self.FILES, held=self.published(draft=True, assets=[{"name": n} for n in there]))
+            self.publish(hub)
+            self.assertEqual(("release", "upload") in hub.asked, len(there) < 3)
+            self.assertFalse(hub.release["draft"])
+            self.assertEqual({a["name"] for a in hub.release["assets"]}, set(self.FILES))
 
-    def test_the_draft_of_a_person_is_left_alone(self):
-        for other in ({"body": "- Mine."}, {"assets": [{"name": "mine.png"}]}, {"author": {"login": "somebody"}}):
-            hub = GitHub(self.FILES, held=self.published(draft=True, **other))
+    def test_the_draft_that_a_person_touched_is_left_alone(self):
+        for other, spoil in (({"body": "- Mine."}, None), ({"name": "Mine"}, None), ({"assets": [{"name": "mine.png"}]}, None), ({"assets": [{"name": "a.zip"}]}, "a.zip")):
+            held = self.published(draft=True, **other)
+            hub = GitHub(self.FILES, held=dict(held), spoil=lambda n, d, spoil=spoil: b"mine" if n == spoil else d)
+            hub.held["mine.png"] = b"mine"
             with self.assertRaisesRegex(ValueError, "a person has to look"):
                 self.publish(hub)
-            self.assertNotIn("delete", hub.asked)
+            self.assertEqual(hub.release, held)
+            self.assertLessEqual(set(hub.asked), {"read", ("release", "download")})
 
     def test_the_public_gets_the_same_files_also_at_a_second_start(self):
         for held in (None, self.published()):

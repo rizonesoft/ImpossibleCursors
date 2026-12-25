@@ -187,18 +187,25 @@ def on_github(tag):
     return found[0] if found else None
 
 
+def title(tag):
+    return f'Impossible Cursors {tag.removeprefix("v")}'
+
+
 def same(tag, files, notes):
-    """Read everything back: these files, all of them, nothing else, and the notes."""
+    """Read everything back: these files, all of them, nothing else, the title and the notes."""
     release = on_github(tag)
     if release is None:
         raise ValueError(f'GitHub shows no release for {tag}')
     names = sorted(a['name'] for a in release['assets'])
     if names != sorted(files):
         raise ValueError(f'the release {tag} has other files: {sorted(set(names) ^ set(files)) or names}')
+    if release['name'] != title(tag):
+        raise ValueError(f'the release {tag} has another title: {release["name"]}')
     if (release['body'] or '').replace('\r', '').strip() != notes.strip():
         raise ValueError(f'the release {tag} has other notes')
     with tempfile.TemporaryDirectory() as folder:
-        gh('release', 'download', tag, '--repo', REPOSITORY, '--dir', folder)
+        if files:
+            gh('release', 'download', tag, '--repo', REPOSITORY, '--dir', folder)
         for name, data in files.items():
             if (Path(folder) / name).read_bytes() != data:
                 raise ValueError(f'the release {tag} gives another {name}')
@@ -240,17 +247,22 @@ def publish(tag):
         same_for_all(tag, files)
         print(f'{tag} is published already, with these files')
         return
-    if held is not None:       # of a run of release.yml that was cut off: made anew. What a person made or touched is theirs
-        if held['author']['login'] != 'github-actions[bot]' or (held['body'] or '').replace('\r', '').strip() != now.notes.strip() or {a['name'] for a in held['assets']} - files.keys():
-            raise ValueError(f'the draft of {tag} on GitHub is not of this tool: a person has to look, and delete it or publish it')
-        gh('api', '-X', 'DELETE', f'repos/{REPOSITORY}/releases/{held["id"]}')
+    there = set() if held is None else {a['name'] for a in held['assets']}
+    if held is not None:       # of a run that was cut off: it gets what is missing. Nothing is ever deleted or written over
+        try:
+            same(tag, {name: data for name, data in files.items() if name in there}, now.notes)
+        except ValueError as error:
+            raise ValueError(f'the draft of {tag} on GitHub holds something else, so a person has to look, and delete it or publish it: {error}') from error
     with tempfile.TemporaryDirectory() as folder:
         for name, data in files.items():
             (Path(folder) / name).write_bytes(data)
         notes = Path(folder) / 'notes.md'
         notes.write_text(now.notes, encoding='utf-8')
-        gh('release', 'create', tag, '--repo', REPOSITORY, '--draft', '--verify-tag', '--title', f'Impossible Cursors {now.name}',
-           '--notes-file', str(notes), *(str(Path(folder) / name) for name in sorted(files)))
+        missing = [str(Path(folder) / name) for name in sorted(files.keys() - there)]
+        if held is None:
+            gh('release', 'create', tag, '--repo', REPOSITORY, '--draft', '--verify-tag', '--title', title(tag), '--notes-file', str(notes), *missing)
+        elif missing:
+            gh('release', 'upload', tag, '--repo', REPOSITORY, *missing)
     same(tag, files, now.notes)
     tagged(tag)
     gh('release', 'edit', tag, '--repo', REPOSITORY, '--draft=false',
