@@ -708,6 +708,28 @@ def test_drawn_archive(theme, tmp_path, monkeypatch):
         release.verify_archive(missing)
 
 
+def test_an_older_release_is_judged_by_the_sets_it_had(tmp_path, monkeypatch):
+    """1.1.0 came before Desktop. A set that was there once is asked for in every later commit, also when all of it is gone."""
+    import release
+    from gitfixtures import git
+
+    release.verify_asset('cursor', 'default', '079a56772399fa1ae690a72c9c1463f80b48c17e')
+    repo = tmp_path / 'history'
+    git(tmp_path, 'clone', '--shared', '--no-checkout', str(REPO), str(repo))
+    head = git(repo, 'rev-parse', 'HEAD').strip()
+    git(repo, 'read-tree', head)
+    git(repo, 'rm', '-r', '--cached', 'cursors/desktop')
+    themes = json.loads((REPO / 'cursors/themes.json').read_bytes())
+    themes['themes'] = [row for row in themes['themes'] if row['name'] != 'desktop']
+    (tmp_path / 'themes.json').write_text(json.dumps(themes))
+    blob = git(repo, 'hash-object', '-w', str(tmp_path / 'themes.json')).strip()
+    git(repo, 'update-index', '--cacheinfo', f'100644,{blob},cursors/themes.json')
+    gone = git(repo, 'commit-tree', git(repo, 'write-tree').strip(), '-p', head, '-m', 'no Desktop').strip()
+    monkeypatch.setattr(release, 'ROOT', repo)
+    with pytest.raises(ValueError, match="missing or unregistered cursor themes: .'desktop'"):
+        release.verify_archive(gone)
+
+
 @pytest.mark.parametrize('omission', ['wait/01.svg', 'wait/frames.json', 'hotspots.json', 'names.json'])
 @pytest.mark.parametrize('theme', ['windows-11', 'mac', 'desktop'])
 def test_approval_inputs(theme, tmp_path, omission):

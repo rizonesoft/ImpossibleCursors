@@ -64,26 +64,32 @@ def archived_aliases(commit):
     return value
 
 
-def contents():
+def contents(themes=REVIEWS):
     """The files and folders that a release of today holds. The list lives where the hook can read it without Pillow."""
-    return shipped()
+    return shipped(themes)
+
+
+def drawn_by(commit):
+    """The sets of today that this commit or one before it has. A set that was there and is gone is still asked for."""
+    return [theme for theme in REVIEWS if git('log', '-1', '--format=%H', commit, '--', f'cursors/{theme}').strip()]
 
 
 def verify_archive(commit, required=None):
     commit = git('rev-parse', '--verify', f'{commit}^{{commit}}').decode().strip()
     if git('rev-parse', '--is-shallow-repository').strip() == b'true':
         raise ValueError('fetch full Cursors history to verify exports')
+    themes = drawn_by(commit)
     with tempfile.TemporaryDirectory() as directory:
         archive = Path(directory) / 'release.tar'
-        git('archive', '--format=tar', f'--output={archive}', commit, *contents())
+        git('archive', '--format=tar', f'--output={archive}', commit, *contents(themes))
         with tarfile.open(archive) as files:
             if any(not (entry.isfile() or entry.isdir()) for entry in files):
                 raise ValueError('release assets must be regular files')
             files.extractall(directory, filter='data')
         root = Path(directory)
         aliases = archived_aliases(commit)
-        pack(root, archive_aliases=aliases)
-        for theme in REVIEWS:
+        pack(root, archive_aliases=aliases, archive_themes=themes)
+        for theme in themes:
             evidence = cursor_quality.inspect(root, theme, None, aliases=aliases)
             for revision in cursor_quality.verify(root, theme, evidence).values():
                 git('merge-base', '--is-ancestor', revision, commit)

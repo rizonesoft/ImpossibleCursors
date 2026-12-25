@@ -141,12 +141,15 @@ export default async function ({browser, engine, address, say, shots}) {
   for (const [where, name] of [['body', 'arrow'], ['a.btn', 'hand'], ['.grid a[data-cursor=text]', 'text'], ['.title', 'move']]) await wants(where, `/png/desktop/32/${name}.png`, 'the Desktop set after the page was loaded again');
   // Busy and working of each set stand still for who asks for less motion.
   await page.emulateMedia({reducedMotion: 'reduce'});
-  for (const set of sets) {
+  for (const set of sets) for (const name of ['wait', 'progress']) {
     await page.click(`#set label:has([value="${set}"])`);
-    await page.waitForFunction(s => ['wait', 'progress'].every(n => document.querySelector(`[data-shown=${n}]`).currentSrc.includes(`/${s}/`)), set, {timeout: 5000}).catch(() => {});     // a browser names the new picture when it has it
-    const both = () => page.evaluate(() => ['wait', 'progress'].map(n => getComputedStyle(document.querySelector(`.fields [data-cursor=${n}]`)).cursor + document.querySelector(`[data-shown=${n}]`).currentSrc).join());
-    const first = await both(); await page.waitForTimeout(200);
-    if (await both() !== first || first.includes('/moving/') || !first.includes(`/png/${set}/`)) say(`${engine}: busy or working of ${set} moves although less motion is asked for, or is another set's`);
+    const field = `.fields [data-cursor=${name}]`, picture = `/png/${set}/32/${name}.png`, first = picture.replace(".png", ".00.png"), seen = () => page.evaluate(([f, n]) => [getComputedStyle(document.querySelector(f)).cursor, document.querySelector(`[data-shown=${n}]`).currentSrc], [field, name]);
+    await page.hover(field);     // only the pointer under the mouse ever moves
+    if (!await page.waitForFunction(([n, end]) => document.querySelector(`[data-shown=${n}]`).currentSrc.endsWith(end), [name, picture], {timeout: 5000}).catch(() => null)) say(`${engine}: with less motion the tile of ${name} shows ${(await seen())[1]}, not ${picture}`);
+    for (let i = 0; i < 3; i++) {
+      const [cursor, tile] = await seen(); await page.waitForTimeout(70);
+      if (!cursor.includes(first) || !tile.endsWith(picture)) { say(`${engine}: ${name} of ${set} moves although less motion is asked for, or is another set's: ${cursor.slice(0, 90)}, ${tile}`); break; }
+    }
   }
   await page.emulateMedia({reducedMotion: 'no-preference'});
   for (const [had, near] of [[128, 96], [40, 48]]) {
@@ -289,18 +292,22 @@ export default async function ({browser, engine, address, say, shots}) {
     return said.join('|');
   });
   if (finger !== 'Copy|true|A copy is in the folder.|true|true|true') say(`${engine}: a finger gets ${finger}`);
-  // A tap chooses the set, and the tip of its hand is where the finger points, at two pixels to one.
-  for (const set of ['linux', 'desktop']) {
-    await phone.locator(`#set label:has([value=${set}])`).tap();
+  // A tap chooses the set while a finger stays on a link: the tip of the hand is where that finger points, before it moves again and after.
+  await phone.locator('#set label:has([value=mac])').tap();
+  const point = () => phone.evaluate(() => {
+    const link = document.querySelector('.window .link'); link.scrollIntoView({block: 'center'}); const b = link.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+    document.getElementById('stage').dispatchEvent(new PointerEvent('pointermove', {pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: x, clientY: y + 54, bubbles: true}));
+  });
+  await point();
+  for (const set of ['linux', 'desktop']) for (const moved of [false, true]) {
+    if (moved) await point(); else await phone.locator(`#set label:has([value=${set}])`).tap();
     const tipped = await phone.evaluate(async set => {
-      const link = document.querySelector('.window .link'); link.scrollIntoView({block: 'center'}); const b = link.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
-      document.getElementById('stage').dispatchEvent(new PointerEvent('pointermove', {pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: x, clientY: y + 54, bubbles: true}));
       const g = document.querySelector('.ghost'), facts = JSON.parse(document.getElementById('facts').textContent), [hx, hy] = facts.spots[set].hand[facts.sizes[set].indexOf(64)];
       for (let i = 0; i < 100 && !(g.complete && g.currentSrc.endsWith(`/${set}/64/hand.png`)); i++) await new Promise(r => setTimeout(r, 20));
-      const at = g.getBoundingClientRect();
-      return g.currentSrc.endsWith(`/${set}/64/hand.png`) ? [at.left + hx / 2 - x, at.top + hy / 2 - y] : g.currentSrc;
+      const b = document.querySelector('.window .link').getBoundingClientRect(), at = g.getBoundingClientRect();
+      return g.currentSrc.endsWith(`/${set}/64/hand.png`) ? [at.left + hx / 2 - b.left - b.width / 2, at.top + hy / 2 - b.top - b.height / 2] : g.currentSrc;
     }, set);
-    if (typeof tipped === 'string' || Math.hypot(...tipped) > .3) say(`${engine}: at two pixels to one the fingertip of the hand of ${set} is off by ${tipped}`);
+    if (typeof tipped === 'string' || Math.hypot(...tipped) > .3) say(`${engine}: at two pixels to one the fingertip of the hand of ${set} is off by ${tipped} ${moved ? 'after' : 'before'} the finger moves`);
   }
   // A real finger, where the browser lets a test have one: the letter goes to the locked bin and comes back.
   if (engine === 'chromium') {

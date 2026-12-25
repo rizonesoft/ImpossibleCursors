@@ -131,7 +131,7 @@ def test_refusals_and_recovery(small):
     assert (sibling / 'other').read_bytes() == b'sibling'
 
 
-@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+@pytest.mark.parametrize('theme', ['windows-11', 'mac', 'desktop'])
 def test_native_frames(tmp_path, theme):
     for folder in ('contract', 'tools', 'cursors'):
         shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))

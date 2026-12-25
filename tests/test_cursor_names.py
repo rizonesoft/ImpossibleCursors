@@ -55,6 +55,22 @@ def test_every_file_shows_the_drawing_of_its_name(theme, tmp_path):
             cursor_quality.verify(tmp_path, theme, cursor_quality.inspect(tmp_path, theme, None))
 
 
+def test_the_command_gives_no_verdict_on_a_set_that_is_half_written(tmp_path):
+    import sys
+
+    from gitfixtures import run_tree
+    for folder in ('tools', 'contract', 'docs/quality', 'docs/reviews', 'cursors/desktop'):
+        shutil.copytree(ROOT / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__', 'node_modules'))
+    shutil.copy(ROOT / 'cursors/names.json', tmp_path / 'cursors')
+    command = [sys.executable, 'tools/cursor_quality.py', 'desktop', '--check']
+    code, out, err = run_tree(command, cwd=tmp_path)
+    assert (code, err) == (0, '') and '710 views verified' in out
+    record = tmp_path / 'cursors/desktop/windows/outputs.json'
+    record.write_bytes(record.read_bytes().replace(b'"pending": false', b'"pending": true'))
+    code, out, err = run_tree(command, cwd=tmp_path)
+    assert code == 1 and out == '' and 'cursors/desktop: its build has not ended' in err
+
+
 @pytest.mark.parametrize('change', ['remove', 'swap'])
 def test_wrong_alias(tmp_path, change):
     path = tmp_path / 'cursors/names.json'

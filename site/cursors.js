@@ -20,6 +20,8 @@ function put(image, address) {
   image.srcset = larger() ? `${address(state.size)} 1x, ${address(larger())} ${larger() / state.size}x` : '';
   image.src = address(state.size);
 }
+let ahead;     // where the point that clicks is, measured from the corner of the desktop
+const lead = () => { const [hx, hy] = point(drawn); ghost.width = ghost.height = state.size; ghost.style.left = ahead[0] - hx + 'px'; ghost.style.top = ahead[1] - hy + 'px'; };
 const draw = name => { drawn = name; put(ghost, s => picture(name, s, name in facts.frames[state.set] ? turn % facts.frames[state.set][name].length : undefined)); };
 function dress() {
   const sheet = $('worn');
@@ -53,7 +55,7 @@ function wear() {
   fit();
   if (over) over.style.cursor = '';
   dress();
-  if (!ghost.hidden) { ghost.width = ghost.height = state.size; draw(drawn); }     // one finger on the desktop, another on the choice
+  if (!ghost.hidden) { draw(drawn); lead(); }     // one finger on the desktop, another on the choice
   document.querySelectorAll('[data-shown]').forEach(i => put(i, s => i.dataset.shown in facts.frames[state.set] && !calm() ? `/moving/${state.set}/${s}/${i.dataset.shown}.png` : picture(i.dataset.shown, s)));
   $('all').style.setProperty('--s', state.size + 'px');
   $('line').textContent = facts.lines[state.set];
@@ -159,9 +161,8 @@ stage.addEventListener('pointermove', e => {
   led = e.pointerId;
   if (!ghost.isConnected) stage.prepend(ghost);
   const s = stage.getBoundingClientRect(), [x, y] = tip(e), top = document.elementFromPoint(x, y), at = stage.contains(top) ? top.closest('[data-cursor]') : null, name = held?.letter ? (stage.classList.contains('holding') ? 'grabbing' : file.dataset.cursor) : held ? held.side === 'move' ? 'move' : e.target.closest('[data-cursor]')?.dataset.cursor ?? 'arrow' : at?.dataset.cursor ?? 'arrow';
-  const [hx, hy] = point(name);
-  ghost.hidden = false; ghost.width = ghost.height = state.size; if (name !== drawn || !ghost.src) draw(name);
-  ghost.style.left = x - s.left - hx + 'px'; ghost.style.top = y - s.top - hy + 'px'; say(name);
+  ghost.hidden = false; ahead = [x - s.left, y - s.top]; if (name !== drawn || !ghost.src) draw(name);
+  lead(); say(name);
 });
 
 const asked = new URLSearchParams(location.search);

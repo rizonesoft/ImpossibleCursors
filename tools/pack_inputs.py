@@ -37,6 +37,6 @@ def theme_files(theme):
     return [f'design/cursors-{theme}.json', f'docs/quality/{theme}.md', f'docs/quality/{theme}.csv', REVIEWS[theme]]
 
 
-def shipped():
+def shipped(themes=REVIEWS):
     """The files and folders that a release holds."""
-    return [*ALWAYS, *(name for theme in REVIEWS for name in theme_files(theme))]
+    return [*ALWAYS, *(name for theme in themes for name in theme_files(theme))]

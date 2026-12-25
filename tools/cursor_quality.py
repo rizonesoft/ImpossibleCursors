@@ -199,6 +199,8 @@ if __name__ == '__main__':
     try:
         evidence = inspect(ROOT, args.theme, args.sheets, extremes=args.extremes)
         if args.check:
+            import cursors     # it reads this file's neighbours, and only this command needs it
+            cursors.finished(ROOT, args.theme)
             verify(ROOT, args.theme, evidence)
             print(f'{args.theme}: {len(evidence.splitlines()) - 1} views verified in {perf_counter()-start:.3f}s')
         else:

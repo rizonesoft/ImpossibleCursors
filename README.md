@@ -8,7 +8,7 @@
 
 # Impossible Cursors
 
-**The mouse pointers of Impossible OS.**<br>Three complete sets for Windows, Mac and Linux, sharp at every size.
+**The mouse pointers of Impossible OS.**<br>Four complete sets for Windows, Mac and Linux, sharp at every size.
 
 <!-- made:badges -->
 [![Tests](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml)

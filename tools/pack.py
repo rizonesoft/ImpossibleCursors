@@ -36,10 +36,10 @@ def cursor_entry(key):
     return {'name': key, 'folder': f'cursors/{key}/xcursor', 'licence': 'LICENSE', 'source': 'hand-authored'}
 
 
-def cursor_catalogue(root, *, archive_aliases=None):
+def cursor_catalogue(root, *, archive_aliases=None, archive_themes=None):
     """Validate every output destination before rendering or publishing any family."""
     base = root / 'cursors'
-    required = {'linux', *DRAWN_EXPORTS}
+    required = {'linux', *(DRAWN_EXPORTS if archive_themes is None else archive_themes)}
     approved = pack_inputs.CURSOR_ALIASES if archive_aliases is None else archive_aliases
     registry = pack_inputs.unique_json('cursors/themes.json', (base / 'themes.json').read_bytes())
     if not isinstance(registry, dict) or set(registry) != {'names_sha256', 'themes'} or not isinstance(registry['themes'], list):
@@ -104,7 +104,7 @@ def theme_drawings(root, theme, names, spec):
     return load_drawings(src, keys, spec, roles)
 
 
-def outputs(root, cache=None, *, snapshot=None, archive_aliases=None):
+def outputs(root, cache=None, *, snapshot=None, archive_aliases=None, archive_themes=None):
     # Match git archive release verification before following any input path.
     for folder in pack_inputs.DIRECTORIES:
         for path in (root / folder, *(root / folder).rglob('*')):
@@ -118,7 +118,7 @@ def outputs(root, cache=None, *, snapshot=None, archive_aliases=None):
     except contract.ContractError as error:
         raise ValueError(str(error)) from error
     defaults = pack_inputs.defaults(root)
-    names, registered = cursor_catalogue(root, archive_aliases=archive_aliases)
+    names, registered = cursor_catalogue(root, archive_aliases=archive_aliases, archive_themes=archive_themes)
     # An archived release passes here too, so a pull that brought a new name stops both.
     missing = {item['name'] for item in spec['cursors']['files']} - names.keys()
     if missing:
@@ -188,19 +188,19 @@ def publish(path, data):
         raise OSError(f'{path}: write verification failed')
 
 
-def pack(root, build=False, *, snapshot=None, archive_aliases=None):
-    if build and archive_aliases is not None:
+def pack(root, build=False, *, snapshot=None, archive_aliases=None, archive_themes=None):
+    if build and (archive_aliases, archive_themes) != (None, None):
         raise ValueError('historical approvals are for archive verification only')
     if build:
         with render_lock(root):
             sweep(root)
-            return _pack(root, build, snapshot, archive_aliases)
-    return _pack(root, build, snapshot, archive_aliases)
+            return _pack(root, build, snapshot, archive_aliases, archive_themes)
+    return _pack(root, build, snapshot, archive_aliases, archive_themes)
 
 
-def _pack(root, build, snapshot, archive_aliases):
+def _pack(root, build, snapshot, archive_aliases, archive_themes):
     files = outputs(root, FrameCache(root, publish) if build else None, snapshot=snapshot,
-                    archive_aliases=archive_aliases)
+                    archive_aliases=archive_aliases, archive_themes=archive_themes)
     for path in files:
         if path.resolve() != path:
             raise ValueError(f'{path}: linked output path')
