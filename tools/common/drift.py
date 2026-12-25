@@ -143,16 +143,12 @@ def known(folders):
 def copy(row, repair):
     """All of a row is fetched before one file of it is written, so a download that fails leaves everything as it was."""
     commit, there = tree(row["owner"])
-    pairs, whole, parts, ours = dict(row.get("files", {})), {}, [], known(row.get("folders", {}))
+    pairs, whole, ours = dict(row.get("files", {})), {}, known(row.get("folders", {}))
     for here, source in row.get("folders", {}).items():
         own = sorted(p for p in (ROOT / here).rglob("*") if (p.is_file() or p.is_symlink() and not p.is_dir()) and "__pycache__" not in p.parts and "node_modules" not in p.parts)
         whole |= {str(p.relative_to(ROOT)): f"{source}/{p.relative_to(ROOT / here)}" for p in own}
         whole |= {here + p.removeprefix(source): p for p in there if p.startswith(source + "/")}
-    for here in [h for h, source in whole.items() if h not in ours and source not in there]:     # save() was killed: its part stands beside a file of this row
-        path = PurePosixPath(here)
-        if (said := PART.fullmatch(path.name)) and str(path.with_name(said[1])) in whole:
-            parts.append(ROOT / here)
-            del whole[here]
+    whole = {here: source for here, source in whole.items() if source in there or here in ours or not PART.fullmatch(PurePosixPath(here).name)}     # what a killed run left is no fault and is not deleted
     if not any(source in there for source in (*pairs.values(), *whole.values())):
         return ["its source is gone"], [], ["its source is gone"]
     faults, left, gone, fetch, links = [], [], [], {}, []
@@ -188,8 +184,6 @@ def copy(row, repair):
                 break
         else:
             raise Unreachable(f"{source}: what came is not what the owner lists")
-    for part in parts:
-        part.unlink()
     for here, data in new.items():
         path = ROOT / here
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -200,10 +194,13 @@ def copy(row, repair):
 
 
 def values(row):
-    theirs = (told(f"https://raw.githubusercontent.com/{row['owner']}/main/{quote(row['source'])}") or {}).get(row["under"])
+    said = told(f"https://raw.githubusercontent.com/{row['owner']}/main/{quote(row['source'])}")
     ours = json.loads((ROOT / row["here"]).read_bytes())[row["under"]]
-    if not theirs or not isinstance(theirs, dict):
+    if said is None:
         return ["its source is gone"]
+    theirs = said.get(row["under"])
+    if not theirs or not isinstance(theirs, dict):     # whole JSON, so it was committed like that: a person looks, and no later answer mends it
+        return [f"{row['source']} of the owner has no values under {row['under']!r}"]
     return [f"{k}: {v} here, and the owner has {theirs.get(k, 'it no more')}" for k, v in ours.items() if theirs.get(k) != v]
 
 
@@ -264,9 +261,10 @@ def about(write=False):
         if not os.environ.get("GH_TOKEN"):
             os.environ["GH_TOKEN"] = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, check=True).stdout.strip()
     has = told(f"https://api.github.com/repos/{f['repository']}") or {}
-    if not want.keys() <= has.keys():
-        raise Unreachable("GitHub does not say what its box holds")
-    return [f"{k} on GitHub is {has.get(k)!r}, not {v!r}" for k, v in want.items() if (sorted(has.get(k) or []) if k == "topics" else has.get(k)) != v]
+    strange = [k for k in want if k not in has or not (isinstance(has[k], list) and all(isinstance(t, str) for t in has[k]) if k == "topics" else has[k] is None or isinstance(has[k], str))]
+    if strange:
+        raise Unreachable(f"GitHub does not say what its box holds: {', '.join(strange)}")
+    return [f"{k} on GitHub is {has[k]!r}, not {v!r}" for k, v in want.items() if (sorted(has[k]) if k == "topics" else has[k]) != v]
 
 
 def member(m):
@@ -326,7 +324,7 @@ def look(row, given):
         elif row["kind"] == "family":
             faults, done, left = family(given.repair)
         elif row["kind"] == "live":
-            faults = live(row, given.built, given.wait)
+            faults = live(row, given.built, given.wait or 0)
         else:
             faults = {"about": about, "links": links}[row["kind"]]()
     except Unreachable as error:
@@ -349,12 +347,12 @@ def main():
     parser.add_argument("--repair", action="store_true")
     parser.add_argument("--about", action="store_true")
     parser.add_argument("--live-only", action="store_true")
-    parser.add_argument("--wait", type=int, default=0, help="seconds a publication may take to arrive")
+    parser.add_argument("--wait", type=int, help="seconds a publication may take to arrive")
     parser.add_argument("--report", type=Path)
     given = parser.parse_args()
-    if given.about and (given.built or given.repair or given.live_only or given.wait or given.report):
+    if given.about and any(said is not None and said is not False for name, said in vars(given).items() if name != "about"):
         parser.error("--about writes the box on GitHub and does nothing else, so it stands alone")
-    if given.live_only and given.repair or given.wait and not given.built:
+    if given.live_only and given.repair or given.wait is not None and given.built is None:
         parser.error("--live-only repairs nothing, and --wait is for a website with --built")
     if given.about:
         faults = about(write=True)
