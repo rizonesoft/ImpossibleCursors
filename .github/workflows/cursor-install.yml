@@ -33,6 +33,22 @@ jobs:
           path: build/site/download/*-windows.zip
           if-no-files-found: error
 
+  # Windows loads and draws every size of the files as it is drawn, still ones and moving ones.
+  sizes:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --quiet -r requirements.txt
+      - shell: pwsh
+        run: foreach ($set in 'windows-11','mac','linux') { python tests/windows_sizes.py $set; if ($LASTEXITCODE) { exit 1 } }
+
   install:
     needs: archives
     runs-on: windows-2025

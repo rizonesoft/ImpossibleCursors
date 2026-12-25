@@ -26,39 +26,50 @@ def mask(image):
     return transparent.tobytes('raw', '1', stride, -1)
 
 
-def bitmap(image, *, dib=False):
+def bitmap(image, *, dib=False, optimize=False):
     w, h = image.size
-    if w >= 48 and not dib:
+    if not dib:
         output = io.BytesIO()
-        image.save(output, format='PNG')
+        image.save(output, format='PNG', optimize=optimize)
         return output.getvalue()
     pixels = image.tobytes('raw', 'BGRA', 0, -1)
     header = struct.pack('<IiiHH6I', 40, w, h*2, 1, 32, 0, len(pixels), 0, 0, 0, 0)
     return header + pixels + mask(image)
 
 
-# LoadImageW can scale the 32 px DIB instead of using the large PNGs.
-# Keep both encodings at native resolution and verify they agree.
-DIRECTORY = (*SIZES, 48, 64, 96)
+def directory(sizes):
+    """The pictures of a CUR file as (size, is it a DIB). Where a file holds a DIB at all, LoadImageW takes the nearest DIB
+    and scales it, and never a PNG. So up to 96 there is a DIB of every size, with a PNG beside the large ones. A DIB of 256
+    has 270 KB, and Windows loads no ANI whose single pictures have more than about 100 KB: a set with larger sizes holds
+    PNGs alone, which Windows takes at every size. tests/windows_sizes.py asks it."""
+    if wide(sizes):
+        return [(size, False) for size in sizes]
+    return [(size, size < 48) for size in sizes] + [(size, True) for size in sizes if size >= 48]
+
+
+def wide(sizes):
+    return sizes[-1] > 96
 
 
 def cur(images):
-    require(len(images) == len(SIZES), 'expected all cursor sizes')
-    table = bytearray(struct.pack('<3H', 0, 2, len(DIRECTORY)))
+    sizes = [image.width for _, _, image in images]
+    require(sizes and sizes == sorted(set(sizes)) and sizes[-1] <= 256, 'invalid cursor sizes')
+    listed = directory(sizes)
+    table = bytearray(struct.pack('<3H', 0, 2, len(listed)))
     chunks = bytearray()
-    for i, size in enumerate(DIRECTORY):
-        x, y, image = images[SIZES.index(size)]
+    for size, dib in listed:
+        x, y, image = images[sizes.index(size)]
         require(image.size == (size, size) and image.mode == 'RGBA', 'invalid cursor bitmap')
         require(0 <= x < size and 0 <= y < size, 'invalid cursor hotspot')
-        payload = bitmap(image, dib=i >= len(SIZES))
-        table.extend(struct.pack('<4B2H2I', size, size, 0, 0, x, y, len(payload),
-                                 6 + 16*len(DIRECTORY) + len(chunks)))
+        payload = bitmap(image, dib=dib, optimize=wide(sizes))
+        table.extend(struct.pack('<4B2H2I', size % 256, size % 256, 0, 0, x, y, len(payload),
+                                 6 + 16*len(listed) + len(chunks)))     # one byte: 256 is written as 0
         chunks.extend(payload)
     return bytes(table + chunks)
 
 
 def read_bitmap(data, size, *, dib=False):
-    if size >= 48 and not dib:
+    if not dib:
         require(data.startswith(b'\x89PNG\r\n\x1a\n') and data.endswith(b'IEND\xaeB\x60\x82'), 'invalid cursor PNG')
         pos = 8
         while pos + 12 <= len(data):
@@ -85,19 +96,19 @@ def read_bitmap(data, size, *, dib=False):
     return image
 
 
-def read_cur(data):
-    start = 6 + 16*len(DIRECTORY)
-    require(len(data) >= start and struct.unpack_from('<3H', data) == (0, 2, len(DIRECTORY)), 'invalid CUR header')
+def read_cur(data, sizes=SIZES):
+    listed = directory(sizes)
+    start = 6 + 16*len(listed)
+    require(len(data) >= start and struct.unpack_from('<3H', data) == (0, 2, len(listed)), 'invalid CUR header')
     images = []
-    for i, size in enumerate(DIRECTORY):
+    for i, (size, dib) in enumerate(listed):
         w, h, colours, reserved, x, y, length, pos = struct.unpack_from('<4B2H2I', data, 6+16*i)
-        require((w, h, colours, reserved) == (size, size, 0, 0) and x < w and y < h
+        require((w, h, colours, reserved) == (size % 256, size % 256, 0, 0) and x < size and y < size
                 and pos == start and pos + length <= len(data), 'invalid CUR directory')
         start += length
-        fallback = i >= len(SIZES)
-        frame = ImageFrame(x, y, read_bitmap(data[pos:start], size, dib=fallback))
-        if fallback:
-            require(frame == images[SIZES.index(size)], 'inconsistent CUR fallback')
+        frame = ImageFrame(x, y, read_bitmap(data[pos:start], size, dib=dib))
+        if i >= len(sizes):
+            require(frame == images[sizes.index(size)], 'inconsistent CUR fallback')
         else:
             images.append(frame)
     require(start == len(data), 'trailing CUR data')
@@ -143,7 +154,7 @@ def chunks(data):
         pos = end + length % 2
 
 
-def read_ani(data):
+def read_ani(data, sizes=SIZES):
     require(len(data) >= 12 and struct.unpack_from('<4sI4s', data) == (b'RIFF', len(data)-8, b'ACON'),
             'invalid ANI header')
     parts = list(chunks(data[12:]))
@@ -159,16 +170,16 @@ def read_ani(data):
     frames = []
     for key, body in chunks(listing[4:]):
         require(key == b'icon' and len(frames) < count, 'invalid ANI frame')
-        frames.append(read_cur(body))
+        frames.append(read_cur(body, sizes))
     require(len(frames) == count, 'missing ANI frames')
     return frames, ticks
 
 
-def convert(images, straight=None):
-    """Transpose Xcursor size groups into one multi-size cursor per animation step."""
+def from_xcursor(images):
+    """The size groups of an Xcursor file as [[picture of each size] of each step], and the delays."""
     count, extra = divmod(len(images), len(SIZES))
     require(count and not extra, 'incomplete Xcursor size groups')
-    frames, delays = [], []
+    steps, delays = [], []
     for step in range(count):
         variants = []
         delay = images[step].delay
@@ -176,16 +187,23 @@ def convert(images, straight=None):
             source = images[index*count + step]
             require((source.nominal, source.width, source.height, source.delay) == (size, size, size, delay),
                     'inconsistent Xcursor frame groups')
-            if straight is None:
-                image = Image.frombytes('RGBa', (size, size), source.pixels, 'raw', 'BGRa').convert('RGBA')
-            else:
-                image = straight[index*count + step]
+            image = Image.frombytes('RGBa', (size, size), source.pixels, 'raw', 'BGRa').convert('RGBA')
             variants.append(ImageFrame(source.x, source.y, image))
-        frames.append(cur(variants))
+        steps.append(variants)
         delays.append(delay)
-    if count == 1:
-        return '.cur', frames[0]
-    return '.ani', ani(frames, delays)
+    return steps, delays
+
+
+def from_drawing(drawing, straight):
+    """The same of a drawing and its pictures {size: [picture of each step]}."""
+    return ([[ImageFrame(*drawing.position(size), pictures[step]) for size, pictures in straight.items()]
+             for step in range(len(drawing.frames))], [frame.delay for frame in drawing.frames])
+
+
+def convert(steps, delays):
+    """One multi-size cursor, or an animation of one for each step."""
+    frames = [cur(variants) for variants in steps]
+    return ('.cur', frames[0]) if len(frames) == 1 else ('.ani', ani(frames, delays))
 
 
 # Windows scheme order. Each pair is the installed stem and the source alias.

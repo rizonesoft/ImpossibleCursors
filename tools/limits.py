@@ -25,7 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FILE = "contract/limits.json"
 FOLDERS = ("cursors",)
 CHECKS = ("tools/check.py", "tools/pack.py")
-KEYS = {"commit", "run", "shipped", "renders", "processor", "memory", "raised"}
+ARCHIVES = tuple(f"{theme}-{kind}" for theme in ("windows-11", "mac") for kind in ("windows.zip", "linux.tar.gz", "png.zip"))     # tests/test_site.py weighs them
+KEYS = {"commit", "run", "shipped", "archives", "renders", "processor", "memory", "raised"}
 
 
 def whole(value):
@@ -42,9 +43,10 @@ def parse(data):
         file = json.loads(data)
         if type(file["raised"]) is not list:
             raise ValueError("raised needs a list")
+        file.setdefault("archives", {})      # the versions before 1.1.0 of the pointers had none. unexplained() sees one that goes away
         if set(file) != KEYS or not text(file["commit"]) or not text(file["run"]):
             raise ValueError(f"needs exactly the keys {', '.join(sorted(KEYS))}")
-        groups = {"shipped": {*FOLDERS, "all"}, "renders": set(CHECKS), "processor": set(CHECKS), "memory": set(CHECKS)}
+        groups = {"shipped": {*FOLDERS, "all"}, "archives": set(ARCHIVES) if file["archives"] else set(), "renders": set(CHECKS), "processor": set(CHECKS), "memory": set(CHECKS)}
         limits = {}
         for name, wanted in groups.items():
             if set(file[name]) != wanted:

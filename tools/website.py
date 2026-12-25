@@ -10,11 +10,11 @@ from html import escape
 from PIL import Image
 
 import changes
+import wincursor
 import xcursor
 from common.shell import Refused, archive, embed, main, slug
 
-SIZES = (24, 32, 48, 64, 96)
-START, PROOF = "windows-11", 32
+START, PROOF, WORN = "windows-11", 32, 128     # a browser takes no pointer that is larger than 128
 FOLDERS = {"windows-11": "cursors/windows-11/xcursor", "mac": "cursors/mac/xcursor", "linux": "cursors"}
 
 
@@ -30,21 +30,31 @@ def moving(frames, delays):
     return out.getvalue()
 
 
-def drawings(root, theme, listed):
-    """{pointer: {size: [(picture, hot spot, delay)]}}, read from the file that a system reads."""
+def drawings(root, theme, listed, sizes):
+    """{pointer: {size: [(picture, hot spot, delay)]}}, read from the files that a system reads: those for Windows of a set
+    that is drawn here, because they have every size, and those for Linux of the one that is not."""
     names, made = json.loads((root / "cursors/names.json").read_bytes()), {}
     for name, row in listed.items():
         if names.get(row["css"]) != name:
             raise Refused(f"catalogue.json: {row['css']} is not a name of {name}")
-        path, made[name] = root / FOLDERS[theme] / row["css"], {}
-        for image in xcursor.decode(path.read_bytes(), path):
-            b, g, r, a = Image.frombytes("RGBA", (image.width, image.height), image.pixels).split()
-            made[name].setdefault(image.nominal, []).append((Image.merge("RGBa", (r, g, b, a)).convert("RGBA"), (image.x, image.y), image.delay))
+        path = root / FOLDERS[theme] / row["css"]
+        images = xcursor.decode(path.read_bytes(), path)
+        if theme == "linux":
+            steps, delays = wincursor.from_xcursor(images)
+        else:       # an ANI counts in sixtieths of a second, so how long each picture stays is taken from the file for Linux
+            delays = [image.delay for image in images if image.nominal == PROOF]
+            file = root / f"cursors/{theme}/windows/{row['css']}{'.cur' if len(delays) == 1 else '.ani'}"
+            steps = [wincursor.read_cur(file.read_bytes(), sizes)] if len(delays) == 1 else wincursor.read_ani(file.read_bytes(), sizes)[0]
+        made[name] = {size: [(step[i].image, (step[i].x, step[i].y), delay) for step, delay in zip(steps, delays, strict=True)] for i, size in enumerate(sizes)}
         if any(len({at for _, at, _ in frames}) > 1 for frames in made[name].values()):
             raise Refused(f"{theme}/{name}: its point that clicks moves")
-        if set(made[name]) != set(SIZES) or any(i.size != (s, s) for s, frames in made[name].items() for i, _, _ in frames):
-            raise Refused(f"{theme}/{name}: its sizes are {sorted(made[name])}")
     return made
+
+
+def pointers(made):
+    """The Xcursor file of each pointer with all its sizes."""
+    return {name: xcursor.write([xcursor.CursorImage(size, size, size, *at, delay, image.convert("RGBa").tobytes("raw", "BGRa"))
+                                 for size, frames in sizes.items() for image, at, delay in frames]) for name, sizes in made.items()}
 
 
 def adwaita(root, listed, names):
@@ -59,8 +69,8 @@ def adwaita(root, listed, names):
     return made
 
 
-def linux(title, licence, files, about):
-    """A theme as Linux takes it: a folder with index.theme and cursors/, packed the same way each time."""
+def linux(title, licence, files, about, links=()):
+    """A theme as Linux takes it: a folder with index.theme and cursors/, packed the same way each time. LINKS: {name: file}."""
     folder = f"Impossible-{title.replace(' ', '-')}"
     held = {"index.theme": f"[Icon Theme]\nName=Impossible {title}\nComment={about}\n".encode(), **{f"cursors/{n}": d for n, d in files.items()}, **licence}
     plain = io.BytesIO()
@@ -69,6 +79,10 @@ def linux(title, licence, files, about):
             entry = tarfile.TarInfo(f"{folder}/{name}")
             entry.size, entry.mode = len(data), 0o644
             pack.addfile(entry, io.BytesIO(data))
+        for name, file in sorted(dict(links).items()):
+            entry = tarfile.TarInfo(f"{folder}/cursors/{name}")
+            entry.type, entry.linkname, entry.mode = tarfile.SYMTYPE, file, 0o777
+            pack.addfile(entry)
     return gzip.compress(plain.getvalue(), 9, mtime=0)
 
 
@@ -85,17 +99,19 @@ def build(site):
         raise Refused(f"catalogue.json: in no group, or in two: {', '.join(sorted(n for n in cursors if order.count(n) != 1))}")
     copying = {"COPYING": (root / "cursors/COPYING").read_bytes(), "AUTHORS.txt": (root / "cursors/linux/windows/AUTHORS.txt").read_bytes()}
     mit = {"LICENSE.txt": (root / "LICENSE").read_bytes()}
+    has = {theme: xcursor.sizes(root, theme) for theme in sets}
     spots, frames, sizes, archives, version = {}, {}, {}, {}, changes.newest(root)
     # Who takes one file takes the notice with it: the page of each pointer links to these.
     site.add("licence/linux.txt", copying["AUTHORS.txt"] + b"\n" + copying["COPYING"])
     site.add("licence/mit.txt", mit["LICENSE.txt"])
     for theme, about in sets.items():
-        made = drawings(root, theme, cursors)
+        every = has[theme]
+        made = drawings(root, theme, cursors, every)
         licence, pictures = copying if theme == "linux" else mit, {}
-        spots[theme] = {n: [made[n][s][0][1] for s in SIZES] for n in cursors}
+        spots[theme] = {n: [made[n][s][0][1] for s in every] for n in cursors}
         frames[theme] = {n: [d for _, _, d in made[n][32]] for n in cursors if len(made[n][32]) > 1}
         for name in cursors:
-            for size in SIZES:
+            for size in every:
                 here = made[name][size]
                 for i, (image, _, _) in enumerate(here):
                     pictures[f"{size}/{name}{f'.{i:02}' if len(here) > 1 else ''}.png"] = data = png(image)
@@ -115,9 +131,14 @@ def build(site):
         folder = root / f"cursors/{theme}/windows"
         # The scheme needs the files that install.inf names; the other names are for programs and stand in the repository.
         scheme = {p.name: p.read_bytes() for p in sorted(folder.iterdir()) if p.name == "install.inf" or f"\n{p.name}=1" in (folder / "install.inf").read_text(encoding="utf-8-sig").replace("\r", "")}
-        given = {"windows.zip": archive(scheme | licence),
-                 "linux.tar.gz": linux(about["title"], licence, {n: (root / FOLDERS[theme] / n).read_bytes() for n in names}, about["line"]),
-                 "png.zip": archive(pictures | {"hotspots.json": json.dumps({n: {s: at for s, at in zip(SIZES, spots[theme][n])} for n in cursors}, indent=1).encode()} | licence)}
+        theme_files = {n: (root / FOLDERS[theme] / n).read_bytes() for n in names}, about["line"]
+        if theme != "linux":        # one file for each drawing, with every size, and a link for each other name
+            files = pointers(made)
+            theme_files = {cursors[n]["css"]: data for n, data in files.items()}, about["line"], {n: cursors[d]["css"] for n, d in names.items() if n != cursors[d]["css"]}
+        packed = licence | {"VERSION.txt": f"Impossible Cursors {version.name}, {version.day}\nSet: {about['title']}\n{site.repository}/releases\n".encode()}
+        given = {"windows.zip": archive(scheme | packed),
+                 "linux.tar.gz": linux(about["title"], packed, *theme_files),
+                 "png.zip": archive(pictures | {"hotspots.json": json.dumps({n: {s: at for s, at in zip(every, spots[theme][n])} for n in cursors}, indent=1).encode()} | packed)}
         for name, data in given.items():
             site.add(f"download/{theme}-{name}", data)
             sizes[theme, name] = f"{len(data) / 1e6:.1f} MB"
@@ -138,7 +159,7 @@ def build(site):
     tile = lambda n: f'<a href="/cursors/{n}/" data-cursor="{n}"><span class="at">{shown(n, f""" data-shown="{n}" """)}</span><span>{escape(cursors[n]["title"])}</span></a>'
     take = lambda t, f, text: f'<a class="btn" href="/download/{t}-{f}" download="{changes.file_name(version.name, t, f)}">{text}<small>{sizes[t, f]}</small></a>'
     import markdown
-    values = dict(version=version.name, day=version.day, notes=markdown.markdown(version.notes), releases=f"{site.repository}/releases", sets="".join(first("set", t, s["title"], t == START) for t, s in sets.items()), sizes="".join(first("size", s, f"{s} px", s == 32) for s in SIZES), line=escape(sets[START]["line"]), count=len(cursors),
+    values = dict(version=version.name, day=version.day, notes=markdown.markdown(version.notes), releases=f"{site.repository}/releases", sets="".join(first("set", t, s["title"], t == START) for t, s in sets.items()), sizes="".join(first("size", s, f"{s} px", s == 32) for s in sorted({s for sizes in has.values() for s in sizes if s <= WORN})), line=escape(sets[START]["line"]), count=len(cursors),
                   groups="".join(f'<section><h3>{escape(t)}</h3><div class="grid">{"".join(tile(n) for n in order if cursors[n]["group"] == g)}</div></section>' for g, t in listed["groups"]),
                   takes="".join(f'<article><h3>{escape(s["title"])}</h3><p>{escape(s["line"])} {escape(s["licence"])}.</p>{take(t, "windows.zip", "For Windows")}{take(t, "linux.tar.gz", "For Linux")}{take(t, "png.zip", "Pictures, all sizes")}</article>' for t, s in sets.items()))
     text = (root / "site/index.html").read_text()
@@ -146,14 +167,14 @@ def build(site):
         text = text.replace("{{" + name + "}}", str(value))
     if "{{" in text:
         raise Refused("site/index.html asks for something that is not made")
-    facts = dict(sets=[START, *(t for t in sets if t != START)], sizes=SIZES, spots=spots, frames=frames, css={n: c["css"] for n, c in cursors.items()}, said={n: [c["title"], c["says"]] for n, c in cursors.items()}, lines={t: s["line"] for t, s in sets.items()})
-    site.page("", "Impossible Cursors: pointers for Windows, Mac and Linux to try live", f"Three complete sets of mouse pointers, {len(cursors)} in each, sharp from 24 to 96 pixels. Try them on the page and download them for Windows, Linux and your own programs.",
+    facts = dict(sets=[START, *(t for t in sets if t != START)], sizes=has, worn=WORN, spots=spots, frames=frames, css={n: c["css"] for n, c in cursors.items()}, said={n: [c["title"], c["says"]] for n, c in cursors.items()}, lines={t: s["line"] for t, s in sets.items()})
+    site.page("", "Impossible Cursors: pointers for Windows, Mac and Linux to try live", f"Three complete sets of mouse pointers, {len(cursors)} in each, sharp from 24 to {max(map(max, has.values()))} pixels. Try them on the page and download them for Windows, Linux and your own programs.",
               f'{text}<script type="application/json" id="facts">{embed(facts)}</script><script src="{site.stamp("cursors.js")}"></script>\n', head=head + '<style id="worn"></style>\n', here="/")
 
     for i, name in enumerate(order):
         c, parts = cursors[name], []
         for theme, about in sets.items():
-            x, y = spots[theme][name][SIZES.index(PROOF)]
+            x, y = spots[theme][name][has[theme].index(PROOF)]
             moves = name in frames[theme]
             picture = f"/moving/{theme}/96/{name}.png" if moves else f"/png/{theme}/96/{name}.png"
             # Who asks for less motion gets the first picture of it.
@@ -168,7 +189,7 @@ def build(site):
             parts.append(f'<article><h2>{escape(about["title"])}</h2><div class="pad"><div>{show(f"{escape(c['title'])}, {escape(about['title'])}")}</div><div>{show("")}</div></div>'
                          f'<div class="pixels"><div class="zoom" style="--n:{PROOF};--x:{x};--y:{y}"><img src="/png/{theme}/{PROOF}/{name}.png" width="{PROOF}" height="{PROOF}" alt=""><i></i></div><p>At {PROOF} pixels.<br>The red square is the point that clicks: {x}, {y}.</p></div>'
                          f'<div class="get"><a class="btn" href="/windows/{theme}/{name}.{suffix}" download>{suffix.upper()}</a>{drawn}'
-                         + "".join(f'<a class="btn" href="/{"moving" if moves else "png"}/{theme}/{s}/{name}.png" download="{name}-{s}.png">{s} px<small>{at[0]}, {at[1]}</small></a>' for s, at in zip(SIZES, points))
+                         + "".join(f'<a class="btn" href="/{"moving" if moves else "png"}/{theme}/{s}/{name}.png" download="{name}-{s}.png">{s} px<small>{at[0]}, {at[1]}</small></a>' for s, at in zip(has[theme], points))
                          + f'<p>Beside each size: the point that clicks in it. This line is for the picture of {PROOF} px:</p>'
                          + f'<div class="snip" style="grid-column:1/-1"><pre tabindex="0"><code>{escape(html)}</code></pre><button class="ib" type="button" aria-label="Copy the code for {escape(about["title"])}" data-copy="{escape(html)}">{site.icons["copy"]}</button></div><p>{by}{notice}.</p></div></article>')
         same = sorted(n for n, d in names.items() if d == name)
@@ -176,7 +197,7 @@ def build(site):
         own = own and f'<h3>Drawn otherwise in the Linux set</h3><p>Adwaita has a picture of its own for these names, here at {PROOF} pixels with its point that clicks:</p><ul class="own-names">{own}</ul>'
         near = "".join(f'<a class="keep" href="/cursors/{n}/">{shown(n)}{escape(cursors[n]["title"])}</a>' for n in order if cursors[n]["group"] == c["group"] and n != name)
         before, after = order[i - 1], order[(i + 1) % len(order)]
-        site.page(f"cursors/{name}/", f"{c['title']} pointer for Windows, Mac and Linux, {site.name}", f"The {c['title'].lower()} pointer in three sets, as CUR or ANI, SVG and PNG from 24 to 96 pixels, with the exact point that clicks. {c['says']}",
+        site.page(f"cursors/{name}/", f"{c['title']} pointer for Windows, Mac and Linux, {site.name}", f"The {c['title'].lower()} pointer in three sets, as CUR or ANI, SVG and PNG from 24 to {max(map(max, has.values()))} pixels, with the exact point that clicks. {c['says']}",
                   f'<main id="main" tabindex="-1" class="wrap page"><p class="trail"><a class="keep" href="/#all">All pointers</a> / <a class="keep" href="/cursors/{before}/">{escape(cursors[before]["title"])}</a> / <a class="keep" href="/cursors/{after}/">{escape(cursors[after]["title"])}</a></p>'
                   f'<header><h1>{escape(c["title"])}</h1><p>{escape(c["says"])}</p></header><div class="three">{"".join(parts)}</div>'
                   f'<section><h2>Which names does it have?</h2><p>A website asks for it as <code>{c["css"]}</code>. Linux programs use these names:</p><ul class="names">{"".join(f"<li><code>{escape(n)}</code></li>" for n in same)}</ul>{own}</section>'

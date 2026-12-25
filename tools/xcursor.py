@@ -1,9 +1,11 @@
 """Render approved 32-grid drawings to little-endian Xcursor files."""
 import hashlib
 import io
+import json
 import struct
 import subprocess
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
@@ -12,7 +14,16 @@ import svg_profile
 from PIL import Image, ImageChops, __version__
 
 IMAGE = 0xfffd0002
-SIZES = (24, 32, 48, 64, 96)
+SIZES = (24, 32, 48, 64, 96)     # of every Xcursor file in this repository, which Impossible OS reads
+
+
+def sizes(root, theme):
+    """The sizes that catalogue.json names for a set. Its Windows files, its archives and its pictures have exactly these."""
+    named = json.loads((root / 'catalogue.json').read_bytes())['sets'].get(theme, {}).get('sizes')
+    if (not isinstance(named, list) or any(type(n) is not int or not 0 < n <= 256 for n in named)
+            or named != sorted(set(named)) or not set(SIZES) <= set(named)):
+        raise ValueError(f'catalogue.json: the sizes of {theme} are {named}')
+    return tuple(named)
 
 
 class CursorImage(NamedTuple):
@@ -207,15 +218,26 @@ def load_drawings(src, keys, spec, roles):
     return result
 
 
-def encode(drawing, cache=None, *, straight=None):
-    count = len(SIZES) * len(drawing.frames)
-    table = bytearray(struct.pack('<4sIII', b'Xcur', 16, 65536, count))
+def write(images):
+    """The file of these images, in their order."""
+    table = bytearray(struct.pack('<4sIII', b'Xcur', 16, 65536, len(images)))
     chunks = bytearray()
-    for size in SIZES:
-        x, y = drawing.position(size)
-        for frame in drawing.frames:
-            pixels = render(frame.path, size, cache, source=frame.source, straight=straight)
-            table.extend(struct.pack('<III', IMAGE, size, 16 + 12*count + len(chunks)))
-            chunks.extend(struct.pack('<9I', 36, IMAGE, size, 1, size, size, x, y, frame.delay))
-            chunks.extend(pixels)
+    for image in images:
+        table.extend(struct.pack('<III', IMAGE, image.nominal, 16 + 12*len(images) + len(chunks)))
+        chunks.extend(struct.pack('<9I', 36, IMAGE, image.nominal, 1, *image[1:6]))
+        chunks.extend(image.pixels)
     return bytes(table + chunks)
+
+
+def encode(drawing, cache=None, *, straight=None, wanted=SIZES):
+    """The Xcursor file of a drawing. STRAIGHT takes {size: pictures} of every wanted size, also those the file has not."""
+    jobs = [(size, frame, None if straight is None else []) for size in wanted for frame in drawing.frames]
+    images = []
+    with ThreadPoolExecutor(4) as pool:     # each picture is a run of rsvg-convert
+        made = pool.map(lambda job: render(job[1].path, job[0], cache, source=job[1].source, straight=job[2]), jobs)
+        for (size, frame, kept), pixels in zip(jobs, made, strict=True):
+            if straight is not None:
+                straight.setdefault(size, []).extend(kept)
+            if size in SIZES:
+                images.append(CursorImage(size, size, size, *drawing.position(size), frame.delay, pixels))
+    return write(images)

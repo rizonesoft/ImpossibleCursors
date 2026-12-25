@@ -67,6 +67,6 @@ For a sharp pointer on every screen give two pictures. The browser counts the po
 
 ## How do I use one in a program?
 
-Windows programs load the CUR or ANI file. Each holds 24, 32, 48, 64 and 96 pixels, so Windows takes the right one at every scale. The archive "Pictures" holds PNG files and `hotspots.json` with the point that clicks for every size.
+Windows programs load the CUR or ANI file. One of the Windows 11 or the Mac set holds 24, 32, 40, 48, 64, 96, 128, 192 and 256 pixels, one of the Linux set 24, 32, 48, 64 and 96. Windows has a drawn size for 100, 125, 150, 200 and 300 percent. When somebody chooses a pointer between two sizes, Windows scales one of them. In the files of our two sets every picture is a PNG, which Windows reads since Vista. The archive "Pictures" holds PNG files and `hotspots.json` with the point that clicks for every size.
 
 Do not work the point out by scaling: it is chosen for each size.

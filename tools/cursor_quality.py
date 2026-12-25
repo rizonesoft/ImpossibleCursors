@@ -11,12 +11,11 @@ from time import perf_counter
 
 from pack_inputs import CURSOR_ALIASES, REVIEWS
 from PIL import Image, ImageChops, ImageDraw
-from xcursor import scale
+from xcursor import SIZES, scale
 
 from pack import publish
 
 ROOT = Path(__file__).resolve().parents[1]
-SIZES = (24, 32, 48, 64, 96)
 LOOP_FRAMES = 24
 FRAMES_PER_SIZE = 23 + 2 * LOOP_FRAMES
 GROUNDS = ('#F3F3F3', '#202020')

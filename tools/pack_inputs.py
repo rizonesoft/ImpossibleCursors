@@ -22,7 +22,7 @@ def defaults(root):
 
 
 DIRECTORIES = ('contract', 'pack', 'cursors', 'design')
-FILES = ('CREDITS.md', 'defaults.json', 'LICENSE', 'palette.json')
+FILES = ('CREDITS.md', 'catalogue.json', 'defaults.json', 'LICENSE', 'palette.json')
 INPUTS = DIRECTORIES + FILES
 # What tools/release.py archives, tools/limits.py weighs and tools/check.py takes from the index.
 ALWAYS = ('contract', 'cursors', 'pack/manifest.json', *FILES)

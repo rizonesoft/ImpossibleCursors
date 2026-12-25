@@ -5,33 +5,84 @@
   "cursors": 93978204,
   "all": 94539391
  },
+ "archives": {
+  "windows-11-windows.zip": 1951357,
+  "windows-11-linux.tar.gz": 1696146,
+  "windows-11-png.zip": 2160453,
+  "mac-windows.zip": 2764009,
+  "mac-linux.tar.gz": 3640129,
+  "mac-png.zip": 3014886
+ },
  "renders": {
-  "tools/check.py": 710,
-  "tools/pack.py": 710
+  "tools/check.py": 1278,
+  "tools/pack.py": 1278
  },
  "processor": {
   "tools/check.py": [
-   8929,
-   9122,
-   9253
+   23825,
+   24411,
+   26923
   ],
   "tools/pack.py": [
-   8623,
-   9181,
-   10137
+   22588,
+   24204,
+   25433
   ]
  },
  "memory": {
   "tools/check.py": [
-   78080,
-   78172,
-   78272
+   106300,
+   106492,
+   107180
   ],
   "tools/pack.py": [
-   78008,
-   78100,
-   78204
+   106388,
+   106424,
+   106540
   ]
  },
- "raised": []
+ "raised": [
+  {
+   "limit": "renders.tools/check.py",
+   "from": 710,
+   "to": 1278,
+   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
+   "commit": "cursors: nine sizes, sharp up to 256"
+  },
+  {
+   "limit": "renders.tools/pack.py",
+   "from": 710,
+   "to": 1278,
+   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
+   "commit": "cursors: nine sizes, sharp up to 256"
+  },
+  {
+   "limit": "processor.tools/check.py",
+   "from": 18506,
+   "to": 53846,
+   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
+   "commit": "cursors: nine sizes, sharp up to 256"
+  },
+  {
+   "limit": "processor.tools/pack.py",
+   "from": 20274,
+   "to": 50866,
+   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
+   "commit": "cursors: nine sizes, sharp up to 256"
+  },
+  {
+   "limit": "memory.tools/check.py",
+   "from": 156544,
+   "to": 214360,
+   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
+   "commit": "cursors: nine sizes, sharp up to 256"
+  },
+  {
+   "limit": "memory.tools/pack.py",
+   "from": 156408,
+   "to": 213080,
+   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
+   "commit": "cursors: nine sizes, sharp up to 256"
+  }
+ ]
 }

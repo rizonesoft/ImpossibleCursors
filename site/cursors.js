@@ -1,22 +1,23 @@
 /* The chosen set is the pointer of the page: every part names the pointer it wants, and this file gives it the picture. */
+const choose = (name, value) => { const r = [...document.getElementsByName(name)].find(i => i.value === value); if (r) r.checked = true; return !!r; };
 const $ = id => document.getElementById(id), facts = JSON.parse($('facts').textContent), stage = $('stage');
 const state = {set: facts.sets[0], size: 32}, still = matchMedia('(prefers-reduced-motion: reduce)');
 const ghost = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true});
 let dragged = false, turn = 0, due = 0, over = null, held = null, drawn = null, led = null, ratio = devicePixelRatio;
 const calm = () => still.matches || $('rest').getAttribute('aria-pressed') === 'true';
 const picture = (name, size, frame) => `/png/${state.set}/${size}/${name}${frame === undefined ? '' : '.' + String(frame).padStart(2, '0')}.png`;
-const spot = (name, size) => facts.spots[state.set][name][facts.sizes.indexOf(size)];
-/* On a screen with two pixels to one the picture of twice the size is used, so it is as sharp as the system's own. The
-   point that clicks belongs to the picture that shows: the one of twice the size has its own, counted in pixels of the page. */
-const twice = () => facts.sizes.includes(state.size * 2) && devicePixelRatio > 1.4;
-const point = name => twice() ? spot(name, state.size * 2).map(n => n / 2) : spot(name, state.size);
+const has = () => facts.sizes[state.set], spot = (name, size) => facts.spots[state.set][name][has().indexOf(size)];
+/* On a screen with two pixels to one the picture of twice the size is used, or the next larger one, so it is as sharp as the
+   system's own. The point that clicks belongs to the picture that shows: the larger one has its own, counted in pixels of the page. */
+const larger = () => has().find(s => s >= state.size * 2), fine = () => devicePixelRatio > 1.4 && larger();
+const point = name => fine() ? spot(name, fine()).map(n => n * state.size / fine()) : spot(name, state.size);
 function css(name, frame) {
   const s = state.size, [x, y] = point(name), moves = name in facts.frames[state.set] ? frame ?? 0 : undefined;
-  return `${twice() ? `image-set(url(${picture(name, s, moves)}) 1x, url(${picture(name, s * 2, moves)}) 2x)` : `url(${picture(name, s, moves)})`} ${x} ${y}, ${facts.css[name]}`;
+  return `${fine() ? `image-set(url(${picture(name, s, moves)}) 1x, url(${picture(name, fine(), moves)}) ${fine() / s}x)` : `url(${picture(name, s, moves)})`} ${x} ${y}, ${facts.css[name]}`;
 }
 /* The same for a picture in the page: address(size) gives its place. */
 function put(image, address) {
-  image.srcset = facts.sizes.includes(state.size * 2) ? `${address(state.size)} 1x, ${address(state.size * 2)} 2x` : '';
+  image.srcset = larger() ? `${address(state.size)} 1x, ${address(larger())} ${larger() / state.size}x` : '';
   image.src = address(state.size);
 }
 const draw = name => { drawn = name; put(ghost, s => picture(name, s, name in facts.frames[state.set] ? turn % facts.frames[state.set][name].length : undefined)); };
@@ -42,7 +43,14 @@ function say(name) {
   $('now').dataset.name = name; $('now').innerHTML = ''; const b = document.createElement('b'), s = document.createElement('span');
   b.textContent = c[0]; s.textContent = c[1]; $('now').append(b, s);
 }
+/* A set has only some of the sizes: the others are not offered, and what was chosen before becomes the nearest one it has. */
+function fit() {
+  const near = has().filter(s => s <= facts.worn).reduce((a, b) => Math.abs(b - state.size) <= Math.abs(a - state.size) ? b : a);
+  state.size = near; choose('size', String(near));
+  for (const i of document.getElementsByName('size')) i.closest('label').hidden = !has().includes(+i.value);
+}
 function wear() {
+  fit();
   if (over) over.style.cursor = '';
   dress();
   document.querySelectorAll('[data-shown]').forEach(i => put(i, s => i.dataset.shown in facts.frames[state.set] && !calm() ? `/moving/${state.set}/${s}/${i.dataset.shown}.png` : picture(i.dataset.shown, s)));
@@ -155,7 +163,7 @@ stage.addEventListener('pointermove', e => {
   ghost.style.left = x - s.left - hx + 'px'; ghost.style.top = y - s.top - hy + 'px'; say(name);
 });
 
-const asked = new URLSearchParams(location.search), choose = (name, value) => { const r = [...document.getElementsByName(name)].find(i => i.value === value); if (r) r.checked = true; return !!r; };
+const asked = new URLSearchParams(location.search);
 if (choose('set', asked.get('set'))) state.set = asked.get('set');
 if (choose('size', asked.get('size'))) state.size = +asked.get('size');
 choose('ground', asked.get('on')); wear();

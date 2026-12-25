@@ -78,13 +78,13 @@ public static class CursorProbe {
         } finally { SetupCloseInfFile(inf); }
     }
 
-    static string Draw(IntPtr handle, int index) {
+    static string Draw(IntPtr handle, int index, int size = 32) {
         IntPtr dc = CreateCompatibleDC(IntPtr.Zero);
-        byte[] pixels = new byte[4096];
-        IntPtr bmp = CreateBitmap(32,32,1,32,IntPtr.Zero);
+        byte[] pixels = new byte[size*size*4];
+        IntPtr bmp = CreateBitmap(size,size,1,32,IntPtr.Zero);
         IntPtr old = SelectObject(dc,bmp);
         try {
-            if (old == IntPtr.Zero || !DrawIconEx(dc,0,0,handle,32,32,index,IntPtr.Zero,3))
+            if (old == IntPtr.Zero || !DrawIconEx(dc,0,0,handle,size,size,index,IntPtr.Zero,3))
                 throw new Exception("DrawIconEx failed");
             SelectObject(dc,old);
             if (GetBitmapBits(bmp,pixels.Length,pixels) != pixels.Length) throw new Exception("readback failed");
@@ -96,8 +96,8 @@ public static class CursorProbe {
     [DllImport("user32", ExactSpelling=true)]
     static extern IntPtr GetCursorFrameInfo(IntPtr cursor, int reserved, int step, out int rate, out int count);
 
-    public static string[] Frames(string path) {
-        IntPtr handle = LoadImageW(IntPtr.Zero,path,2,32,32,16);
+    public static string[] Frames(string path, int size = 32) {
+        IntPtr handle = LoadImageW(IntPtr.Zero,path,2,size,size,16);
         if (handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         try {
             var frames = new string[24];
@@ -105,10 +105,21 @@ public static class CursorProbe {
                 int rate, count;
                 if (GetCursorFrameInfo(handle,0,step,out rate,out count) == IntPtr.Zero || count != frames.Length)
                     throw new Exception("Incorrect frame count " + count);
-                frames[step] = rate + " " + Draw(handle,step);
+                frames[step] = rate + " " + Draw(handle,step,size);
             }
             return frames;
         } finally { DestroyCursor(handle); }
+    }
+
+    [DllImport("user32")] static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    // The width of a pointer that Windows asks for on a screen of this scale.
+    public static int Asked(int percent) { return GetSystemMetricsForDpi(13,(uint)(96*percent/100)); }
+
+    public static string Pixels(string path, int size) {
+        string said = Check(path,false,size);
+        IntPtr handle = LoadImageW(IntPtr.Zero,path,2,size,size,16);
+        try { return said + " " + Draw(handle,0,size); } finally { DestroyCursor(handle); }
     }
 
     public static string Check(string path, bool animated, int size = 0) {

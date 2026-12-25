@@ -1,7 +1,7 @@
 /* What only this website does: the page wears the chosen set, the desktop reacts, and each hot spot is the one of the file. */
 import {join} from 'node:path';
 /* In the page: what it really wears for each pointer, against the header of the file for Windows. On a screen
-   with two pixels to one the file's picture of twice the size counts, where there is one, in pixels of the page. Of one
+   with two pixels to one the file's picture of twice the size counts, or the next larger one, where there is one, in pixels of the page. Of one
    that moves the first picture of its ANI counts: that all have the same point is proven by the build. Chromium cuts half a pixel off a point: what a browser
    does with one is asked first, and where it keeps the half the point has to be exact. */
 async function hotspots([density, size]) {
@@ -9,17 +9,23 @@ async function hotspots([density, size]) {
   const probe = document.createElement('i'); document.getElementById('stage').append(probe);
   probe.style.cursor = 'url(/png/windows-11/32/arrow.png) 1.5 1.5, auto';
   const halves = /\) 1\.5 1\.5,/.test(getComputedStyle(probe).cursor); probe.style.cursor = '';
-  document.querySelector(`[name=size][value="${size}"]`).click();
-  for (const set of facts.sets) {
+  const kept = window.heads ??= {}, head = async (set, name) => {
+    const moves = name in facts.frames[set], bytes = await (await fetch(`/windows/${set}/${name}.${moves ? 'ani' : 'cur'}`)).arrayBuffer(), file = {};
+    const v = new DataView(bytes, moves ? new TextDecoder('latin1').decode(bytes.slice(0, 4096)).indexOf('icon') + 8 : 0);
+    for (let i = 0; i < v.getUint16(4, true); i++) { const at = 6 + 16 * i; file[v.getUint8(at) || 256] = [v.getUint16(at + 4, true), v.getUint16(at + 6, true)]; }
+    return file;
+  };
+  for (const set of facts.sets.filter(s => facts.sizes[s].includes(size))) {
     document.querySelector(`[name=set][value="${set}"]`).click();
+    document.querySelector(`[name=size][value="${size}"]`).click();
     for (const name of Object.keys(facts.css)) {
-      const moves = name in facts.frames[set], bytes = await (await fetch(`/windows/${set}/${name}.${moves ? 'ani' : 'cur'}`)).arrayBuffer(), file = {};
-      const v = new DataView(bytes, moves ? new TextDecoder('latin1').decode(bytes).indexOf('icon') + 8 : 0);
-      for (let i = 0; i < v.getUint16(4, true); i++) { const at = 6 + 16 * i; file[v.getUint8(at)] = [v.getUint16(at + 4, true), v.getUint16(at + 6, true)]; }
-      if (facts.sizes.some((s, n) => String(file[s]) !== String(facts.spots[set][name][n]))) wrong.push(`${set}/${name}: the page and the file differ`);
+      const file = kept[`${set}/${name}`] ??= await head(set, name);
+      if (facts.sizes[set].some((s, n) => String(file[s]) !== String(facts.spots[set][name][n]))) wrong.push(`${set}/${name}: the page and the file differ`);
       probe.dataset.cursor = name;
-      const worn = getComputedStyle(probe).cursor.match(/\)\s+([\d.]+)\s+([\d.]+),/)?.slice(1).map(Number), twice = density === 2 && file[size * 2], want = twice ? twice.map(n => n / 2) : file[size];
-      if (!worn || worn.some((n, i) => n !== want[i] && (halves || n !== Math.floor(want[i])))) wrong.push(`${set}/${name} wears ${worn}, not ${want}`);
+      const larger = density === 2 && facts.sizes[set].find(s => s >= size * 2), want = larger ? file[larger].map(n => n * size / larger) : file[size];
+      const said = getComputedStyle(probe).cursor, worn = said.match(/\)\s+([\d.]+)\s+([\d.]+),/)?.slice(1).map(Number);
+      if (larger && !said.includes(`/${larger}/${name}`)) wrong.push(`${set}/${name}: the picture of ${larger} is not worn`);
+      if (!worn || worn.some((n, i) => Math.abs(n - want[i]) > .01 && (halves || n !== Math.floor(want[i])))) wrong.push(`${set}/${name} wears ${worn}, not ${want}`);
     }
   }
   probe.remove(); document.querySelector(`[name=set][value="${facts.sets[0]}"]`).click();
@@ -102,17 +108,26 @@ export default async function ({browser, engine, address, say, shots}) {
   if (turning.length) say(`${engine}: ${turning[0]} moves although less motion is asked for`);
   await calm.close(); await page.emulateMedia({reducedMotion: 'no-preference'});
   // The hot spot in the CUR file is the one the page uses.
-  for (const size of [24, 32, 48, 64, 96]) {
+  for (const size of [24, 32, 40, 48, 64, 96, 128]) {
     const spots = await page.evaluate(hotspots, [1, size]);
     if (spots.length) say(`${engine}: other hot spots at ${size} in ${spots.slice(0, 4).join(', ')}`);
   }
-  const counts = await page.evaluate(() => { const f = JSON.parse(document.getElementById('facts').textContent); return [f.sets.length, f.sizes.length, Object.keys(f.css).length].join(); });
-  if (counts !== '3,5,25') say(`${engine}: sets, sizes and pointers are ${counts}, not 3,5,25`);
+  const counts = await page.evaluate(() => { const f = JSON.parse(document.getElementById('facts').textContent); return [...f.sets.map(s => f.sizes[s].length), Object.keys(f.css).length].join(); });
+  if (counts !== '9,9,5,25') say(`${engine}: the sizes of each set and the pointers are ${counts}, not 9,9,5,25`);
   // Every set is worn at every size, and an address that somebody sends on shows what the sender saw.
-  const {sets, sizes} = await page.evaluate(() => JSON.parse(document.getElementById('facts').textContent));
-  for (const set of sets) for (const size of sizes) {
+  const {sets, sizes, worn: most} = await page.evaluate(() => JSON.parse(document.getElementById('facts').textContent));
+  for (const set of sets) for (const size of sizes[set].filter(s => s <= most)) {
     await page.click(`#set label:has([value="${set}"])`); await page.click(`#size label:has([value="${size}"])`);
     await wants('body', `/png/${set}/${size}/arrow.png`, 'this set is not worn at this size');
+  }
+  // The keyboard takes the next size and no other than those of the set. A set without it takes the nearest one, everywhere alike.
+  const shows = () => page.evaluate(() => [document.querySelector('[name=set]:checked').value, document.querySelector('[name=size]:checked').value, new URLSearchParams(location.search).get('size'), document.querySelector('[data-shown=arrow]').getAttribute('src'), [...document.querySelectorAll('#size label')].filter(l => l.checkVisibility()).length].join(' '));
+  await page.click('#set label:has([value="mac"])'); await page.click('#size label:has([value="96"])'); await page.focus('[name=size]:checked'); await page.keyboard.press('ArrowRight');
+  if (await shows() !== 'mac 128 128 /png/mac/128/arrow.png 7') say(`${engine}: the arrow key after 96 ends at ${await shows()}`);
+  for (const [had, near] of [[128, 96], [40, 48]]) {
+    await page.click('#set label:has([value="mac"])'); await page.click(`#size label:has([value="${had}"])`); await page.click('#set label:has([value="linux"])');
+    if (await shows() !== `linux ${near} ${near} /png/linux/${near}/arrow.png 5`) say(`${engine}: ${had} of the Mac set becomes ${await shows()} in the Linux set`);
+    await wants('body', `/png/linux/${near}/arrow.png`, `the size nearest to ${had} is not worn`);
   }
   // A window that hangs over the edge comes back when the page gets narrow, and a small one still shows what has the focus.
   await page.evaluate(() => { document.getElementById('window').style.left = '700px'; });
@@ -150,6 +165,12 @@ export default async function ({browser, engine, address, say, shots}) {
     await page.setViewportSize({width, height: 844}); await page.waitForTimeout(100);
     const cut = await page.evaluate(() => { const s = document.getElementById('stage').getBoundingClientRect(), all = [...document.querySelectorAll('.thing')].map(n => n.getBoundingClientRect()).sort((a, b) => a.left - b.left); return all.length !== 4 || all.some((b, i) => b.left < s.left || b.right > s.right || i && b.left < all[i - 1].right); });
     if (cut) say(`${engine}: at ${width} pixels the letter and the folders do not fit on the desktop`);
+    // Each set and each size that it has can be read and reached: the row of the sizes hides what is wider than it.
+    for (const set of await page.evaluate(() => JSON.parse(document.getElementById('facts').textContent).sets)) {
+      await page.check(`#set input[value=${set}]`, {force: true});
+      const lost = await page.evaluate(() => [...document.querySelectorAll('.tool label:not([hidden])')].filter(l => { const box = l.closest('fieldset').getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(l); const w = r.getBoundingClientRect(); return w.left < Math.max(0, box.left) || w.right > Math.min(innerWidth, box.right) || w.bottom > box.bottom; }).map(l => l.textContent.trim()));
+      if (lost.length) say(`${engine}: at ${width} pixels these choices of ${set} are cut off: ${lost}`);
+    }
   }
   await page.setViewportSize({width: 1280, height: 1000}); await page.waitForTimeout(150);
   // A pointer that moves stops when the mouse leaves its tile, also for the part below.
@@ -196,6 +217,8 @@ export default async function ({browser, engine, address, say, shots}) {
     await page.click('.grid a[data-cursor=hand]'); await page.waitForURL('**/cursors/hand/**'); await page.click(way); await page.waitForSelector('#stage');
     await wants('body', '/png/linux/96/arrow.png', `back from the page of a pointer through ${way}`);
   }
+  await page.goto(address + '/?set=linux&size=128', {waitUntil: 'load'});
+  await wants('body', '/png/linux/96/arrow.png', 'an address with a size that the set has not');
   await page.goto(address + '/?set=none&size=7&on=nothing', {waitUntil: 'load'});
   await wants('body', '/png/windows-11/32/arrow.png', 'an address with a choice that does not exist');
   await context.close();
@@ -204,7 +227,7 @@ export default async function ({browser, engine, address, say, shots}) {
   await phone.goto(address, {waitUntil: 'load'});
   const twice = await phone.evaluate(() => getComputedStyle(document.body).cursor);
   if (!twice.includes('/64/arrow.png')) say(`${engine}: at two pixels to one the page wears ${twice.slice(0, 160)}`);
-  for (const size of [24, 48, 64, 96, 32]) {
+  for (const size of [24, 40, 48, 64, 96, 128, 32]) {
     const fineSpots = await phone.evaluate(hotspots, [2, size]);
     if (fineSpots.length) say(`${engine}: at two pixels to one, at ${size}, ${fineSpots.slice(0, 4).join(', ')}`);
   }
@@ -215,7 +238,7 @@ export default async function ({browser, engine, address, say, shots}) {
     const stage = document.getElementById('stage'), s = stage.getBoundingClientRect(), [x, y] = [s.left + 60, s.bottom - 200];
     stage.dispatchEvent(new PointerEvent('pointermove', {pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true}));
     const g = document.querySelector('.ghost'), at = g?.getBoundingClientRect(), facts = JSON.parse(document.getElementById('facts').textContent);
-    const name = g?.src.match(/([a-z-]+)(\.\d+)?\.png$/)?.[1], [hx, hy] = name ? facts.spots['windows-11'][name][facts.sizes.indexOf(32)] : [0, 0];
+    const name = g?.src.match(/([a-z-]+)(\.\d+)?\.png$/)?.[1], [hx, hy] = name ? facts.spots['windows-11'][name][facts.sizes['windows-11'].indexOf(32)] : [0, 0];
     return g && !g.hidden ? [at.left + hx - x, at.top + hy - (y - 54)] : null;
   });
   if (!ahead || Math.hypot(...ahead) > 1.5) say(`${engine}: the pointer ahead of a finger is off by ${ahead}`);
@@ -241,7 +264,7 @@ export default async function ({browser, engine, address, say, shots}) {
     document.querySelector('[name=set][value=linux]').click();
     const link = document.querySelector('.window .link'); link.scrollIntoView({block: 'center'}); const b = link.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
     document.getElementById('stage').dispatchEvent(new PointerEvent('pointermove', {pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: x, clientY: y + 54, bubbles: true}));
-    const g = document.querySelector('.ghost'), at = g.getBoundingClientRect(), facts = JSON.parse(document.getElementById('facts').textContent), [hx, hy] = facts.spots.linux.hand[facts.sizes.indexOf(64)];
+    const g = document.querySelector('.ghost'), at = g.getBoundingClientRect(), facts = JSON.parse(document.getElementById('facts').textContent), [hx, hy] = facts.spots.linux.hand[facts.sizes.linux.indexOf(64)];
     for (let i = 0; i < 100 && !(g.complete && g.currentSrc.includes('/hand.')); i++) await new Promise(r => setTimeout(r, 20));
     return g.currentSrc.endsWith('/linux/64/hand.png') ? [at.left + hx / 2 - x, at.top + hy / 2 - y] : g.currentSrc;
   });
@@ -273,7 +296,7 @@ export default async function ({browser, engine, address, say, shots}) {
     // Three times CUR or ANI and five sizes, and two drawings: Adwaita gives none.
     const files = await bare.locator('.get a[download]:visible').evaluateAll(l => l.map(a => a.getAttribute('href'))), gone = [];
     await Promise.all(files.map(async f => { if (!(await bare.request.head(address + f)).ok()) gone.push(f); }));
-    if (files.length !== 20 || gone.length) say(`${engine}: without scripts ${at} has ${files.length} downloads, and these cannot be taken: ${gone}`);
+    if (files.length !== 28 || gone.length) say(`${engine}: without scripts ${at} has ${files.length} downloads, and these cannot be taken: ${gone}`);
   }
   await bare.click('.trail a'); if (new URL(bare.url()).pathname !== '/') say(`${engine}: without scripts the way back goes to ${bare.url()}`);
   await plain.close();

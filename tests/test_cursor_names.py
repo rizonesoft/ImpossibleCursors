@@ -112,7 +112,7 @@ def test_production_check_refuses_relabelled_diagonals(tmp_path):
 
     for folder in ('tools', 'design', 'contract', 'pack', 'cursors'):
         shutil.copytree(ROOT / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
-    for file in ('CREDITS.md', 'LICENSE', 'defaults.json', 'palette.json'):
+    for file in ('CREDITS.md', 'LICENSE', 'catalogue.json', 'defaults.json', 'palette.json'):
         shutil.copyfile(ROOT / file, tmp_path / file)
     path = tmp_path / 'cursors/names.json'
     names = pack.read(path)

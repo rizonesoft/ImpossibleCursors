@@ -2,11 +2,11 @@
 
 Every set has the same 25 pointers and answers to the same 59 names, so one can take the place of another. In our two sets the names of a pointer share one drawing. Adwaita has 34 drawings: for `hand1`, the single sides and the single corners it has a picture of its own, and the page of each pointer shows it.
 
-| Set | Looks like | Comes from | Licence |
-| --- | --- | --- | --- |
-| Windows 11 | White with a thin dark edge, a blue ring for busy | Drawn here | [MIT](../LICENSE) |
-| Mac | Black with a white edge and a soft shadow, white hands, a wheel of six colours | Drawn here | [MIT](../LICENSE) |
-| Linux | Black with a white edge, a ring for busy | [Adwaita](https://gitlab.gnome.org/GNOME/adwaita-icon-theme) by the GNOME Project | [CC BY-SA 3.0 or LGPL 3.0](../cursors/COPYING) |
+| Set | Looks like | Sizes | Comes from | Licence |
+| --- | --- | --- | --- | --- |
+| Windows 11 | White with a thin dark edge, a blue ring for busy | Nine, 24 to 256 px | Drawn here | [MIT](../LICENSE) |
+| Mac | Black with a white edge and a soft shadow, white hands, a wheel of six colours | Nine, 24 to 256 px | Drawn here | [MIT](../LICENSE) |
+| Linux | Black with a white edge, a ring for busy | Five, 24 to 96 px | [Adwaita](https://gitlab.gnome.org/GNOME/adwaita-icon-theme) by the GNOME Project | [CC BY-SA 3.0 or LGPL 3.0](../cursors/COPYING) |
 
 The Windows 11 and the Mac set follow what people know from those systems, so that a pointer says the same thing. Every shape was drawn here, and nothing was traced or copied from Microsoft or Apple. This project belongs to neither.
 

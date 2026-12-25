@@ -4,7 +4,7 @@
 
 ## What is the grid?
 
-A pointer of our own is drawn on 32 by 32 as an SVG file and rendered at 24, 32, 48, 64 and 96 pixels. A pointer that moves has 24 drawings of 30 milliseconds.
+A pointer of our own is drawn on 32 by 32 as an SVG file and rendered at 24, 32, 40, 48, 64, 96, 128, 192 and 256 pixels. [`catalogue.json`](../catalogue.json) names the sizes of each set. A pointer that moves has 24 drawings of 30 milliseconds.
 
 ## What is the point that clicks?
 

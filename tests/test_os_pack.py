@@ -120,6 +120,9 @@ def pack_inputs(root, *, shipped=True):
     for f in ('CREDITS.md', 'defaults.json', 'palette.json', 'LICENSE', 'cursors/COPYING', 'cursors/arrow'):
         (root / f).parent.mkdir(exist_ok=True)
         shutil.copy(ROOT / f, root / f)
+    listed = read(ROOT / 'catalogue.json')
+    listed['sets']['extra'] = {'sizes': [24, 32, 48, 64, 96, 128]}
+    (root / 'catalogue.json').write_text(json.dumps(listed))
     shutil.copy(ROOT / 'cursors/names.json', root / 'cursors')
     names = read(root / 'cursors/names.json')
     for alias in names:
@@ -555,7 +558,7 @@ def test_two_cursor_approvals(small, monkeypatch):
 
     def save(reason):
         git(small, 'add', 'tools/pack_inputs.py', 'docs', 'contract', 'design', 'cursors', 'pack',
-            'CREDITS.md', 'LICENSE', 'defaults.json', 'palette.json')
+            'CREDITS.md', 'LICENSE', 'catalogue.json', 'defaults.json', 'palette.json')
         git(small, 'commit', '-m', reason)
         return git(small, 'rev-parse', 'HEAD').strip()
 

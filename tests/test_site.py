@@ -1,9 +1,12 @@
+import ctypes.util
 import hashlib
 import io
 import json
+import os
 import re
 import sys
 import tarfile
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
@@ -11,13 +14,28 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
+import changes
+import limits
 import website
+import wincursor
 import xcursor
-from PIL import Image, ImageChops
+from PIL import Image
 from common import shell
 from common.test_common import Drift, Pages     # noqa: F401  the tests of the site kit
 
 ROOT = shell.ROOT
+FIVE, NINE = (24, 32, 48, 64, 96), (24, 32, 40, 48, 64, 96, 128, 192, 256)
+HAS = {"windows-11": NINE, "mac": NINE, "linux": FIVE}     # in the words of this file, not of catalogue.json
+
+
+def shipped(theme, css):
+    """{size: [(picture, point)]} of a pointer in the files of this repository that have every size of its set."""
+    folder = ROOT / f"cursors/{theme}/windows"
+    if (folder / f"{css}.cur").is_file():
+        steps = [wincursor.read_cur((folder / f"{css}.cur").read_bytes(), HAS[theme])]
+    else:
+        steps, _ = wincursor.read_ani((folder / f"{css}.ani").read_bytes(), HAS[theme])
+    return {size: [(step[i].image, (step[i].x, step[i].y)) for step in steps] for i, size in enumerate(HAS[theme])}
 
 
 class Site(Pages):
@@ -38,13 +56,13 @@ class Site(Pages):
                 website.build(shell.Site(commit="0" * 40))
 
     def test_the_page_says_the_point_that_clicks_of_the_file_it_gives(self):
-        """Read back from the Xcursor files, for every set, pointer and size, and the line of code belongs to the picture it names."""
+        """Read back from the files, for every set, pointer and size, and the line of code belongs to the picture it names."""
         listed = json.loads((ROOT / "catalogue.json").read_bytes())
         for name, about in listed["cursors"].items():
             page = self.files[f"cursors/{name}/index.html"].decode()
             for theme in listed["sets"]:
-                path = ROOT / website.FOLDERS[theme] / about["css"]
-                spots = {i.nominal: (i.x, i.y) for i in xcursor.decode(path.read_bytes(), path)}
+                spots = {size: frames[0][1] for size, frames in shipped(theme, about["css"]).items()}
+                self.assertEqual(tuple(int(s) for s in re.findall(rf'href="/(?:png|moving)/{theme}/(\d+)/{name}.png" download', page)), HAS[theme])
                 for size, (x, y) in spots.items():
                     self.assertRegex(page, rf'href="/(?:png|moving)/{theme}/{size}/{name}.png" download="{name}-{size}.png">{size} px<small>{x}, {y}</small>')
                 x, y = spots[32]
@@ -78,10 +96,9 @@ class Site(Pages):
                 self.assertGreaterEqual(len(named), 17)
                 for name in named:
                     self.assertEqual(hashlib.sha256(pack.read(name)).digest(), hashlib.sha256((ROOT / f"cursors/{theme}/windows" / name).read_bytes()).digest())
-                self.assertEqual(set(pack.namelist()), {"install.inf", *named, *self.LICENCES[theme]})     # the one for Linux installs its notices too
+                self.assertEqual(set(pack.namelist()), {"install.inf", "VERSION.txt", *named, *self.LICENCES[theme]})     # the one for Linux installs its notices too
 
     def test_the_front_page_gives_the_version_and_its_checksums(self):
-        import changes
         now, page = changes.newest(), self.files["index.html"].decode()
         self.assertIn(f"Version {now.name}, {now.day}.", page)
         self.assertIn('href="/download/SHA256SUMS"', page)
@@ -99,11 +116,58 @@ class Site(Pages):
         for theme, title in (("windows-11", "Windows-11"), ("mac", "Mac"), ("linux", "Linux")):
             with tarfile.open(fileobj=io.BytesIO(self.files[f"download/{theme}-linux.tar.gz"])) as pack:
                 held = {m.name.removeprefix(f"Impossible-{title}/"): pack.extractfile(m).read() for m in pack}
+                links = {Path(m.name).name: m.linkname for m in pack if m.issym()}
             self.assertTrue(held.pop("index.theme").startswith(b"[Icon Theme]\nName=Impossible "))
             self.licences(theme, held)
             self.assertEqual(set(held), {f"cursors/{n}" for n in names})
+            if theme == "linux":
+                self.assertEqual(links, {})
+                for name in names:
+                    self.assertEqual(held[f"cursors/{name}"], (ROOT / website.FOLDERS[theme] / name).read_bytes(), name)
+                continue
+            cursors = json.loads((ROOT / "catalogue.json").read_bytes())["cursors"]
+            self.assertEqual(links, {n: cursors[d]["css"] for n, d in names.items() if n != cursors[d]["css"]})
             for name in names:
-                self.assertEqual(held[f"cursors/{name}"], (ROOT / website.FOLDERS[theme] / name).read_bytes(), name)
+                # The five sizes byte by byte as they are committed, with their delays, and all nine as in the file for Windows.
+                path = ROOT / website.FOLDERS[theme] / name
+                images, committed, wide = xcursor.decode(held[f"cursors/{name}"], name), xcursor.decode(path.read_bytes(), name), shipped(theme, name)
+                self.assertEqual([i for i in images if i.nominal in FIVE], committed, f"{theme} {name}")
+                self.assertEqual(sorted({i.nominal for i in images}), list(NINE))
+                delays = [i.delay for i in committed if i.nominal == 32]
+                for size in NINE:
+                    here = [i for i in images if i.nominal == size]
+                    self.assertEqual([(i.width, i.height, i.delay) for i in here], [(size, size, d) for d in delays], f"{theme} {name} {size}")
+                    self.assertEqual([((i.x, i.y), i.pixels) for i in here], [(at, p.convert("RGBa").tobytes("raw", "BGRa")) for p, at in wide[size]], f"{theme} {name} {size}")
+
+    def test_the_library_that_linux_programs_use_loads_each_name_at_each_size(self):
+        class Picture(ctypes.Structure):
+            _fields_ = [(n, ctypes.c_uint32) for n in ("version", "size", "width", "height", "x", "y", "delay")] + [("pixels", ctypes.POINTER(ctypes.c_uint32))]
+
+        class Pictures(ctypes.Structure):
+            _fields_ = [("count", ctypes.c_int), ("images", ctypes.POINTER(ctypes.POINTER(Picture))), ("name", ctypes.c_char_p)]
+        found = ctypes.util.find_library("Xcursor")
+        self.assertTrue(found, "libxcursor1 is not installed")
+        library = ctypes.CDLL(found)
+        library.XcursorLibraryLoadImages.restype = ctypes.POINTER(Pictures)
+        with tempfile.TemporaryDirectory() as place, mock.patch.dict(os.environ, {"XCURSOR_PATH": place}):
+            for theme, title in (("windows-11", "Windows-11"), ("mac", "Mac")):
+                with tarfile.open(fileobj=io.BytesIO(self.files[f"download/{theme}-linux.tar.gz"])) as pack:
+                    pack.extractall(place, filter="data")
+                for name in json.loads((ROOT / "cursors/names.json").read_bytes()):
+                    wide = shipped(theme, name)
+                    for size in NINE:
+                        got = library.XcursorLibraryLoadImages(name.encode(), f"Impossible-{title}".encode(), size)
+                        self.assertTrue(got, f"{theme} {name} {size}")
+                        first = got.contents.images[0].contents
+                        self.assertEqual((got.contents.count, first.width, first.height, (first.x, first.y)), (len(wide[size]), size, size, wide[size][0][1]), f"{theme} {name} {size}")
+                        self.assertEqual(ctypes.string_at(first.pixels, size * size * 4), wide[size][0][0].convert("RGBa").tobytes("raw", "BGRa"))
+                        library.XcursorImagesDestroy(got)
+
+    def test_no_archive_grows_unseen(self):
+        held, _ = limits.parse((ROOT / limits.FILE).read_bytes())
+        self.assertEqual({n for n in held if n.startswith("archives.")}, {f"archives.{t}-{k}" for t in ("windows-11", "mac") for k in ("windows.zip", "linux.tar.gz", "png.zip")})
+        for name in limits.ARCHIVES:
+            self.assertLessEqual(len(self.files[f"download/{name}"]), held[f"archives.{name}"], name)
 
     def test_the_archive_of_pictures_holds_every_size_and_the_points(self):
         listed = json.loads((ROOT / "catalogue.json").read_bytes())
@@ -114,21 +178,19 @@ class Site(Pages):
             self.licences(theme, held)
             wanted = set()
             for name, about in listed["cursors"].items():
-                path = ROOT / website.FOLDERS[theme] / about["css"]
-                images = xcursor.decode(path.read_bytes(), path)
-                for size in (24, 32, 48, 64, 96):
-                    frames = [i for i in images if i.nominal == size]
-                    self.assertEqual(points[name][str(size)], [frames[0].x, frames[0].y])
-                    for i, frame in enumerate(frames):
+                self.assertEqual(list(points[name]), [str(size) for size in HAS[theme]])
+                for size, frames in shipped(theme, about["css"]).items():
+                    self.assertEqual(points[name][str(size)], list(frames[0][1]))
+                    for i, (frame, _) in enumerate(frames):
                         wanted.add(file := f"{size}/{name}{f'.{i:02}' if len(frames) > 1 else ''}.png")
-                        # An Xcursor holds the colours times their alpha and a PNG does not: that rounds a colour by one at most.
                         with Image.open(io.BytesIO(held[file])) as picture:
-                            got = Image.frombytes("RGBa", picture.size, picture.convert("RGBa").tobytes("raw", "BGRa"))
-                        *colours, alpha = ImageChops.difference(got, Image.frombytes("RGBa", (frame.width, frame.height), frame.pixels)).getextrema()
-                        self.assertTrue(alpha == (0, 0) and all(most <= 1 for _, most in colours), f"{theme} {file}")
+                            self.assertEqual((picture.size, picture.convert("RGBA").tobytes()), ((size, size), frame.tobytes()), f"{theme} {file}")
             self.assertEqual(set(held), wanted)
 
     def licences(self, theme, held):
+        now = changes.newest(ROOT)
+        title = {"windows-11": "Windows 11", "mac": "Mac", "linux": "Linux"}[theme]
+        self.assertEqual(held.pop("VERSION.txt").decode().splitlines(), [f"Impossible Cursors {now.name}, {now.day}", f"Set: {title}", "https://github.com/rizonesoft/ImpossibleCursors/releases"])
         for name, source in self.LICENCES[theme].items():
             text = held.pop(name)
             if source:

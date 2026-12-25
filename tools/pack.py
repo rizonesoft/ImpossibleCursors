@@ -11,7 +11,7 @@ from pathlib import Path
 import pack_inputs
 import palette
 from safe_files import checked, render_lock
-from xcursor import FrameCache, encode, load_drawings, validate_os
+from xcursor import FrameCache, encode, load_drawings, sizes, validate_os
 
 import contract
 
@@ -145,20 +145,20 @@ def outputs(root, cache=None, *, snapshot=None, archive_aliases=None):
             drawings = theme_drawings(root, theme, names, spec)
             if theme in DRAWN_EXPORTS:
                 approval(root, theme, names)
-                pixels = {key: [] for key in drawings}
-                images = {key: encode(drawing, cache, straight=pixels[key]) for key, drawing in drawings.items()}
-                verify_drawn(root, theme, names, images, pixels)
+                pixels = {key: {} for key in drawings}
+                images = {key: encode(drawing, cache, straight=pixels[key], wanted=sizes(root, theme)) for key, drawing in drawings.items()}
+                verify_drawn(root, theme, names, drawings, images, pixels)
             else:
                 images = {key: encode(drawing, cache) for key, drawing in drawings.items()}
         for alias, drawing in sorted(names.items()):
             path = root / folder / alias
             data = images[drawing] if drawn else path.read_bytes()
-            sizes = validate_os(data, path)
+            found = validate_os(data, path)
             if drawn:
                 files[path] = data
             assets.append({'name': path.stem, 'kind': 'cursor', 'source': path.relative_to(root).as_posix(),
                            'status': status, 'sha256': hashlib.sha256(data).hexdigest(),
-                           'sizes': sizes, 'requested_by': [], 'theme': theme})
+                           'sizes': found, 'requested_by': [], 'theme': theme})
     assets.sort(key=lambda a: (a['kind'], a['name'], a['source']))
     manifest = {'schema': 1, 'defaults': defaults, 'themes': themes, 'assets': assets, 'contract': pin['commit']}
     files[root / 'pack/manifest.json'] = (json.dumps(manifest, sort_keys=True, indent=2) + '\n').encode()

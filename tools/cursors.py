@@ -18,17 +18,14 @@ from safe_files import digest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def windows_files(theme, sources, straight, documents=()):
+def windows_files(theme, names, load, sizes, documents=()):
+    """The files of a theme for {name: drawing}. LOAD gives the steps and delays of a drawing."""
     files, cache, suffixes = {}, {}, {}
-    for stem, alias in [*((name, name) for name in sources), *wincursor.ROLES]:
-        data = sources[alias]
-        key = data, id(straight.get(alias))
+    for stem, alias in [*((name, name) for name in names), *wincursor.ROLES]:
+        key = names[alias]
         if key not in cache:
-            extension, payload = wincursor.convert(xcursor.decode(data, alias), straight.get(alias))
-            if extension == '.ani':
-                wincursor.read_ani(payload)
-            else:
-                wincursor.read_cur(payload)
+            extension, payload = wincursor.convert(*load(key))
+            (wincursor.read_ani if extension == '.ani' else wincursor.read_cur)(payload, sizes)
             cache[key] = extension, payload
         extension, payload = cache[key]
         suffixes[alias] = extension
@@ -57,22 +54,26 @@ def approval(root, theme, names):
         raise ValueError(f'{path}: incorrect drawing or alias count')
 
 
+def drawn_files(theme, names, drawings, pixels, sizes):
+    return windows_files(theme, names, lambda key: wincursor.from_drawing(drawings[key], pixels[key]), sizes)
+
+
 def exports(root, theme, entry, names, spec):
     base = root / 'cursors' / theme
-    files, straight, documents = {}, {}, {}
+    files, documents, sizes = {}, {}, xcursor.sizes(root, theme)
     if entry['source'] == 'hand-authored':
         if theme in pack.DRAWN_EXPORTS:
             approval(root, theme, names)
         drawings = pack.theme_drawings(root, theme, names, spec)
-        pixels = {key: [] for key in drawings}
+        pixels = {key: {} for key in drawings}
         cache = xcursor.FrameCache(root, pack.publish)
-        encoded = {key: xcursor.encode(drawing, cache, straight=pixels[key]) for key, drawing in drawings.items()}
-        straight = {alias: pixels[key] for alias, key in names.items()}
+        encoded = {key: xcursor.encode(drawing, cache, straight=pixels[key], wanted=sizes) for key, drawing in drawings.items()}
         sources = {alias: encoded[key] for alias, key in names.items()}
         folder = base / 'xcursor'
         if folder.exists() and {p.name for p in folder.iterdir()} - names.keys():
             raise ValueError(f'{folder}: unexpected Xcursor entry')
         files.update({folder / name: data for name, data in sources.items()})
+        windows = drawn_files(theme, names, drawings, pixels, sizes)
     else:
         documents['COPYING'] = adwaita_quality.attribution(root)
         documents['AUTHORS.txt'] = (
@@ -88,7 +89,7 @@ def exports(root, theme, entry, names, spec):
         mapping = {name: digest(data) for name, data in sources.items()}
         if digest(json.dumps(mapping, sort_keys=True).encode()) != adwaita_quality.FILES:
             raise ValueError('cursors: approved Adwaita mapping changed')
-    windows = windows_files(theme, sources, straight, documents)
+        windows = windows_files(theme, sources, lambda data: wincursor.from_xcursor(xcursor.decode(data, theme)), sizes, documents)
     for name, data in (windows | documents).items():
         files[base / 'windows' / name] = data
     return files
@@ -114,12 +115,11 @@ def verify_linux(root, names, registry):
     verify_files(root, 'linux', files)
 
 
-def verify_drawn(root, theme, names, encoded, pixels):
+def verify_drawn(root, theme, names, drawings, encoded, pixels):
     base = root / 'cursors' / theme
     sources = {alias: encoded[key] for alias, key in names.items()}
-    straight = {alias: pixels[key] for alias, key in names.items()}
     files = {base / 'xcursor' / name: data for name, data in sources.items()}
-    for name, data in windows_files(theme, sources, straight).items():
+    for name, data in drawn_files(theme, names, drawings, pixels, xcursor.sizes(root, theme)).items():
         files[base / 'windows' / name] = data
     verify_files(root, theme, files)
 

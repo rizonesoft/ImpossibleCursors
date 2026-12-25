@@ -11,13 +11,15 @@ from pathlib import Path
 import pytest
 import wincursor as win
 import xcursor
-from gitfixtures import REPO, run_tree
+from gitfixtures import PACK_TIMEOUT, REPO, run_tree
 from PIL import Image
 from test_os_pack import pack_inputs
 
 import cursors
 
 SIZES = (24, 32, 48, 64, 96)
+NINE = (24, 32, 40, 48, 64, 96, 128, 192, 256)
+HAS = {'linux': SIZES, 'mac': NINE, 'windows-11': NINE}     # in the words of this file, not of catalogue.json
 
 
 def test_cur():
@@ -56,6 +58,50 @@ def test_cur():
             assert mask[-4] == 127
 
 
+def test_cur_of_every_size():
+    images = [win.ImageFrame(n//4, n//2, Image.effect_noise((n, n), 90).convert('RGBA')) for n in NINE]
+    data = win.cur(images)
+    assert [data[6 + 16*i] for i in range(9)] == [24, 32, 40, 48, 64, 96, 128, 192, 0]
+    assert win.read_cur(data, NINE) == images
+    # Pillow is another reader. It knows an ICO, which is a CUR but for one byte.
+    with Image.open(io.BytesIO(b'\0\0\1\0' + data[4:])) as other:
+        assert other.info['sizes'] == {(n, n) for n in NINE}
+        for n, image in zip(NINE, images, strict=True):
+            assert other.ico.getimage((n, n)).convert('RGBA').tobytes() == image.image.tobytes()
+    for wrong in (images[1:], images[:-1], [*images, images[-1]], images[::-1]):
+        with pytest.raises(ValueError):
+            win.read_cur(win.cur(wrong), NINE)
+    with pytest.raises(ValueError, match='CUR header'):
+        win.read_cur(data)
+
+
+def test_a_set_has_the_sizes_that_it_names(tmp_path):
+    assert {theme: xcursor.sizes(REPO, theme) for theme in HAS} == HAS
+    for named in (None, [], [32, 48], [*SIZES, 257], [*SIZES, 96], [32, 24, 48, 64, 96], [*SIZES, 128.0], [True, *SIZES]):
+        (tmp_path / 'catalogue.json').write_text(json.dumps({'sets': {'mac': {'sizes': named}}}))
+        with pytest.raises(ValueError, match='sizes of mac'):
+            xcursor.sizes(tmp_path, 'mac')
+
+
+def test_one_wrong_picture_or_point_is_a_fault(built):
+    root = built.parent
+    names, registry = cursors.pack.cursor_catalogue(root)
+    files = cursors.exports(root, 'mac', registry['mac'], names, cursors.contract.load(root)[0])
+    cursors.verify_files(root, 'mac', dict(files))
+    arrow, moving = built / 'mac/windows/arrow.cur', built / 'mac/windows/wait.ani'
+    frames, (steps, ticks) = win.read_cur(arrow.read_bytes(), NINE), win.read_ani(moving.read_bytes(), NINE)
+    soft = frames[5].image.resize((256, 256))
+    late = [*steps[:7], [f._replace(image=steps[8][i].image) if i == 2 else f for i, f in enumerate(steps[7])], *steps[8:]]
+    for path, data in ((arrow, win.cur([*frames[:-1], frames[-1]._replace(image=soft)])), (arrow, win.cur([frames[0]._replace(x=2), *frames[1:]])),
+                       (moving, win.ani([win.cur(step) for step in late], [30]*24))):
+        good = path.read_bytes()
+        assert data != good
+        path.write_bytes(data)
+        with pytest.raises(ValueError, match=path.name):
+            cursors.verify_files(root, 'mac', dict(files))
+        path.write_bytes(good)
+
+
 def test_rates():
     assert sum(win.rates([30]*24)) == 43
     assert win.rates([16]*60) == [1]*60
@@ -63,7 +109,7 @@ def test_rates():
 
 
 def command(root, *args, error=None):
-    code, out, err = run_tree([sys.executable, 'tools/cursors.py', 'build', *args], cwd=root, timeout=180)
+    code, out, err = run_tree([sys.executable, 'tools/cursors.py', 'build', *args], cwd=root, timeout=PACK_TIMEOUT)
     if error:
         assert code and error in err and 'Traceback' not in err, (code, out, err)
     else:
@@ -140,13 +186,13 @@ def test_installer_and_aliases(built, theme):
         count = len(images)//5
         if count > 1:
             raw = (dest / (name + '.ani')).read_bytes()
-            frames, ticks = win.read_ani(raw)
+            frames, ticks = win.read_ani(raw, HAS[theme])
             assert len(frames) == count
             assert ticks == ([1]*60 if theme == 'linux' else [2, 2, 1, 2, 2]*4 + [2, 2, 1, 2])
         else:
-            frames = [win.read_cur((dest / (name + '.cur')).read_bytes())]
+            frames = [win.read_cur((dest / (name + '.cur')).read_bytes(), HAS[theme])]
         for i, image in enumerate(images):
-            actual = frames[i % count][i // count]
+            actual = frames[i % count][HAS[theme].index(SIZES[i // count])]
             assert (actual.x, actual.y) == (image.x, image.y)
             assert actual.image.size == (image.width, image.height)
             # Verify straight alpha independently by reconstructing the source channels.
@@ -186,7 +232,7 @@ def test_windows_loader(built, theme, tmp_path):
               f"[CursorProbe]::CheckSources({native(folder / 'install.inf')},@({sources}),{native(destination)}); "
               f"[CursorProbe]::Check({native(destination / 'arrow.cur')},$false); "
               f"[CursorProbe]::Check({native(destination / 'busy.ani')},$true); "
-              + '; '.join(f"foreach ($n in 24,32,48,64,96) {{ [CursorProbe]::Check({native(path)},$false,$n) }}"
+              + '; '.join(f"foreach ($n in {','.join(map(str, SIZES))}) {{ [CursorProbe]::Check({native(path)},$false,$n) }}"
                           for path in paths))
     if theme == 'mac':
         for name in ('busy.ani', 'working.ani'):
@@ -216,6 +262,14 @@ def test_windows_loader(built, theme, tmp_path):
         first = next(i for i in xcursor.decode(source.read_bytes(), name) if i.nominal == size)
         assert (x, y) == (first.x, first.y)
     print('LoadCursorFromFileW and DrawIconEx passed', lines)
+
+
+@pytest.mark.parametrize('theme', ['mac', 'linux', 'windows-11'])
+def test_windows_shows_each_size_as_it_is_drawn(theme):
+    if not (shutil.which('pwsh.exe') or shutil.which('powershell.exe')):
+        pytest.skip('Windows PowerShell unavailable')
+    import windows_sizes
+    assert list(windows_sizes.faults(theme)) == []
 
 
 def test_partial_build(tmp_path, monkeypatch):
@@ -253,7 +307,7 @@ def test_partial_build(tmp_path, monkeypatch):
     assert json.loads((dest / 'outputs.json').read_bytes())['pending']
     command(root, '--theme', 'mac')
     assert not json.loads((dest / 'outputs.json').read_bytes())['pending']
-    assert win.read_cur(arrow.read_bytes())[1].x == 2
+    assert win.read_cur(arrow.read_bytes(), NINE)[1].x == 2
     assert (dest / 'default.cur').read_bytes() == arrow.read_bytes()
     assert unrelated.read_bytes() == b'keep' and (dest / 'saved').read_bytes() == b'my cursor'
     assert not (root / 'cursors/windows-11/windows').exists()
@@ -269,13 +323,16 @@ def test_partial_build(tmp_path, monkeypatch):
 
 
 def test_straight_alpha(built):
-    frames = win.read_cur((built / 'mac/windows/arrow.cur').read_bytes())
-    for size, frame in zip(SIZES, frames, strict=True):
-        code, png, err = run_tree(['rsvg-convert', '-w', str(size), '-h', str(size),
-                                   REPO / 'cursors/mac/src/arrow.svg'], text=False)
-        assert not code, err
-        with Image.open(io.BytesIO(png)) as image:
-            assert frame.image.tobytes() == image.convert('RGBA').tobytes()
+    info = json.loads((REPO / 'cursors/mac/src/hotspots.json').read_bytes())
+    steps, _ = win.read_ani((built / 'mac/windows/wait.ani').read_bytes(), NINE)
+    for name, drawing, frames in (('arrow', 'arrow.svg', win.read_cur((built / 'mac/windows/arrow.cur').read_bytes(), NINE)), ('wait', 'wait/07.svg', steps[7])):
+        assert name not in info.get('pixel_centres', [])
+        for size, frame in zip(NINE, frames, strict=True):
+            code, png, err = run_tree(['rsvg-convert', '-w', str(size), '-h', str(size), REPO / 'cursors/mac/src' / drawing], text=False)
+            assert not code, err
+            with Image.open(io.BytesIO(png)) as image:
+                assert frame.image.tobytes() == image.convert('RGBA').tobytes()
+            assert (frame.x, frame.y) == tuple((n*size + 16)//32 for n in info['hotspots'][name])
 
 
 @pytest.mark.parametrize('offset', [2, 6, 10, 18, 86, 134, 176 + 24*24*4])
