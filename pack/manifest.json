@@ -20,7 +20,7 @@
       "kind": "cursor",
       "name": "alias",
       "requested_by": [],
-      "sha256": "6bf8e7c8f3eaf6346d9a30aab85f2d609a232f9af80ded4918389ce45d730650",
+      "sha256": "29c8de7dda4de78e445702c503303871fac68ac80eb7831d49f53e69f0710f37",
       "sizes": [
         24,
         32,
@@ -84,7 +84,7 @@
       "kind": "cursor",
       "name": "all-scroll",
       "requested_by": [],
-      "sha256": "d42fee14da9cfde2beb663afe7420689f9a1c008857562faf645042fd0ab17b4",
+      "sha256": "a5871b6b8e28d3ffa70ed99c89cb5fc61e207f42f41b02e87e57f066e2bc1013",
       "sizes": [
         24,
         32,
@@ -148,7 +148,7 @@
       "kind": "cursor",
       "name": "arrow",
       "requested_by": [],
-      "sha256": "67581a1d80f61b7a780efb293750821eb0987aa1d2552b7406da8e1415fa2178",
+      "sha256": "3f029d003008dc73222cebf5b36eeb2972fac5df09e778d51de6aabd20ac47bc",
       "sizes": [
         24,
         32,
@@ -212,7 +212,7 @@
       "kind": "cursor",
       "name": "bd_double_arrow",
       "requested_by": [],
-      "sha256": "6833e7e8d65f9cd9c6e9e2516949cd69fb624f1a59c9430d33df2bb392d0dbe9",
+      "sha256": "a55f16f34fd731654a5c1886d1d21774d53a718f29ce4b87d4ecf373e63a4911",
       "sizes": [
         24,
         32,
@@ -276,7 +276,7 @@
       "kind": "cursor",
       "name": "bottom_left_corner",
       "requested_by": [],
-      "sha256": "a9fb38bf52c489088090cb2ded62aea1fdda114b68934aa9d8a77d013d4879ed",
+      "sha256": "6863a98fba0b1edf642034b96e0a357ea2c78300a9dbbc892072b1079aabb31b",
       "sizes": [
         24,
         32,
@@ -340,7 +340,7 @@
       "kind": "cursor",
       "name": "bottom_right_corner",
       "requested_by": [],
-      "sha256": "6833e7e8d65f9cd9c6e9e2516949cd69fb624f1a59c9430d33df2bb392d0dbe9",
+      "sha256": "a55f16f34fd731654a5c1886d1d21774d53a718f29ce4b87d4ecf373e63a4911",
       "sizes": [
         24,
         32,
@@ -404,7 +404,7 @@
       "kind": "cursor",
       "name": "bottom_side",
       "requested_by": [],
-      "sha256": "7df2d54da14bcd4d7b69041321a8a1a2c62d06baf754c8179a124916fc066ead",
+      "sha256": "e0b05132e2b4e13e7cbd48b021b8503c6b43a267a44e5bff234710cf722147df",
       "sizes": [
         24,
         32,
@@ -468,7 +468,7 @@
       "kind": "cursor",
       "name": "cell",
       "requested_by": [],
-      "sha256": "ebe7d67429cbeea6ee73af40252240f8dd8b1f1176ab6fb4428c3e02d9598445",
+      "sha256": "ff0f6511d482e12ebb2bf7763268c19e8b3b075a04ba6bb20edad6abde39d8f5",
       "sizes": [
         24,
         32,
@@ -532,7 +532,7 @@
       "kind": "cursor",
       "name": "col-resize",
       "requested_by": [],
-      "sha256": "47e5c16804dfea4d3f2f31c9e3f97ea8a880a92601afe66dd36f11b69025ee45",
+      "sha256": "76ae41bb3921d9ed78826ae8f54e4102b23d4b77821a000db964db23f664732a",
       "sizes": [
         24,
         32,
@@ -596,7 +596,7 @@
       "kind": "cursor",
       "name": "context-menu",
       "requested_by": [],
-      "sha256": "a13cc57ec9859ef14d6f997f84efbf6445a11aaf2d06b9c01047eb044840f7a0",
+      "sha256": "87e6eb0f1370043563a98b7b31ecaefa56c59f45d42038fa76f93927caad99e0",
       "sizes": [
         24,
         32,
@@ -660,7 +660,7 @@
       "kind": "cursor",
       "name": "copy",
       "requested_by": [],
-      "sha256": "2e481849a75ac239266061005b01e239033a0b7cbb918e9cc70d386e05d22e61",
+      "sha256": "90bf3e3003dc612a36201cc4b7a32edc9e1c49427c5ed1576c36a76aecfc72d7",
       "sizes": [
         24,
         32,
@@ -724,7 +724,7 @@
       "kind": "cursor",
       "name": "cross",
       "requested_by": [],
-      "sha256": "a997d94544f9d5877160d27a17848929567d21939c7466d12f0e3ad3cf12100d",
+      "sha256": "def334dc2d8628a0684484b37285fd1aa9c85d00c994fc437074725dbcd091ef",
       "sizes": [
         24,
         32,
@@ -788,7 +788,7 @@
       "kind": "cursor",
       "name": "cross_reverse",
       "requested_by": [],
-      "sha256": "a997d94544f9d5877160d27a17848929567d21939c7466d12f0e3ad3cf12100d",
+      "sha256": "def334dc2d8628a0684484b37285fd1aa9c85d00c994fc437074725dbcd091ef",
       "sizes": [
         24,
         32,
@@ -852,7 +852,7 @@
       "kind": "cursor",
       "name": "crosshair",
       "requested_by": [],
-      "sha256": "a997d94544f9d5877160d27a17848929567d21939c7466d12f0e3ad3cf12100d",
+      "sha256": "def334dc2d8628a0684484b37285fd1aa9c85d00c994fc437074725dbcd091ef",
       "sizes": [
         24,
         32,
@@ -916,7 +916,7 @@
       "kind": "cursor",
       "name": "default",
       "requested_by": [],
-      "sha256": "67581a1d80f61b7a780efb293750821eb0987aa1d2552b7406da8e1415fa2178",
+      "sha256": "3f029d003008dc73222cebf5b36eeb2972fac5df09e778d51de6aabd20ac47bc",
       "sizes": [
         24,
         32,
@@ -964,7 +964,7 @@
       "kind": "cursor",
       "name": "diamond_cross",
       "requested_by": [],
-      "sha256": "a997d94544f9d5877160d27a17848929567d21939c7466d12f0e3ad3cf12100d",
+      "sha256": "def334dc2d8628a0684484b37285fd1aa9c85d00c994fc437074725dbcd091ef",
       "sizes": [
         24,
         32,
@@ -1028,7 +1028,7 @@
       "kind": "cursor",
       "name": "e-resize",
       "requested_by": [],
-      "sha256": "9278b3b311f61a55ab4228b20536c66813bd7ac5a3063e9cf32b551f54e8a78d",
+      "sha256": "680d1a65e6553cdab1e16e9f03bdbac6d456ddebafd12f05cf5f239fac6a97d0",
       "sizes": [
         24,
         32,
@@ -1092,7 +1092,7 @@
       "kind": "cursor",
       "name": "ew-resize",
       "requested_by": [],
-      "sha256": "9278b3b311f61a55ab4228b20536c66813bd7ac5a3063e9cf32b551f54e8a78d",
+      "sha256": "680d1a65e6553cdab1e16e9f03bdbac6d456ddebafd12f05cf5f239fac6a97d0",
       "sizes": [
         24,
         32,
@@ -1156,7 +1156,7 @@
       "kind": "cursor",
       "name": "fd_double_arrow",
       "requested_by": [],
-      "sha256": "a9fb38bf52c489088090cb2ded62aea1fdda114b68934aa9d8a77d013d4879ed",
+      "sha256": "6863a98fba0b1edf642034b96e0a357ea2c78300a9dbbc892072b1079aabb31b",
       "sizes": [
         24,
         32,
@@ -1220,7 +1220,7 @@
       "kind": "cursor",
       "name": "fleur",
       "requested_by": [],
-      "sha256": "d42fee14da9cfde2beb663afe7420689f9a1c008857562faf645042fd0ab17b4",
+      "sha256": "a5871b6b8e28d3ffa70ed99c89cb5fc61e207f42f41b02e87e57f066e2bc1013",
       "sizes": [
         24,
         32,
@@ -1284,7 +1284,7 @@
       "kind": "cursor",
       "name": "grab",
       "requested_by": [],
-      "sha256": "ee3a524459a8f24f417f897e3f341cc244fee0ce00cab6a345cbd338b971cd3a",
+      "sha256": "d9c89023a70a5c7a90c078bb27952ad7d186fcc0fca7b79cceb32a622f6cb49d",
       "sizes": [
         24,
         32,
@@ -1348,7 +1348,7 @@
       "kind": "cursor",
       "name": "grabbing",
       "requested_by": [],
-      "sha256": "0bccba4f4e8b68ce3f680c47fbce1b8aafecc02be2cec26798dcd3dd84048469",
+      "sha256": "555161efba5d1c502687e456002d76848647361678950e71525e058fd7ad5b29",
       "sizes": [
         24,
         32,
@@ -1412,7 +1412,7 @@
       "kind": "cursor",
       "name": "hand1",
       "requested_by": [],
-      "sha256": "bf0ee4a6263173a28a994a29db100f603cf941f8a2b5f6b1c6e26253d0556ea2",
+      "sha256": "75397df56e3a746e334d995b9f57c12b4668d81e5c67c653106e7cc9b25600ca",
       "sizes": [
         24,
         32,
@@ -1476,7 +1476,7 @@
       "kind": "cursor",
       "name": "hand2",
       "requested_by": [],
-      "sha256": "bf0ee4a6263173a28a994a29db100f603cf941f8a2b5f6b1c6e26253d0556ea2",
+      "sha256": "75397df56e3a746e334d995b9f57c12b4668d81e5c67c653106e7cc9b25600ca",
       "sizes": [
         24,
         32,
@@ -1540,7 +1540,7 @@
       "kind": "cursor",
       "name": "help",
       "requested_by": [],
-      "sha256": "b21786c31863bbc065c2b5a69772f6346f4c4759d7d77d3d871077b9732cd000",
+      "sha256": "7148b6e156be7c166eaf1ee2a31e7a25936a24862a42840ec5d69386a3f85b16",
       "sizes": [
         24,
         32,
@@ -1604,7 +1604,7 @@
       "kind": "cursor",
       "name": "left_ptr",
       "requested_by": [],
-      "sha256": "67581a1d80f61b7a780efb293750821eb0987aa1d2552b7406da8e1415fa2178",
+      "sha256": "3f029d003008dc73222cebf5b36eeb2972fac5df09e778d51de6aabd20ac47bc",
       "sizes": [
         24,
         32,
@@ -1668,7 +1668,7 @@
       "kind": "cursor",
       "name": "left_side",
       "requested_by": [],
-      "sha256": "9278b3b311f61a55ab4228b20536c66813bd7ac5a3063e9cf32b551f54e8a78d",
+      "sha256": "680d1a65e6553cdab1e16e9f03bdbac6d456ddebafd12f05cf5f239fac6a97d0",
       "sizes": [
         24,
         32,
@@ -1732,7 +1732,7 @@
       "kind": "cursor",
       "name": "move",
       "requested_by": [],
-      "sha256": "d42fee14da9cfde2beb663afe7420689f9a1c008857562faf645042fd0ab17b4",
+      "sha256": "a5871b6b8e28d3ffa70ed99c89cb5fc61e207f42f41b02e87e57f066e2bc1013",
       "sizes": [
         24,
         32,
@@ -1796,7 +1796,7 @@
       "kind": "cursor",
       "name": "n-resize",
       "requested_by": [],
-      "sha256": "7df2d54da14bcd4d7b69041321a8a1a2c62d06baf754c8179a124916fc066ead",
+      "sha256": "e0b05132e2b4e13e7cbd48b021b8503c6b43a267a44e5bff234710cf722147df",
       "sizes": [
         24,
         32,
@@ -1860,7 +1860,7 @@
       "kind": "cursor",
       "name": "ne-resize",
       "requested_by": [],
-      "sha256": "a9fb38bf52c489088090cb2ded62aea1fdda114b68934aa9d8a77d013d4879ed",
+      "sha256": "6863a98fba0b1edf642034b96e0a357ea2c78300a9dbbc892072b1079aabb31b",
       "sizes": [
         24,
         32,
@@ -1924,7 +1924,7 @@
       "kind": "cursor",
       "name": "nesw-resize",
       "requested_by": [],
-      "sha256": "a9fb38bf52c489088090cb2ded62aea1fdda114b68934aa9d8a77d013d4879ed",
+      "sha256": "6863a98fba0b1edf642034b96e0a357ea2c78300a9dbbc892072b1079aabb31b",
       "sizes": [
         24,
         32,
@@ -1988,7 +1988,7 @@
       "kind": "cursor",
       "name": "no-drop",
       "requested_by": [],
-      "sha256": "9830a101c02abb270f5b70688087c30e413ff05c26da133c7dfa7a3acedfabf9",
+      "sha256": "1f8f69e54bb2fc93149873202e68e5b39fedb39ad783718f6c89ba82f2968420",
       "sizes": [
         24,
         32,
@@ -2116,7 +2116,7 @@
       "kind": "cursor",
       "name": "ns-resize",
       "requested_by": [],
-      "sha256": "7df2d54da14bcd4d7b69041321a8a1a2c62d06baf754c8179a124916fc066ead",
+      "sha256": "e0b05132e2b4e13e7cbd48b021b8503c6b43a267a44e5bff234710cf722147df",
       "sizes": [
         24,
         32,
@@ -2180,7 +2180,7 @@
       "kind": "cursor",
       "name": "nw-resize",
       "requested_by": [],
-      "sha256": "6833e7e8d65f9cd9c6e9e2516949cd69fb624f1a59c9430d33df2bb392d0dbe9",
+      "sha256": "a55f16f34fd731654a5c1886d1d21774d53a718f29ce4b87d4ecf373e63a4911",
       "sizes": [
         24,
         32,
@@ -2244,7 +2244,7 @@
       "kind": "cursor",
       "name": "nwse-resize",
       "requested_by": [],
-      "sha256": "6833e7e8d65f9cd9c6e9e2516949cd69fb624f1a59c9430d33df2bb392d0dbe9",
+      "sha256": "a55f16f34fd731654a5c1886d1d21774d53a718f29ce4b87d4ecf373e63a4911",
       "sizes": [
         24,
         32,
@@ -2308,7 +2308,7 @@
       "kind": "cursor",
       "name": "pointer",
       "requested_by": [],
-      "sha256": "bf0ee4a6263173a28a994a29db100f603cf941f8a2b5f6b1c6e26253d0556ea2",
+      "sha256": "75397df56e3a746e334d995b9f57c12b4668d81e5c67c653106e7cc9b25600ca",
       "sizes": [
         24,
         32,
@@ -2372,7 +2372,7 @@
       "kind": "cursor",
       "name": "progress",
       "requested_by": [],
-      "sha256": "96ef2be3e8a6be0685ae079a1a0db0a2aa8909a7732515af2e770c8122af70c0",
+      "sha256": "89f62c26d1455e9bb0c3383ba4b2b2c6d266e220d8009da8a6a128d743fb0b26",
       "sizes": [
         24,
         32,
@@ -2436,7 +2436,7 @@
       "kind": "cursor",
       "name": "question_arrow",
       "requested_by": [],
-      "sha256": "b21786c31863bbc065c2b5a69772f6346f4c4759d7d77d3d871077b9732cd000",
+      "sha256": "7148b6e156be7c166eaf1ee2a31e7a25936a24862a42840ec5d69386a3f85b16",
       "sizes": [
         24,
         32,
@@ -2500,7 +2500,7 @@
       "kind": "cursor",
       "name": "right_side",
       "requested_by": [],
-      "sha256": "9278b3b311f61a55ab4228b20536c66813bd7ac5a3063e9cf32b551f54e8a78d",
+      "sha256": "680d1a65e6553cdab1e16e9f03bdbac6d456ddebafd12f05cf5f239fac6a97d0",
       "sizes": [
         24,
         32,
@@ -2564,7 +2564,7 @@
       "kind": "cursor",
       "name": "row-resize",
       "requested_by": [],
-      "sha256": "ca47c047072cd73bf15418514d12ce1308fb2dd20801f7915de84286360b31c9",
+      "sha256": "9c89155793c12831f3067b83f84444ebb096fc98b1e43168486e01e0e5b87db3",
       "sizes": [
         24,
         32,
@@ -2628,7 +2628,7 @@
       "kind": "cursor",
       "name": "s-resize",
       "requested_by": [],
-      "sha256": "7df2d54da14bcd4d7b69041321a8a1a2c62d06baf754c8179a124916fc066ead",
+      "sha256": "e0b05132e2b4e13e7cbd48b021b8503c6b43a267a44e5bff234710cf722147df",
       "sizes": [
         24,
         32,
@@ -2692,7 +2692,7 @@
       "kind": "cursor",
       "name": "sb_h_double_arrow",
       "requested_by": [],
-      "sha256": "9278b3b311f61a55ab4228b20536c66813bd7ac5a3063e9cf32b551f54e8a78d",
+      "sha256": "680d1a65e6553cdab1e16e9f03bdbac6d456ddebafd12f05cf5f239fac6a97d0",
       "sizes": [
         24,
         32,
@@ -2756,7 +2756,7 @@
       "kind": "cursor",
       "name": "sb_v_double_arrow",
       "requested_by": [],
-      "sha256": "7df2d54da14bcd4d7b69041321a8a1a2c62d06baf754c8179a124916fc066ead",
+      "sha256": "e0b05132e2b4e13e7cbd48b021b8503c6b43a267a44e5bff234710cf722147df",
       "sizes": [
         24,
         32,
@@ -2820,7 +2820,7 @@
       "kind": "cursor",
       "name": "se-resize",
       "requested_by": [],
-      "sha256": "6833e7e8d65f9cd9c6e9e2516949cd69fb624f1a59c9430d33df2bb392d0dbe9",
+      "sha256": "a55f16f34fd731654a5c1886d1d21774d53a718f29ce4b87d4ecf373e63a4911",
       "sizes": [
         24,
         32,
@@ -2884,7 +2884,7 @@
       "kind": "cursor",
       "name": "sw-resize",
       "requested_by": [],
-      "sha256": "a9fb38bf52c489088090cb2ded62aea1fdda114b68934aa9d8a77d013d4879ed",
+      "sha256": "6863a98fba0b1edf642034b96e0a357ea2c78300a9dbbc892072b1079aabb31b",
       "sizes": [
         24,
         32,
@@ -2948,7 +2948,7 @@
       "kind": "cursor",
       "name": "tcross",
       "requested_by": [],
-      "sha256": "a997d94544f9d5877160d27a17848929567d21939c7466d12f0e3ad3cf12100d",
+      "sha256": "def334dc2d8628a0684484b37285fd1aa9c85d00c994fc437074725dbcd091ef",
       "sizes": [
         24,
         32,
@@ -3012,7 +3012,7 @@
       "kind": "cursor",
       "name": "text",
       "requested_by": [],
-      "sha256": "be9eac2995bf2c7f0d3e542f8dca65a98f515745909e446931d9436069ea964e",
+      "sha256": "a71c1b4fb47f87f34cb6510cd08856cd5f111f44c802ee72385bf28c72a1befd",
       "sizes": [
         24,
         32,
@@ -3076,7 +3076,7 @@
       "kind": "cursor",
       "name": "top_left_arrow",
       "requested_by": [],
-      "sha256": "67581a1d80f61b7a780efb293750821eb0987aa1d2552b7406da8e1415fa2178",
+      "sha256": "3f029d003008dc73222cebf5b36eeb2972fac5df09e778d51de6aabd20ac47bc",
       "sizes": [
         24,
         32,
@@ -3140,7 +3140,7 @@
       "kind": "cursor",
       "name": "top_left_corner",
       "requested_by": [],
-      "sha256": "6833e7e8d65f9cd9c6e9e2516949cd69fb624f1a59c9430d33df2bb392d0dbe9",
+      "sha256": "a55f16f34fd731654a5c1886d1d21774d53a718f29ce4b87d4ecf373e63a4911",
       "sizes": [
         24,
         32,
@@ -3204,7 +3204,7 @@
       "kind": "cursor",
       "name": "top_right_corner",
       "requested_by": [],
-      "sha256": "a9fb38bf52c489088090cb2ded62aea1fdda114b68934aa9d8a77d013d4879ed",
+      "sha256": "6863a98fba0b1edf642034b96e0a357ea2c78300a9dbbc892072b1079aabb31b",
       "sizes": [
         24,
         32,
@@ -3268,7 +3268,7 @@
       "kind": "cursor",
       "name": "top_side",
       "requested_by": [],
-      "sha256": "7df2d54da14bcd4d7b69041321a8a1a2c62d06baf754c8179a124916fc066ead",
+      "sha256": "e0b05132e2b4e13e7cbd48b021b8503c6b43a267a44e5bff234710cf722147df",
       "sizes": [
         24,
         32,
@@ -3332,7 +3332,7 @@
       "kind": "cursor",
       "name": "vertical-text",
       "requested_by": [],
-      "sha256": "d6c619883fdac66078fb317497e9128639fe55fd86b3fb369a1693f1f5ce5b84",
+      "sha256": "ae39e2517d7ac21521c0521632ff720ef63aa7b790fa3d3caf4bd2258a8599d1",
       "sizes": [
         24,
         32,
@@ -3396,7 +3396,7 @@
       "kind": "cursor",
       "name": "w-resize",
       "requested_by": [],
-      "sha256": "9278b3b311f61a55ab4228b20536c66813bd7ac5a3063e9cf32b551f54e8a78d",
+      "sha256": "680d1a65e6553cdab1e16e9f03bdbac6d456ddebafd12f05cf5f239fac6a97d0",
       "sizes": [
         24,
         32,
@@ -3460,7 +3460,7 @@
       "kind": "cursor",
       "name": "wait",
       "requested_by": [],
-      "sha256": "4a6e2bdcdf3ff57f3e6d2b39a04663c077dfa63abab9591ac132e365dee11bd9",
+      "sha256": "a372ec1d417ff7515c3c8458df00b235fb934f52f9ced551d1b0398a8c1bb3a7",
       "sizes": [
         24,
         32,
@@ -3524,7 +3524,7 @@
       "kind": "cursor",
       "name": "watch",
       "requested_by": [],
-      "sha256": "4a6e2bdcdf3ff57f3e6d2b39a04663c077dfa63abab9591ac132e365dee11bd9",
+      "sha256": "a372ec1d417ff7515c3c8458df00b235fb934f52f9ced551d1b0398a8c1bb3a7",
       "sizes": [
         24,
         32,
@@ -3588,7 +3588,7 @@
       "kind": "cursor",
       "name": "xterm",
       "requested_by": [],
-      "sha256": "be9eac2995bf2c7f0d3e542f8dca65a98f515745909e446931d9436069ea964e",
+      "sha256": "a71c1b4fb47f87f34cb6510cd08856cd5f111f44c802ee72385bf28c72a1befd",
       "sizes": [
         24,
         32,
@@ -3652,7 +3652,7 @@
       "kind": "cursor",
       "name": "zoom-in",
       "requested_by": [],
-      "sha256": "d430500f3f4bfeef7a1739c00bd7ca5bff7b858b03a27d24fe405f5dd3b928b1",
+      "sha256": "af8173162e6e290ff3bc48539c06926a3a2e400660baad98c5b335b2f1b5fbf0",
       "sizes": [
         24,
         32,
@@ -3716,7 +3716,7 @@
       "kind": "cursor",
       "name": "zoom-out",
       "requested_by": [],
-      "sha256": "28e56d2a53319eec7ef892d6db8b7ee656e1d77c499edc934b2bef6bc022eace",
+      "sha256": "0689010cea0a33d328298cfa3520bb63315184ad9d96a0b7e5654dafa516e87b",
       "sizes": [
         24,
         32,

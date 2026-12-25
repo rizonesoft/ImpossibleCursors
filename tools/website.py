@@ -10,6 +10,7 @@ from html import escape
 from PIL import Image
 
 import changes
+import cursors as exports
 import pack_inputs
 import wincursor
 import xcursor
@@ -98,6 +99,11 @@ def build(site):
     order = [n for g, _ in listed["groups"] for n, c in cursors.items() if c["group"] == g]
     if sorted(order) != sorted(cursors):
         raise Refused(f"catalogue.json: in no group, or in two: {', '.join(sorted(n for n in cursors if order.count(n) != 1))}")
+    for theme in sets:
+        try:
+            exports.finished(root, theme)
+        except ValueError as error:
+            raise Refused(str(error)) from None
     copying = {"COPYING": (root / "cursors/COPYING").read_bytes(), "AUTHORS.txt": (root / "cursors/linux/windows/AUTHORS.txt").read_bytes()}
     mit = {"LICENSE.txt": (root / "LICENSE").read_bytes()}
     has = {theme: xcursor.sizes(root, theme) for theme in sets}

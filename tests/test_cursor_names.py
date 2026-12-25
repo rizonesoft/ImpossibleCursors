@@ -34,6 +34,27 @@ def test_contract_name():
         check.cursor_names(ROOT, {'cursors': {'files': files}})
 
 
+@pytest.mark.parametrize('theme', ['windows-11', 'mac', 'desktop'])
+def test_every_file_shows_the_drawing_of_its_name(theme, tmp_path):
+    """Two files exchanged while all 59 names and the map stay: also two whose points are the same, which only the pictures tell."""
+    cursor_quality.verify(ROOT, theme, cursor_quality.inspect(ROOT, theme, None))
+    names, info = pack.read(ROOT / 'cursors/names.json'), pack.read(ROOT / f'cursors/{theme}/src/hotspots.json')['hotspots']
+    assert info['zoom-in'] == info['zoom-out']
+    (tmp_path / 'docs').mkdir()
+    shutil.copytree(ROOT / 'docs/quality', tmp_path / 'docs/quality')
+    for one, other in (('text', 'default'), ('zoom-in', 'zoom-out')):
+        shutil.rmtree(tmp_path / 'cursors', ignore_errors=True)
+        shutil.copytree(ROOT / 'cursors' / theme, tmp_path / 'cursors' / theme)
+        shutil.copy(ROOT / 'cursors/names.json', tmp_path / 'cursors')
+        folder = tmp_path / 'cursors' / theme / 'xcursor'
+        first, second = ((folder / next(k for k, v in names.items() if v == names[n])).read_bytes() for n in (one, other))
+        for alias, drawing in names.items():
+            if drawing in (names[one], names[other]):
+                (folder / alias).write_bytes(second if drawing == names[one] else first)
+        with pytest.raises(ValueError, match='stale frame measurements|table|frame 0'):
+            cursor_quality.verify(tmp_path, theme, cursor_quality.inspect(tmp_path, theme, None))
+
+
 @pytest.mark.parametrize('change', ['remove', 'swap'])
 def test_wrong_alias(tmp_path, change):
     path = tmp_path / 'cursors/names.json'

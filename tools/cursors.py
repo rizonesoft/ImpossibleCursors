@@ -141,6 +141,20 @@ def verify_files(root, theme, files):
             raise ValueError(f'{path}: unexpected {theme} export')
 
 
+def finished(root, theme):
+    """Refuse a set that a build left half written, before anything is made from its files."""
+    base = root / 'cursors' / theme
+    again = f'run python3 tools/cursors.py build --theme {theme}'
+    record = read_file(base / 'windows/outputs.json')
+    state = None if record is None else json.loads(record)
+    if not isinstance(state, dict) or state.get('pending') is not False or not isinstance(state.get('files'), dict):
+        raise ValueError(f'cursors/{theme}: its build has not ended, {again}')
+    for name, values in state['files'].items():
+        data = read_file(base / name)
+        if data is None or [digest(data)] != values:
+            raise ValueError(f'cursors/{theme}/{name}: not as its build left it, {again}')
+
+
 def prepare(root, theme, files, approved):
     base = root / 'cursors' / theme
     record = base / 'windows/outputs.json'

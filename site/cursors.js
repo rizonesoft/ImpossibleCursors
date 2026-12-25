@@ -53,6 +53,7 @@ function wear() {
   fit();
   if (over) over.style.cursor = '';
   dress();
+  if (!ghost.hidden) { ghost.width = ghost.height = state.size; draw(drawn); }     // one finger on the desktop, another on the choice
   document.querySelectorAll('[data-shown]').forEach(i => put(i, s => i.dataset.shown in facts.frames[state.set] && !calm() ? `/moving/${state.set}/${s}/${i.dataset.shown}.png` : picture(i.dataset.shown, s)));
   $('all').style.setProperty('--s', state.size + 'px');
   $('line').textContent = facts.lines[state.set];

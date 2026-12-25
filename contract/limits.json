@@ -12,9 +12,9 @@
   "mac-windows.zip": 2764009,
   "mac-linux.tar.gz": 3640129,
   "mac-png.zip": 3014886,
-  "desktop-windows.zip": 1488195,
-  "desktop-linux.tar.gz": 1250420,
-  "desktop-png.zip": 1766814
+  "desktop-windows.zip": 1539929,
+  "desktop-linux.tar.gz": 1272263,
+  "desktop-png.zip": 1826283
  },
  "renders": {
   "tools/check.py": 1917,
@@ -128,6 +128,27 @@
    "to": 216624,
    "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
    "commit": "cursors: a Linux set of our own"
+  },
+  {
+   "limit": "archives.desktop-linux.tar.gz",
+   "from": 1375462,
+   "to": 1399490,
+   "reason": "The Desktop set has a wider white edge and a larger arrow, so that it is seen on dark (D01 T01 \u00a75).",
+   "commit": "cursors: Desktop is brighter on dark, and no archive is made from half a set"
+  },
+  {
+   "limit": "archives.desktop-png.zip",
+   "from": 1943496,
+   "to": 2008912,
+   "reason": "The Desktop set has a wider white edge and a larger arrow, so that it is seen on dark (D01 T01 \u00a75).",
+   "commit": "cursors: Desktop is brighter on dark, and no archive is made from half a set"
+  },
+  {
+   "limit": "archives.desktop-windows.zip",
+   "from": 1637015,
+   "to": 1693922,
+   "reason": "The Desktop set has a wider white edge and a larger arrow, so that it is seen on dark (D01 T01 \u00a75).",
+   "commit": "cursors: Desktop is brighter on dark, and no archive is made from half a set"
   }
  ]
 }

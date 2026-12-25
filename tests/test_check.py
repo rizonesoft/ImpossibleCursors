@@ -32,7 +32,7 @@ def pinned():
 def test_command():
     code, out, err = run_tree([sys.executable, 'tools/check.py'], cwd=REPO, timeout=PACK_TIMEOUT)
     count = len(json.loads((REPO / 'pack/manifest.json').read_bytes())['assets'])
-    assert code == 0 and out.endswith(f': 3 themes, {count} cursors\n'), (out, err)
+    assert code == 0 and out.endswith(f': 4 themes, {count} cursors\n'), (out, err)
 
 
 def copy_pack(tmp_path):

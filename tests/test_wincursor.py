@@ -1,5 +1,6 @@
 """Verify Windows files against the source art and the native cursor loader."""
 import base64
+import errno
 import io
 import json
 import os
@@ -355,6 +356,47 @@ def test_animation():
         broken[offset] ^= 255
         with pytest.raises(ValueError):
             win.read_ani(broken)
+
+
+@pytest.mark.parametrize('theme', ['desktop'])
+def test_a_set_whose_build_stopped_is_refused_until_the_same_command_ends_it(theme, tmp_path, monkeypatch):
+    """Killed, on a full disk and with a file that a program holds: no archive is made from it, and nothing else is touched."""
+    root = pack_inputs(tmp_path / 'brand', shipped=False)
+    shutil.copy(REPO / f'design/cursors-{theme}.json', root / 'design')
+    shutil.rmtree(root / 'cursors' / theme)
+    shutil.copytree(REPO / 'cursors' / theme, root / 'cursors' / theme)
+    dest = root / 'cursors' / theme / 'windows'
+    whole = {p: p.read_bytes() for p in dest.iterdir()}
+    cursors.finished(root, theme)
+    publish = cursors.publish_change
+
+    for stop in (KeyboardInterrupt('killed'), OSError(errno.ENOSPC, 'disk full'), PermissionError(errno.EACCES, 'held open')):
+        for name in ('arrow.cur', 'text.cur', 'wait.ani'):      # what an older build has written
+            (dest / name).unlink()
+        record = json.loads((dest / 'outputs.json').read_bytes())
+        for name in ('arrow.cur', 'text.cur', 'wait.ani'):
+            del record['files']['windows/' + name]
+        (dest / 'outputs.json').write_bytes(cursors.inventory(theme, record['files']))
+        (dest.parent / 'mine.txt').write_bytes(b'keep')
+
+        def fail(root, target, before, data, stop=stop):
+            if target.name == 'text.cur':
+                raise stop
+            publish(root, target, before, data)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(cursors, 'publish_change', fail)
+            with pytest.raises(type(stop)):
+                cursors.build(root, theme)
+        with pytest.raises(ValueError, match=f'cursors/{theme}: its build has not ended, run'):
+            cursors.finished(root, theme)
+        cursors.build(root, theme)
+        cursors.finished(root, theme)
+        assert {p: p.read_bytes() for p in dest.iterdir()} == whole
+        assert (dest.parent / 'mine.txt').read_bytes() == b'keep'
+    (dest / 'text.cur').write_bytes(b'edited')
+    with pytest.raises(ValueError, match='text.cur: not as its build left it'):
+        cursors.finished(root, theme)
 
 
 def test_concurrent_change_before_completion(tmp_path, monkeypatch):

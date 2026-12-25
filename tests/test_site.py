@@ -55,6 +55,15 @@ class Site(Pages):
             with self.assertRaisesRegex(shell.Refused, "in no group, or in two: hand"):
                 website.build(shell.Site(commit="0" * 40))
 
+    def test_nothing_is_built_from_a_set_that_is_half_written(self):
+        read = website.exports.read_file
+
+        def half(path, **more):
+            data = read(path, **more)
+            return data.replace(b'"pending": false', b'"pending": true') if path == ROOT / "cursors/desktop/windows/outputs.json" else data
+        with mock.patch.object(website.exports, "read_file", half), self.assertRaisesRegex(shell.Refused, "cursors/desktop: its build has not ended"):
+            website.build(shell.Site(commit="0" * 40))
+
     def test_the_page_says_the_point_that_clicks_of_the_file_it_gives(self):
         """Read back from the files, for every set, pointer and size, and the line of code belongs to the picture it names."""
         listed = json.loads((ROOT / "catalogue.json").read_bytes())
@@ -145,6 +154,14 @@ class Site(Pages):
 
         class Pictures(ctypes.Structure):
             _fields_ = [("count", ctypes.c_int), ("images", ctypes.POINTER(ctypes.POINTER(Picture))), ("name", ctypes.c_char_p)]
+
+        def loaded(pictures):
+            every = [pictures.images[i].contents for i in range(pictures.count)]
+            return [((p.width, p.height), (p.x, p.y), p.delay, ctypes.string_at(p.pixels, p.width * p.height * 4)) for p in every]
+
+        def drawn(theme, name, size):
+            delays = [i.delay for i in xcursor.decode((ROOT / f"cursors/{theme}/xcursor/{name}").read_bytes(), name) if i.nominal == 32]
+            return [((size, size), at, delay, picture.convert("RGBa").tobytes("raw", "BGRa")) for (picture, at), delay in zip(wide[size], delays, strict=True)]
         found = ctypes.util.find_library("Xcursor")
         self.assertTrue(found, "libxcursor1 is not installed")
         library = ctypes.CDLL(found)
@@ -158,10 +175,16 @@ class Site(Pages):
                     for size in NINE:
                         got = library.XcursorLibraryLoadImages(name.encode(), f"Impossible-{title}".encode(), size)
                         self.assertTrue(got, f"{theme} {name} {size}")
-                        first = got.contents.images[0].contents
-                        self.assertEqual((got.contents.count, first.width, first.height, (first.x, first.y)), (len(wide[size]), size, size, wide[size][0][1]), f"{theme} {name} {size}")
-                        self.assertEqual(ctypes.string_at(first.pixels, size * size * 4), wide[size][0][0].convert("RGBa").tobytes("raw", "BGRa"))
+                        self.assertEqual(loaded(got.contents), drawn(theme, name, size), f"{theme} {name} {size}")
                         library.XcursorImagesDestroy(got)
+            # What this compares is every picture and not the first alone: one point of one bar in the last picture of busy is enough.
+            file = Path(place) / "Impossible-Desktop/cursors/wait"
+            data, wide = bytearray(file.read_bytes()), shipped("desktop", "wait")
+            data[-4 * 256 * 128 + 4 * 60] ^= 255
+            file.write_bytes(data)
+            got = library.XcursorLibraryLoadImages(b"wait", b"Impossible-Desktop", 256)
+            self.assertEqual([a == b for a, b in zip(loaded(got.contents), drawn("desktop", "wait", 256), strict=True)], [True] * 23 + [False])
+            library.XcursorImagesDestroy(got)
 
     def test_no_archive_grows_unseen(self):
         held, _ = limits.parse((ROOT / limits.FILE).read_bytes())

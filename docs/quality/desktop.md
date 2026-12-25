@@ -8,7 +8,7 @@ Verdicts cover #FFFFFF, #000000, #F3F3F3 and #202020.
 
 The [710 measurements](desktop.csv) cover 25 drawings, 23 stills and two loops of 24 pictures, at 24, 32, 48, 64 and 96 px. Each row below holds for every picture, size and ground of that name in the CSV. The files for Windows and the archives also have 40, 128, 192 and 256 px, which `python3 tools/check.py` renders from the drawing again and compares.
 
-CSV SHA-256 `8c2b6ea72c5a7677884bf223252f6ee2539ee2f98fc729d097ef2f8f873d5c54`
+CSV SHA-256 `1953f16f7c2468244c8e4600d4fa582b1eb195a42cb2bcde5ca942d866c20d09`
 
 | Drawing | Verdict | What was seen |
 | --- | --- | --- |
@@ -38,19 +38,31 @@ CSV SHA-256 `8c2b6ea72c5a7677884bf223252f6ee2539ee2f98fc729d097ef2f8f873d5c54`
 | zoom-in | Pass | White plus in a black lens. The click pixel is where its lines cross. |
 | zoom-out | Pass | White minus in the same lens, the click pixel in the middle of the line. |
 
+## The four sizes that the CSV does not have
+
+All 284 pictures at 40, 128, 192 and 256 px, 23 stills and both loops of 24 at each size, were looked at on 2026-12-25 on white, light grey, dark grey and black, taken from the Windows files. Each of the 25 passes at each of the four sizes: the shape is that of the smaller ones, the edge is closed, the signs in the badges stay apart from their rim, and nothing is cut off at a side. In both loops only the arc moves.
+
 ## Beside Adwaita
 
-Every drawing was made for this set, from circles, lines and a few corners on a grid of 32. All 25 were looked at beside their counterparts of Adwaita at 96 px, and beside themselves at 24, 32 and 40 on white, light grey, dark grey and black. The arrow has no stem, help and the shortcut keep the arrow with a badge where Adwaita shows a sign alone, the sizes have open chevrons and not filled heads, the hands have open fingers, and the ring turns an arc and not a shine. Adwaita is here as finished pictures and not as drawings, so its outlines were measured in those. Each pair at 96 px was laid over the other and moved until they covered each other best. The part that both cover is 32 to 80 percent of what either covers. The same shape gives 100.
+Every drawing was made for this set, from circles, lines and a few corners on a grid of 32. All 25 were looked at beside their counterparts of Adwaita at 24, 32 and 96 px on the four grounds. The arrow has no stem, help and the shortcut keep the arrow with a badge where Adwaita shows a sign alone, the sizes have open chevrons and not filled heads, the hands have open fingers, and the ring turns an arc and not a shine.
 
-| Closest | Percent | Furthest | Percent |
+Adwaita is here as finished pictures and not as drawings, so its outlines were measured in those. Of each pair, the pixels that are at least half covered were laid over each other and moved by up to a third of the size until they covered each other best. The part that both cover is 36 to 89 percent of what either covers. The same shape gives 100.
+
+| Pair | 24 px | 32 px | 96 px |
 | --- | --- | --- | --- |
-| hand | 80 | alias | 32 |
-| move | 79 | help | 39 |
-| grab | 76 | crosshair | 45 |
-| ns-resize | 75 | progress | 48 |
-| wait | 74 | row-resize | 55 |
+| arrow | 72 | 71 | 71 |
+| hand | 84 | 81 | 83 |
+| text | 68 | 60 | 66 |
+| wait, its first picture beside the closest of Adwaita's | 77 | 78 | 80 |
 
-The hands are closest, because a hand that points is a hand that points: here the index finger is longer and thinner, the fingers end round and are parted by white lines, and the wrist is round and not cut.
+At 96 px the closest are move with 89, nwse-resize with 83 and hand with 83, and the furthest are help with 36, alias with 44 and crosshair with 52. Move is closest because four arrows on a cross leave little to choose: its heads are open here and filled there. A hand that points is a hand that points: here the index finger is longer and thinner, the fingers end round and are parted by white lines, and the wrist is round and not cut.
+
+Looking at both also showed a weakness. On dark the edge of the first drawings was greyer than that of Adwaita, and the arrow was smaller. The edge went from 1 to 1.35 units, which is a whole pixel at 24, and the arrow grew by 16 percent. The brightness of the edge on #202020, as a mean over the 25 where 255 is white:
+
+| Size | First drawings | These | Adwaita |
+| --- | --- | --- | --- |
+| 24 px | 180 | 206 | 198 |
+| 32 px | 205 | 228 | 184 |
 
 ## Does a check notice a fault?
 
@@ -62,4 +74,4 @@ The hands are closest, because a hand that points is a hand that points: here th
 | One drawing is not in the approval | exit 1, `src/zoom-out.svg` |
 | The set is taken out of `cursors/themes.json` | exit 1, unregistered set `desktop` |
 
-Windows loads each of the nine sizes as it is drawn (`python3 tests/windows_sizes.py desktop`), and `libXcursor` loads all 59 names of the archive at each size (`tests/test_site.py`).
+Windows loads each of the nine sizes as it is drawn (`python3 tests/windows_sizes.py desktop`), and `libXcursor` loads all 59 names of the archive at each size, with every picture, point and delay of the loops (`tests/test_site.py`).

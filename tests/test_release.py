@@ -60,12 +60,12 @@ class Files(unittest.TestCase):
         """Red here: an archive changed. It needs a new version in CHANGELOG.md, and then python3 tools/release.py --write."""
         with self.held():
             now, files = release.check("v" + self.now.name)
-        self.assertEqual(len(files), 10)
+        self.assertEqual(len(files), 13)
         self.assertEqual({n for n in files if n != "SHA256SUMS"}, {f"impossible-cursors-{now.name}-{s}-{k}" for s in ("windows-11", "mac", "desktop", "linux") for k in ("windows.zip", "linux.tar.gz", "png.zip")})
 
     def test_a_second_build_gives_the_same_bytes_and_every_archive_opens(self):
         self.assertEqual((self.code, self.wrong), (0, ""))
-        self.assertIn("11 files of", self.said)
+        self.assertIn("14 files of", self.said)
         self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, self.files | {"notes.md": self.now.notes.encode()})
         for name, data in self.files.items():
             if name.endswith(".zip"):

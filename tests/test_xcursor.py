@@ -75,7 +75,7 @@ def test_bad_image(offset, value):
 
 # SHA-256 over sorted name, NUL and file digest, last approved with the one resize arrow (D06 T03 §10), and for desktop with its first drawings (D01 T01 §5).
 APPROVED = {
-    'desktop': 'f4509f1f2d9934a04d5fee38bfdd5f572db07860bcea10cb48325d05b432c188',
+    'desktop': '6fa59fffa5fcc75820673ff827137fec10c58bb0a8a52fb6b6ac09e63f398cef',
     'mac': 'a6ec9aa09971e3b0d5c6b507b7f5aef4aea01a2cb722d4bbda16b723787d92bb',
     'windows-11': 'eac48eb2f5a4a5fa66b3762edcc1bf40aa12e5600a84cfb9f90b46b9a3460d58',
 }

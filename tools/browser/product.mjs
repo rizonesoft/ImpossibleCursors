@@ -134,6 +134,21 @@ export default async function ({browser, engine, address, say, shots}) {
       if (now !== want) say(`${engine}: ${key} ends at ${now}, not at ${want}`);
     }
   }
+  // The set too is chosen with the keyboard, and it comes whole: its tiles, the page's own pointer and the address.
+  await page.click('#set label:has([value="mac"])'); await page.click('#size label:has([value="32"])'); await page.focus('[name=set]:checked'); await page.keyboard.press('ArrowRight');
+  if (await shows() !== 'desktop 32  /png/desktop/32/arrow.png 7' || new URL(page.url()).searchParams.get('set') !== 'desktop') say(`${engine}: from Mac the next set with the keyboard is ${await shows()} at ${page.url()}`);
+  await page.reload({waitUntil: 'load'});
+  for (const [where, name] of [['body', 'arrow'], ['a.btn', 'hand'], ['.grid a[data-cursor=text]', 'text'], ['.title', 'move']]) await wants(where, `/png/desktop/32/${name}.png`, 'the Desktop set after the page was loaded again');
+  // Busy and working of each set stand still for who asks for less motion.
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  for (const set of sets) {
+    await page.click(`#set label:has([value="${set}"])`);
+    await page.waitForFunction(s => ['wait', 'progress'].every(n => document.querySelector(`[data-shown=${n}]`).currentSrc.includes(`/${s}/`)), set, {timeout: 5000}).catch(() => {});     // a browser names the new picture when it has it
+    const both = () => page.evaluate(() => ['wait', 'progress'].map(n => getComputedStyle(document.querySelector(`.fields [data-cursor=${n}]`)).cursor + document.querySelector(`[data-shown=${n}]`).currentSrc).join());
+    const first = await both(); await page.waitForTimeout(200);
+    if (await both() !== first || first.includes('/moving/') || !first.includes(`/png/${set}/`)) say(`${engine}: busy or working of ${set} moves although less motion is asked for, or is another set's`);
+  }
+  await page.emulateMedia({reducedMotion: 'no-preference'});
   for (const [had, near] of [[128, 96], [40, 48]]) {
     await page.click('#set label:has([value="mac"])'); await page.click(`#size label:has([value="${had}"])`); await page.click('#set label:has([value="linux"])');
     if (await shows() !== `linux ${near} ${near} /png/linux/${near}/arrow.png 5`) say(`${engine}: ${had} of the Mac set becomes ${await shows()} in the Linux set`);
@@ -186,10 +201,10 @@ export default async function ({browser, engine, address, say, shots}) {
   // A pointer that moves stops when the mouse leaves its tile, also for the part below.
   await page.hover('.grid a[data-cursor=wait]'); await page.waitForTimeout(250); await page.hover('.takes h3');
   if (await page.evaluate(() => document.querySelector('.grid a[data-cursor=wait]').style.cursor)) say(`${engine}: a tile goes on moving after the mouse has left`);
-  await page.goto(address + '/?set=linux&size=96&on=dark', {waitUntil: 'load'});
-  await wants('body', '/png/linux/96/arrow.png', 'an address opened again');
+  await page.goto(address + '/?set=desktop&size=96&on=dark', {waitUntil: 'load'});
+  await wants('body', '/png/desktop/96/arrow.png', 'an address opened again');
   const chosen = await page.evaluate(() => [...document.querySelectorAll('.cursors input:checked')].map(i => i.value).concat(document.getElementById('all').dataset.ground).join());
-  if (chosen !== 'linux,96,dark,dark') say(`${engine}: an address opened again shows ${chosen}`);
+  if (chosen !== 'desktop,96,dark,dark') say(`${engine}: an address opened again shows ${chosen}`);
   // On the page of every pointer nothing is cut off at the side of its card, and every picture is there.
   const inner = await context.newPage();
   for (const name of await page.evaluate(() => Object.keys(JSON.parse(document.getElementById('facts').textContent).css))) {
@@ -207,7 +222,7 @@ export default async function ({browser, engine, address, say, shots}) {
     const cdp = await context.newCDPSession(page), hand = [];
     for (const deviceScaleFactor of [2, 1]) { await cdp.send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 1000, deviceScaleFactor, mobile: false}); await page.waitForTimeout(150); hand.push((await worn('a.btn')).replace(/^.*\) (\d+) (\d+),.*$/, '$1 $2')); }
     if (hand.join() !== '10 6,10 7') say(`${engine}: on a finer screen and back the Linux hand points at ${hand}`);
-    await cdp.send('Emulation.clearDeviceMetricsOverride'); await page.goto(address + '/?set=linux&size=96&on=dark', {waitUntil: 'load'});
+    await cdp.send('Emulation.clearDeviceMetricsOverride'); await page.goto(address + '/?set=desktop&size=96&on=dark', {waitUntil: 'load'});
   }
   // To the page of a pointer and back, and nothing that was chosen is lost. What a copy button did is seen.
   await page.click('.grid a[data-cursor=hand]'); await page.waitForURL('**/cursors/hand/**');
@@ -221,11 +236,11 @@ export default async function ({browser, engine, address, say, shots}) {
     await page.waitForFunction(() => !document.querySelector('.snip [data-said]'));
   }
   await page.click('.trail a'); await page.waitForURL(/#all$/);
-  await wants('body', '/png/linux/96/arrow.png', 'back from the page of a pointer');
+  await wants('body', '/png/desktop/96/arrow.png', 'back from the page of a pointer');
   if (!await page.isChecked('[name=ground][value=dark]')) say(`${engine}: the ground is lost on the way to a pointer and back`);
   for (const way of ['.top .mark', '.top .links a:first-child']) {
     await page.click('.grid a[data-cursor=hand]'); await page.waitForURL('**/cursors/hand/**'); await page.click(way); await page.waitForSelector('#stage');
-    await wants('body', '/png/linux/96/arrow.png', `back from the page of a pointer through ${way}`);
+    await wants('body', '/png/desktop/96/arrow.png', `back from the page of a pointer through ${way}`);
   }
   await page.goto(address + '/?set=linux&size=128', {waitUntil: 'load'});
   await wants('body', '/png/linux/96/arrow.png', 'an address with a size that the set has not');
@@ -274,15 +289,19 @@ export default async function ({browser, engine, address, say, shots}) {
     return said.join('|');
   });
   if (finger !== 'Copy|true|A copy is in the folder.|true|true|true') say(`${engine}: a finger gets ${finger}`);
-  const tipped = await phone.evaluate(async () => {
-    document.querySelector('[name=set][value=linux]').click();
-    const link = document.querySelector('.window .link'); link.scrollIntoView({block: 'center'}); const b = link.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
-    document.getElementById('stage').dispatchEvent(new PointerEvent('pointermove', {pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: x, clientY: y + 54, bubbles: true}));
-    const g = document.querySelector('.ghost'), at = g.getBoundingClientRect(), facts = JSON.parse(document.getElementById('facts').textContent), [hx, hy] = facts.spots.linux.hand[facts.sizes.linux.indexOf(64)];
-    for (let i = 0; i < 100 && !(g.complete && g.currentSrc.includes('/hand.')); i++) await new Promise(r => setTimeout(r, 20));
-    return g.currentSrc.endsWith('/linux/64/hand.png') ? [at.left + hx / 2 - x, at.top + hy / 2 - y] : g.currentSrc;
-  });
-  if (typeof tipped === 'string' || Math.hypot(...tipped) > .3) say(`${engine}: at two pixels to one the fingertip of the Linux hand is off by ${tipped}`);
+  // A tap chooses the set, and the tip of its hand is where the finger points, at two pixels to one.
+  for (const set of ['linux', 'desktop']) {
+    await phone.locator(`#set label:has([value=${set}])`).tap();
+    const tipped = await phone.evaluate(async set => {
+      const link = document.querySelector('.window .link'); link.scrollIntoView({block: 'center'}); const b = link.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+      document.getElementById('stage').dispatchEvent(new PointerEvent('pointermove', {pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: x, clientY: y + 54, bubbles: true}));
+      const g = document.querySelector('.ghost'), facts = JSON.parse(document.getElementById('facts').textContent), [hx, hy] = facts.spots[set].hand[facts.sizes[set].indexOf(64)];
+      for (let i = 0; i < 100 && !(g.complete && g.currentSrc.endsWith(`/${set}/64/hand.png`)); i++) await new Promise(r => setTimeout(r, 20));
+      const at = g.getBoundingClientRect();
+      return g.currentSrc.endsWith(`/${set}/64/hand.png`) ? [at.left + hx / 2 - x, at.top + hy / 2 - y] : g.currentSrc;
+    }, set);
+    if (typeof tipped === 'string' || Math.hypot(...tipped) > .3) say(`${engine}: at two pixels to one the fingertip of the hand of ${set} is off by ${tipped}`);
+  }
   // A real finger, where the browser lets a test have one: the letter goes to the locked bin and comes back.
   if (engine === 'chromium') {
     const at = await phone.evaluate(() => { document.getElementById('stage').scrollIntoView(); return ['file', 'bin'].map(k => { const b = (k === 'file' ? document.getElementById('file') : document.querySelector('[data-drop=no-drop]')).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }); });
