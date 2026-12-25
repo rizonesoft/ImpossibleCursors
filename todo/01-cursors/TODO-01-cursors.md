@@ -37,7 +37,7 @@ title: "TODO-01 -- Impossible Cursors"
 | 2 | §2 | Releases with a version and checksums | §1 | [ ] |
 | 3 | §3 | Rows of the family list and proof of every importer | §1 | [ ] |
 | 4 | §4 | Rest of the sizes of Windows | §2 | [ ] |
-| 5 | §5 | Linux set drawn here | §1 | [ ] |
+| 5 | §5 | Linux set drawn here | §4 | [ ] |
 | 6 | §6 | Pointers for people who lose sight of them | §4 | [ ] |
 | 7 | §7 | Installer that asks once and can be undone | §2 | [ ] |
 | 8 | §8 | Pointer of your own colour, made on the page | §6 | [ ] |
@@ -159,23 +159,29 @@ Windows lets people make the pointer larger in fifteen steps, up to 256 pixels, 
 
 The Linux set is Adwaita under its own licence. A set of our own, black with a white edge in the manner of that desktop, can be given under MIT and drawn at every size. Adwaita stays beside it, as the GNOME Project made it.
 
+**Corrected 2026-12-25 (plan review):** a set that is only listed is not yet proven, because many checks name the two drawn sets by hand. So the set is registered first, in every list that a drawn set stands in, and only then drawn on. Its name is `desktop`, shown as "Desktop", so that nobody takes it for Adwaita, which stays "Linux". It has the nine sizes of §4, so this section waits for §4, and it is version 1.2.0. The promise about a killed run is that of `tools/cursors.py`: it replaces one file after the other, marks the set as pending, and no check, archive or release takes a pending set; the same command again finishes it, and a file that is not its own is left alone.
+
 **Phase:** 2
 **Needs:** none
 **Surface:** no
-**Threat model:** Linux with Python 3.13, Pillow and `rsvg-convert`; Windows PowerShell where a Windows file is loaded. Drawings are read from this repository only and pass the SVG profile before they are rendered. One run writes at a time and a killed run leaves the old files. Nobody's own pointer is changed by a test.
+**Threat model:** Linux with Python 3.13, Pillow and `rsvg-convert`; Windows PowerShell where a Windows file is loaded, and a disposable Windows of GitHub where the set is installed. Drawings are read from this repository only and pass the SVG profile before they are rendered. One run writes at a time. A run that is killed, finds the disk full or a file held open leaves the set marked as pending, which every check refuses, and the same command finishes it. Nobody's own pointer is changed by a test on a computer that somebody uses.
 
 **Build order:**
 
-1. Draw the arrow, the hand, the text bar and the busy ring. Done when: they stand beside Adwaita and are clearly another drawing.
-2. Draw the rest. Done when: all 25 are there.
+1. Register the set and draw the arrow, the hand, the text bar and the busy ring. Done when: they stand beside Adwaita and are clearly another drawing.
+2. Draw the rest and approve all of them. Done when: all 25 are there, each with its verdict.
+3. Offer it. Done when: the website, twelve archives and the release have it, and Impossible OS is asked.
 
-- [ ] Draw the first four in `cursors/desktop/src/` and show them on the page "Impossible Cursors progress". Done when: they are shown beside Adwaita at 24, 32 and 96 and no line is the same. Cheaper substitute: a traced Adwaita.
-- [ ] Draw the other 21 with their points that click, and 24 pictures each for busy and working. Done when: `python3 tools/check.py` exits 0 for the set. Cheaper substitute: fewer names.
-- [ ] Add the set to `cursors/themes.json`, `catalogue.json`, the website and the archives. Done when: the website offers four sets and each wears its own pictures. Cheaper substitute: a set that only the repository has.
-- [ ] Offer it to Impossible OS with `helio ask impossible/watcher`, with a word on which set should be its default there. Done when: the request is answered with a plan section. Cheaper substitute: changing the default here.
+- [ ] Register `desktop` in `cursors/themes.json`, `catalogue.json` and wherever a drawn set is named: `REVIEWS` in `tools/pack_inputs.py`, `tools/pack.py`, `tools/cursor_quality.py`, `tools/website.py`, the tests and both matrices of the workflows; what can be read from `cursors/themes.json` is read there instead of listed again. Done when: a search for `windows-11` in `tools/`, `tests/` and `.github/` finds no list of drawn sets without `desktop`, and `python3 tools/check.py` refuses the set as long as a drawing, a point or an approval is missing. Cheaper substitute: a set beside the checks.
+- [ ] Draw the first four in `cursors/desktop/src/`, every line from this project's own drawings, none from Adwaita. Done when: they are looked at beside Adwaita at 24, 32 and 96 pixels, and a comparison of the outlines in the record finds no path that both have. Cheaper substitute: a traced Adwaita.
+- [ ] Draw the other 21 with their points that click in `hotspots.json`, and 24 pictures of 30 milliseconds each for busy and working. Done when: each of the 25 is recognised at 24 pixels on white, light grey, dark grey and black, its point sits on the tip, the finger or the middle at all nine sizes, both rings close without a jump and with a still point, and `docs/quality/desktop.md` has a verdict for each. Cheaper substitute: fewer names.
+- [ ] Write its Xcursor and Windows files with the commands of `docs/cursors.md`. Done when: `python3 tools/check.py` exits 0 and names the fault when a picture, a point or a step is changed; a missing name, two names exchanged and a point one pixel beside fail `tests/test_cursor_names.py`; and Windows and `libXcursor` load each size as it is drawn. Cheaper substitute: a set for one system.
+- [ ] Offer it on the website and in the archives. Done when: `tools/browser/product.mjs` finds the fourth set in the choice, by mouse, keyboard and touch, in the address, on the page of each pointer and in light and dark, also for people who want no movement; `tests/test_site.py` compares its three archives with their sources, `SHA256SUMS` has twelve lines, and GitHub's Windows installs its archive and finds all 17 roles, and refuses one that is wrong. Cheaper substitute: a set that only the repository has.
+- [ ] Say it everywhere: `AGENTS.md`, `design/SPEC.md`, `README.md`, the guides and the description of the repository name four sets, which one is drawn here under MIT and which is Adwaita under its own licence, and `CHANGELOG.md` has 1.2.0. Done when: `python3 tools/drift.py` exits 0 and the release 1.2.0 is on GitHub, read back, with the bytes of the live website. Cheaper substitute: a word in one place.
+- [ ] Show every finished pointer on the page "Impossible Cursors progress" in light and dark with its commit, and then offer that commit to Impossible OS with `helio ask impossible/watcher`, with a word on which set should be its default there. Done when: the page shows all 25, and the request has its number and the plan section it became in the record. Cheaper substitute: changing the default here.
 - [ ] Commit: `cursors: a Linux set of our own`
 
-**Test checkpoint:** `python3 tools/check.py` exits 0 with the new set, and `python3 -m pytest -q tests/test_cursor_names.py` fails when one of its 59 names is missing.
+**Test checkpoint:** `python3 tools/check.py` exits 0 with the new set and 1 when one of its pictures, points or approvals is changed, and `python3 -m pytest -q tests/test_cursor_names.py` fails when one of its 59 names is missing or two are exchanged.
 
 ## 6. Pointers for people who lose sight of them
 
