@@ -30,7 +30,7 @@ Sections: 3 | Checklist items: 21
 
 | Status | Reference  | Deliverable                                | Needs | Items |
 | ------ | ---------- | ------------------------------------------ | ----- | ----- |
-| [ ]    | D01 T01 §5 | Linux set drawn here                       | none  | 8     |
+| [x]    | D01 T01 §5 | Linux set drawn here                       | none  | 8     |
 | [ ]    | D01 T01 §6 | Pointers for people who lose sight of them | none  | 7     |
 | [ ]    | D01 T01 §7 | Installer that asks once and can be undone | none  | 6     |
 
@@ -51,6 +51,6 @@ Sections: 1 | Checklist items: 2
 | ------ | ----------- | ---------------------------------- | -------- | ----- |
 | [ ]    | D01 T01 §10 | Picture for shared links on GitHub | operator | 2     |
 
-Progress: 3/10 verified sections, 3 ready to run now.
+Progress: 4/10 verified sections, 3 ready to run now.
 
-Checklist: 26/56 items completed (includes Commit items).
+Checklist: 27/56 items completed (includes Commit items).

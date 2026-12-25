@@ -37,7 +37,7 @@ title: "TODO-01 -- Impossible Cursors"
 | 2 | §2 | Releases with a version and checksums | §1 | [x] |
 | 3 | §3 | Rows of the family list and proof of every importer | §1 | [ ] |
 | 4 | §4 | Rest of the sizes of Windows | §2 | [x] |
-| 5 | §5 | Linux set drawn here | §4 | [ ] |
+| 5 | §5 | Linux set drawn here | §4 | [x] |
 | 6 | §6 | Pointers for people who lose sight of them | §4 | [ ] |
 | 7 | §7 | Installer that asks once and can be undone | §2 | [ ] |
 | 8 | §8 | Pointer of your own colour, made on the page | §6 | [ ] |
@@ -201,9 +201,12 @@ The Linux set is Adwaita under its own licence. A set of our own, black with a w
 - [x] Offer it on the website and in the archives. Done when: `tools/browser/product.mjs` finds the fourth set in the choice, by mouse, keyboard and touch, in the address, on the page of each pointer and in light and dark, also for people who want no movement; `tests/test_site.py` compares its three archives with their sources, `SHA256SUMS` has twelve lines, and GitHub's Windows installs its archive and finds all 17 roles, and refuses one that is wrong. Cheaper substitute: a set that only the repository has.
 - [x] Say it everywhere: `AGENTS.md`, `design/SPEC.md`, `README.md`, the guides and the description of the repository name four sets, which one is drawn here under MIT and which is Adwaita under its own licence, and `CHANGELOG.md` has 1.2.1. Done when: `python3 tools/drift.py` exits 0 and the release 1.2.1 is on GitHub, read back, with the bytes of the live website. Cheaper substitute: a word in one place.
 - [x] Show every finished pointer on the page "Impossible Cursors progress" in light and dark with its commit, and then offer that commit to Impossible OS with `helio ask impossible/watcher`, with a word on which set should be its default there. Done when: the page shows all 25, and the request has its number and the plan section it became in the record. Cheaper substitute: changing the default here.
-- [ ] Commit: `cursors: a Linux set of our own`
+- [x] Commit: `cursors: a Linux set of our own`
 
 **Test checkpoint:** `python3 tools/check.py` exits 0 with the new set and 1 when one of its pictures, points or approvals is changed, and `python3 -m pytest -q tests/test_cursor_names.py` fails when one of its 59 names is missing or two are exchanged.
+
+> **Verified:** 2026-12-25 | §5 | f5dbf5598ffe6356b07cb3d70c803d2f0eb6c907
+> **Review:** `docs/reviews/d01-t01-s5.json`
 
 ## 6. Pointers for people who lose sight of them
 
