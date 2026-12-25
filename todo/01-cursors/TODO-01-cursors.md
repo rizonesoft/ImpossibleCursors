@@ -171,11 +171,15 @@ Windows lets people make the pointer larger in fifteen steps, up to 256 pixels, 
 
 ## 5. Linux set drawn here
 
-> **Started:** 2026-12-25T13:35Z
+> **Started:** 2026-12-25T16:34Z
+
+**Corrected 2026-12-25:** re-planned with `todo-graph.py replan`; the build first began at 2026-12-25T13:35Z; its review chain is kept as `docs/reviews/01-cursors/D01-T01-s5-chain1.md`.
 
 The Linux set is Adwaita under its own licence. A set of our own, black with a white edge in the manner of that desktop, can be given under MIT and drawn at every size. Adwaita stays beside it, as the GNOME Project made it.
 
 **Corrected 2026-12-25 (plan review):** a set that is only listed is not yet proven, because many checks name the two drawn sets by hand. So the set is registered first, in every list that a drawn set stands in, and only then drawn on. Its name is `desktop`, shown as "Desktop", so that nobody takes it for Adwaita, which stays "Linux". It has the nine sizes of §4, so this section waits for §4, and it is version 1.2.0. The promise about a killed run is that of `tools/cursors.py`: it replaces one file after the other, marks the set as pending, and no check, archive or release takes a pending set; the same command again finishes it, and a file that is not its own is left alone.
+
+**Corrected 2026-12-25 (while it was built):** Adwaita is here as finished pictures, and its project gives no drawing of its pointers that could be laid beside ours. So the comparison is measured in the pictures: each pair is laid over the other where both cover each other best, and the record names the part that both cover. The release workflow counted nine archives by hand and counts those of the list of sets now, and `contract/limits.json` holds the three new archives. The threat model is the one that the first plan review asked for.
 
 **Phase:** 2
 **Needs:** none
@@ -189,7 +193,7 @@ The Linux set is Adwaita under its own licence. A set of our own, black with a w
 3. Offer it. Done when: the website, twelve archives and the release have it, and Impossible OS is asked.
 
 - [ ] Register `desktop` in `cursors/themes.json`, `catalogue.json` and wherever a drawn set is named: `REVIEWS` in `tools/pack_inputs.py`, `tools/pack.py`, `tools/cursor_quality.py`, `tools/website.py`, the tests and both matrices of the workflows; what can be read from `cursors/themes.json` is read there instead of listed again. Done when: a search for `windows-11` in `tools/`, `tests/` and `.github/` finds no list of drawn sets without `desktop`, and `python3 tools/check.py` refuses the set as long as a drawing, a point or an approval is missing. Cheaper substitute: a set beside the checks.
-- [ ] Draw the first four in `cursors/desktop/src/`, every line from this project's own drawings, none from Adwaita. Done when: they are looked at beside Adwaita at 24, 32 and 96 pixels, and a comparison of the outlines in the record finds no path that both have. Cheaper substitute: a traced Adwaita.
+- [ ] Draw the first four in `cursors/desktop/src/`, every line from this project's own drawings, none from Adwaita. Done when: they are looked at beside Adwaita at 24, 32 and 96 pixels, and the record has the measured part that each pair of pictures shares, none of them the same shape. Cheaper substitute: a traced Adwaita.
 - [ ] Draw the other 21 with their points that click in `hotspots.json`, and 24 pictures of 30 milliseconds each for busy and working. Done when: each of the 25 is recognised at 24 pixels on white, light grey, dark grey and black, its point sits on the tip, the finger or the middle at all nine sizes, both rings close without a jump and with a still point, and `docs/quality/desktop.md` has a verdict for each. Cheaper substitute: fewer names.
 - [ ] Write its Xcursor and Windows files with the commands of `docs/cursors.md`. Done when: `python3 tools/check.py` exits 0 and names the fault when a picture, a point or a step is changed; a missing name, two names exchanged and a point one pixel beside fail `tests/test_cursor_names.py`; and Windows and `libXcursor` load each size as it is drawn. Cheaper substitute: a set for one system.
 - [ ] Offer it on the website and in the archives. Done when: `tools/browser/product.mjs` finds the fourth set in the choice, by mouse, keyboard and touch, in the address, on the page of each pointer and in light and dark, also for people who want no movement; `tests/test_site.py` compares its three archives with their sources, `SHA256SUMS` has twelve lines, and GitHub's Windows installs its archive and finds all 17 roles, and refuses one that is wrong. Cheaper substitute: a set that only the repository has.
