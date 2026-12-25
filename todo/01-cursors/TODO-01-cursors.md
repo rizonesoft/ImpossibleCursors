@@ -36,7 +36,7 @@ title: "TODO-01 -- Impossible Cursors"
 | 1 | §1 | Outside review of the first version | -- | [x] |
 | 2 | §2 | Releases with a version and checksums | §1 | [x] |
 | 3 | §3 | Rows of the family list and proof of every importer | §1 | [ ] |
-| 4 | §4 | Rest of the sizes of Windows | §2 | [ ] |
+| 4 | §4 | Rest of the sizes of Windows | §2 | [x] |
 | 5 | §5 | Linux set drawn here | §4 | [ ] |
 | 6 | §6 | Pointers for people who lose sight of them | §4 | [ ] |
 | 7 | §7 | Installer that asks once and can be undone | §2 | [ ] |
@@ -162,9 +162,12 @@ Windows lets people make the pointer larger in fifteen steps, up to 256 pixels, 
 - [x] Offer the new sizes on the website: the pictures, the points and the archive of pictures of our two sets come from their Windows files, and 128 is the largest that the page wears, because a browser refuses more. Done when: `tools/browser/product.mjs` chooses each size with the mouse and with the keyboard and finds the page, the tiles and the points in it, also at two pixels to one, where 40 takes the picture of 96 or says plainly that it is not sharper; a set without the chosen size, an old address and the way back end at the nearest size it has, in the choice, the address and the pointer alike; the pictures of 192 and 256 stand on the page of each pointer, named as for programs, and in the archive. Cheaper substitute: a choice that the browser ignores.
 - [x] Say it everywhere: `CHANGELOG.md` has 1.1.0 with a line for people, `SHA256SUMS` its nine archives, and `README.md`, `docs/use.md`, `docs/sets.md`, `docs/drawing.md`, `docs/cursors.md`, `design/SPEC.md` and the description of the repository name the sizes of each set, and which of them a browser, a program and Impossible OS use. The commit is pushed and its tests have passed before the tag. Done when: `python3 tools/release.py --check` and `python3 tools/drift.py` exit 0, and the release 1.1.0 is on GitHub, read back, and what the live website offers is the same. Cheaper substitute: the new files under the old version.
 - [x] Name the version inside each archive, so that a folder that somebody unpacked long ago still says what it is: a file `VERSION.txt` with the name of the set, the version, its date and the address of the releases. Done when: `tests/test_site.py` reads it from all nine archives and it is the version of `CHANGELOG.md`. (Found by the completion review of §2.) Cheaper substitute: the version in the name of the archive alone.
-- [ ] Commit: `cursors: nine sizes, sharp up to 256`
+- [x] Commit: `cursors: nine sizes, sharp up to 256`
 
 **Test checkpoint:** `python3 tools/check.py` exits 0 and fails when a 256 is replaced by an enlarged 96, when a point that clicks is moved by one pixel and when a committed Xcursor file changes.
+
+> **Verified:** 2026-12-25 | §4 | dce963595ef7b62160303c526e948ede3104367a
+> **Review:** `docs/reviews/d01-t01-s4.json`
 
 ## 5. Linux set drawn here
 

@@ -22,7 +22,7 @@ Sections: 3 | Checklist items: 19
 | ------ | ---------- | --------------------------------------------------- | ----------- | ----- |
 | [x]    | D01 T01 §2 | Releases with a version and checksums               | none        | 6     |
 | [ ]    | D01 T01 §3 | Rows of the family list and proof of every importer | third-party | 5     |
-| [ ]    | D01 T01 §4 | Rest of the sizes of Windows                        | none        | 8     |
+| [x]    | D01 T01 §4 | Rest of the sizes of Windows                        | none        | 8     |
 
 ### Phase 2: Own Linux set, colours and installers
 
@@ -51,6 +51,6 @@ Sections: 1 | Checklist items: 2
 | ------ | ----------- | ---------------------------------- | -------- | ----- |
 | [ ]    | D01 T01 §10 | Picture for shared links on GitHub | operator | 2     |
 
-Progress: 2/10 verified sections, 2 ready to run now.
+Progress: 3/10 verified sections, 3 ready to run now.
 
-Checklist: 18/55 items completed (includes Commit items).
+Checklist: 19/55 items completed (includes Commit items).
