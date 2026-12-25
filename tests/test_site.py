@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -110,6 +111,8 @@ class Site(Pages):
                     self.assertEqual(len(given), 24)
                 for at, drawing in given.items():
                     self.assertNotIn(b"palette:", drawing, at)
+                if not shutil.which("rsvg-convert"):     # the job of the website has none; the jobs of the pointers run this file too
+                    continue
                 at = min(given)
                 made = subprocess.check_output(["rsvg-convert", "-w", "32", "-h", "32"], input=given[at])
                 with Image.open(io.BytesIO(made)) as one, Image.open(io.BytesIO(self.files[at])) as two:
