@@ -2,10 +2,13 @@
 import hashlib
 import io
 import json
+import os
+import re
 import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
 import unittest
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -142,7 +145,7 @@ class GitHub:
         elif args[1] == "create":
             files = [Path(a) for a in args[args.index("--notes-file") + 2:]]
             self.held = {f.name: f.read_bytes() for f in files}
-            self.release = {"id": 1, "tag_name": "v1.0.0", "draft": True, "body": Path(args[args.index("--notes-file") + 1]).read_text(),
+            self.release = {"id": 1, "tag_name": "v1.0.0", "draft": True, "author": {"login": "github-actions[bot]"}, "body": Path(args[args.index("--notes-file") + 1]).read_text(),
                             "assets": [{"name": f.name} for f in files if f.name not in self.drop]}
         elif args[1] == "download":
             for asset in self.release["assets"]:
@@ -164,7 +167,7 @@ class Publishing(unittest.TestCase):
             release.publish("v1.0.0")
 
     def published(self, **other):
-        return {"id": 1, "tag_name": "v1.0.0", "draft": False, "body": "- One.\r\n", "assets": [{"name": n} for n in self.FILES]} | other
+        return {"id": 1, "tag_name": "v1.0.0", "draft": False, "author": {"login": "github-actions[bot]"}, "body": "- One.\r\n", "assets": [{"name": n} for n in self.FILES]} | other
 
     def test_a_draft_is_read_back_before_it_is_published(self):
         hub = GitHub(self.FILES)
@@ -195,7 +198,7 @@ class Publishing(unittest.TestCase):
         self.assertFalse(hub.release["draft"])
 
     def test_the_draft_of_a_person_is_left_alone(self):
-        for other in ({"body": "- Mine."}, {"assets": [{"name": "mine.png"}]}):
+        for other in ({"body": "- Mine."}, {"assets": [{"name": "mine.png"}]}, {"author": {"login": "somebody"}}):
             hub = GitHub(self.FILES, held=self.published(draft=True, **other))
             with self.assertRaisesRegex(ValueError, "a person has to look"):
                 self.publish(hub)
@@ -220,6 +223,34 @@ class Publishing(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.publish(hub)
             self.assertEqual([a for a in hub.asked if a not in ("read", ("release", "download"))], [])
+
+
+class Opened(unittest.TestCase):
+    """The step of release.yml that fetches the files on Linux and macOS, up to where it opens them."""
+    NAMES = [f"impossible-cursors-1.0.0-{s}-{k}" for s in ("windows-11", "mac", "linux") for k in ("windows.zip", "linux.tar.gz", "png.zip")]
+
+    def run_step(self, change=lambda lines: lines, spoil=None):
+        text = (ROOT / ".github/workflows/release.yml").read_text()
+        names = re.search(r"NAMES: (\S+)", text)[1]
+        step = textwrap.dedent(text.split("- if: runner.os != 'Windows'\n        run: |\n")[1]).split("for f in")[0]
+        with tempfile.TemporaryDirectory() as place:
+            store, here = Path(place) / "store", Path(place) / "here"
+            store.mkdir(), here.mkdir()
+            files = {n: n.encode() for n in self.NAMES}
+            for name, data in files.items():
+                (store / name).write_bytes(b"other" if name == spoil else data)
+            (store / "SHA256SUMS").write_text("".join(change(changes.sums(files).decode().splitlines(keepends=True))))
+            return subprocess.run(["bash", "-e", "-c", 'curl() { cp "$STORE/${2##*/}" .; }\n' + step], cwd=here, capture_output=True, text=True, timeout=60,
+                                  env=os.environ | {"STORE": str(store), "FROM": "https://nowhere.invalid", "NAMES": names, "RUNNER_OS": "Linux"})
+
+    def test_nine_different_archives_with_their_checksums(self):
+        done = self.run_step()
+        self.assertEqual((done.returncode, done.stdout.count(": OK")), (0, 9), done.stderr)
+
+    def test_one_that_is_missing_twice_or_different_ends_it(self):
+        for change, spoil in ((lambda l: l[:-1] + l[:1], None), (lambda l: l[:-1], None), (lambda l: l + l[:1], None),
+                              (lambda l: l[:-1] + [l[-1].replace("impossible", "../impossible")], None), (lambda l: l, self.NAMES[4])):
+            self.assertNotEqual(self.run_step(change, spoil).returncode, 0)
 
 
 class Shown(unittest.TestCase):

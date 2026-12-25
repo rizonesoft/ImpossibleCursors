@@ -240,8 +240,8 @@ def publish(tag):
         same_for_all(tag, files)
         print(f'{tag} is published already, with these files')
         return
-    if held is not None:       # of a run that was cut off: made anew, unless a person put something of their own into it
-        if (held['body'] or '').replace('\r', '').strip() != now.notes.strip() or {a['name'] for a in held['assets']} - files.keys():
+    if held is not None:       # of a run of release.yml that was cut off: made anew. What a person made or touched is theirs
+        if held['author']['login'] != 'github-actions[bot]' or (held['body'] or '').replace('\r', '').strip() != now.notes.strip() or {a['name'] for a in held['assets']} - files.keys():
             raise ValueError(f'the draft of {tag} on GitHub is not of this tool: a person has to look, and delete it or publish it')
         gh('api', '-X', 'DELETE', f'repos/{REPOSITORY}/releases/{held["id"]}')
     with tempfile.TemporaryDirectory() as folder:

@@ -70,7 +70,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           Invoke-WebRequest "$env:FROM/SHA256SUMS" -OutFile SHA256SUMS
           $names = Get-Content SHA256SUMS | ForEach-Object { ($_ -split "  ")[1] }
-          if ($names.Count -ne 9 -or ($names -notmatch $env:NAMES)) { throw "not nine archives: $names" }
+          if ($names.Count -ne 9 -or ($names | Sort-Object -Unique).Count -ne 9 -or ($names -notmatch $env:NAMES)) { throw "not nine archives: $names" }
           foreach ($name in $names) { Invoke-WebRequest "$env:FROM/$name" -OutFile $name }
           $said = Get-ChildItem impossible-cursors-* -File | ForEach-Object {
             "$($_.Name) $((Get-Content SHA256SUMS) -contains "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)")"
@@ -87,9 +87,10 @@ jobs:
       - if: runner.os != 'Windows'
         run: |
           curl -fsSLO "$FROM/SHA256SUMS"
-          test "$(wc -l < SHA256SUMS)" -eq 9 && test "$(cut -d" " -f3- SHA256SUMS | grep -cE "$NAMES")" -eq 9
+          test "$(wc -l < SHA256SUMS)" -eq 9
+          test "$(cut -d" " -f3- SHA256SUMS | sort -u | grep -cE "$NAMES")" -eq 9
           while read -r digest name; do curl -fsSLO "$FROM/$name"; done < SHA256SUMS
-          if [ "$RUNNER_OS" = macOS ]; then shasum -a 256 --check --ignore-missing SHA256SUMS; else sha256sum --check --ignore-missing SHA256SUMS; fi
+          if [ "$RUNNER_OS" = macOS ]; then shasum -a 256 --check SHA256SUMS; else sha256sum --check SHA256SUMS; fi
           for f in impossible-cursors-*; do
             mkdir "out-$f"
             case $f in *.zip) unzip -q "$f" -d "out-$f";; *) tar -xzf "$f" -C "out-$f";; esac
