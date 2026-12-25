@@ -21,17 +21,17 @@ Sections: 3 | Checklist items: 20
 | Status | Reference  | Deliverable                                         | Needs       | Items |
 | ------ | ---------- | --------------------------------------------------- | ----------- | ----- |
 | [x]    | D01 T01 §2 | Releases with a version and checksums               | none        | 6     |
-| [ ]    | D01 T01 §3 | Rows of the family list and proof of every importer | third-party | 6     |
-| [ ]    | D01 T01 §4 | Rest of the sizes of Windows                        | none        | 8     |
+| [ ]    | D01 T01 §3 | Rows of the family list and proof of every importer | third-party | 5     |
+| [ ]    | D01 T01 §4 | Rest of the sizes of Windows                        | none        | 9     |
 
 ### Phase 2: Own Linux set, colours and installers
 
-Sections: 3 | Checklist items: 18
+Sections: 3 | Checklist items: 20
 
 | Status | Reference  | Deliverable                                | Needs | Items |
 | ------ | ---------- | ------------------------------------------ | ----- | ----- |
 | [ ]    | D01 T01 §5 | Linux set drawn here                       | none  | 8     |
-| [ ]    | D01 T01 §6 | Pointers for people who lose sight of them | none  | 5     |
+| [ ]    | D01 T01 §6 | Pointers for people who lose sight of them | none  | 7     |
 | [ ]    | D01 T01 §7 | Installer that asks once and can be undone | none  | 5     |
 
 ### Phase 3: Made by the visitor and for programs
@@ -53,4 +53,4 @@ Sections: 1 | Checklist items: 2
 
 Progress: 2/10 verified sections, 2 ready to run now.
 
-Checklist: 18/54 items completed (includes Commit items).
+Checklist: 17/56 items completed (includes Commit items).
