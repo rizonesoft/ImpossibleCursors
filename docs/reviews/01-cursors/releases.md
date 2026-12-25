@@ -25,3 +25,13 @@
 - Downloaded here without signing in: `sha256sum -c SHA256SUMS` says OK nine times, and the list is that of the tag.
 - Each of the nine archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `VERSION.txt` inside says 1.1.0.
 - Impossible OS was asked to adopt it: request 1798208262966080-207343 to impossible/main.
+
+## 1.2.1, on 2026-12-25
+
+[The release](https://github.com/rizonesoft/ImpossibleCursors/releases/tag/v1.2.1) is commit d476511, made by run [51839305013](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51839305013): twelve archives and `SHA256SUMS`, opened on Windows, Mac and Linux.
+
+- 1.2.0 was never given out: its commit e885335 failed the tests, so the website did not take it, and it has no tag. The set was drawn again after that, which needs a new number.
+- Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
+- Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte.
+- GitHub's Windows installed the Desktop archive and found its 17 roles (job `windows / install (desktop)` of run [51837824568](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51837824568)).
+- Impossible OS was asked to adopt it: request 1798228626314185-1aef90 to impossible/main.

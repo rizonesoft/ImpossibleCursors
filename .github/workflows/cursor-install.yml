@@ -94,7 +94,6 @@ jobs:
             }
             $before = Read-Schemes
           }
-          $inf = Join-Path $source 'install.inf'
           # Use the same entry point as rundll32 in a noninteractive SetupAPI context.
           Add-Type -Namespace Cursors -Name Setup -MemberDefinition @'
           [DllImport("setupapi.dll")]
@@ -102,7 +101,7 @@ jobs:
           [DllImport("setupapi.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
           public static extern void InstallHinfSectionW(IntPtr owner, IntPtr module, string command, int show);
           '@
-          function Install-Scheme {
+          function Install-Scheme($inf) {
             $previous = [Cursors.Setup]::SetupSetNonInteractiveMode($true)
             try {
               [Cursors.Setup]::InstallHinfSectionW([IntPtr]::Zero, [IntPtr]::Zero, "DefaultInstall 128 $inf", 0)
@@ -110,28 +109,57 @@ jobs:
               [void][Cursors.Setup]::SetupSetNonInteractiveMode($previous)
             }
           }
-          Install-Scheme
-          $value = Get-ItemPropertyValue -LiteralPath $key -Name $scheme
-          $paths = $value.Split(',')
-          if ($paths.Count -ne 17) { throw "Expected 17 registry paths, got $($paths.Count)" }
-          for ($i = 0; $i -lt $roles.Count; $i++) {
-            if ($paths[$i] -ne (Join-Path $folder $roles[$i])) { throw "Wrong slot $i in $value" }
-          }
           $copies = $roles
           if ($theme -eq 'linux') { $copies += 'COPYING','AUTHORS.txt' }
-          foreach ($name in $copies) {
-            $actual = Get-FileHash -LiteralPath (Join-Path $folder $name)
-            $expected = Get-FileHash -LiteralPath (Join-Path $source $name)
-            if ($actual.Hash -ne $expected.Hash) { throw "Installed bytes differ for $name" }
+          function Confirm-Scheme {
+            $value = Get-ItemPropertyValue -LiteralPath $key -Name $scheme
+            $paths = $value.Split(',')
+            if ($paths.Count -ne 17) { throw "Expected 17 registry paths, got $($paths.Count)" }
+            for ($i = 0; $i -lt $roles.Count; $i++) {
+              if ($paths[$i] -ne (Join-Path $folder $roles[$i])) { throw "Wrong slot $i in $value" }
+            }
+            foreach ($name in $copies) {
+              $actual = Get-FileHash -LiteralPath (Join-Path $folder $name)
+              $expected = Get-FileHash -LiteralPath (Join-Path $source $name)
+              if ($actual.Hash -ne $expected.Hash) { throw "Installed bytes differ for $name" }
+            }
           }
+          Install-Scheme (Join-Path $source 'install.inf')
+          Confirm-Scheme
+          $value = Get-ItemPropertyValue -LiteralPath $key -Name $scheme
+          $paths = $value.Split(',')
           Write-Output "Verified $theme 17 ordered registry paths and $($copies.Count) installed files from the archive of the website"
+          # The same check refuses an archive that is wrong: two roles exchanged, one role missing, one file with another drawing.
+          $wrong = Join-Path (Get-Location) "extracted\wrong"
+          foreach ($case in @(@('exchanged', 'Wrong slot 0 '), @('missing', 'Expected 17 registry paths, got 16'), @('another', 'Installed bytes differ for hand.cur'))) {
+            Copy-Item -LiteralPath $source -Destination $wrong -Recurse
+            $inf = Join-Path $wrong 'install.inf'
+            $lines = [IO.File]::ReadAllLines($inf)
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              if (!$lines[$i].StartsWith('HKCU,')) { continue }
+              if ($case[0] -eq 'exchanged') { $lines[$i] = $lines[$i].Replace('\arrow.cur', '\?').Replace('\hand.cur', '\arrow.cur').Replace('\?', '\hand.cur') }
+              if ($case[0] -eq 'missing') { $lines[$i] = $lines[$i] -replace ',[^,]*\\person\.cur"', '"' }
+            }
+            [IO.File]::WriteAllLines($inf, $lines)
+            if ($case[0] -eq 'another') { Copy-Item -LiteralPath (Join-Path $wrong 'arrow.cur') -Destination (Join-Path $wrong 'hand.cur') -Force }
+            Remove-ItemProperty -LiteralPath $key -Name $scheme
+            Install-Scheme $inf
+            $said = ''
+            try { Confirm-Scheme } catch { $said = "$_" }
+            if (!$said.StartsWith($case[1])) { throw "The archive with a role $($case[0]) was not refused as it should be: '$said'" }
+            Remove-Item -LiteralPath $wrong -Recurse
+          }
+          Remove-ItemProperty -LiteralPath $key -Name $scheme
+          Install-Scheme (Join-Path $source 'install.inf')
+          Confirm-Scheme
+          Write-Output "Refused $theme with two roles exchanged, with one missing and with another drawing in a file, and took the right archive again"
           if ($theme -eq 'mac') {
             $paths[0] = $paths[1]
             $custom = $paths -join ','
             Set-ItemProperty -LiteralPath $key -Name $scheme -Value $custom
             $probe = Join-Path $folder 'arrow.cur'
             Remove-Item -LiteralPath $probe
-            Install-Scheme
+            Install-Scheme (Join-Path $source 'install.inf')
             if ((Get-ItemPropertyValue -LiteralPath $key -Name $scheme) -cne $custom -or
                 (Get-FileHash -LiteralPath $probe).Hash -ne (Get-FileHash (Join-Path $source 'arrow.cur')).Hash) {
               throw 'Reinstall failed to restore the file or replaced custom assignments'
