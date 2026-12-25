@@ -48,6 +48,8 @@ title: "TODO-01 -- Impossible Cursors"
 
 The first version (2026-12-23) was built in one go: the website, the guides, the drift check, the workflows and the copy of the site kit in `tools/common/`. This section has it read by the pinned reviewer and repairs what it finds, before anything is built on it. Codex read all four new repositories once on 2026-12-23 (40 findings); the true ones about the code were repaired the same day and those about the plan are in the sections below, so this section reads the state after that.
 
+**Corrected 2026-12-25:** `tools/common/` (the shell, the drift check, the README maker, the browser check and the page frame) is a copy that Impossible Icons owns, so a true fault in it is reported to Icons with `helio ask impossible/icons` and never repaired here; its repair arrives through the row `site kit` of `family.json`. `tools/drift.py` and `tools/readme.py` here are only the callers of that copy. The section said before that every fault is repaired here. The read of the whole code is recorded in `docs/reviews/01-cursors/first-version.md`, because the section's own findings file takes one round, and that round reads the repairs.
+
 **Phase:** 0
 **Needs:** none
 **Surface:** no
@@ -55,13 +57,13 @@ The first version (2026-12-23) was built in one go: the website, the guides, the
 
 **Build order:**
 
-1. Review `tools/`, `site/`, `tests/` and `.github/workflows/` with `scripts/review-dispatch.py`. Done when: the findings stand in `docs/reviews/`.
-2. Repair each true finding at its source. Done when: every blocking finding has a test that failed first.
+1. Review `tools/`, `site/`, `tests/` and `.github/workflows/` with `scripts/review-dispatch.py`. Done when: the findings stand in `docs/reviews/01-cursors/first-version.md`.
+2. Repair each true finding at its source. Done when: every blocking finding about code of this repository has a test that failed first, and every one about `tools/common/` has the number of its request to Impossible Icons.
 
-- [ ] Give the reviewer the whole of `tools/website.py`, `tools/readme.py` and `tools/drift.py` with this repository's promises from `README.md`. Done when: each finding is recorded as true or false with its evidence. Cheaper substitute: a review of the last diff alone.
-- [ ] Do the same for `site/` in a browser at 390 and 1280 pixels, light and dark, with `node tools/common/browser/check.mjs build/site --every --pictures build/pictures`. Done when: the pictures of all pages are looked at and each visible fault is a finding. Cheaper substitute: the check alone, without looking.
-- [ ] Break each promise of `family.json` on purpose in a scratch clone: a changed copy, a deleted one, an old README and an old page. Done when: `tools/drift.py` names each and repairs what it may. Cheaper substitute: reading the code.
-- [ ] Prove the workflows of `.github/workflows/` on GitHub: a red test holds the site back, and a planted drift is repaired by `drift.yml`. Done when: the runs are named in the record with their links. Cheaper substitute: a run on this computer.
+- [ ] Give the reviewer the whole of `tools/website.py`, `tools/readme.py` and `tools/drift.py` and what they call in `tools/common/`, the build tools of the pointers (`tools/xcursor.py`, `tools/wincursor.py`, `tools/check.py`) and `.github/workflows/`, with this repository's promises from `README.md`. Done when: each finding stands in `docs/reviews/01-cursors/first-version.md` as true or false with its evidence, and each true one with the commit that repaired it or the request that reported it. Cheaper substitute: a review of the last diff alone.
+- [ ] Do the same for `site/` and in a browser at 390 and 1280 pixels, light and dark, with `node tools/common/browser/check.mjs build/site --every --pictures build/pictures`. Done when: the check exits 0, the pictures of all pages are looked at in sheets of one kind, width and light, and each visible fault is a finding in the same file. Cheaper substitute: the check alone, without looking.
+- [ ] Break each promise of `family.json` on purpose in a scratch clone: a changed copy, a deleted one, an old README and an old page. Done when: `tools/drift.py` names each, exits other than 0, repairs what it may and is in step again, and the output stands in `docs/reviews/01-cursors/first-version.md`. Cheaper substitute: reading the code.
+- [ ] Prove the workflows of `.github/workflows/` on GitHub: a red test on `main` holds the site back, taken back in the next push, and a drift, planted or real, is repaired, tested, landed and published by `drift.yml`. Done when: the runs are named in the record with their links and the result of each of their jobs, and `main` is green after them. Cheaper substitute: a run on this computer.
 - [ ] Commit: `review: faults of the first version repaired`
 
 **Test checkpoint:** `python3 -m pytest -q tests` exits 0, and the new tests fail when their production change is reverted.
