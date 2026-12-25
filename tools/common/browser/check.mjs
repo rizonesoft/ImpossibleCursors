@@ -38,7 +38,7 @@ function watched(browser, engine) {
     context.close = async (...given) => {
       const first = !places.has(context);
       if (first) { last = context; places.set(context, place(context)); }
-      try { if (first) await context.tracing.stop({path: file}); return await close(...given); } finally { open.delete(context); }
+      try { if (first) await context.tracing.stop({path: file}); return await close(...given); } catch (error) { error.context ??= context; throw error; } finally { open.delete(context); }
     };
     return context;
   };
@@ -101,7 +101,7 @@ try {
       if (!existsSync(own)) throw new Error('tools/browser/product.mjs is not there: nothing proves what only this website does');
       await (await import(pathToFileURL(own))).default({browser, engine, address: site.address, say: (text, context) => watch.say(text + watch.where(context), context), folder, shots, most});
     } catch (error) {
-      if (watch) watch.say(`${engine}${watch.where()}: ${error.stack}`);
+      if (watch) watch.say(`${engine}${watch.where(error.context)}: ${error.stack}`, error.context);
       else { faults.push(engine); console.error(`FAIL ${engine} does not start: ${error.message}\n     tools/common/browser/all.sh runs the check in a container that has all three`); }
     } finally {
       await watch?.end();

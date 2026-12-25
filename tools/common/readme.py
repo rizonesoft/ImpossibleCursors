@@ -45,7 +45,9 @@ def main(own):
     old, made = path.read_text(), parts(own)
     new = renew(old, made)
     if new != old and write:
-        save(path, new)
+        if not save(path, new, sure=lambda: path.read_text() == old):
+            print("README.md was changed while it was made: run this again", file=sys.stderr)
+            return 1
     elif new != old:
         print(f"README.md is out of date in {', '.join(n for n in made if renew(old, {n: made[n]}) != old)}: python3 tools/readme.py --write", file=sys.stderr)
         return 1

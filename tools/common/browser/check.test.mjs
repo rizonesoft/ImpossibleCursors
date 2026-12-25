@@ -55,9 +55,9 @@ test('a fault is told of the context it is found in, not of the last one', async
 });
 
 test('a context that cannot be closed keeps its place, and no other page is named for it', async () => {
-  const root = repository('', "export default async ({browser, engine, address, say}) => { const [one, two] = [await browser.newContext({viewport: {width: 500, height: 500}, colorScheme: 'dark'}), await browser.newContext()]; for (const c of [one, two]) await (await c.newPage()).goto(address); await two.pages()[0].evaluate(() => 'the second step'); one.tracing.stop = async () => { throw new Error('the disk is full'); }; try { await one.close(); } catch (error) { say(`${engine}: ${error.message}`, one); } };"), {status, err} = await check(root);
+  const root = repository('', "export default async ({browser, engine, address, say}) => { const [one, two] = [await browser.newContext({viewport: {width: 500, height: 500}, colorScheme: 'dark'}), await browser.newContext()]; for (const c of [one, two]) await (await c.newPage()).goto(address); await two.pages()[0].evaluate(() => 'the second step'); one.tracing.stop = async () => { throw new Error('the disk is full'); }; await one.close(); };"), {status, err} = await check(root);
   assert.equal(status, 1);
-  for (const name of names) { assert.match(err, new RegExp(`${name}: the disk is full on / at 500 dark`)); assert.ok(!existsSync(trace(root, name)), 'the trace of the other page'); }
+  for (const name of names) { assert.match(err, new RegExp(`${name} on / at 500 dark: Error: the disk is full`)); assert.ok(!existsSync(trace(root, name)), 'the trace of the other page'); }
 });
 
 test('ENGINES names the browsers that run, and one that does not start leaves nothing open', async () => {

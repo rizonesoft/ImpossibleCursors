@@ -214,9 +214,10 @@ class Addresses(HTMLParser):
 PART = re.compile(r"\.[0-9a-f]{16}\.site-kit-part")     # short, so that it fits wherever a name fits
 
 
-def save(path, data, mode=None):
+def save(path, data, mode=None, sure=None):
     """A whole file or none: whatever goes wrong, the old one stays as it was. Only the part this call made is taken away.
-    One that a killed run left stays, because its name does not prove whose it is; drift.py passes over it."""
+    One that a killed run left stays, because its name does not prove whose it is; drift.py passes over it.
+    With sure, the old file is looked at in the last moment, when the new one is whole: False, and nothing is written."""
     path = Path(path)
     part = path.with_name(f".{secrets.token_hex(8)}.site-kit-part")
     mode = mode or (path.stat().st_mode & 0o777 if path.exists() else 0o644)
@@ -227,7 +228,11 @@ def save(path, data, mode=None):
             out.flush()
             os.fsync(out.fileno())
         part.chmod(mode)
+        if sure and not sure():
+            part.unlink()
+            return False
         part.replace(path)
+        return True
     except BaseException:
         part.unlink(missing_ok=True)
         raise

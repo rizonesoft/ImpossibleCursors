@@ -14,7 +14,7 @@ from io import BytesIO
 from pathlib import Path
 from unittest import mock
 
-from common import drift, issue, readme, repairs, shell
+from common import drift, issue, readme, release, repairs, shell
 
 
 class Pages(unittest.TestCase):
@@ -219,6 +219,9 @@ class Pages(unittest.TestCase):
                     with mock.patch.object(Path, "replace", side_effect=OSError(28, "full")), self.assertRaises(OSError):
                         readme.main({})
                     self.assertIn("old", place.read_text())
+                    with mock.patch.object(shell.os, "fsync", lambda number: place.write_text("a person")):     # while the new one is written
+                        self.assertEqual((readme.main({}), place.read_text()), (1, "a person"))
+                    place.write_text("<!-- made:x -->\nold\n<!-- /made:x -->\n<!-- made:y -->\nright\n<!-- /made:y -->\n")
                     self.assertEqual((readme.main({}), "old" in place.read_text()), (0, False))
 
     def test_the_family_in_the_readme_is_who_has_a_website(self):
@@ -227,6 +230,21 @@ class Pages(unittest.TestCase):
             {"name": "Savers", "kind": "program", "site": "https://s.co/"}, {"name": "Sums", "kind": "program", "site": None}]}
         with mock.patch.object(readme, "facts", lambda root: made):
             self.assertEqual(readme.parts({"badges": []})["family"], "[Fonts](https://f.co/) \u00b7 [Savers](https://s.co/)")
+
+
+class Newest(unittest.TestCase):
+    def test_a_release_json_that_changes_while_github_is_asked_stays(self):
+        with tempfile.TemporaryDirectory() as folder:
+            place, new = Path(folder, "release.json"), {"version": "1.0.0", "date": "2026-12-24", "address": "https://x.co/"}
+            for old in ("{}\n", None):
+                place.unlink(missing_ok=True)
+                place.write_text(old) if old else None
+                with mock.patch.object(release, "facts", lambda root: {"repository": "x/y"}), mock.patch("builtins.print"):
+                    with mock.patch.object(release, "newest", lambda name: place.write_text("a person") and new):
+                        self.assertEqual((release.renew(Path(folder), True), place.read_text()), (1, "a person"))
+                    place.write_text(old) if old else place.unlink()
+                    with mock.patch.object(release, "newest", lambda name: new):
+                        self.assertEqual((release.renew(Path(folder), True), json.loads(place.read_text())), (0, new))
 
 
 class Drift(unittest.TestCase):
@@ -281,12 +299,21 @@ class Drift(unittest.TestCase):
         real = drift.save
 
         def slow(path, *more):
-            real(path, *more)
+            done = real(path, *more)
             (self.root / "mine/gone.svg").write_bytes(b"drawn just now")
+            return done
         with mock.patch.object(drift, "save", slow):
             _, done, left = drift.copy(self.row, True)
         self.assertEqual((done, len(left)), (["mine/a.svg", "mine/b.svg"], 1), left)
         self.assertEqual((self.root / "mine/gone.svg").read_bytes(), b"drawn just now")
+
+    def test_what_changes_while_its_own_file_is_written_stays(self):
+        def slow(number):     # the last step before the new file takes the place
+            (self.root / "mine/a.svg").write_bytes(b"drawn just now")
+        with mock.patch.object(shell.os, "fsync", slow):
+            _, done, left = drift.copy(self.row, True)
+        self.assertEqual((self.root / "mine/a.svg").read_bytes(), b"drawn just now")
+        self.assertEqual((done, len(left), [p.name for p in (self.root / "mine").iterdir() if shell.PART.fullmatch(p.name)]), (["mine/b.svg", "mine/gone.svg"], 1, []))
 
     def test_an_old_a_missing_and_a_dropped_file_are_found_and_repaired(self):
         faults, done, _ = drift.copy(self.row, False)
@@ -387,6 +414,7 @@ class Drift(unittest.TestCase):
         lists = [[right | change] for change in ({"repository": ""}, {"header": "yes"}, {"header": True}, {"site": 1}, {"name": " "}, {"line": None})]
         lists += [[{k: v for k, v in right.items() if k != gone}] for gone in ("site", "header", "repository")] + [[right, "x"], [right, right]]
         (self.root / "family.json").write_text("mine")
+        subprocess.run(["git", "add", "family.json"], cwd=self.root, check=True)
         for members in lists:
             with mock.patch.object(drift, "facts", shell.facts), mock.patch.object(drift, "get", lambda url, **_: json.dumps({"members": members}).encode()):
                 faults, done, left = drift.family(True)
@@ -395,6 +423,10 @@ class Drift(unittest.TestCase):
             with mock.patch.object(Path, "replace", side_effect=OSError(28, "full")), self.assertRaises(OSError):
                 drift.family(True)
             self.assertEqual((self.root / "family.json").read_text(), "mine")
+            (self.root / "family.json").write_text("mine, half done")
+            faults, done, left = drift.family(True)
+            self.assertEqual((done, left, (self.root / "family.json").read_text()), ([], faults, "mine, half done"))
+            (self.root / "family.json").write_text("mine")
             self.assertEqual(drift.family(True)[1], ["family.json"])
         self.assertEqual(json.loads((self.root / "family.json").read_text())["links"], [right])
 
@@ -462,12 +494,12 @@ class Drift(unittest.TestCase):
     def test_a_copy_that_breaks_off_is_whole_after_the_next_look(self):
         real, calls = drift.save, []
 
-        def second_breaks(path, data, mode=None):
+        def second_breaks(path, data, mode=None, sure=None):
             calls.append(path)
             if len(calls) == 2:
                 (path.parent / f".{'a' * 16}.site-kit-part").write_bytes(b"half")     # as a kill leaves it
                 raise KeyboardInterrupt
-            real(path, data, mode)
+            return real(path, data, mode, sure)
         with mock.patch.object(drift, "save", second_breaks), self.assertRaises(KeyboardInterrupt):
             drift.copy(self.row, True)
         self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, {"a.svg": b"new", f".{'a' * 16}.site-kit-part": b"half", "gone.svg": b"gone"})
@@ -517,11 +549,75 @@ class Drift(unittest.TestCase):
         for before in (None, "old"):     # nothing that was written stays, because the row says that nothing was repaired
             for code, state, said in ((75, "unreachable", "GitHub is silent"), (1, "changed", "after its repair: GitHub is silent")):
                 made.unlink(missing_ok=True) if before is None else made.write_text(before)
+                subprocess.run(["git", "add", "-A"], cwd=self.root, check=True)
                 check = f"from pathlib import Path; p = Path('made'); new = p.exists() and p.read_text() == 'new'; print('GitHub is silent' if new else 'old'); raise SystemExit({code} if new else 1)"
                 row = {"name": "release", "kind": "made", "here": ["made"], "check": [sys.executable, "-c", check], "make": [sys.executable, "-c", "open('made', 'w').write('new')"]}
                 found = drift.look(row, mock.Mock(repair=True))
                 self.assertEqual((found["state"], found["repaired"], found["faults"][-1]), (state, [], said))
                 self.assertEqual(made.read_text() if made.exists() else None, before)
+
+    def test_a_file_that_is_made_loses_nothing(self):
+        """What is not in git, a link, and what somebody writes while the second check runs."""
+        made = self.root / "made"
+        mine = f"Path({str(made)!r}).write_text('mine')"
+        row = lambda second: {"name": "x", "kind": "made", "here": ["made"], "make": [sys.executable, "-c", "from pathlib import Path; Path('made').unlink(); Path('made').write_text('new')"],
+                              "check": [sys.executable, "-c", f"from pathlib import Path\nif Path('made').read_text() != 'new': raise SystemExit(1)\n{second}"]}
+        made.write_text("old")
+        found = drift.look(row(""), mock.Mock(repair=True))
+        self.assertEqual((found["repaired"], made.read_text()), ([], "old"))
+        self.assertIn("git here does not have it as it is", found["left"][-1])
+        subprocess.run(["git", "add", "made"], cwd=self.root, check=True)
+        for code, first in ((75, True), (1, True), (0, True), (75, False), (1, False), (0, False)):     # it is there at first, or not, and somebody writes it while the copy is checked
+            made.unlink(missing_ok=True)
+            made.write_text("old") if first else None
+            now = row(f"{mine}; raise SystemExit({code})")
+            now["make"][2] = "open('made', 'w').write('new')"
+            now["check"][2] = f"import os\nif not os.path.exists('made'): raise SystemExit(1)\n{now['check'][2]}"
+            found = drift.look(now, mock.Mock(repair=True))
+            self.assertEqual((found["repaired"], made.read_text()), ([], "mine"), (code, first))
+        made.write_text("old")
+        for name in ("known", "blob"):     # somebody writes at once after git was asked, or after the file was looked at
+            made.write_text("old")
+            with mock.patch.object(drift, name, lambda *all, step=getattr(drift, name): (step(*all), made.write_text("mine"))[0]):
+                self.assertEqual((drift.look(row(""), mock.Mock(repair=True))["repaired"], made.read_text()), ([], "mine"), name)
+        made.write_text("old")
+        # Nobody writes: what is wrong or half done in the copy never comes here, and a second file that was changed takes the first one back.
+        seen = row(f"raise SystemExit(Path({str(made)!r}).read_text() != 'old')")
+        self.assertEqual((drift.look(seen, mock.Mock(repair=True))["repaired"], made.read_text()), (["made"], "new"), "the file here changes before the copy is right")
+        made.write_text("old")
+        self.assertEqual((drift.look(row("raise SystemExit(1)"), mock.Mock(repair=True))["repaired"], made.read_text()), ([], "old"))
+        gone = row("") | {"make": [sys.executable, "-c", "import os; os.remove('made')"], "check": [sys.executable, "-c", "raise SystemExit(__import__('os').path.exists('made'))"]}
+        found = drift.look(gone, mock.Mock(repair=True))
+        self.assertEqual((found["repaired"], made.read_text(), found["left"][-1]), ([], "old", "after its repair: made is no file"))
+        more, real = self.root / "more", drift.save
+        both = row("") | {"here": ["made", "more"], "make": [sys.executable, "-c", "for n in ('made', 'more'): open(n, 'w').write('new')"]}
+        for first in ("old", None):     # the first one was there, or not
+            more.write_text("old")
+            made.write_text("old") if first else made.unlink()
+            subprocess.run(["git", "add", "-A", "made", "more"], cwd=self.root, check=True)
+            both["check"][2] = "import os\nraise SystemExit(not os.path.exists('made') or open('made').read() != 'new')"
+            with mock.patch.object(drift, "save", lambda path, *rest, **named: (real(path, *rest, **named), path == made and more.write_text("mine"))[0]):
+                found = drift.look(both, mock.Mock(repair=True))
+            self.assertEqual((found["repaired"], made.read_text() if made.exists() else None, more.read_text()), ([], first, "mine"))
+            self.assertIn("more: it was changed here", found["left"][-1])
+            more.write_text("old")
+            with mock.patch.object(drift, "save", lambda path, *rest, **named: (real(path, *rest, **named), path == made and [p.write_text("mine") for p in (made, more)])[0]):     # both of them
+                self.assertEqual((drift.look(both, mock.Mock(repair=True))["repaired"], made.read_text(), more.read_text()), ([], "mine", "mine"))
+            made.write_text("old") if first else made.unlink()
+        with mock.patch.object(drift, "save", lambda path, *rest, **named: real(path, *rest, **named) if path == made else 1 / 0):     # the disk is full at the second one
+            more.write_text("old")
+            self.assertEqual((drift.look(both, mock.Mock(repair=True))["state"], made.exists()), ("changed", False))
+        made.write_text("old")
+        subprocess.run(["git", "add", "made"], cwd=self.root, check=True)
+        self.assertEqual(drift.look(row(""), mock.Mock(repair=True))["repaired"], ["made"])
+        again = row("") | {"check": [sys.executable, "-c", "raise SystemExit(open('made').read() != 'newer')"], "make": [sys.executable, "-c", "open('made', 'w').write('newer')"]}
+        self.assertEqual(drift.look(again, mock.Mock(repair=True))["repaired"], ["made"])     # what this run wrote it may write again
+        made.unlink()
+        made.symlink_to("mine/a.svg")
+        subprocess.run(["git", "add", "made"], cwd=self.root, check=True)
+        found = drift.look(row(""), mock.Mock(repair=True))
+        self.assertEqual((found["repaired"], made.is_symlink()), ([], True))
+        self.assertIn("git here does not have it as it is", found["left"][-1])
 
     def test_a_long_list_of_members_takes_no_time(self):
         many = [{"name": f"m{i}", "short": "x", "header": False, "kind": "family", "line": "x", "site": None, "repository": "https://github.com/x/y"} for i in range(20000)]
