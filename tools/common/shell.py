@@ -5,6 +5,8 @@ file is written, and a build that fails leaves the old one as it is. This folder
 Cursors, Wallpapers and Sounds; Impossible Icons owns it and tools/drift.py keeps the copies equal.
 """
 import argparse
+import ctypes
+import errno
 import io
 import json
 import os
@@ -16,11 +18,13 @@ import tempfile
 import zipfile
 from hashlib import sha256
 from html import escape, unescape
+from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
+from urllib.parse import quote, unquote, urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 FRAME = Path(__file__).resolve().parent / "site"
-MARK = "site.json"     # only a folder that holds it is ever replaced
+MARK = "site.json"     # only a folder whose list this repository wrote is ever replaced
 
 
 class Refused(Exception):
@@ -169,40 +173,101 @@ class Site:
 
     def links(self):
         """Every address inside the site answers, and every #part of a page is there."""
-        dead, ids = set(), {p: set(re.findall(r'\bid="([^"]+)"', c.decode())) for p, c in self.files.items() if p.endswith(".html")}
+        dead, pages = set(), {}
         for path, content in self.files.items():
-            if not path.endswith(".html"):
-                continue
-            text = re.sub(r"<script\b.*?</script>", "", content.decode(), flags=re.S)
-            for link in re.findall(r'(?:href|src|property="og:image" content)="(?:' + re.escape(self.home) + r')?([/#][^"]*)"', text):
-                link, _, part = unescape(link).partition("#")
-                link = link.partition("?")[0]
-                there = path if not link else link.lstrip("/") + ("index.html" if link.endswith("/") else "")
-                if there not in self.files or part and there in ids and part not in ids[there]:
-                    dead.add(f"{path}: {link}{'#' + part if part else ''}")
+            if path.endswith(".html"):
+                pages[path] = Addresses()
+                pages[path].feed(content.decode())
+        for path, page in pages.items():
+            for link in page.links:
+                try:
+                    at = urlsplit(urljoin(f"{self.home}/{quote(path)}", link))
+                except ValueError:
+                    dead.add(f"{path}: {link}")
+                    continue
+                if f"{at.scheme}://{at.netloc}" != self.home:
+                    continue
+                there, part = unquote(at.path).lstrip("/"), unquote(at.fragment)
+                there += "index.html" if not there or there.endswith("/") else ""
+                if there not in self.files or part and there in pages and part not in pages[there].ids:
+                    dead.add(f"{path}: {link}")
         if dead:
             raise Refused("dead links: " + "; ".join(sorted(dead)[:20]))
 
 
-def write(files, out):
-    """Beside its place first; the old site leaves only when the new one is whole."""
-    if out.exists() and any(out.iterdir()) and not (out / MARK).is_file():
-        raise Refused(f"{out} holds something else than a built site")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(prefix=out.name + ".", dir=out.parent))     # a folder of this run alone
-    new, old = stage / "new", stage / "old"
-    for path, content in files.items():
-        (new / path).parent.mkdir(parents=True, exist_ok=True)
-        (new / path).write_bytes(content)
-    if out.exists():
-        out.rename(old)
+class Addresses(HTMLParser):
+    """What a page points to, and the parts of it that others may point to."""
+    def __init__(self):
+        super().__init__()
+        self.links, self.ids = [], set()
+
+    def handle_starttag(self, tag, given):
+        has = {k: v or "" for k, v in given}
+        self.ids |= {has["id"]} if has.get("id") else set()
+        self.links += [has[k] for k in ("href", "src", "poster") if k in has]
+        self.links += [one.split()[0] for one in has.get("srcset", "").split(",") if one.strip()]
+        if has.get("property") == "og:image":
+            self.links.append(has.get("content", ""))
+
+
+def save(path, data, mode=None):
+    """A whole file or none: whatever goes wrong, the old one stays as it was. A run that is killed leaves only the part."""
+    path = Path(path)
+    part = path.with_name(f".{path.name}.part")
+    mode = mode or (path.stat().st_mode & 0o777 if path.exists() else 0o644)
+    part.unlink(missing_ok=True)     # left by a killed run; never opened, because it may be a link to something else
     try:
-        new.rename(out)
-    except OSError:
-        if old.exists():
-            old.rename(out)
+        with open(part, "xb") as out:
+            out.write(data if isinstance(data, bytes) else data.encode())
+            out.flush()
+            os.fsync(out.fileno())
+        part.chmod(mode)
+        part.replace(path)
+    except BaseException:
+        part.unlink(missing_ok=True)
         raise
-    shutil.rmtree(stage)
+
+
+def exchange(one, other):
+    """Two folders change places in one step of the system, so no kill comes between (Linux, RENAME_EXCHANGE)."""
+    change = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+    if change is None:
+        raise OSError(errno.ENOSYS, "this system cannot let two folders change places", str(other))
+    if change(-100, os.fsencode(one), -100, os.fsencode(other), 2):     # -100: from the working folder
+        raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()), str(other))
+
+
+def built_here(out, repository):
+    """Is it a website of this repository as it was built, and nothing else with it?"""
+    try:
+        held = json.loads((out / MARK).read_bytes())
+        def stop(error):     # a folder that cannot be read may hold anything
+            raise error
+        there = {str(p.relative_to(out)): p for folder, inner, files in os.walk(out, onerror=stop) for p in (Path(folder) / n for n in inner + files) if p.is_symlink() or not p.is_dir()}
+        return held["repository"] == repository and there.keys() <= {*held["files"], MARK} \
+            and all(not p.is_symlink() and (name == MARK or digest(p.read_bytes()) == held["files"][name]) for name, p in there.items())
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def write(files, out):
+    """Beside its place first, in a new hidden folder, which a killed run leaves; then the new site and the old one change places."""
+    there = os.path.lexists(out)
+    if there and (out.is_symlink() or any(out.iterdir()) and not built_here(out, json.loads(files[MARK])["repository"])):
+        raise Refused(f"{out} holds something else than a website built here, or a file of it was changed: move it away first")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    own = Path(tempfile.mkdtemp(prefix=f".{out.name}.", dir=out.parent))
+    stage = own / "site"
+    try:
+        for path, content in files.items():
+            (stage / path).parent.mkdir(parents=True, exist_ok=True)
+            (stage / path).write_bytes(content)
+        if there:
+            exchange(stage, out)
+        else:
+            stage.rename(out)
+    finally:
+        shutil.rmtree(own, ignore_errors=True)     # the old site, or what was begun
 
 
 def main(build, about):

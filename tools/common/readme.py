@@ -7,7 +7,7 @@ import argparse
 import re
 import sys
 
-from common.shell import ROOT, facts
+from common.shell import ROOT, facts, save
 
 
 def badge(text, value, colour):
@@ -30,10 +30,11 @@ def parts(own, root=ROOT):
 
 def renew(text, made):
     for name, content in made.items():
-        found = re.search(rf"(<!-- made:{name} -->\n)(?:.*?\n)?(<!-- /made:{name} -->)", text, re.S)
-        if not found:
-            raise SystemExit(f"README.md has no place for {name}")
-        text = text[:found.end(1)] + content + "\n" + text[found.start(2):]
+        first, last = f"<!-- made:{name} -->", f"<!-- /made:{name} -->"
+        found = re.search(rf"({first}\n)((?:.*?\n)?)({last})", text, re.S)
+        if not found or text.count(first) != 1 or text.count(last) != 1 or "<!-- made:" in found[2] or "<!-- /made:" in found[2]:
+            raise SystemExit(f"README.md: {first} and {last} must stand there once each, in this order and with no other mark between")
+        text = text[:found.end(1)] + content + "\n" + text[found.start(3):]
     return text
 
 
@@ -41,11 +42,11 @@ def main(own):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--write", action="store_true")
     write, path = parser.parse_args().write, ROOT / "README.md"
-    old = path.read_text()
-    new = renew(old, parts(own))
+    old, made = path.read_text(), parts(own)
+    new = renew(old, made)
     if new != old and write:
-        path.write_text(new)
+        save(path, new)
     elif new != old:
-        print("README.md is out of date: python3 tools/readme.py --write", file=sys.stderr)
+        print(f"README.md is out of date in {', '.join(n for n in made if renew(old, {n: made[n]}) != old)}: python3 tools/readme.py --write", file=sys.stderr)
         return 1
     return 0

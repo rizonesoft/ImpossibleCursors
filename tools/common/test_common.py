@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import urllib.request
 import urllib.response
@@ -13,7 +14,7 @@ from io import BytesIO
 from pathlib import Path
 from unittest import mock
 
-from common import drift, issue, readme, shell
+from common import drift, issue, readme, repairs, shell
 
 
 class Pages(unittest.TestCase):
@@ -23,7 +24,6 @@ class Pages(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.site = shell.Site(commit="0" * 40)
-        type(cls).__dict__.get("build")
         cls.__dict__["build"].__func__(cls.site)
         cls.files = dict(cls.site.finish())
 
@@ -36,11 +36,15 @@ class Pages(unittest.TestCase):
         self.assertEqual(set(json.loads(self.files[shell.MARK])["files"]) | {shell.MARK}, set(self.files))
 
     def test_every_page_has_a_title_a_description_and_one_heading(self):
+        titles = []
         for path, content in self.files.items():
             if path.endswith(".html"):
                 text = content.decode()
                 self.assertEqual(len(re.findall(r"<h1\b", text)), 1, path)
+                titles.append(re.findall(r"<title>([^<]*)</title>", text))
+                self.assertTrue(len(titles[-1]) == 1 and 5 <= len(titles[-1][0].strip()) <= 100, f"{path}: {titles[-1]}")
                 self.assertTrue(20 <= len(re.search(r'<meta name="description" content="([^"]*)"', text)[1]) <= 200, path)
+        self.assertEqual(len({one[0] for one in titles}), len(titles), "two pages have the same title")
 
     def test_nothing_comes_from_another_host(self):
         for path, content in self.files.items():
@@ -48,27 +52,117 @@ class Pages(unittest.TestCase):
                 self.assertNotRegex(content.decode(), r'(?:src="|url\(["\']?|rel="stylesheet" href=")https?:', path)
 
     def test_a_dead_link_stops_the_build(self):
+        for main, dead in (('<a href="/nowhere/">x</a>', "/nowhere/"), ('<a href="missing.html">x</a>', "missing.html"), ('<script src="/gone.js"></script>', "/gone.js"),
+                           ('<a href="#q">x</a><i data-id="q"></i>', "#q"), ('<img srcset="/style.css 1x, /gone.png 2x" alt="">', "/gone.png"), ("<a href=/x/y>x</a>", "/x/y")):
+            site = shell.Site(commit="0" * 40)
+            site.files = {"x/index.html": main.encode(), "style.css": b""}
+            with self.assertRaisesRegex(shell.Refused, "^" + re.escape(f"dead links: x/index.html: {dead}") + "$"):
+                site.links()
         site = shell.Site(commit="0" * 40)
-        site.page("x/", "x", "x", '<a href="/nowhere/">x</a>')
-        with self.assertRaisesRegex(shell.Refused, "x/index.html: /nowhere/"):
-            site.links()
+        site.files = {"style.css": b"", "x/index.html": '''<b id="q"></b><a href="#q">x</a><a href="?a=b#q">x</a><a href="../style.css">x</a><a href="mailto:x@example.org">x</a><script>const a = '<a href="/not/a/link">';</script>'''.encode()}
+        site.links()
+
+    def site_of(self, text, repository="x/y"):
+        files = {"index.html": text, "a/b.js": b"b"}
+        return files | {shell.MARK: shell.compact({"repository": repository, "files": {k: shell.digest(v) for k, v in files.items()}})}
 
     def test_a_folder_of_somebody_else_is_never_replaced(self):
-        with tempfile.TemporaryDirectory() as place:
-            (Path(place) / "mine.txt").write_text("mine")
-            with self.assertRaises(shell.Refused):
-                shell.write({"a": b"a"}, Path(place))
-            self.assertEqual((Path(place) / "mine.txt").read_text(), "mine")
+        def standing(place, change):
+            shell.write(self.site_of(b"old"), place / "site")
+            change(place / "site")
+            return {p: p.read_bytes() for p in place.rglob("*") if p.is_file()}
+        for change in (lambda s: (s / "mine.txt").write_text("mine"), lambda s: (s / "index.html").write_text("I changed it"), lambda s: (s / shell.MARK).unlink(), lambda s: (s / shell.MARK).write_text("[]"),
+                       lambda s: (s / shell.MARK).write_bytes(self.site_of(b"old", "x/other")[shell.MARK]), lambda s: ((s / "index.html").unlink(), (s / "index.html").symlink_to("a/b.js")), lambda s: (s / "mine").symlink_to("a")):
+            with tempfile.TemporaryDirectory() as place:
+                before = standing(Path(place), change)
+                with self.assertRaises(shell.Refused):
+                    shell.write(self.site_of(b"new"), Path(place) / "site")
+                self.assertEqual({p: p.read_bytes() for p in Path(place).rglob("*") if p.is_file()}, before)
 
     def test_a_build_leaves_what_stands_beside_it(self):
         with tempfile.TemporaryDirectory() as place:
-            for name in ("site.new", "site.old"):
+            for name in ("site.new", "site.old", ".site.building"):
                 (Path(place) / name).mkdir()
                 (Path(place) / name / "mine.txt").write_text("mine")
             for content in (b"1", b"2"):
-                shell.write({shell.MARK: content}, Path(place) / "site")
-            self.assertEqual((Path(place) / "site" / shell.MARK).read_bytes(), b"2")
-            self.assertEqual(sorted(p.name for p in Path(place).iterdir()), ["site", "site.new", "site.old"])
+                shell.write(self.site_of(content), Path(place) / "site")
+            self.assertEqual((Path(place) / "site/index.html").read_bytes(), b"2")
+            self.assertEqual(sorted(p.name for p in Path(place).iterdir()), [".site.building", "site", "site.new", "site.old"])
+
+    def test_a_folder_that_cannot_be_read_is_not_taken_for_ours(self):
+        with tempfile.TemporaryDirectory() as place:
+            site = Path(place) / "site"
+            shell.write(self.site_of(b"old"), site)
+            (site / "closed").mkdir()
+            (site / "closed/mine.txt").write_text("mine")
+            (site / "closed").chmod(0)
+            try:
+                self.assertFalse(shell.built_here(site, "x/y"))
+            finally:
+                (site / "closed").chmod(0o755)
+
+    def test_a_build_that_is_killed_leaves_a_whole_website(self):
+        """A process of its own kills itself before each of its calls to the system that changes a file."""
+        code = """if True:
+            import os, signal, sys
+            from pathlib import Path
+            sys.path.insert(0, sys.argv[1])
+            from common import shell, test_common
+            calls, last = [0], int(sys.argv[3])
+            def watch(event, given):
+                if event in ("os.mkdir", "os.rename", "os.remove", "os.rmdir", "shutil.rmtree", "ctypes.dlsym") or event == "open" and given[2] & os.O_WRONLY | given[2] & os.O_RDWR:
+                    calls[0] += 1
+                    if calls[0] == last:
+                        os.kill(os.getpid(), signal.SIGKILL)
+            files = test_common.Pages.site_of(None, b"new")
+            sys.addaudithook(watch)
+            shell.write(files, Path(sys.argv[2]) / "site")"""
+        with tempfile.TemporaryDirectory() as folder:
+            seen = set()
+            for last in range(1, 60):
+                place = Path(folder) / str(last)
+                place.mkdir()
+                shell.write(self.site_of(b"old"), place / "site")
+                done = subprocess.run([sys.executable, "-c", code, str(shell.ROOT / "tools"), str(place), str(last)], capture_output=True, text=True)
+                self.assertTrue(shell.built_here(place / "site", "x/y"), last)
+                self.assertEqual(sum(p.is_file() for p in (place / "site").rglob("*")), 3, last)
+                seen.add((place / "site/index.html").read_bytes())
+                shell.write(self.site_of(b"newer"), place / "site")
+                self.assertEqual(([p.name for p in place.iterdir() if not p.name.startswith(".site.")], (place / "site/index.html").read_bytes()), (["site"], b"newer"))
+                if not done.returncode:
+                    break
+                self.assertEqual(done.returncode, -9, done.stderr)
+            self.assertEqual((done.returncode, seen), (0, {b"old", b"new"}))
+
+    def test_a_build_that_cannot_write_leaves_the_old_website(self):
+        full = OSError(28, "No space left on device")
+        for broken in (mock.patch.object(Path, "write_bytes", side_effect=full), mock.patch.object(Path, "mkdir", side_effect=PermissionError(13, "Permission denied")), mock.patch.object(shell, "exchange", side_effect=OSError(22, "Invalid argument"))):
+            with tempfile.TemporaryDirectory() as place:
+                there = Path(place) / "site"
+                shell.write(self.site_of(b"old"), there)
+                with broken, self.assertRaises(OSError):
+                    shell.write(self.site_of(b"new"), there)
+                self.assertEqual(([p.name for p in Path(place).iterdir()], (there / "index.html").read_bytes()), (["site"], b"old"))
+                shell.write(self.site_of(b"new"), there)
+                self.assertEqual((there / "index.html").read_bytes(), b"new")
+        with tempfile.TemporaryDirectory() as place, mock.patch.object(shell.shutil, "rmtree", side_effect=lambda path, ignore_errors=False: None):     # what stays is cleared by the next build
+            for text in (b"old", b"new"):
+                shell.write(self.site_of(text), Path(place) / "site")
+                self.assertEqual((Path(place) / "site/index.html").read_bytes(), text)
+
+    def test_a_file_is_written_whole_or_not_at_all(self):
+        with tempfile.TemporaryDirectory() as folder:
+            place, target = Path(folder) / "a.json", Path(folder) / "elsewhere"
+            place.write_text("old")
+            place.chmod(0o755)
+            for name, owner in (("fsync", shell.os), ("chmod", Path), ("replace", Path), ("open", shell)):
+                with mock.patch.object(owner, name, side_effect=OSError(28, "No space left on device"), create=True), self.assertRaisesRegex(OSError, "No space"):
+                    shell.save(place, "new")
+                self.assertEqual([(p.name, p.read_text()) for p in Path(folder).iterdir()], [("a.json", "old")], name)
+            target.write_text("not mine")
+            (Path(folder) / ".a.json.part").symlink_to(target)     # a part that a killed run left, or somebody put there
+            shell.save(place, "new")
+            self.assertEqual((place.read_text(), place.stat().st_mode & 0o777, target.read_text(), len(list(Path(folder).iterdir()))), ("new", 0o755, "not mine", 2))
 
     def test_a_name_or_a_path_that_leads_away_is_refused(self):
         for path in ("../x", "/x", "a/../../x", "a//x"):
@@ -87,6 +181,24 @@ class Pages(unittest.TestCase):
         self.assertEqual(subprocess.run([sys.executable, "tools/readme.py"], cwd=shell.ROOT).returncode, 0)
         old = "<!-- made:x -->\nold\n<!-- /made:x -->\n"
         self.assertEqual(readme.renew(old, {"x": "new"}), old.replace("old", "new"))
+        first, last = "<!-- made:x -->\n", "<!-- /made:x -->\n"
+        for wrong in ("", first, last, last + first, first + first + "kept\n" + last, first + last + first + last, first + last + last, first + "<!-- made:y -->\nkept\n<!-- /made:y -->\n" + last):
+            with self.assertRaisesRegex(SystemExit, "made:x"):
+                readme.renew(wrong, {"x": "new"})
+
+    def test_the_readme_says_which_part_is_old_and_is_written_whole(self):
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder) / "README.md"
+            place.write_text("<!-- made:x -->\nold\n<!-- /made:x -->\n<!-- made:y -->\nright\n<!-- /made:y -->\n")
+            with mock.patch.object(readme, "ROOT", Path(folder)), mock.patch.object(readme, "parts", lambda own: {"x": "new", "y": "right"}), mock.patch("builtins.print") as said:
+                with mock.patch.object(sys, "argv", ["readme.py"]):
+                    self.assertEqual(readme.main({}), 1)
+                self.assertIn("out of date in x:", said.call_args[0][0])
+                with mock.patch.object(sys, "argv", ["readme.py", "--write"]):
+                    with mock.patch.object(Path, "replace", side_effect=OSError(28, "full")), self.assertRaises(OSError):
+                        readme.main({})
+                    self.assertIn("old", place.read_text())
+                    self.assertEqual((readme.main({}), "old" in place.read_text()), (0, False))
 
     def test_the_family_in_the_readme_is_who_has_a_website(self):
         made = {"name": "Mine", "repository": "x/y", "licence": "MIT", "links": [
@@ -97,7 +209,7 @@ class Pages(unittest.TestCase):
 
 
 class Drift(unittest.TestCase):
-    get = staticmethod(drift.get)     # the real one: setUp puts another in its place
+    get, tree = staticmethod(drift.get), staticmethod(drift.tree)     # the real ones: setUp puts others in their place
 
     def setUp(self):
         self.place = tempfile.TemporaryDirectory()
@@ -112,6 +224,14 @@ class Drift(unittest.TestCase):
         (self.root / "mine/a.svg").write_bytes(b"old")
         (self.root / "mine/gone.svg").write_bytes(b"gone")
         self.row = {"name": "art", "kind": "copy", "owner": "x/y", "folders": {"mine": "art"}}
+        for command in (["init", "-q"], ["add", "mine"]):
+            subprocess.run(["git", *command], cwd=self.root, check=True)
+
+    def test_a_new_file_that_git_does_not_know_is_kept(self):
+        (self.root / "mine/new.svg").write_bytes(b"drawn today")
+        faults, done, left = drift.copy(self.row, True)
+        self.assertEqual((left, (self.root / "mine/new.svg").read_bytes()), (["mine/new.svg: the owner does not have it, and git here does not know it"], b"drawn today"))
+        self.assertIn("mine/gone.svg", done)
 
     def test_an_old_a_missing_and_a_dropped_file_are_found_and_repaired(self):
         faults, done, _ = drift.copy(self.row, False)
@@ -172,6 +292,10 @@ class Drift(unittest.TestCase):
 
     def test_a_website_that_cannot_be_read_back_is_not_proven(self):
         rows = {"rows": [{"name": "website", "kind": "live"}]}
+        for words, there in ((["--live-only"], rows), (["--live-only", "--built", str(self.root)], {"rows": []})):     # nothing would be looked at
+            with mock.patch.object(drift, "facts", lambda: there), mock.patch.object(sys, "argv", ["drift.py", *words]), mock.patch("sys.stderr"), self.assertRaises(SystemExit) as ended:
+                drift.main()
+            self.assertEqual(ended.exception.code, 2)
         for answer, status in ((drift.Unreachable("down"), 1), ([["one file"]], 1), ([[]], 0)):
             with mock.patch.object(drift, "facts", lambda: rows), mock.patch.object(drift, "live", side_effect=answer), mock.patch.object(sys, "argv", ["drift.py", "--built", str(self.root), "--live-only"]), mock.patch("builtins.print"):
                 self.assertEqual(drift.main(), status)
@@ -186,13 +310,170 @@ class Drift(unittest.TestCase):
 
     def test_a_list_with_a_wrong_address_is_not_taken(self):
         for site in ('https://x.co/" onclick="y', "javascript:x", "http://x.co/"):
-            member = {"name": shell.facts()["name"], "short": "x", "kind": "family", "line": "x", "site": site, "repository": "https://github.com/x/y"}
+            member = {"name": shell.facts()["name"], "short": "x", "header": False, "kind": "family", "line": "x", "site": site, "repository": "https://github.com/x/y"}
             with mock.patch.object(drift, "get", lambda url, **_: json.dumps({"members": [member]}).encode()):
                 faults, done, left = drift.family(True)
             self.assertEqual((len(faults), done, left), (1, [], faults))
         member |= {"site": None, "header": True}     # the menu needs an address
         with mock.patch.object(drift, "get", lambda url, **_: json.dumps({"members": [member]}).encode()):
             self.assertEqual(drift.family(True)[1], [])
+
+    def test_a_list_of_members_that_is_not_whole_is_not_taken(self):
+        right = {"name": shell.facts()["name"], "short": "x", "header": False, "kind": "family", "line": "x", "site": None, "repository": "https://github.com/x/y"}
+        lists = [[right | change] for change in ({"repository": ""}, {"header": "yes"}, {"header": True}, {"site": 1}, {"name": " "}, {"line": None})]
+        lists += [[{k: v for k, v in right.items() if k != gone}] for gone in ("site", "header", "repository")] + [[right, "x"], [right, right]]
+        (self.root / "family.json").write_text("mine")
+        for members in lists:
+            with mock.patch.object(drift, "facts", shell.facts), mock.patch.object(drift, "get", lambda url, **_: json.dumps({"members": members}).encode()):
+                faults, done, left = drift.family(True)
+            self.assertEqual((len(faults), done, left), (1, [], faults), members)
+        with mock.patch.object(drift, "facts", shell.facts), mock.patch.object(drift, "get", lambda url, **_: json.dumps({"members": [right]}).encode()):
+            with mock.patch.object(Path, "replace", side_effect=OSError(28, "full")), self.assertRaises(OSError):
+                drift.family(True)
+            self.assertEqual((self.root / "family.json").read_text(), "mine")
+            self.assertEqual(drift.family(True)[1], ["family.json"])
+        self.assertEqual(json.loads((self.root / "family.json").read_text())["links"], [right])
+
+    def test_a_wrong_answer_from_outside_changes_nothing_and_stops_no_other_row(self):
+        whole = {"sha": "c" * 40, "truncated": False, "tree": [{"path": "art/a.svg", "type": "blob", "mode": "100644", "sha": drift.blob(b"new")}]}
+        entry = whole["tree"][0]
+        bad = [b"<!doctype html><p>busy", b"[]", b"{}", b"", b"\xff\xfe", b"[" * 100000, b'"text"', b"null"]
+        bad += [json.dumps(whole | change).encode() for change in ({"truncated": True}, {"sha": "main"}, {"tree": {}}, {"tree": [1]}, *({"tree": [entry | e]} for e in (
+            {"path": "art/../../x"}, {"path": "/etc/x"}, {"path": "art//x"}, {"path": ""}, {"path": 1}, {"path": "art/.git/x"}, {"sha": "x"}, {"mode": None})))] + [json.dumps({k: v for k, v in whole.items() if k != "truncated"}).encode()]
+        rows = [self.row, {"name": "family", "kind": "family"}, {"name": "about", "kind": "about"}, {"name": "values", "kind": "values", "owner": "x/y", "source": "p.json", "here": "p.json", "under": "roles"}]
+        (self.root / "p.json").write_text('{"roles": {"blue": "#00f"}}')
+        before = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        given = mock.Mock(repair=True)
+        for answer in bad:
+            with mock.patch.object(drift, "get", lambda url, **_: answer), mock.patch.object(drift, "facts", shell.facts), mock.patch.object(drift, "tree", self.tree):
+                states = [drift.look(row, given)["state"] for row in rows]
+            self.assertEqual(states[:3], ["unreachable"] * 3, answer[:60])
+            self.assertNotEqual(states[3], "in step", answer[:60])
+        self.assertEqual({p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}, before)
+        with mock.patch.object(drift, "copy", side_effect=KeyError("a fault of ours")), mock.patch("traceback.print_exc"):
+            found = drift.look(self.row, given)
+        self.assertEqual((found["state"], found["left"]), ("changed", ["its look broke off: KeyError: 'a fault of ours'"]))
+
+    def test_a_link_of_the_owner_is_not_taken(self):
+        listed = {"sha": "c" * 40, "truncated": False, "tree": [{"path": "art", "type": "tree", "mode": "040000", "sha": "d" * 40}] + [{"path": f"art/{n}", "type": "blob", "mode": m, "sha": drift.blob(b"old")} for n, m in (("a.svg", "120000"), ("gone.svg", "100644"))]}
+        with mock.patch.object(drift, "get", lambda url, **_: json.dumps(listed).encode() if "/git/trees/" in url else b"old"), mock.patch.object(drift, "tree", self.tree):
+            faults, done, left = drift.copy(self.row, True)
+        self.assertEqual((done, left), ([], faults))     # nothing of such a list is taken
+        self.assertIn("mine/a.svg: the owner has a link there, and no file", left)
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, {"a.svg": b"old", "gone.svg": b"gone"})
+
+    def test_a_link_in_the_place_of_a_copy_is_no_copy(self):
+        (self.root / "same.svg").write_bytes(b"new")
+        (self.root / "mine/a.svg").unlink()
+        (self.root / "mine/a.svg").symlink_to(self.root / "same.svg")
+        self.assertIn("mine/a.svg: not the file of the owner", drift.copy(self.row, False)[0])
+        drift.copy(self.row, True)
+        self.assertEqual(((self.root / "mine/a.svg").is_symlink(), (self.root / "mine/a.svg").read_bytes(), (self.root / "same.svg").read_bytes()), (False, b"new", b"new"))
+
+    def test_a_list_that_contradicts_itself_deletes_nothing(self):
+        entry = lambda path, kind="blob", mode="100644": {"path": path, "type": kind, "mode": mode, "sha": drift.blob(b"old")}
+        for wrong in ([entry("art/a.svg", "tree")], [entry("art/a.svg", "blob", "040000")], [entry("art/a.svg", "tag")], [entry("art/gone.svg")]):
+            listed = {"sha": "c" * 40, "truncated": False, "tree": [entry("art/gone.svg"), *wrong]}
+            with mock.patch.object(drift, "get", lambda url, **_: json.dumps(listed).encode() if "/git/trees/" in url else b"old"), mock.patch.object(drift, "tree", self.tree), self.assertRaises(drift.Unreachable):
+                drift.copy(self.row, True)
+            self.assertTrue((self.root / "mine/a.svg").exists())
+
+    def test_nothing_is_written_behind_a_link(self):
+        listed = {"sha": "c" * 40, "truncated": False, "tree": [{"path": "art/in/x.svg", "type": "blob", "mode": "100644", "sha": drift.blob(b"new")}]}
+        with tempfile.TemporaryDirectory() as other:
+            (self.root / "mine/in").symlink_to(other)
+            with mock.patch.object(drift, "get", lambda url, **_: json.dumps(listed).encode() if "/git/trees/" in url else b"new"), mock.patch.object(drift, "tree", self.tree):
+                left = drift.copy(self.row, True)[2]
+            self.assertEqual((left, os.listdir(other)), (["mine/in/x.svg: mine/in is a link here, and no folder"], []))
+
+    def test_a_copy_that_breaks_off_is_whole_after_the_next_look(self):
+        real, calls = drift.save, []
+
+        def second_breaks(path, data, mode=None):
+            calls.append(path)
+            if len(calls) == 2:
+                (path.parent / f".{path.name}.part").write_bytes(b"half")     # as a kill leaves it
+                raise KeyboardInterrupt
+            real(path, data, mode)
+        with mock.patch.object(drift, "save", second_breaks), self.assertRaises(KeyboardInterrupt):
+            drift.copy(self.row, True)
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, {"a.svg": b"new", ".b.svg.part": b"half", "gone.svg": b"gone"})
+        self.assertEqual(len(drift.copy(self.row, False)[0]), 2)     # the part is nobody's file
+        self.assertEqual(drift.copy(self.row, True)[1:], (["mine/b.svg", "mine/gone.svg"], []))
+        self.assertEqual({p.name for p in (self.root / "mine").iterdir()}, {"a.svg", "b.svg"})
+        (self.root / "mine/.x.svg.part").write_bytes(b"mine")     # of no file of this row, so somebody else's
+        self.assertEqual((drift.copy(self.row, True)[1:], (self.root / "mine/.x.svg.part").read_bytes()), (([], ["mine/.x.svg.part: the owner does not have it, and git here does not know it"]), b"mine"))
+
+    def test_an_answer_without_an_end_is_not_waited_for(self):
+        class Answer(BytesIO):
+            length = 0
+        whole = Answer(b"all of it")
+        self.assertEqual(drift.whole(whole), b"all of it")
+        broken = Answer(b"half")
+        broken.length = 5
+        with self.assertRaisesRegex(OSError, "broke off"):
+            drift.whole(broken)
+        with mock.patch.object(drift, "LIMIT", 10), self.assertRaisesRegex(OSError, "no end"):
+            drift.whole(Answer(b"x" * 100))
+        for opened in (lambda call, timeout: time.sleep(5), lambda call, timeout: mock.MagicMock(__enter__=lambda s: mock.Mock(read1=lambda size: time.sleep(0.1) or b"x"))):     # before its first line, and in it
+            with mock.patch("urllib.request.urlopen", opened), mock.patch.object(drift, "WHOLE", 0.3), self.assertRaisesRegex(drift.Unreachable, "no whole answer"):
+                self.get("https://x.co/")
+
+    def test_a_check_may_say_that_nobody_can_say(self):
+        row = lambda code: {"name": "release", "kind": "made", "here": ["x"], "check": [sys.executable, "-c", f"print('GitHub is silent' + 'x' * 900); raise SystemExit({code})"]}
+        for code, state in ((0, "in step"), (75, "unreachable"), (1, "changed")):
+            found = drift.look(row(code), mock.Mock(repair=True))
+            self.assertEqual(found["state"], state)
+            self.assertEqual([len(f) for f in found["faults"]], [916] if code else [])     # the report holds the whole text
+        self.assertLess(len("".join(drift.brief(found["faults"]))), 410)
+        self.assertEqual(drift.brief(list("abcdefghij"))[-1], "and 2 more")
+
+    def test_a_second_check_may_say_so_too(self):
+        for code, state, said in ((75, "unreachable", "GitHub is silent"), (1, "changed", "after its repair: GitHub is silent")):
+            check = f"import os; p = 'made'; there = os.path.exists(p); print('GitHub is silent' if there else 'old'); raise SystemExit({code} if there else 1)"
+            row = {"name": "release", "kind": "made", "here": ["made"], "check": [sys.executable, "-c", check], "make": [sys.executable, "-c", "open('made', 'w')"]}
+            found = drift.look(row, mock.Mock(repair=True))
+            self.assertEqual((found["state"], found["repaired"], found["faults"][-1]), (state, [], said))
+            (self.root / "made").unlink()
+
+    def test_a_long_list_of_members_takes_no_time(self):
+        many = [{"name": f"m{i}", "short": "x", "header": False, "kind": "family", "line": "x", "site": None, "repository": "https://github.com/x/y"} for i in range(20000)]
+        with mock.patch.object(drift, "told", lambda url: {"members": many}):
+            begun = time.process_time()
+            self.assertEqual(len(drift.family(False)[0]), 20000 + len(shell.facts()["links"]))
+            self.assertLess(time.process_time() - begun, 5)     # 200 seconds when each is compared with each
+
+    def test_an_address_that_answers_with_nothing_is_not_in_step(self):
+        links = {"links": [{"site": "https://a.co/", "repository": "https://b.co/"}]}
+
+        def say(answers):
+            def get(url, **_):
+                if isinstance(answers[url], Exception):
+                    raise answers[url]
+                return answers[url]
+            with mock.patch.object(drift, "facts", lambda: links), mock.patch.object(drift, "get", get):
+                found = drift.look({"name": "links", "kind": "links"}, mock.Mock())
+            return found["state"], found["faults"]
+        self.assertEqual(say({"https://a.co/": b"x", "https://b.co/": b"x"}), ("in step", []))
+        self.assertEqual(say({"https://a.co/": b"x", "https://b.co/": b""}), ("unreachable", ["https://b.co/: its answer is empty"]))
+        self.assertEqual(say({"https://a.co/": None, "https://b.co/": drift.Unreachable("down")}), ("changed", ["https://a.co/: not found"]))
+
+    def test_a_report_is_written_whole(self):
+        there = self.root / "report.json"
+        there.write_text("old")
+        with mock.patch.object(drift, "facts", lambda: {"rows": []}), mock.patch.object(sys, "argv", ["drift.py", "--report", str(there)]):
+            with mock.patch.object(Path, "replace", side_effect=OSError(28, "full")), self.assertRaises(OSError):
+                drift.main()
+            self.assertEqual(there.read_text(), "old")
+            self.assertEqual((drift.main(), there.read_text()), (0, "[]"))
+
+    def test_a_repair_keeps_to_its_rows(self):
+        rows = [{"kind": "copy", "files": {"a.jpg": "x"}, "folders": {"identity": "i"}}, {"kind": "made", "here": ["README.md"], "make": ["x"]}, {"kind": "made", "here": ["later.md"]}, {"kind": "family"}]
+        line = lambda path, mode="100644": f":100644 {mode} {'a' * 40} {'b' * 40} M\0{path}\0"
+        self.assertEqual(repairs.refused("".join(map(line, ("a.jpg", "identity/x/y.png", "README.md", "family.json"))) + line("identity/z", "000000"), rows, lambda name: {}), [])
+        self.assertEqual(repairs.refused(line("family.json"), rows, lambda name: {"rows": name}), ["family.json: more than its links is changed"])
+        for raw in (line("tools/drift.py"), line("a.jpg") + line("later.md"), line("identity"), line("identity/link", "120000"), "", "x\0"):
+            self.assertEqual(len(repairs.refused(raw, rows)), 1, raw)
 
     def test_a_run_that_breaks_off_is_said(self):
         needs = {"look": {"result": "failure"}, "propose": {"result": "skipped"}, "site": {"result": "success"}}
@@ -203,11 +484,60 @@ class Drift(unittest.TestCase):
         row = lambda **more: dict(name="art", state="changed", repaired=[], left=["x"], faults=["x"]) | more
         self.assertEqual(issue.settle([row()]), ([("art", ["x"])], False))
         self.assertEqual(issue.settle([row(repaired=["y"])]), ([("art", ["x"])], False))
-        self.assertEqual(issue.settle([row(left=[], repaired=["y"])]), ([], True))
+        self.assertEqual(issue.settle([row(left=[], repaired=["y"])]), ([], False))     # its website was not read back
+        self.assertEqual(issue.settle([row(left=[], repaired=["y"])], proven=True), ([], True))
         self.assertEqual(issue.settle([row(state="unreachable")]), ([], False))
         self.assertEqual(issue.settle([row(name="website", state="unreachable")]), ([("website", ["x"])], False))
+        self.assertEqual(issue.settle([row(state="unreachable")], lasts={"art"}), ([("art", ["4 looks in a row could not reach it", "x"])], False))
+        self.assertEqual(issue.settle([row(name="website")]), ([], False))     # published, and nobody read it back
+        self.assertEqual(issue.settle([row(name="website")], proven=True), ([], True))
         self.assertEqual(issue.settle([]), ([], False))
         self.assertEqual(issue.settle([], "its tests failed"), ([("repair", ["its tests failed"])], False))
+
+    def test_the_one_issue(self):
+        """issue.main() with a made-up gh: what it is asked, and what the looks before this one reported."""
+        def run(row, open_ones=(), before=(), **needs):
+            did = []
+            there = self.root / "now.json"
+            there.write_text(json.dumps([] if row is None else [dict(name="art", repaired=[], left=["x"], faults=["x"]) | row]))
+
+            def gh(*words, text=None):
+                if words[:2] == ("issue", "list"):
+                    return json.dumps([{"number": n, "title": issue.TITLE} for n in open_ones] + [{"number": 99, "title": "Another"}])
+                if words[:2] == ("run", "list"):
+                    return json.dumps([{"databaseId": n} for n in range(len(before))][:int(words[words.index("--limit") + 1])])
+                if words[:2] == ("run", "download"):
+                    state = before[int(words[2])]
+                    if state == "full":
+                        raise OSError(28, "No space left on device")
+                    if state is None:
+                        raise subprocess.CalledProcessError(1, "gh", stderr="no artifact")
+                    (Path(words[words.index("--dir") + 1]) / "sources.json").write_text(state if state == "damaged" else json.dumps([{"name": "art", "state": state}]))
+                    return ""
+                did.append((words[1], text or ""))
+                return ""
+            with mock.patch.object(issue, "gh", gh), mock.patch.dict(os.environ, NEEDS=json.dumps({"look": {"result": "success", "outputs": {}}} | needs), RUN="R"), mock.patch.object(sys, "argv", ["issue.py", str(there), str(self.root / "none.json")]), mock.patch("builtins.print"):
+                issue.main()
+            return [d[0] for d in did], "".join(d[1] for d in did)
+        site = lambda **more: {"result": "success", "outputs": {}} | more
+        self.assertEqual(run({"state": "changed"})[0], ["create"])
+        self.assertEqual(run({"state": "changed"}, [7])[0], ["edit"])
+        self.assertEqual(run({"state": "in step"}, [7])[0], ["close"])
+        self.assertEqual(run({"state": "in step"})[0], [])
+        self.assertEqual(run(None, [7])[0], [])     # no report
+        self.assertEqual(run({"state": "changed", "name": "website"}, [7], site=site())[0], [])     # superseded: its jobs were skipped
+        self.assertEqual(run({"state": "changed", "name": "website"}, [7], site=site(result="skipped"))[0], [])
+        self.assertEqual(run({"state": "changed", "name": "website"}, [7], site=site(outputs={"proven": "yes"}))[0], ["close"])
+        self.assertIn("the part site", run({"state": "changed", "name": "website"}, [7], site=site(result="failure"))[1])
+        away = "unreachable"
+        self.assertEqual(run({"state": away}, [7], (away, "full", away))[0], [])     # the memory cannot be read, and what is found now is still looked at
+        self.assertEqual(run({"state": "changed"}, [7], ("full",) * 3)[0], ["edit"])
+        self.assertIn("4 looks in a row", run({"state": away}, [], [away] * 3)[1])
+        for before in ([], [away] * 2, [away, "in step", away], [away, None, away], [away, "damaged", away]):
+            self.assertEqual(run({"state": away}, [7], before)[0], [], before)     # nothing is named, and nothing is closed
+        many = run({"state": "changed", "left": ["y" * 5000] * 50})[1]
+        self.assertLess(len(many), 3000)
+        self.assertIn("and 45 more", many)
 
     def test_a_source_that_is_gone_deletes_nothing(self):
         row = self.row | {"folders": {"mine": "nowhere"}}
@@ -233,6 +563,19 @@ class Drift(unittest.TestCase):
         served = {"": b"page", "a.js": b"an older script", shell.MARK: (built / shell.MARK).read_bytes()}
         home = shell.facts()["about"]["homepage"]
         with mock.patch.object(drift, "facts", shell.facts), mock.patch.object(drift, "get", lambda url, **_: served.get(url.partition("?")[0].removeprefix(home + "/"))):
-            self.assertEqual(drift.live({}, built), ["1 of 3 files are not the built ones: a.js"])
+            self.assertEqual(drift.live({}, built), ["1 of 3 files are not the built ones", "a.js"])
             served["a.js"] = b"script"
             self.assertEqual(drift.live({}, built), [])
+            (built / "a.js").write_bytes(b"changed after the build")
+            self.assertIn("build it again", drift.live({}, built)[0])
+            (built / "a.js").write_bytes(b"script")
+        # Each file was right once, and never all together: no proof.
+        turn = []
+
+        def flapping(url, **_):
+            path = url.partition("?")[0].removeprefix(home + "/")
+            turn.append(path)
+            return b"old" if path == ("a.js" if turn.count(path) % 2 else "") else served.get(path)
+        clock = iter(range(1000))
+        with mock.patch.object(drift, "facts", shell.facts), mock.patch.object(drift, "get", flapping), mock.patch("time.sleep"), mock.patch("time.monotonic", lambda: next(clock)):
+            self.assertTrue(drift.live({}, built, 20))
