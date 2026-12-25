@@ -1,20 +1,36 @@
-"""Announce a verified Cursors tag to Impossible OS."""
+"""Make, check, publish and announce a release.
+
+python3 tools/release.py --write              SHA256SUMS for the version on top of CHANGELOG.md
+python3 tools/release.py --check              the archives are those of SHA256SUMS, and the version is new or unchanged
+python3 tools/release.py --out <new folder>   the nine archives, SHA256SUMS and notes.md
+python3 tools/release.py --publish v1.0.0     the release on GitHub; .github/workflows/release.yml runs it for the tag
+python3 tools/release.py v1.0.0 "<what is new>"   ask Impossible OS to take it
+"""
 import argparse
 import ast
 import hashlib
+import json
 import os
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
+import urllib.request
 from pathlib import Path
 
+import changes
 import cursor_quality
+import safe_files
+from changes import SUMS
 from pack import ROOT, pack, read
 from pack_inputs import REVIEWS, shipped
 
 ORIGIN = re.compile(r'(?:https://github[.]com/|git@github[.]com:|ssh://git@github[.]com/)'
                     r'rizonesoft/impossiblecursors(?:[.]git)?', re.IGNORECASE)
+
+
+REPOSITORY = 'rizonesoft/ImpossibleCursors'
 
 
 def git(*args):
@@ -88,6 +104,149 @@ def verify_asset(kind, name, revision):
     print(f'Archive verified for {kind} {name} at {commit}')
 
 
+def archives():
+    """The nine archives that the website of this checkout offers, under the names a release gives them, and SHA256SUMS."""
+    import website
+    from common import shell
+    site = shell.Site(commit='0' * 40)
+    website.build(site)
+    version = changes.newest(ROOT).name
+    return {changes.file_name(version, *path.removeprefix('download/').rsplit('-', 1)) if path != f'download/{SUMS}' else SUMS: data
+            for path, data in site.files.items() if path.startswith('download/')}
+
+
+def published():
+    """The versions that have a tag, as numbers: what was once given out never changes again."""
+    if git('rev-parse', '--is-shallow-repository').strip() == b'true':
+        raise ValueError('fetch the whole history with its tags to check a version')
+    return [tuple(map(int, t[1:].split('.'))) for t in git('tag', '--list', 'v*').decode().split()
+            if re.fullmatch(r'v\d+\.\d+\.\d+', t)]
+
+
+def check(tag=None):
+    """The files of the version on top of CHANGELOG.md, proven to be those of SHA256SUMS."""
+    now = changes.newest(ROOT)
+    if tag is not None and tag != 'v' + now.name:
+        raise ValueError(f'the tag {tag} is not v{now.name}, the version of CHANGELOG.md')
+    files, held = archives(), (ROOT / SUMS).read_bytes()
+    if held != (made := files[SUMS]):
+        wrong = sorted({line.split()[-1].decode() for line in set(held.splitlines()) ^ set(made.splitlines())})
+        raise ValueError(f'not as {SUMS} says: {", ".join(wrong)}. New archives need a new version in CHANGELOG.md, '
+                         'and then python3 tools/release.py --write')
+    given = published()
+    if now.number in given:
+        if git('show', f'v{now.name}:{SUMS}') != held:
+            raise ValueError(f'{now.name} was published with other archives: give this one a new version')
+    elif given and now.number < max(given):
+        raise ValueError(f'{now.name} is older than v{".".join(map(str, max(given)))}, which is published')
+    return now, files
+
+
+def write():
+    now = changes.newest(ROOT)
+    made = archives()[SUMS]
+    if now.number in published() and git('show', f'v{now.name}:{SUMS}') != made:
+        raise ValueError(f'{now.name} is published with other archives: write a new version on top of CHANGELOG.md first')
+    before = safe_files.occupant(ROOT / SUMS)
+    if before != made:
+        safe_files.publish(ROOT / SUMS, made, before)
+    print(f'{SUMS} is that of {now.name}')
+
+
+def put(folder, files):
+    """A new folder, there whole or not at all."""
+    folder = Path(folder).absolute()
+    if os.path.lexists(folder):
+        raise ValueError(f'{folder} is there already')
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(dir=folder.parent, prefix='.release-'))
+    try:
+        for name, data in files.items():
+            (stage / name).write_bytes(data)
+        stage.chmod(0o755)
+        safe_files.rename_atomic(stage, folder, safe_files.RENAME_NOREPLACE)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+
+def gh(*args):
+    return subprocess.run(['gh', *args], check=True, stdout=subprocess.PIPE, cwd=ROOT).stdout
+
+
+def on_github(tag):
+    """The release of a tag, also when it is a draft, which GitHub does not find by its tag."""
+    found = [r for page in json.loads(gh('api', '--paginate', '--slurp', f'repos/{REPOSITORY}/releases'))
+             for r in page if r['tag_name'] == tag]
+    if len(found) > 1:
+        raise ValueError(f'GitHub has {len(found)} releases for {tag}: a person has to look')
+    return found[0] if found else None
+
+
+def same(tag, files, notes):
+    """Read everything back: these files, all of them, nothing else, and the notes."""
+    release = on_github(tag)
+    if release is None:
+        raise ValueError(f'GitHub shows no release for {tag}')
+    names = sorted(a['name'] for a in release['assets'])
+    if names != sorted(files):
+        raise ValueError(f'the release {tag} has other files: {sorted(set(names) ^ set(files)) or names}')
+    if (release['body'] or '').replace('\r', '').strip() != notes.strip():
+        raise ValueError(f'the release {tag} has other notes')
+    with tempfile.TemporaryDirectory() as folder:
+        gh('release', 'download', tag, '--repo', REPOSITORY, '--dir', folder)
+        for name, data in files.items():
+            if (Path(folder) / name).read_bytes() != data:
+                raise ValueError(f'the release {tag} gives another {name}')
+
+
+def tagged(tag):
+    """The commit of the tag on GitHub, which has to be the one that is checked out."""
+    ref = f'refs/tags/{tag}'
+    refs = {name: value for value, name in (line.split() for line in git('ls-remote', 'origin', ref, ref + '^{}').decode().splitlines())}
+    commit = refs.get(ref + '^{}', refs.get(ref))
+    head = git('rev-parse', 'HEAD').decode().strip()
+    if commit != head:
+        raise ValueError(f'{tag} is {commit} on GitHub, and {head} is checked out')
+    return commit
+
+
+def publish(tag):
+    """A draft with everything, read back, and only then a release. Started again after any stop, it goes on."""
+    now, files = check(tag)
+    commit = tagged(tag)
+    git('fetch', '--quiet', '--no-tags', 'origin', 'refs/heads/main')
+    git('merge-base', '--is-ancestor', commit, 'FETCH_HEAD')
+    runs = json.loads(gh('run', 'list', '--repo', REPOSITORY, '--workflow', 'tests.yml', '--branch', 'main', '--commit', commit,
+                         '--json', 'conclusion,updatedAt'))
+    if not runs or max(runs, key=lambda run: run['updatedAt'])['conclusion'] != 'success':
+        raise ValueError(f'the last tests of {commit} have not passed: wait for them, and start this again')
+    verify_archive(commit)
+    held = on_github(tag)
+    if held is not None and not held['draft']:
+        same(tag, files, now.notes)
+        print(f'{tag} is published already, with these files')
+        return
+    if held is not None:       # of a run that was cut off; nobody has seen it
+        gh('api', '-X', 'DELETE', f'repos/{REPOSITORY}/releases/{held["id"]}')
+    with tempfile.TemporaryDirectory() as folder:
+        for name, data in files.items():
+            (Path(folder) / name).write_bytes(data)
+        notes = Path(folder) / 'notes.md'
+        notes.write_text(now.notes, encoding='utf-8')
+        gh('release', 'create', tag, '--repo', REPOSITORY, '--draft', '--verify-tag', '--title', f'Impossible Cursors {now.name}',
+           '--notes-file', str(notes), *(str(Path(folder) / name) for name in sorted(files)))
+    same(tag, files, now.notes)
+    tagged(tag)
+    gh('release', 'edit', tag, '--repo', REPOSITORY, '--draft=false', '--latest')
+    if on_github(tag)['draft']:
+        raise ValueError(f'{tag} is still a draft')
+    for name, data in files.items():       # as somebody gets it who is not signed in
+        with urllib.request.urlopen(f'https://github.com/{REPOSITORY}/releases/download/{tag}/{name}', timeout=60) as answer:
+            if answer.read() != data:
+                raise ValueError(f'{name} is another one for the public')
+    print(f'Published {tag} at {commit}: {len(files)} files, all read back')
+
+
 def announce(tag, changes):
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', tag) or not changes.strip() or len(changes.splitlines()) != 1:
         raise ValueError('expected a release tag and one line describing the changes')
@@ -122,13 +281,31 @@ if __name__ == '__main__':
     parser.add_argument('changes', nargs='?')
     parser.add_argument('--verify-asset', nargs=3, metavar=('KIND', 'NAME', 'REVISION'),
                         help='check a committed archive without announcing it')
+    act = parser.add_mutually_exclusive_group()
+    act.add_argument('--write', action='store_true', help='write SHA256SUMS for the version on top of CHANGELOG.md')
+    act.add_argument('--check', action='store_true', help='compare the archives with SHA256SUMS and the version with its tag')
+    act.add_argument('--out', metavar='FOLDER', help='put the archives, SHA256SUMS and notes.md into a new folder')
+    act.add_argument('--publish', metavar='TAG', help='make the release on GitHub')
     args = parser.parse_args()
     try:
-        if args.verify_asset and args.tag is None:
+        chosen = args.write or args.check or args.out or args.publish
+        if chosen and (args.tag or args.verify_asset):
+            parser.error('one thing at a time')
+        if args.write:
+            write()
+        elif args.check:
+            print(f'{check()[0].name}: the archives are those of {SUMS}')
+        elif args.out:
+            now, files = check()
+            put(args.out, files | {'notes.md': now.notes.encode()})
+            print(f'{len(files) + 1} files of {now.name} in {args.out}')
+        elif args.publish:
+            publish(args.publish)
+        elif args.verify_asset and args.tag is None:
             verify_asset(*args.verify_asset)
         elif not args.verify_asset and args.changes is not None:
             announce(args.tag, args.changes)
         else:
-            parser.error('provide tag and changes or --verify-asset KIND NAME REVISION')
+            parser.error('provide tag and changes, or one of the options')
     except (ValueError, OSError, KeyError, TypeError, tarfile.TarError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'release: {error}\n')

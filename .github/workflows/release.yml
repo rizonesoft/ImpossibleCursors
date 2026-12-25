@@ -1,0 +1,94 @@
+name: Release
+
+# A tag v1.2.3 publishes the archives of that version. tools/release.py does it, and refuses a tag that is not the version
+# of CHANGELOG.md, a commit that is not on main or whose tests have not passed, and files that are not those of SHA256SUMS.
+# Started again after any stop, it goes on.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to publish, when its first run was cut off
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  queue: max
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # The distribution whose librsvg drew the pointers, as in tests.yml: the drawings are proven again before anything is made.
+    container: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the tools
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends ca-certificates gh git librsvg2-bin python3 python3-pip
+      - name: Check out the tag with the whole history
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY" .
+          git checkout --quiet --detach "refs/tags/$TAG"
+          python3 -m pip install --break-system-packages --quiet -r requirements.txt
+      - name: Publish and read back
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release.py --publish "$TAG"
+
+  # What docs/use.md says, done with what each system has and without signing in.
+  opens:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      FROM: https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag || github.ref_name }}
+    steps:
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Invoke-WebRequest "$env:FROM/SHA256SUMS" -OutFile SHA256SUMS
+          $lines = Get-Content SHA256SUMS
+          if ($lines.Count -ne 9) { throw "$($lines.Count) archives" }
+          foreach ($line in $lines) {
+            $digest, $name = $line -split "  "
+            Invoke-WebRequest "$env:FROM/$name" -OutFile $name
+            $file = Get-Item $name
+            if (-not (Select-String $file.Name SHA256SUMS).Line.StartsWith((Get-FileHash $file).Hash.ToLower())) { throw $name }
+            $out = New-Item -ItemType Directory "out-$name"
+            if ($name.EndsWith(".zip")) { Expand-Archive $name $out } else { tar -xzf $name -C $out; if ($LASTEXITCODE) { throw $name } }
+            $count = (Get-ChildItem $out -Recurse -File).Count
+            if ($count -lt 17) { throw "$name holds $count files" }
+            "$name True $count files"
+          }
+      - if: runner.os != 'Windows'
+        run: |
+          curl -fsSLO "$FROM/SHA256SUMS"
+          test "$(grep -c . SHA256SUMS)" = 9
+          while read -r digest name; do curl -fsSLO "$FROM/$name"; done < SHA256SUMS
+          if [ "$RUNNER_OS" = macOS ]; then shasum -a 256 --check --ignore-missing SHA256SUMS; else sha256sum --check --ignore-missing SHA256SUMS; fi
+          for f in impossible-cursors-*; do
+            mkdir "out-$f"
+            case $f in *.zip) unzip -q "$f" -d "out-$f";; *) tar -xzf "$f" -C "out-$f";; esac
+            count=$(find "out-$f" -type f | wc -l); echo "$f $count files"; test "$count" -ge 17
+          done

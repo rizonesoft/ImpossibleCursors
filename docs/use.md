@@ -4,7 +4,7 @@ Choose a set on [the website](https://cursors.impossibleos.co/) and try it befor
 
 ## How do I install a set in Windows?
 
-1. Download "For Windows" and extract the whole folder.
+1. Download "For Windows" of the set and extract the whole folder.
 2. Right-click `install.inf` and choose "Install". Windows 11 shows it under "Show more options".
 3. Open "Mouse Properties" (press Start and type `main.cpl`), go to "Pointers" and choose the scheme, for example "Impossible windows-11".
 4. Press "Apply".
@@ -15,11 +15,34 @@ To go back, choose "Windows Default" in the same place.
 
 ```
 mkdir -p ~/.local/share/icons
-tar xzf windows-11-linux.tar.gz -C ~/.local/share/icons
+tar xzf impossible-cursors-*-windows-11-linux.tar.gz -C ~/.local/share/icons
 gsettings set org.gnome.desktop.interface cursor-theme Impossible-Windows-11
 ```
 
 The last line is for GNOME. In KDE Plasma open "System Settings", "Cursors" and choose the set. Some programs notice it only after you sign in again.
+
+## How do I check a download?
+
+`SHA256SUMS`, beside the downloads and in every release, holds the checksum of each archive. Put it into the folder of your download. On Linux:
+
+```
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+On a Mac:
+
+```
+shasum -a 256 --check --ignore-missing SHA256SUMS
+```
+
+In Windows, PowerShell says True when the file is the right one:
+
+```
+$file = Get-Item impossible-cursors-*-windows.zip
+(Select-String $file.Name SHA256SUMS).Line.StartsWith((Get-FileHash $file).Hash.ToLower())
+```
+
+If it does not fit, download the file again.
 
 ## Can I install them on a Mac?
 

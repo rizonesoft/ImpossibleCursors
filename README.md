@@ -14,6 +14,7 @@
 [![Tests](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml)
 [![Site](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml)
 [![Drift](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml)
+[![Version: 1.0.0](https://img.shields.io/badge/Version-1.0.0-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
 [![Sets: 3](https://img.shields.io/badge/Sets-3-0078D4)](https://cursors.impossibleos.co/)
 [![Pointers: 25 in each set](https://img.shields.io/badge/Pointers-25%20in%20each%20set-0078D4)](https://cursors.impossibleos.co/)
 [![Sizes: 24 to 96 px](https://img.shields.io/badge/Sizes-24%20to%2096%20px-0078D4)](https://cursors.impossibleos.co/)

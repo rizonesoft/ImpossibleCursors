@@ -9,6 +9,7 @@ from html import escape
 
 from PIL import Image
 
+import changes
 import xcursor
 from common.shell import Refused, archive, embed, main, slug
 
@@ -84,7 +85,7 @@ def build(site):
         raise Refused(f"catalogue.json: in no group, or in two: {', '.join(sorted(n for n in cursors if order.count(n) != 1))}")
     copying = {"COPYING": (root / "cursors/COPYING").read_bytes(), "AUTHORS.txt": (root / "cursors/linux/windows/AUTHORS.txt").read_bytes()}
     mit = {"LICENSE.txt": (root / "LICENSE").read_bytes()}
-    spots, frames, sizes = {}, {}, {}
+    spots, frames, sizes, archives, version = {}, {}, {}, {}, changes.newest(root)
     # Who takes one file takes the notice with it: the page of each pointer links to these.
     site.add("licence/linux.txt", copying["AUTHORS.txt"] + b"\n" + copying["COPYING"])
     site.add("licence/mit.txt", mit["LICENSE.txt"])
@@ -120,6 +121,8 @@ def build(site):
         for name, data in given.items():
             site.add(f"download/{theme}-{name}", data)
             sizes[theme, name] = f"{len(data) / 1e6:.1f} MB"
+            archives[changes.file_name(version.name, theme, name)] = data
+    site.add(f"download/{changes.SUMS}", changes.sums(archives))
     others = adwaita(root, cursors, names)
     for name, (_, _, data) in others.items():
         site.add(f"names/{slug(name.replace('_', '-'))}.png", data)
@@ -133,8 +136,9 @@ def build(site):
     first = lambda name, value, text, on: f'<label><input type="radio" name="{name}" value="{value}"{" checked" if on else ""}>{escape(text)}</label>'
     shown = lambda n, more="": f'<img src="/png/{START}/32/{n}.png" alt="" width="32" height="32"{more}>'
     tile = lambda n: f'<a href="/cursors/{n}/" data-cursor="{n}"><span class="at">{shown(n, f""" data-shown="{n}" """)}</span><span>{escape(cursors[n]["title"])}</span></a>'
-    take = lambda t, f, text: f'<a class="btn" href="/download/{t}-{f}" download>{text}<small>{sizes[t, f]}</small></a>'
-    values = dict(sets="".join(first("set", t, s["title"], t == START) for t, s in sets.items()), sizes="".join(first("size", s, f"{s} px", s == 32) for s in SIZES), line=escape(sets[START]["line"]), count=len(cursors),
+    take = lambda t, f, text: f'<a class="btn" href="/download/{t}-{f}" download="{changes.file_name(version.name, t, f)}">{text}<small>{sizes[t, f]}</small></a>'
+    import markdown
+    values = dict(version=version.name, day=version.day, notes=markdown.markdown(version.notes), releases=f"{site.repository}/releases", sets="".join(first("set", t, s["title"], t == START) for t, s in sets.items()), sizes="".join(first("size", s, f"{s} px", s == 32) for s in SIZES), line=escape(sets[START]["line"]), count=len(cursors),
                   groups="".join(f'<section><h3>{escape(t)}</h3><div class="grid">{"".join(tile(n) for n in order if cursors[n]["group"] == g)}</div></section>' for g, t in listed["groups"]),
                   takes="".join(f'<article><h3>{escape(s["title"])}</h3><p>{escape(s["line"])} {escape(s["licence"])}.</p>{take(t, "windows.zip", "For Windows")}{take(t, "linux.tar.gz", "For Linux")}{take(t, "png.zip", "Pictures, all sizes")}</article>' for t, s in sets.items()))
     text = (root / "site/index.html").read_text()

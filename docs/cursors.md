@@ -48,6 +48,13 @@ For Windows 11 and Mac the release command reads the quality report and CSV from
 
 An explicit owner decision can accept a failed rule. Give the drawing the verdict `Owner-approved exception` in the quality report. In both the quality report and the theme's section review (D05 T01 §6 for Windows 11 or §7 for Mac), start at the first byte of each file with a heading `## Approved cursor exception for <drawing>` immediately followed by a fenced `cursor-approval` block. A blank line before the opening fence and the final newline are optional. Give it four lines in order, `Rule=<failed rule>`, `Revision=<full SHA>`, `Impact=<visible effect>` and `Decision=Owner approved <decision>`. Both blocks must match. Put additional decisions directly after the first, separated by a blank line. The first other content ends the decision list. Keep proposals in the review body. Use the approved source commit. Release verification requires that ancestor and unchanged theme sources and alias map since approval. The record documents the decision. The owner supplies the authorization.
 
+## How do I make a release?
+
+1. Write the new version on top of `CHANGELOG.md`, with its date and what changes for the people who use the pointers. Raise the first number when a name or a file goes away, the second for new pointers, the third for repairs.
+2. Run `python3 tools/release.py --write` and `python3 tools/readme.py --write`, commit, push and wait until the tests passed. A commit that changes an archive without a new version fails them.
+3. Run `git tag v1.2.3 && git push origin v1.2.3`. `.github/workflows/release.yml` makes the release, reads it back and opens every archive on Windows, Mac and Linux. If a run is cut off, start the workflow by hand with the same tag.
+4. Run `python3 tools/release.py v1.2.3 "<what is new in one line>"`, which asks Impossible OS to take it.
+
 ## What distinguishes the themes?
 
 - [Windows 11](../design/cursors-windows-11.json) uses a white pointer with a narrow dark edge. Check the point and tail against white and the body against black. Preserve soft shadows only where the design supplies them. The arrow has no shadow. Distinguish the blue busy ring from the pointer with a progress badge. Run `python3 tools/cursor_quality.py windows-11 --check`.

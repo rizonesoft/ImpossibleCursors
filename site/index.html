@@ -20,6 +20,8 @@
 <p class="hint">Take the letter to a folder, or click it. Pull the window by its edges. With the keyboard, Enter sends the letter off and the arrow keys move the window. On a phone, drag a finger: the pointer goes ahead of it, and its point is what counts.</p>
 </section>
 <section class="wrap all" id="all"><div class="allhead"><h2>All {{count}} pointers</h2><fieldset class="seg" id="ground"><legend class="sr">Ground</legend><label><input type="radio" name="ground" value="page" checked>Page</label><label><input type="radio" name="ground" value="light">Light</label><label><input type="radio" name="ground" value="dark">Dark</label><label><input type="radio" name="ground" value="silk">Wallpaper</label></fieldset><button class="btn" id="rest" type="button" aria-pressed="false">Hold still</button></div><div class="groups">{{groups}}</div></section>
-<section class="band" id="take"><div class="wrap"><h2>Take a set</h2><div class="takes">{{takes}}</div>
+<section class="band" id="take"><div class="wrap"><h2>Take a set</h2><p class="version">Version {{version}}, {{day}}.</p><div class="takes">{{takes}}</div>
+<details class="new"><summary>What is new in {{version}}?</summary>{{notes}}</details>
+<p><a href="/download/SHA256SUMS" download>Checksums of these files</a> · <a href="{{releases}}">All versions</a></p>
 <p>A Mac shows the pointers of its own system everywhere. There, use the files in your own programs and websites. <a href="/docs/use/">How to install each set</a>.</p></div></section>
 </main>

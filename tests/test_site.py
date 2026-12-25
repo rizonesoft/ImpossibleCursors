@@ -80,6 +80,18 @@ class Site(Pages):
                     self.assertEqual(hashlib.sha256(pack.read(name)).digest(), hashlib.sha256((ROOT / f"cursors/{theme}/windows" / name).read_bytes()).digest())
                 self.assertEqual(set(pack.namelist()), {"install.inf", *named, *self.LICENCES[theme]})     # the one for Linux installs its notices too
 
+    def test_the_front_page_gives_the_version_and_its_checksums(self):
+        import changes
+        now, page = changes.newest(), self.files["index.html"].decode()
+        self.assertIn(f"Version {now.name}, {now.day}.", page)
+        self.assertIn('href="/download/SHA256SUMS"', page)
+        self.assertIn('href="https://github.com/rizonesoft/ImpossibleCursors/releases"', page)
+        self.assertIn(re.search(r"(?m)^- (.*)$", now.notes)[1], page)
+        for line in self.files["download/SHA256SUMS"].decode().splitlines():
+            digest, name = line.split("  ")
+            at = re.search(rf'href="/(download/[^"]+)" download="{re.escape(name)}"', page)[1]
+            self.assertEqual(hashlib.sha256(self.files[at]).hexdigest(), digest)
+
     LICENCES = {"windows-11": {"LICENSE.txt": "LICENSE"}, "mac": {"LICENSE.txt": "LICENSE"}, "linux": {"COPYING": "cursors/COPYING", "AUTHORS.txt": None}}
 
     def test_the_archive_for_linux_is_a_whole_theme(self):
