@@ -135,6 +135,8 @@ Impossible SDK keeps the list of what every repository of the family takes from 
 
 ## 4. Rest of the sizes of Windows
 
+> **Started:** 2026-12-25T08:26Z
+
 Windows lets people make the pointer larger in fifteen steps, up to 256 pixels, and at 125 and 150 percent it asks for 40 and 48. Today it enlarges the 96.
 
 **Corrected 2026-12-25:** the code says three things that the plan did not. First, the committed Xcursor files hold raw pixels, and the 59 names of a set are 59 whole files: 40, 128, 192 and 256 in them would make `cursors/` (91 MB) about eight times as large. So the committed Xcursor files, which Impossible OS reads, keep their five sizes; the committed Windows files hold all nine, from 128 on as PNG; and `tools/website.py` writes the Xcursor files of the Linux archive with all nine from the Windows files, each alias as a link. Second, 48, 64 and 96 stand twice in a CUR file, as PNG and as a bitmap, because `LoadImageW` may enlarge the bitmap of 32 instead of taking a PNG; whether 128 and more need the same is measured on Windows and not assumed. Third, an archive that changes needs a new version (§2), so this is 1.1.0. The Linux set stays as it is, and so do its three archives but for the version in their names.
