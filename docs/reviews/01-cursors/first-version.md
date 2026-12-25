@@ -83,14 +83,14 @@ On 2026-12-25 each fault was planted alone, in a fresh clone of commit ab54389, 
 - Another description in `family.json`: `about: changed` with both texts, exit 1; left to a person, exit 1; still named, exit 1.
 - The last member taken off the family in `family.json`: `family: changed`, "Heliograph: only there", exit 1; repaired, exit 0; all in step, exit 0.
 - The repository of Impossible OS changed to one that does not exist: `family: changed` and `links: changed`, "not found", exit 1; the list of the family repaired and the dead link with it, exit 0; all in step, exit 0.
-- A website that is not the built one: `python3 tools/drift.py --built build/site --live-only` with the repaired build against the older live website said `website: changed`, 59 of 1694 files are not the built ones, exit 1.
+- A website that is not the built one: `python3 tools/drift.py --built build/site --live-only` with the build of 9dafbbd, while ab54389 was live, said `website: changed`, 33 of 1694 files are not the built ones, and named them, exit 1. The repair is a publication: [Site 51736390836](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51736390836) published 9f8b1ef, and the same command with a build of 9f8b1ef in a clone of its own said `website: in step`, exit 0.
 - The same with a proxy that refuses every connection said `website: unreachable`, exit 1.
 
 ## Seen in the browser
 
 Every page was looked at again after the repairs, at 1280 and 390 pixels, light and dark. That showed one more fault, made by the repair of A11: a card of a pointer that moves was cut off at its side (430 pixels in 382). Repaired in `site/cursors.css`; product.mjs now looks for it on the page of every pointer, at both widths, and failed on the build before.
 
-On commit 9dafbbd `node tools/common/browser/check.mjs build/site --every --pictures build/pictures` ended with "31 pages, chromium: all right", exit 0, and its 124 pictures of pages were looked at in sheets of one kind, width and light: no further fault.
+On commit 9dafbbd `node tools/common/browser/check.mjs build/site --every --pictures build/pictures` ended with "31 pages, chromium: all right", exit 0, and its 124 pictures of pages were looked at in sheets of one kind, width and light: no further fault. After the repairs of read E the same command on a build of 0c067a2, whose website is that of 9f8b1ef but for the commit it names, ended with the same line, exit 0. The front page, the only one whose look had changed, was looked at in its four looks again, and at 320 and 360 pixels: the letter, the folders and the bin stand whole on the desktop. `product.mjs` ended with 0 faults in Chromium and Firefox on this computer, and in all three browsers in Site 51736390836.
 
 Chromium cuts half a pixel off the point that clicks. At two pixels to one a Linux pointer with an odd point is therefore one pixel of the screen beside it there. The page asks for the right point, and Firefox uses it.
 
@@ -115,6 +115,8 @@ After it:
 
 - [Drift 51727364610](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51727364610) on c940db9, with the workflows as they are since 9dafbbd, success in every job: `look`, `propose`, `tests / tests`, `tests / pointers 0` to `5`, `tests / windows / archives`, `tests / windows / install` for the three sets, `land` (ab54389), `site / which`, `site / build`, `site / deploy`, `site / proven` and `issue`. It took the next site kit of Impossible Icons.
 - [Tests 51722646966](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51722646966) and [Site 51723233318](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51723233318) on 9dafbbd, success in all eleven and all four jobs.
+
+- [Tests 51735733146](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51735733146) on 9f8b1ef, the repairs of read E, success in all eleven jobs: `tests`, `pointers 0` to `5`, `windows / archives` and `windows / install` for the three sets; and [Site 51736390836](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51736390836), success: `which`, `build`, `deploy` and `proven`.
 
 ## The Linux archives in use
 
