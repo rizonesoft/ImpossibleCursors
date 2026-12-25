@@ -80,6 +80,8 @@ The first version (2026-12-23) was built in one go: the website, the guides, the
 
 Who installs or imports the cursors by hand needs one file with a version. A release on GitHub holds the archives, `SHA256SUMS` and the notes; the website offers the newest one. Importers go on naming a commit.
 
+**Corrected 2026-12-25:** `tools/release.py` exists already: it verifies a tag against the reviewed pointers and announces it to Impossible OS. It is extended, not written. The nine archives are made by `tools/website.py`, the same bytes on this computer and on GitHub's runner (compared with the live website on 2026-12-25), so a release takes them from there and nothing builds them a second time. `SHA256SUMS` stands in the repository: a commit that changes an archive without a new version is a red test, and so the website, which is built from `main`, always offers the files of the version it names. Impossible OS waits for this release for its import (its D08 T01 §12 and §13), and goes on naming a commit.
+
 **Phase:** 1
 **Needs:** none
 **Surface:** no
@@ -90,11 +92,11 @@ Who installs or imports the cursors by hand needs one file with a version. A rel
 1. Build the archives with `tools/release.py`. Done when: two builds give the same bytes.
 2. Publish with `.github/workflows/release.yml` on a version tag. Done when: the release and the website offer the same files.
 
-- [ ] Write `tools/release.py --out build/release`: for each set one archive for Windows, one for Linux and one with pictures, each with the licences, and `SHA256SUMS` over all. Done when: two builds of one commit are equal byte by byte and every archive opens on Windows, Mac and Linux. Cheaper substitute: an archive GitHub makes of the whole repository.
-- [ ] Keep the version in `family.json` and the notes in `CHANGELOG.md`; refuse a tag that differs from it in `tools/release.py --check`. Done when: a wrong tag stops the release in a test. Cheaper substitute: a version typed by hand in three places.
-- [ ] Publish from `.github/workflows/release.yml` on a tag, after the tests, and read every file back. Done when: the digests of the published files equal `SHA256SUMS`. Cheaper substitute: an upload that is not read back.
-- [ ] Show version, date and downloads on the front page and in `README.md` through `tools/readme.py`. Done when: the page and the README name the newest release and a stale one is a fault of `tools/drift.py`. Cheaper substitute: a link to the list of releases.
-- [ ] Publish 1.0.0. Done when: it can be downloaded and `sha256sum -c SHA256SUMS` passes on it. Cheaper substitute: a draft.
+- [ ] Extend `tools/release.py` with `--write` and `--check`: the nine archives of `tools/website.py`, named `impossible-cursors-<version>-<set>-<windows.zip|linux.tar.gz|png.zip>`, and their digests in `SHA256SUMS`, written whole or not at all. `--out <folder>` puts the archives, `SHA256SUMS` and the notes of the version into a new folder. Done when: two builds of one commit are equal byte by byte, `sha256sum -c SHA256SUMS` passes in the folder, `--check` names each archive that differs, and every archive opens on Windows, Mac and Linux with what the system has. Cheaper substitute: an archive GitHub makes of the whole repository.
+- [ ] Keep the version and its date in `CHANGELOG.md` alone, newest first, with what changed for the people who use the pointers; `--check` refuses a version that is not `<number>.<number>.<number>`, a date that is none, an older version on top, and with `--tag <tag>` a tag other than `v<version>`. Done when: each refusal has a test that fails without it. Cheaper substitute: a version typed by hand in three places.
+- [ ] Publish from `.github/workflows/release.yml` on a tag `v*` of a commit that is on `main` and whose `Tests` passed: make the release as a draft with every file, download each file from it, compare it with `SHA256SUMS`, and only then publish it; the tag of a published release is never published again with other files. Done when: the digests of the published files equal `SHA256SUMS`, a wrong tag stops before anything is made, and a run that was cut off can be started again. Cheaper substitute: an upload that is not read back.
+- [ ] Show version, date and the notes on the front page beside the downloads, and the version in `README.md` through `tools/readme.py`. Done when: both name the version of `CHANGELOG.md`, the page links to the release and to `SHA256SUMS`, and a README with an older version is a fault of `tools/drift.py` (the row `readme`). Cheaper substitute: a link to the list of releases.
+- [ ] Publish 1.0.0 and ask Impossible OS to adopt it with `tools/release.py`. Done when: it can be downloaded without signing in, `sha256sum -c SHA256SUMS` passes on it, the live website offers the same bytes, and the request has its number in the record. Cheaper substitute: a draft.
 - [ ] Commit: `release: archives with a version and checksums`
 
 **Test checkpoint:** `python3 -m unittest tests.test_release` exits 0 and fails when one byte of an archive is changed.
