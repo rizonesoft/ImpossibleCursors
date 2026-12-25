@@ -16,12 +16,12 @@ Sections: 1 | Checklist items: 5
 
 ### Phase 1: Releases, sizes and family
 
-Sections: 3 | Checklist items: 19
+Sections: 3 | Checklist items: 20
 
 | Status | Reference  | Deliverable                                         | Needs       | Items |
 | ------ | ---------- | --------------------------------------------------- | ----------- | ----- |
 | [x]    | D01 T01 §2 | Releases with a version and checksums               | none        | 6     |
-| [ ]    | D01 T01 §3 | Rows of the family list and proof of every importer | third-party | 5     |
+| [ ]    | D01 T01 §3 | Rows of the family list and proof of every importer | third-party | 6     |
 | [ ]    | D01 T01 §4 | Rest of the sizes of Windows                        | none        | 8     |
 
 ### Phase 2: Own Linux set, colours and installers
@@ -53,4 +53,4 @@ Sections: 1 | Checklist items: 2
 
 Progress: 2/10 verified sections, 2 ready to run now.
 
-Checklist: 18/53 items completed (includes Commit items).
+Checklist: 18/54 items completed (includes Commit items).

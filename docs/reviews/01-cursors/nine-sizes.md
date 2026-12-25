@@ -30,7 +30,7 @@ The plan wanted less than twice. Nine sizes have about nine times the pixels of 
 
 ## What was seen?
 
-All 25 pointers of both sets at 40, 128, 192 and 256 pixels on white, light grey, dark grey and black, and eight steps of Busy and Working at 40 and 128: edges are sharp, every outline is closed on every ground, and the moving ones turn evenly. No drawing had to be changed.
+All 25 pointers of both sets at 40, 128, 192 and 256 pixels on white, light grey, dark grey and black, and eight steps of Busy and Working at 40, 128, 192 and 256, the two largest on all four grounds too: edges are sharp, every outline is closed on every ground, and the moving ones turn evenly. No drawing had to be changed.
 
 The website at 1280, 360 and 320 pixels, light and dark. On a phone the row of sizes was cut off, and the 128 that was chosen could not be seen. It now stands in two rows, and `tools/browser/product.mjs` reads every choice of every set at 390, 360 and 320 pixels. It named 96 and 128 on the page before the repair.
 
