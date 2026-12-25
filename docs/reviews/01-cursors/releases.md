@@ -17,3 +17,11 @@
 - Each of the nine archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte.
 - The job `opens` downloaded, checked and opened every archive on Windows, Mac and Linux with the commands of `docs/use.md`.
 - Impossible OS was asked to adopt it with `python3 tools/release.py v1.0.0 ...`: request 1798201656151384-3ebd45 to impossible/main.
+
+## 1.1.0, on 2026-12-25
+
+[The release](https://github.com/rizonesoft/ImpossibleCursors/releases/tag/v1.1.0) is commit 079a567, made in the first run, [51796128985](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51796128985), and opened by it on Windows, Mac and Linux.
+
+- Downloaded here without signing in: `sha256sum -c SHA256SUMS` says OK nine times, and the list is that of the tag.
+- Each of the nine archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `VERSION.txt` inside says 1.1.0.
+- Impossible OS was asked to adopt it: request 1798208262966080-207343 to impossible/main.
