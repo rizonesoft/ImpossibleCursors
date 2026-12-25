@@ -1,6 +1,6 @@
 /* The built website in a real browser: node tools/common/browser/check.mjs <folder> [--all] [--every] [--pictures <folder>]
    Every page kind, on a phone and on a wide screen, by day and by night: nothing fails to load, nothing runs out of the
-   page and axe finds nothing. --all: in three browsers. --every: every page, not one of each kind. Then tools/browser/product.mjs proves what only this website can do.
+   page and axe finds nothing. --all: in three browsers; ENGINES=chromium,firefox names them. --every: every page, not one of each kind. Then tools/browser/product.mjs proves what only this website can do.
    Each browser that finds a fault keeps one trace, build/trace-<browser>.zip or in the folder of --pictures: npx playwright show-trace <file> */
 import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -12,7 +12,8 @@ import {serve} from './serve.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), folder = resolve(process.argv[2]);
 const shots = process.argv.includes('--pictures') ? resolve(process.argv[process.argv.indexOf('--pictures') + 1]) : null;
-const engines = process.argv.includes('--all') ? {chromium, firefox, webkit} : {chromium};
+const named = process.env.ENGINES?.split(','), engines = Object.fromEntries(Object.entries({chromium, firefox, webkit}).filter(([name]) => named ? named.includes(name) : name === 'chromium' || process.argv.includes('--all')));
+if (named && Object.keys(engines).length !== named.length) throw new Error(`ENGINES names a browser that is none: ${named}`);
 const every = process.argv.includes('--every');
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const names = Object.keys(JSON.parse(readFileSync(join(folder, 'site.json'))).files).filter(p => p.endsWith('index.html'));
@@ -24,31 +25,35 @@ const looks = [[[390, 844, 'light'], [390, 844, 'dark']], [[1280, 800, 'light'],
 
 /* Every context of a browser writes down what happens in it; only the one a fault was found in is kept. */
 function watched(browser, engine) {
-  const make = browser.newContext.bind(browser), open = new Map(), sizes = new Map();
+  const make = browser.newContext.bind(browser), open = new Set(), files = new Map(), places = new Map(), sizes = new Map();
   const place = context => ` on ${context.pages().map(p => p.url()).filter(u => u !== 'about:blank').pop()?.replace(/^https?:[/][/][^/]+/, '') ?? 'no page'} at ${sizes.get(context)}`;
-  let made = 0, last = null, left = '', kept = null, most = 0;
+  /* A context keeps its place and its file also when it is closed, or cannot be. */
+  const at = context => places.get(context) ?? place(context), kept = [];
+  let made = 0, last = null, most = 0;
   browser.newContext = async options => {
     const context = await make(options), close = context.close.bind(context), file = join(notes, `${engine}-${++made}.zip`);
     await context.tracing.start({snapshots: true});
     sizes.set(context, `${options?.viewport?.width ?? 1280} ${options?.colorScheme ?? 'light'}`);
-    open.set(context, file); most = Math.max(most, open.size);
+    files.set(context, file); open.add(context); most = Math.max(most, open.size);
     context.close = async (...given) => {
-      if (open.delete(context)) { last = file; left = place(context); await context.tracing.stop({path: file}); }
-      return close(...given);
+      const first = !places.has(context);
+      if (first) { last = context; places.set(context, place(context)); }
+      try { if (first) await context.tracing.stop({path: file}); return await close(...given); } finally { open.delete(context); }
     };
     return context;
   };
   return {
-    say(text, context) { faults.push(text); console.error('FAIL ' + text); kept ??= open.get(context) ?? [...open.values()].pop() ?? last; },
+    say(text, context) { faults.push(text); console.error('FAIL ' + text); kept.push(files.get(files.has(context) ? context : [...open].pop() ?? last)); },
     /* Where a fault of product.mjs is: in the context it names, or in the last one it opened. */
-    where: context => { const one = open.has(context) ? context : [...open.keys()].pop(); return one ? place(one) : left; },
+    where: context => { const one = files.has(context) ? context : [...open].pop() ?? last; return one ? at(one) : ''; },
     most: () => most,
     async end() {
-      for (const context of [...open.keys()]) await context.close().catch(() => {});
+      for (const context of [...open]) await context.close().catch(() => {});
       await browser.close();
       const there = join(traces, `trace-${engine}.zip`);
       rmSync(there, {force: true});
-      if (kept && existsSync(kept)) { mkdirSync(traces, {recursive: true}); copyFileSync(kept, there); console.error(`     what happened: npx playwright show-trace ${there}`); }
+      const first = kept.find(file => file && existsSync(file));     // the one of a page that could not be closed is not there
+      if (first) { mkdirSync(traces, {recursive: true}); copyFileSync(first, there); console.error(`     what happened: npx playwright show-trace ${there}`); }
     },
   };
 }

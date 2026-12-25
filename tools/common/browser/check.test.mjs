@@ -25,7 +25,7 @@ function repository(inner, product = 'export default async () => {};') {
   for (const [name, text] of Object.entries({'index.html': page(inner), '404.html': page(''), 'a.svg': PICTURE, 'site.json': '{"files": {"index.html": "", "404.html": "", "a.svg": ""}}'})) writeFileSync(join(site, name), text);
   return root;
 }
-const check = root => new Promise(done => execFile(process.execPath, [join(root, 'tools/common/browser/check.mjs'), join(root, 'build/site'), ...(names.length > 1 ? ['--all'] : [])], {timeout: 240000}, (error, out, err) => done({status: error ? error.code : 0, out, err})));
+const check = (root, env = {}) => new Promise(done => execFile(process.execPath, [join(root, 'tools/common/browser/check.mjs'), join(root, 'build/site')], {timeout: 240000, env: {...process.env, ENGINES: names.join(','), ...env}}, (error, out, err) => done({status: error ? error.code : 0, out, err})));
 const trace = (root, name) => join(root, `build/trace-${name}.zip`);
 /* The trace is whole, and holds the step that went wrong. */
 const holds = (file, step) => execFileSync('python3', ['-I', '-c', 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; sys.stdout.buffer.write(b"".join(z.read(n) for n in z.namelist() if n.endswith((".trace", ".network"))))', file], {maxBuffer: 1 << 28}).includes(step);
@@ -52,6 +52,19 @@ test('one fault of the product keeps one trace of each browser', async () => {
 test('a fault is told of the context it is found in, not of the last one', async () => {
   const root = repository('', "export default async ({browser, engine, address, say}) => { const [one, two] = [await browser.newContext({viewport: {width: 500, height: 500}, colorScheme: 'dark'}), await browser.newContext()]; for (const [c, w] of [[one, 'the first step'], [two, 'the second step']]) { const page = await c.newPage(); await page.goto(address); await page.evaluate(w => w, w); } say(`${engine}: of the first`, one); };"), {err} = await check(root);
   for (const name of names) { assert.match(err, new RegExp(`${name}: of the first on / at 500 dark`)); assert.ok(holds(trace(root, name), 'the first step')); assert.ok(!holds(trace(root, name), 'the second step')); }
+});
+
+test('a context that cannot be closed keeps its place, and no other page is named for it', async () => {
+  const root = repository('', "export default async ({browser, engine, address, say}) => { const [one, two] = [await browser.newContext({viewport: {width: 500, height: 500}, colorScheme: 'dark'}), await browser.newContext()]; for (const c of [one, two]) await (await c.newPage()).goto(address); await two.pages()[0].evaluate(() => 'the second step'); one.tracing.stop = async () => { throw new Error('the disk is full'); }; try { await one.close(); } catch (error) { say(`${engine}: ${error.message}`, one); } };"), {status, err} = await check(root);
+  assert.equal(status, 1);
+  for (const name of names) { assert.match(err, new RegExp(`${name}: the disk is full on / at 500 dark`)); assert.ok(!existsSync(trace(root, name)), 'the trace of the other page'); }
+});
+
+test('ENGINES names the browsers that run, and one that does not start leaves nothing open', async () => {
+  const root = repository('', "export default async ({engine, say}) => say('only ' + engine);");
+  for (const name of names) assert.deepEqual((await check(root, {ENGINES: name})).err.match(/only \w+/g), ['only ' + name]);
+  const none = await check(root, {ENGINES: 'opera'}); assert.equal(none.status, 1); assert.match(none.err, /names a browser that is none: opera/);
+  const lost = await check(root, {ENGINES: 'chromium', CHROMIUM: '/nowhere', BROWSER_CHANNEL: ''}); assert.equal(lost.status, 1, 'it ends by itself'); assert.match(lost.err, /chromium does not start/);
 });
 
 test('a page that breaks off is closed before the next two are looked at', async () => {
@@ -95,8 +108,10 @@ for (const name of names) test(`Escape closes the menu of a phone and gives the 
   const root = repository('');
   copyFileSync(join(here, '../site/frame.js'), join(root, 'build/site/frame.js')); copyFileSync(join(here, '../site/style.css'), join(root, 'build/site/style.css'));
   writeFileSync(join(root, 'build/site/index.html'), page('').replace('<main>', '<link rel="stylesheet" href="/style.css"><header class="top"><div class="in"><button id="menu" aria-expanded="false" aria-controls="tools">Menu</button><div class="tools" id="tools"><nav class="links"><a href="/">One</a></nav><button id="theme">Light</button></div></div></header><main><input id="other" aria-label="Other">') + '<script>const root = 1, menu = 2, tools = 3, night = 4; function show() {}</script><script src="/frame.js"></script>');     // names a website may use too
-  const site = await serve(join(root, 'build/site')), browser = await playwright[name].launch(name === 'chromium' ? {channel: process.env.BROWSER_CHANNEL, executablePath: process.env.CHROMIUM} : {});
+  const site = await serve(join(root, 'build/site'));
+  let browser;
   try {
+    browser = await playwright[name].launch(name === 'chromium' ? {channel: process.env.BROWSER_CHANNEL, executablePath: process.env.CHROMIUM} : {});
     const at = await browser.newPage({viewport: {width: 390, height: 844}}), focus = () => at.evaluate(() => document.activeElement.id);
     await at.goto(site.address);
     for (const _ of [1, 2]) {
@@ -105,5 +120,5 @@ for (const name of names) test(`Escape closes the menu of a phone and gives the 
       assert.ok(!await at.isVisible('#tools')); assert.equal(await at.getAttribute('#menu', 'aria-expanded'), 'false'); assert.equal(await focus(), 'menu');
     }
     await at.focus('#other'); await at.keyboard.press('Escape'); assert.equal(await focus(), 'other');
-  } finally { await browser.close(); site.close(); }
+  } finally { await browser?.close(); site.close(); }
 });

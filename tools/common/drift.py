@@ -134,16 +134,24 @@ def tree(owner):
     return answer["sha"], {e["path"]: (e["sha"], {"100644": False, "100755": True}.get(e["mode"])) for e in listed if e["type"] != "tree"}
 
 
-def known(folders):
-    """The files that git has here. What it does not have cannot be brought back, so no repair takes it away."""
-    said = subprocess.run(["git", "ls-files", "-z", "--", *folders], cwd=ROOT, capture_output=True, text=True)
-    return set() if said.returncode else set(said.stdout.split("\0"))
+def known(paths):
+    """What git here keeps of these files and folders: the path of each file and its blob."""
+    said = subprocess.run(["git", "ls-files", "-sz", "--", *paths], cwd=ROOT, capture_output=True).stdout.decode() if paths else ""     # no git, nothing kept
+    return {path: head.split()[1] for head, path in (entry.split("\t", 1) for entry in said.split("\0") if entry)}
+
+
+def kept(path, ours, there=None):
+    """Whether nothing is lost when this file goes: git here has it as it is, or it is the owner's already."""
+    if not path.is_symlink() and not path.exists():
+        return True
+    now = blob(os.fsencode(os.readlink(path)) if path.is_symlink() else path.read_bytes())
+    return now in (ours.get(str(path.relative_to(ROOT))), there)
 
 
 def copy(row, repair):
     """All of a row is fetched before one file of it is written, so a download that fails leaves everything as it was."""
     commit, there = tree(row["owner"])
-    pairs, whole, ours = dict(row.get("files", {})), {}, known(row.get("folders", {}))
+    pairs, whole, ours = dict(row.get("files", {})), {}, known([*row.get("folders", {}), *row.get("files", {})])
     for here, source in row.get("folders", {}).items():
         own = sorted(p for p in (ROOT / here).rglob("*") if (p.is_file() or p.is_symlink() and not p.is_dir()) and "__pycache__" not in p.parts and "node_modules" not in p.parts)
         whole |= {str(p.relative_to(ROOT)): f"{source}/{p.relative_to(ROOT / here)}" for p in own}
@@ -165,6 +173,9 @@ def copy(row, repair):
             elif here not in ours:
                 faults[-1] = f"{here}: the owner does not have it, and git here does not know it"
                 left.append(faults[-1])
+            elif not kept(path, ours):
+                faults[-1] += ", and here it has changes that are not committed"
+                left.append(faults[-1])
             else:
                 gone.append(here)
         elif there[source][1] is None:
@@ -172,7 +183,11 @@ def copy(row, repair):
             links.append(here)
         elif path.is_symlink() or not path.is_file() or (blob(path.read_bytes()), bool(path.stat().st_mode & 0o100)) != there[source]:
             faults.append(f"{here}: not the file of the owner")
-            fetch[here] = source
+            if kept(path, ours, there[source][0]):
+                fetch[here] = source
+            else:
+                faults[-1] += ", and git here does not have it as it is"
+                left.append(faults[-1])
     if not repair or links:     # a list with a link in it is not taken, no part of it
         return faults, [], faults
     new = {}
@@ -184,13 +199,26 @@ def copy(row, repair):
                 break
         else:
             raise Unreachable(f"{source}: what came is not what the owner lists")
+    def still(here, owner=None):
+        """Looked at again before it is touched: somebody may have worked on it while the files came."""
+        path = ROOT / here
+        good = kept(path, ours, owner) and not any(p.is_symlink() for p in path.parents if p != ROOT and p.is_relative_to(ROOT))
+        if not good:
+            left.append(f"{here}: it was changed here while the repair was made")
+        return good
+    done = []
     for here, data in new.items():
+        if not still(here, there[fetch[here]][0]):
+            continue
         path = ROOT / here
         path.parent.mkdir(parents=True, exist_ok=True)
         save(path, data, 0o755 if there[fetch[here]][1] else 0o644)
+        done.append(here)
     for here in gone:
-        (ROOT / here).unlink()
-    return faults, sorted([*new, *gone]), left
+        if still(here):
+            (ROOT / here).unlink()
+            done.append(here)
+    return faults, sorted(done), left
 
 
 def values(row):
@@ -214,12 +242,18 @@ def made(row, repair):
         raise Unreachable(faults[0])
     if not repair or "make" not in row:
         return faults, [], faults
+    before = {ROOT / here: (ROOT / here).read_bytes() if (ROOT / here).is_file() else None for here in row["here"]}
     done = run(row["make"])
     second = done if done.returncode else run(row["check"])
-    if second.returncode == os.EX_TEMPFAIL:
-        raise Unreachable((second.stdout + second.stderr).strip() or faults[0])
     if not second.returncode:
         return faults, row["here"], []
+    for path, data in before.items():     # not repaired: the files are what they were, so that no later row is made from half a repair
+        if data is None:
+            path.unlink(missing_ok=True)
+        elif not path.is_file() or path.read_bytes() != data:
+            save(path, data)
+    if second.returncode == os.EX_TEMPFAIL:
+        raise Unreachable((second.stdout + second.stderr).strip() or faults[0])
     faults.append("after its repair: " + ((second.stdout + second.stderr).strip() or "its check fails"))
     return faults, [], faults
 
@@ -309,7 +343,7 @@ def links():
     silent = [f"{a}: {got or 'its answer is empty'}" for a, got in answers.items() if got is not None and got != "right"]
     if silent and not gone:
         raise Unreachable("; ".join(silent))
-    return gone
+    return gone + silent
 
 
 def look(row, given):

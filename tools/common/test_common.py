@@ -254,6 +254,40 @@ class Drift(unittest.TestCase):
         self.assertEqual((left, (self.root / "mine/new.svg").read_bytes()), (["mine/new.svg: the owner does not have it, and git here does not know it"], b"drawn today"))
         self.assertIn("mine/gone.svg", done)
 
+    def test_a_repair_takes_nothing_that_git_cannot_bring_back(self):
+        """The owner publishes the name of a file drawn here, changes one that is changed here, and drops another."""
+        for name, was in (("b.svg", b"drawn today"), ("a.svg", b"half done"), ("gone.svg", b"changed today")):
+            (self.root / "mine" / name).write_bytes(was)
+        faults, done, left = drift.copy(self.row, True)
+        self.assertEqual((len(faults), done, left), (3, [], faults))
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, {"b.svg": b"drawn today", "a.svg": b"half done", "gone.svg": b"changed today"})
+        subprocess.run(["git", "add", "mine"], cwd=self.root, check=True)     # now git has them
+        self.assertEqual(len(drift.copy(self.row, True)[1]), 3)
+
+    def test_what_changes_while_the_files_come_stays(self):
+        real = drift.get
+        (self.root / "elsewhere").mkdir()
+
+        def slow(url):
+            for name in ("a.svg", "b.svg", "gone.svg"):
+                (self.root / "mine" / name).write_bytes(b"drawn just now")
+            return real(url)
+        with mock.patch.object(drift, "get", slow):
+            _, done, left = drift.copy(self.row, True)
+        self.assertEqual((done, len(left)), ([], 3), left)
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, dict.fromkeys(("a.svg", "b.svg", "gone.svg"), b"drawn just now"))
+
+    def test_what_changes_while_another_file_is_written_stays(self):
+        real = drift.save
+
+        def slow(path, *more):
+            real(path, *more)
+            (self.root / "mine/gone.svg").write_bytes(b"drawn just now")
+        with mock.patch.object(drift, "save", slow):
+            _, done, left = drift.copy(self.row, True)
+        self.assertEqual((done, len(left)), (["mine/a.svg", "mine/b.svg"], 1), left)
+        self.assertEqual((self.root / "mine/gone.svg").read_bytes(), b"drawn just now")
+
     def test_an_old_a_missing_and_a_dropped_file_are_found_and_repaired(self):
         faults, done, _ = drift.copy(self.row, False)
         self.assertEqual((len(faults), done, (self.root / "mine/a.svg").read_bytes()), (3, [], b"old"))
@@ -404,6 +438,7 @@ class Drift(unittest.TestCase):
         (self.root / "same.svg").write_bytes(b"new")
         (self.root / "mine/a.svg").unlink()
         (self.root / "mine/a.svg").symlink_to(self.root / "same.svg")
+        subprocess.run(["git", "add", "mine"], cwd=self.root, check=True)
         self.assertIn("mine/a.svg: not the file of the owner", drift.copy(self.row, False)[0])
         drift.copy(self.row, True)
         self.assertEqual(((self.root / "mine/a.svg").is_symlink(), (self.root / "mine/a.svg").read_bytes(), (self.root / "same.svg").read_bytes()), (False, b"new", b"new"))
@@ -478,12 +513,15 @@ class Drift(unittest.TestCase):
         self.assertEqual(drift.brief(list("abcdefghij"))[-1], "and 2 more")
 
     def test_a_second_check_may_say_so_too(self):
-        for code, state, said in ((75, "unreachable", "GitHub is silent"), (1, "changed", "after its repair: GitHub is silent")):
-            check = f"import os; p = 'made'; there = os.path.exists(p); print('GitHub is silent' if there else 'old'); raise SystemExit({code} if there else 1)"
-            row = {"name": "release", "kind": "made", "here": ["made"], "check": [sys.executable, "-c", check], "make": [sys.executable, "-c", "open('made', 'w')"]}
-            found = drift.look(row, mock.Mock(repair=True))
-            self.assertEqual((found["state"], found["repaired"], found["faults"][-1]), (state, [], said))
-            (self.root / "made").unlink()
+        made = self.root / "made"
+        for before in (None, "old"):     # nothing that was written stays, because the row says that nothing was repaired
+            for code, state, said in ((75, "unreachable", "GitHub is silent"), (1, "changed", "after its repair: GitHub is silent")):
+                made.unlink(missing_ok=True) if before is None else made.write_text(before)
+                check = f"from pathlib import Path; p = Path('made'); new = p.exists() and p.read_text() == 'new'; print('GitHub is silent' if new else 'old'); raise SystemExit({code} if new else 1)"
+                row = {"name": "release", "kind": "made", "here": ["made"], "check": [sys.executable, "-c", check], "make": [sys.executable, "-c", "open('made', 'w').write('new')"]}
+                found = drift.look(row, mock.Mock(repair=True))
+                self.assertEqual((found["state"], found["repaired"], found["faults"][-1]), (state, [], said))
+                self.assertEqual(made.read_text() if made.exists() else None, before)
 
     def test_a_long_list_of_members_takes_no_time(self):
         many = [{"name": f"m{i}", "short": "x", "header": False, "kind": "family", "line": "x", "site": None, "repository": "https://github.com/x/y"} for i in range(20000)]
@@ -505,7 +543,7 @@ class Drift(unittest.TestCase):
             return found["state"], found["faults"]
         self.assertEqual(say({"https://a.co/": b"x", "https://b.co/": b"x"}), ("in step", []))
         self.assertEqual(say({"https://a.co/": b"x", "https://b.co/": b""}), ("unreachable", ["https://b.co/: its answer is empty"]))
-        self.assertEqual(say({"https://a.co/": None, "https://b.co/": drift.Unreachable("down")}), ("changed", ["https://a.co/: not found"]))
+        self.assertEqual(say({"https://a.co/": None, "https://b.co/": drift.Unreachable("down")}), ("changed", ["https://a.co/: not found", "https://b.co/: down"]))     # both are told
 
     def test_a_report_is_written_whole(self):
         there = self.root / "report.json"
