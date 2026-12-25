@@ -52,6 +52,7 @@ All of them were true. "Test" names what fails without the repair; `product.mjs`
 - First reconciliation, 10, P1: a draft that a person had made with our notes and names would have been deleted. Repaired: `publish()` in `tools/release.py` takes only a draft whose author is `github-actions[bot]`; `test_the_draft_of_a_person_is_left_alone`.
 - First reconciliation, 11, P1: on Linux and macOS a list with one archive twice and one missing passed. Repaired: `.github/workflows/release.yml`; `test_one_that_is_missing_twice_or_different_ends_it` runs that step.
 - Second reconciliation, 11 and 12, P1: nine names of the right pattern passed when one was of another version, and a line that is no checksum was only a warning. Repaired in 7f1fb39: the list has to hold exactly the nine names of this version, each with 64 digits, on all three systems; `test_one_that_is_missing_twice_or_different_ends_it` has both cases, and each fails it when its line of the workflow is taken out. The step for Windows was run here in PowerShell 7 with a good list (exit 0, nine archives) and with another version, one twice, one missing and a bad checksum (exit 1 each).
+- Third reconciliation, 10, P2: a second start still deleted a draft of the workflow, also when a person had given it another title or put another archive under one of its names. Repaired in 9b1efc3: `publish()` deletes nothing and writes over nothing. It reads the draft back, goes on only when the title, the notes and every file that is there are its own, and adds the files that are missing. `test_a_run_that_was_cut_off_goes_on` and `test_the_draft_that_a_person_touched_is_left_alone` fail on the tool before it.
 
 The failures before each repair, all run again on 2026-12-25:
 
@@ -127,9 +128,11 @@ After it:
 
 ## Proof on the last commit
 
-7f1fb39 is the last commit that changed a workflow, ea8b453 before it changed one test, and e98ddf6 is the last that changed a tool or a page. The checkpoint of the section on them, in a clone of its own on this computer (WSL, Ubuntu 26.04):
+9b1efc3 is the last commit that changed a tool (`tools/release.py`, which only a release runs) and its test, 7f1fb39 the last that changed a workflow, ea8b453 before it changed one test, and e98ddf6 is the last that changed a page or what a file of the sets holds. The checkpoint of the section on them, in a clone of its own on this computer (WSL, Ubuntu 26.04):
 
-- `python3 -m pytest -q -p no:cacheprovider tests` on 7f1fb39, all in one call: 666 passed in 31 minutes, exit 0.
+- `python3 -m pytest -q -p no:cacheprovider tests` on 9b1efc3, all in one call: 666 passed in 26 minutes, exit 0.
+- [Tests 51765329376](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51765329376) and [Site 51765835557](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51765835557) on 9b1efc3: success.
+- The same call on 7f1fb39: 666 passed in 31 minutes, exit 0.
 - [Tests 51755629146](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51755629146) and [Site 51756257784](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51756257784) on 7f1fb39: success.
 - Before that, the same call on e98ddf6: 665 passed, 1 failed. `test_a_check_that_says_much_keeps_only_the_end` measured its program with `ru_maxrss`, which begins with the peak of the process that starts it, here 138 MB of pytest. With a pytest of 180 MB the old test fails alone too and the new one, which reads `VmHWM`, passes; a `spend()` that keeps everything fails it with 601 MB. Repaired in ea8b453.
 - The same files on ea8b453, in two halves side by side: 338 passed; and 327 passed, 1 failed. `test_single_pin` found the lock of the checkout held by the other half, because both ran in one clone; alone it passed.
