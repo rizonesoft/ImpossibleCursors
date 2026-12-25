@@ -62,29 +62,32 @@ jobs:
     timeout-minutes: 15
     env:
       FROM: https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag || github.ref_name }}
+      NAMES: ^impossible-cursors-[0-9.]+-(windows-11|mac|linux)-(windows\.zip|linux\.tar\.gz|png\.zip)$     # nothing else is written here
     steps:
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           Invoke-WebRequest "$env:FROM/SHA256SUMS" -OutFile SHA256SUMS
-          $lines = Get-Content SHA256SUMS
-          if ($lines.Count -ne 9) { throw "$($lines.Count) archives" }
-          foreach ($line in $lines) {
-            $digest, $name = $line -split "  "
-            Invoke-WebRequest "$env:FROM/$name" -OutFile $name
-            $file = Get-Item $name
-            if (-not (Select-String $file.Name SHA256SUMS).Line.StartsWith((Get-FileHash $file).Hash.ToLower())) { throw $name }
+          $names = Get-Content SHA256SUMS | ForEach-Object { ($_ -split "  ")[1] }
+          if ($names.Count -ne 9 -or ($names -notmatch $env:NAMES)) { throw "not nine archives: $names" }
+          foreach ($name in $names) { Invoke-WebRequest "$env:FROM/$name" -OutFile $name }
+          $said = Get-ChildItem impossible-cursors-* -File | ForEach-Object {
+            "$($_.Name) $((Get-Content SHA256SUMS) -contains "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)")"
+          }
+          $said
+          if (($said -match " True$").Count -ne 9) { throw "a checksum does not fit" }
+          foreach ($name in $names) {
             $out = New-Item -ItemType Directory "out-$name"
             if ($name.EndsWith(".zip")) { Expand-Archive $name $out } else { tar -xzf $name -C $out; if ($LASTEXITCODE) { throw $name } }
             $count = (Get-ChildItem $out -Recurse -File).Count
             if ($count -lt 17) { throw "$name holds $count files" }
-            "$name True $count files"
+            "$name $count files"
           }
       - if: runner.os != 'Windows'
         run: |
           curl -fsSLO "$FROM/SHA256SUMS"
-          test "$(grep -c . SHA256SUMS)" = 9
+          test "$(wc -l < SHA256SUMS)" -eq 9 && test "$(cut -d" " -f3- SHA256SUMS | grep -cE "$NAMES")" -eq 9
           while read -r digest name; do curl -fsSLO "$FROM/$name"; done < SHA256SUMS
           if [ "$RUNNER_OS" = macOS ]; then shasum -a 256 --check --ignore-missing SHA256SUMS; else sha256sum --check --ignore-missing SHA256SUMS; fi
           for f in impossible-cursors-*; do

@@ -78,6 +78,8 @@ The first version (2026-12-23) was built in one go: the website, the guides, the
 
 ## 2. Releases with a version and checksums
 
+> **Started:** 2026-12-25T03:55Z
+
 Who installs or imports the cursors by hand needs one file with a version. A release on GitHub holds the archives, `SHA256SUMS` and the notes; the website offers the newest one. Importers go on naming a commit.
 
 **Corrected 2026-12-25:** `tools/release.py` exists already: it verifies a tag against the reviewed pointers and announces it to Impossible OS. It is extended, not written. The nine archives are made by `tools/website.py`, the same bytes on this computer and on GitHub's runner (compared with the live website on 2026-12-25), so a release takes them from there and nothing builds them a second time. `SHA256SUMS` stands in the repository: a commit that changes an archive without a new version is a red test, and so the website, which is built from `main`, always offers the files of the version it names. Impossible OS waits for this release for its import (its D08 T01 §12 and §13), and goes on naming a commit.

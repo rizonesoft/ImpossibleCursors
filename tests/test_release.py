@@ -8,13 +8,15 @@ import tarfile
 import tempfile
 import unittest
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests")]
 import changes  # noqa: E402
 import release  # noqa: E402
+from gitfixtures import commit_files, git, run_tree  # noqa: E402
 
 LOG = "# What changed\n\n## 1.10.0 (2027-02-01)\n\n- Two.\n\n## 1.9.0 (2027-01-01)\n\n- One.\n"
 
@@ -26,7 +28,7 @@ class Versions(unittest.TestCase):
 
     def test_what_is_no_version_is_refused(self):
         for wrong, said in ((LOG.replace("1.10.0 ", "1.10 "), "is not"), (LOG.replace("1.10.0 ", "v1.10.0 "), "is not"), (LOG.replace("1.10.0 ", "1.010.0 "), "is not"),
-                            (LOG.replace("2027-02-01", "2027-02-30"), "is no date"), (LOG.replace("(2027-02-01)", ""), "is not"), (LOG.replace("- Two.", ""), "what changed"),
+                            (LOG.replace("2027-02-01", "2027-02-30"), "is no date"), (LOG.replace("(2027-02-01)", ""), "is not"), (LOG.replace("- Two.", ""), "what changed"), (LOG.replace("## 1.10", " ## 1.10"), "is not"), (LOG.replace("## 1.10", "### 1.10"), "is not"),
                             (LOG.replace("1.10.0", "1.8.0"), "has to be first"), (LOG.replace("1.10.0", "1.9.0"), "has to be first"),
                             (LOG.replace("2027-02-01", "2026-02-01"), "has to be first"), ("# What changed\n", "no version")):
             with self.assertRaisesRegex(ValueError, said, msg=wrong):
@@ -40,9 +42,10 @@ class Files(unittest.TestCase):
         cls.place = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.place.cleanup)
         cls.out = Path(cls.place.name) / "out"
-        with subprocess.Popen([sys.executable, "tools/release.py", "--out", cls.out], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as command:
+        with ThreadPoolExecutor(1) as beside:
+            command = beside.submit(run_tree, [sys.executable, "tools/release.py", "--out", str(cls.out)], cwd=ROOT, timeout=600)
             cls.files = release.archives()
-            cls.said = command.communicate(timeout=600)[0]
+            cls.code, cls.said, cls.wrong = command.result()
         cls.now = changes.newest()
 
     def held(self, **other):
@@ -57,6 +60,7 @@ class Files(unittest.TestCase):
         self.assertEqual({n for n in files if n != "SHA256SUMS"}, {f"impossible-cursors-{now.name}-{s}-{k}" for s in ("windows-11", "mac", "linux") for k in ("windows.zip", "linux.tar.gz", "png.zip")})
 
     def test_a_second_build_gives_the_same_bytes_and_every_archive_opens(self):
+        self.assertEqual((self.code, self.wrong), (0, ""))
         self.assertIn("11 files of", self.said)
         self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, self.files | {"notes.md": self.now.notes.encode()})
         for name, data in self.files.items():
@@ -72,16 +76,29 @@ class Files(unittest.TestCase):
         with mock.patch.object(release, "archives", lambda: wrong), self.assertRaisesRegex(ValueError, f"says: {name}\\. New"):
             release.check()
 
-    def test_a_published_version_never_changes(self):
-        real = release.git
-        old = lambda *a: b"0  other\n" if a[0] == "show" else real(*a)
-        with self.held(published=lambda: [self.now.number], git=old):
-            with self.assertRaisesRegex(ValueError, "published with other archives"):
-                release.check()
-            with self.assertRaisesRegex(ValueError, "published with other archives"):
-                release.write()
-        with self.held(published=lambda: [(99, 0, 0)]), self.assertRaisesRegex(ValueError, "older than v99.0.0"):
+    def test_a_version_that_was_given_out_never_changes(self):
+        with self.held(given=lambda version: b"0  other\n"):
+            for act in (release.check, release.write):
+                with self.assertRaisesRegex(ValueError, "given out with other archives"):
+                    act()
+        with self.held(tags=lambda: [(99, 0, 0)]), self.assertRaisesRegex(ValueError, "older than v99.0.0"):
             release.check()
+
+    def test_a_version_is_given_out_with_the_commit_that_brings_it(self):
+        with tempfile.TemporaryDirectory() as place:
+            root = Path(place)
+            git(root, "init", "-q")
+            for log, sums in ((LOG.partition("## 1.10")[0] + "## 1.9.0 (2027-01-01)\n\n- One.\n", "a"), (LOG, "b"), ("# Nothing\n", "c"), (LOG + "- More.\n", "d")):
+                commit_files(root, {"CHANGELOG.md": log, "SHA256SUMS": sums})
+            with mock.patch.object(release, "ROOT", root):
+                self.assertEqual([release.given(v) for v in ("1.9.0", "1.10.0", "2.0.0")], [b"a", b"b", None])
+
+    def test_a_list_that_was_damaged_is_named(self):
+        with tempfile.TemporaryDirectory() as place, self.held(ROOT=Path(place)):
+            (Path(place) / "CHANGELOG.md").write_bytes((ROOT / "CHANGELOG.md").read_bytes())
+            (Path(place) / "SHA256SUMS").write_bytes(b"\n" + self.files["SHA256SUMS"])
+            with self.assertRaisesRegex(ValueError, "says: an empty line"):
+                release.check()
 
     def test_another_tag_is_refused(self):
         with self.held(), self.assertRaisesRegex(ValueError, "is not v"):
@@ -103,13 +120,16 @@ class GitHub:
     """What gh and git answer, and what was asked of them."""
     COMMIT = "a" * 40
 
-    def __init__(self, files, tests=("failure", "success"), held=None, spoil=lambda n, d: d, tag=COMMIT, drop=()):
-        self.files, self.tests, self.release, self.spoil, self.tag, self.drop, self.asked = files, tests, held, spoil, tag, drop, []
+    def __init__(self, files, tests=("failure", "success"), held=None, spoil=lambda n, d: d, tag=(COMMIT,), drop=(), main=True, newer=()):
+        self.files, self.tests, self.release, self.spoil, self.tag, self.drop, self.main, self.newer, self.asked = files, tests, held, spoil, list(tag), drop, main, newer, []
+        self.held = dict(files)
 
     def git(self, *args):
         if args[0] == "ls-remote":
-            return f"{self.tag}\trefs/tags/v1.0.0\n".encode()
-        return self.COMMIT.encode() if args[0] == "rev-parse" else b""
+            return f"{self.tag.pop(0) if len(self.tag) > 1 else self.tag[0]}\trefs/tags/v1.0.0\n".encode()
+        if args[0] == "merge-base" and not self.main:
+            raise subprocess.CalledProcessError(1, "git merge-base")
+        return self.COMMIT.encode() if args[0] == "rev-parse" else b"v1.0.0\n" + b"".join(self.newer) if args[0] == "tag" else b""
 
     def gh(self, *args):
         self.asked.append(args[:2] if args[0] == "release" else "delete" if "-X" in args else "read")
@@ -121,13 +141,14 @@ class GitHub:
             return json.dumps([[self.release] if self.release else []]).encode()
         elif args[1] == "create":
             files = [Path(a) for a in args[args.index("--notes-file") + 2:]]
+            self.held = {f.name: f.read_bytes() for f in files}
             self.release = {"id": 1, "tag_name": "v1.0.0", "draft": True, "body": Path(args[args.index("--notes-file") + 1]).read_text(),
                             "assets": [{"name": f.name} for f in files if f.name not in self.drop]}
         elif args[1] == "download":
             for asset in self.release["assets"]:
-                (Path(args[-1]) / asset["name"]).write_bytes(self.spoil(asset["name"], self.files[asset["name"]]))
+                (Path(args[-1]) / asset["name"]).write_bytes(self.spoil(asset["name"], self.held[asset["name"]]))
         elif args[1] == "edit":
-            self.release["draft"] = False
+            self.release |= {"draft": False, "latest": "--latest=true" in args}
         return b""
 
 
@@ -136,8 +157,8 @@ class Publishing(unittest.TestCase):
     FILES["SHA256SUMS"] = changes.sums(FILES)
     NOW = changes.Version("1.0.0", None, "- One.\n")
 
-    def publish(self, hub, verify=lambda commit: None):
-        public = lambda address, timeout: io.BytesIO(self.FILES[address.rsplit("/", 1)[1]])
+    def publish(self, hub, verify=lambda commit: None, public=lambda n, d: d):
+        public = lambda address, timeout, change=public: io.BytesIO(change(n := address.rsplit("/", 1)[1], self.FILES[n]))
         with mock.patch.multiple(release, git=hub.git, gh=hub.gh, check=lambda tag: (self.NOW, self.FILES), verify_archive=verify), \
                 mock.patch("urllib.request.urlopen", public), mock.patch("builtins.print"):
             release.publish("v1.0.0")
@@ -156,13 +177,13 @@ class Publishing(unittest.TestCase):
         def unseen(commit):
             raise ValueError("no approval")
         for hub, verify, said in ((GitHub(self.FILES, tests=()), None, "have not passed"), (GitHub(self.FILES, tests=("success", "failure")), None, "have not passed"), (GitHub(self.FILES, tests=("",)), None, "have not passed"),
-                                  (GitHub(self.FILES, tag="b" * 40), None, "is checked out"), (GitHub(self.FILES), unseen, "no approval")):
-            with self.assertRaisesRegex(ValueError, said):
+                                  (GitHub(self.FILES, tag=["b" * 40]), None, "is checked out"), (GitHub(self.FILES, main=False), None, "merge-base"), (GitHub(self.FILES), unseen, "no approval")):
+            with self.assertRaisesRegex((ValueError, subprocess.CalledProcessError), said):
                 self.publish(hub, verify or (lambda commit: None))
             self.assertIsNone(hub.release)
 
     def test_what_comes_back_different_stays_a_draft(self):
-        for hub in (GitHub(self.FILES, spoil=lambda n, d: d + b"!" if n == "b.zip" else d), GitHub(self.FILES, drop=("a.zip",)), GitHub(self.FILES, drop=("SHA256SUMS",))):
+        for hub in (GitHub(self.FILES, spoil=lambda n, d: d + b"!" if n == "b.zip" else d), GitHub(self.FILES, drop=("a.zip",)), GitHub(self.FILES, drop=("SHA256SUMS",)), GitHub(self.FILES, tag=[GitHub.COMMIT, "b" * 40])):
             with self.assertRaises(ValueError):
                 self.publish(hub)
             self.assertTrue(hub.release["draft"])
@@ -172,6 +193,24 @@ class Publishing(unittest.TestCase):
         self.publish(hub)
         self.assertIn("delete", hub.asked)
         self.assertFalse(hub.release["draft"])
+
+    def test_the_draft_of_a_person_is_left_alone(self):
+        for other in ({"body": "- Mine."}, {"assets": [{"name": "mine.png"}]}):
+            hub = GitHub(self.FILES, held=self.published(draft=True, **other))
+            with self.assertRaisesRegex(ValueError, "a person has to look"):
+                self.publish(hub)
+            self.assertNotIn("delete", hub.asked)
+
+    def test_the_public_gets_the_same_files_also_at_a_second_start(self):
+        for held in (None, self.published()):
+            with self.assertRaisesRegex(ValueError, "b.zip is another one"):
+                self.publish(GitHub(self.FILES, held=held), public=lambda n, d: d + b"!" if n == "b.zip" else d)
+
+    def test_an_older_version_is_not_made_the_newest(self):
+        for newer, latest in (((), True), ((b"v1.1.0\n",), False)):
+            hub = GitHub(self.FILES, newer=newer)
+            self.publish(hub)
+            self.assertIs(hub.release["latest"], latest)
 
     def test_a_published_release_is_never_touched(self):
         hub = GitHub(self.FILES, held=self.published())

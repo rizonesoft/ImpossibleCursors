@@ -27,6 +27,9 @@ class Version(NamedTuple):
 
 def versions(text):
     """Every version, the newest first. A heading that is not one, no notes, or a wrong order is an error."""
+    for line in text.splitlines():      # one space too many must not hide the newest
+        if re.match(r"\s*#+\s*\[?v?\d", line) and not HEAD.fullmatch(line.rstrip()):
+            raise ValueError(f'CHANGELOG.md: "{line.strip()}" is not "## <number>.<number>.<number> (<year>-<month>-<day>)"')
     found = []
     for part in re.split(r"(?m)^(?=## )", text)[1:]:
         line, _, notes = part.partition("\n")

@@ -115,12 +115,19 @@ def archives():
             for path, data in site.files.items() if path.startswith('download/')}
 
 
-def published():
-    """The versions that have a tag, as numbers: what was once given out never changes again."""
-    if git('rev-parse', '--is-shallow-repository').strip() == b'true':
-        raise ValueError('fetch the whole history with its tags to check a version')
+def tags():
+    """The versions that have a tag, as numbers."""
     return [tuple(map(int, t[1:].split('.'))) for t in git('tag', '--list', 'v*').decode().split()
             if re.fullmatch(r'v\d+\.\d+\.\d+', t)]
+
+
+def given(version):
+    """SHA256SUMS of the commit that brought this version, or None. The website gives out what is on main, so from that
+    commit on, and not only from its tag on, a version never changes."""
+    if git('rev-parse', '--is-shallow-repository').strip() == b'true':
+        raise ValueError('fetch the whole history with its tags to check a version')
+    first = git('log', '--reverse', '--format=%H', f'-S## {version} (', '--', 'CHANGELOG.md').decode().split()[:1]
+    return git('show', f'{first[0]}:{SUMS}') if first else None
 
 
 def check(tag=None):
@@ -130,23 +137,21 @@ def check(tag=None):
         raise ValueError(f'the tag {tag} is not v{now.name}, the version of CHANGELOG.md')
     files, held = archives(), (ROOT / SUMS).read_bytes()
     if held != (made := files[SUMS]):
-        wrong = sorted({line.split()[-1].decode() for line in set(held.splitlines()) ^ set(made.splitlines())})
-        raise ValueError(f'not as {SUMS} says: {", ".join(wrong)}. New archives need a new version in CHANGELOG.md, '
+        wrong = sorted({(line.split() or [b'an empty line'])[-1].decode(errors='replace') for line in set(held.splitlines()) ^ set(made.splitlines())})
+        raise ValueError(f'not as {SUMS} says: {", ".join(wrong) or "the end of a line"}. New archives need a new version in CHANGELOG.md, '
                          'and then python3 tools/release.py --write')
-    given = published()
-    if now.number in given:
-        if git('show', f'v{now.name}:{SUMS}') != held:
-            raise ValueError(f'{now.name} was published with other archives: give this one a new version')
-    elif given and now.number < max(given):
-        raise ValueError(f'{now.name} is older than v{".".join(map(str, max(given)))}, which is published')
+    if given(now.name) not in (None, held):
+        raise ValueError(f'{now.name} was given out with other archives: give this one a new version')
+    if now.number not in (released := tags()) and released and now.number < max(released):
+        raise ValueError(f'{now.name} is older than v{".".join(map(str, max(released)))}, which is published')
     return now, files
 
 
 def write():
     now = changes.newest(ROOT)
     made = archives()[SUMS]
-    if now.number in published() and git('show', f'v{now.name}:{SUMS}') != made:
-        raise ValueError(f'{now.name} is published with other archives: write a new version on top of CHANGELOG.md first')
+    if given(now.name) not in (None, made):
+        raise ValueError(f'{now.name} was given out with other archives: write a new version on top of CHANGELOG.md first')
     before = safe_files.occupant(ROOT / SUMS)
     if before != made:
         safe_files.publish(ROOT / SUMS, made, before)
@@ -199,6 +204,14 @@ def same(tag, files, notes):
                 raise ValueError(f'the release {tag} gives another {name}')
 
 
+def same_for_all(tag, files):
+    """As somebody gets it who is not signed in."""
+    for name, data in files.items():
+        with urllib.request.urlopen(f'https://github.com/{REPOSITORY}/releases/download/{tag}/{name}', timeout=60) as answer:
+            if answer.read() != data:
+                raise ValueError(f'{name} is another one for the public')
+
+
 def tagged(tag):
     """The commit of the tag on GitHub, which has to be the one that is checked out."""
     ref = f'refs/tags/{tag}'
@@ -224,9 +237,12 @@ def publish(tag):
     held = on_github(tag)
     if held is not None and not held['draft']:
         same(tag, files, now.notes)
+        same_for_all(tag, files)
         print(f'{tag} is published already, with these files')
         return
-    if held is not None:       # of a run that was cut off; nobody has seen it
+    if held is not None:       # of a run that was cut off: made anew, unless a person put something of their own into it
+        if (held['body'] or '').replace('\r', '').strip() != now.notes.strip() or {a['name'] for a in held['assets']} - files.keys():
+            raise ValueError(f'the draft of {tag} on GitHub is not of this tool: a person has to look, and delete it or publish it')
         gh('api', '-X', 'DELETE', f'repos/{REPOSITORY}/releases/{held["id"]}')
     with tempfile.TemporaryDirectory() as folder:
         for name, data in files.items():
@@ -237,13 +253,11 @@ def publish(tag):
            '--notes-file', str(notes), *(str(Path(folder) / name) for name in sorted(files)))
     same(tag, files, now.notes)
     tagged(tag)
-    gh('release', 'edit', tag, '--repo', REPOSITORY, '--draft=false', '--latest')
+    gh('release', 'edit', tag, '--repo', REPOSITORY, '--draft=false',
+       f'--latest={str(now.number >= max(tags(), default=now.number)).lower()}')     # an older one that is published late is not the newest
     if on_github(tag)['draft']:
         raise ValueError(f'{tag} is still a draft')
-    for name, data in files.items():       # as somebody gets it who is not signed in
-        with urllib.request.urlopen(f'https://github.com/{REPOSITORY}/releases/download/{tag}/{name}', timeout=60) as answer:
-            if answer.read() != data:
-                raise ValueError(f'{name} is another one for the public')
+    same_for_all(tag, files)
     print(f'Published {tag} at {commit}: {len(files)} files, all read back')
 
 

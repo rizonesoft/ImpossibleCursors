@@ -51,7 +51,7 @@ An explicit owner decision can accept a failed rule. Give the drawing the verdic
 ## How do I make a release?
 
 1. Write the new version on top of `CHANGELOG.md`, with its date and what changes for the people who use the pointers. Raise the first number when a name or a file goes away, the second for new pointers, the third for repairs.
-2. Run `python3 tools/release.py --write` and `python3 tools/readme.py --write`, commit, push and wait until the tests passed. A commit that changes an archive without a new version fails them.
+2. Run `python3 tools/release.py --write` and `python3 tools/readme.py --write`, commit, push and wait until the tests passed. A commit that changes an archive without a new version fails them, also before the tag: the website gives out what is on `main`.
 3. Run `git tag v1.2.3 && git push origin v1.2.3`. `.github/workflows/release.yml` makes the release, reads it back and opens every archive on Windows, Mac and Linux. If a run is cut off, start the workflow by hand with the same tag.
 4. Run `python3 tools/release.py v1.2.3 "<what is new in one line>"`, which asks Impossible OS to take it.
 

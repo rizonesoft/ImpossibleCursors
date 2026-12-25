@@ -35,14 +35,15 @@ On a Mac:
 shasum -a 256 --check --ignore-missing SHA256SUMS
 ```
 
-In Windows, PowerShell says True when the file is the right one:
+In Windows, PowerShell writes the name of each download and True when it is the right one:
 
 ```
-$file = Get-Item impossible-cursors-*-windows.zip
-(Select-String $file.Name SHA256SUMS).Line.StartsWith((Get-FileHash $file).Hash.ToLower())
+Get-ChildItem impossible-cursors-* -File | ForEach-Object {
+  "$($_.Name) $((Get-Content SHA256SUMS) -contains "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)")"
+}
 ```
 
-If it does not fit, download the file again.
+If one does not fit, download it again.
 
 ## Can I install them on a Mac?
 
