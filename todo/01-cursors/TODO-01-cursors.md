@@ -210,27 +210,36 @@ The Linux set is Adwaita under its own licence. A set of our own, black with a w
 
 ## 6. Pointers for people who lose sight of them
 
+> **Started:** 2026-12-25T21:06Z
+
 Many people cannot find a thin pointer on a bright page. Windows has black, inverted and coloured pointers for them; our sets have one look only.
+
+**Corrected 2026-12-25 (before it is built):** three sets are drawn here now, and each gets the colours. Kept as finished files, six colours with and without a bold edge would be 33 more sets: about 500 MB in the repository or 66 more archives in every release, and the same drawings rendered again for each colour. Measured instead: a picture is the sum of its fill, its edge and the rest, so two renders of a drawing give any colour within 2 of 255 steps. The website therefore carries these parts once, and `site/make.js` writes the archive of the chosen colour in the browser; Python writes the same archive from the same parts and is what the script is compared with. So §8 finds the writer of the files ready and adds the free choice of a colour. No edge can pass 3:1 on every ground, black on black least of all: what is asked is that on every ground the fill or the edge passes 3:1, and the two pass 3:1 beside each other. Windows, asked on 2026-12-25, loads an ANI whose steps have 86 KB and refuses one with 94 KB. All seventeen sizes of a step have 79 KB in Desktop, 119 in Windows 11 and 184 in Mac, so still pointers get every step of the slider and a moving one as many as fit.
 
 **Phase:** 2
 **Needs:** none
 **Surface:** no
-**Threat model:** Linux with Python 3.13, Pillow and `rsvg-convert`; Windows PowerShell where a Windows file is loaded. Drawings are read from this repository only and pass the SVG profile before they are rendered. One run writes at a time and a killed run leaves the old files. Nobody's own pointer is changed by a test.
+**Threat model:** Linux with Python 3.13, Pillow and `rsvg-convert`; Windows PowerShell where a Windows file is loaded, and a disposable Windows of GitHub where a coloured set is installed. Drawings are read from this repository only and pass the SVG profile before they are rendered. One run writes at a time; a run that is stopped leaves its set marked as pending, and the same command finishes it. The script on the page reads only the parts that this website gives out, sends nothing and writes nothing but the archive that the visitor asks for; an address can name only a colour of the list. Nobody's own pointer is changed by a test on a computer that somebody uses.
 
 **Build order:**
 
-1. Make the colour a part of the drawing. Done when: one drawing gives any colour.
-2. Make the ready ones. Done when: they can be chosen and installed.
+1. Make the colour a part of the drawing. Done when: one drawing gives any colour, and the default files are the same bytes.
+2. Draw the missing steps of the slider. Done when: Windows shows each as it is drawn.
+3. Make the parts, the bold edge and the writer. Done when: the script and Python write the same archive.
+4. Offer it. Done when: a colour can be chosen, seen, taken and installed.
 
-- [ ] Let `tools/xcursor.py` take the fill and the edge of our two sets as named colours. Done when: the default files stay equal byte by byte. Cheaper substitute: a second set of drawings.
-- [ ] Make each set in black, white, yellow, green, pink and orange, each with an edge that passes 3:1 on any ground. Done when: the contrast is measured on white, black and mid grey at every size, and Desktop, which is black, has its white counterpart with all 25 pointers looked at in nine sizes (found by the completion review of §5). Cheaper substitute: a colour without an edge.
-- [ ] Add a thicker edge at 48 pixels and more as the variant `bold`. Done when: the arrow is found on a busy wallpaper in the pictures of `docs/quality/`. Cheaper substitute: the same edge enlarged.
-- [ ] Let the visitor choose the colour on the website, see it on the desktop, and take the set in it. Done when: the browser check downloads a coloured set and reads its colour back. Cheaper substitute: a page that only tells about it.
-- [ ] Draw the eight steps of the slider of Windows that are still scaled (80, 112, 144, 160, 176, 208, 224 and 240), if the files can hold them: a step of an ANI may have about 100 KB. Done when: `python3 tests/windows_sizes.py <set>` finds each of the fifteen steps as it is drawn, still and moving, or the record has the measured size at which Windows refuses the file and the page names the steps that are scaled. (Found by the completion review of §4.) Cheaper substitute: scaled steps that nobody measured.
+- [ ] Name the fill and the edge in the drawings of the three sets as `palette:cursor.fill` and `palette:cursor.edge`, with the colours of each set in its `hotspots.json` and the drawings whose two are exchanged there (the white hands of Mac); shadows, badges and the blue and the six-coloured ring keep their own. Done when: every default file under `cursors/` is equal byte by byte, and `tests/test_colours.py` finds no body or line of a pointer that keeps its old colour in a coloured set. Cheaper substitute: a second set of drawings.
+- [ ] Draw the eight steps of the slider of Windows that are still scaled (80, 112, 144, 160, 176, 208, 224 and 240): in every still pointer of the three sets, and in a moving one from the smallest up as long as a step stays under 80 KB beside its nine sizes. Done when: `python3 tests/windows_sizes.py <set>` finds each step that a file holds as it is drawn, still and moving, `docs/cursors.md` has the measured size at which Windows refuses, and the page names the steps of a moving pointer that Windows scales. (Found by the completion review of §4.) Cheaper substitute: scaled steps that nobody measured.
+- [ ] Name black, white, yellow, green, pink and orange in `catalogue.json`, each with its edge, and make the parts of every picture in `tools/colours.py`: fill, edge, rest and alpha. Done when: `python3 tools/check.py` exits 1 for a colour whose fill and edge are under 3:1 beside each other or, on any grey ground from black to white, both under 3:1; `tests/test_colours.py` measures the same in the finished pictures of every pointer, colour and size on white, black and mid grey; each picture put together from its parts is within 2 steps of its drawing rendered in that colour; and Desktop in white has been looked at, all 25 in nine sizes (found by the completion review of §5). Cheaper substitute: a colour without an edge.
+- [ ] Add the thicker edge as the variant `bold`: at 48 pixels and more the edge of every pointer is one of the 32 units wider, drawn around its shape, and the whole is drawn smaller by as much, so nothing is cut off and the point that clicks stays on the tip. Done when: the arrow is found on a busy wallpaper in the pictures of `docs/quality/`, no picture touches the border with more than the edge, and the points are measured. Cheaper substitute: the same edge enlarged.
+- [ ] Write `site/make.js`, one script for the browser and for Node, that makes the Windows and the Linux archive of a set in a colour from the parts, with the same names, points, times, installer, licence and `VERSION.txt` as the ready ones and a scheme and theme name of its own. Done when: `tests/test_colours.py` compares both archives of each set in two colours, one of them bold, with those of Python, file by file and picture by picture, Pillow and `libXcursor` read them, no step of an ANI is above 80 KB, and `.github/workflows/cursor-install.yml` installs a coloured one on Windows, finds its 17 roles and loads its sizes. Cheaper substitute: pictures alone.
+- [ ] Let the visitor choose the colour and the bold edge on the website, see them on the whole page at once, and take the set in them; the choice stays in the address, and `design/SPEC.md` says how. Done when: `tools/browser/product.mjs` chooses a colour by mouse, keyboard and touch in the three engines, reads the colour in the pointer that shows, downloads the coloured set and reads its colour back, and a set that has no colours, Linux, says so. Cheaper substitute: a page that only tells about it.
 - [ ] Show 192 and 256 at their real size on the page of each pointer with one click, clearly told from the browser's own pointer, which ends at 128. Done when: `tools/browser/product.mjs` chooses both by mouse and keyboard and measures the picture on a phone and on a wide page, without a line that runs over the edge. (Found by the completion review of §4.) Cheaper substitute: a download to look at them.
+- [ ] Say it everywhere and give out 1.3.0: `README.md`, the guides, `CHANGELOG.md`, `contract/limits.json` with the reason for each raised value. Done when: `python3 tools/drift.py` exits 0, the release is on GitHub and read back, the live website has the same bytes, and the finished colours are on the page "Impossible Cursors progress" with their commit. Cheaper substitute: a word in one place.
 - [ ] Commit: `cursors: colours and bold edges for people who need them`
 
-**Test checkpoint:** `python3 tools/check.py` exits 0 for every colour and fails when an edge falls under 3:1.
+**Test checkpoint:** `python3 tools/check.py` exits 0 for every colour of the list and 1 when an edge falls under 3:1, and `python3 -m pytest -q tests/test_colours.py` fails when one picture of a coloured archive is another.
+
 
 ## 7. Installer that asks once and can be undone
 
@@ -274,7 +283,7 @@ With the colour in the drawing, a visitor can have any colour, not only the read
 2. Build it. Done when: a set made there installs in Windows.
 
 - [ ] Build `/make/` in `site/make.js`: set, fill, edge, thickness, tried on the desktop at once. Done when: the page says when a colour is hard to see and offers the nearest that is not. Cheaper substitute: a colour picker without a warning.
-- [ ] Write the CUR and ANI files with the points that click and the install file in the browser. Done when: the archive installs in the workflow of clean machines. Cheaper substitute: pictures alone.
+- [ ] Let `site/make.js` of §6, which writes the CUR, ANI and Xcursor files in the browser, take any fill, edge and thickness. Done when: an archive in a colour that is not on the list installs in the workflow of clean machines. Cheaper substitute: pictures alone.
 - [ ] Keep the choice in the address. Done when: the same address shows the same pointers. Cheaper substitute: a page that forgets.
 - [ ] Commit: `site: pointers in your own colour`
 
