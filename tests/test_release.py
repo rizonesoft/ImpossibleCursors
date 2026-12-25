@@ -228,28 +228,31 @@ class Publishing(unittest.TestCase):
 class Opened(unittest.TestCase):
     """The step of release.yml that fetches the files on Linux and macOS, up to where it opens them."""
     NAMES = [f"impossible-cursors-1.0.0-{s}-{k}" for s in ("windows-11", "mac", "linux") for k in ("windows.zip", "linux.tar.gz", "png.zip")]
+    OTHER = "impossible-cursors-1.1.0-mac-png.zip"
 
     def run_step(self, change=lambda lines: lines, spoil=None):
         text = (ROOT / ".github/workflows/release.yml").read_text()
-        names = re.search(r"NAMES: (\S+)", text)[1]
+        known = {key: re.search(rf"^      {key}: ([^#\n]+)", text, re.M)[1].strip() for key in ("SETS", "KINDS")}
         step = textwrap.dedent(text.split("- if: runner.os != 'Windows'\n        run: |\n")[1]).split("for f in")[0]
         with tempfile.TemporaryDirectory() as place:
             store, here = Path(place) / "store", Path(place) / "here"
             store.mkdir(), here.mkdir()
-            files = {n: n.encode() for n in self.NAMES}
+            files = {n: n.encode() for n in (*self.NAMES, self.OTHER)}
             for name, data in files.items():
                 (store / name).write_bytes(b"other" if name == spoil else data)
-            (store / "SHA256SUMS").write_text("".join(change(changes.sums(files).decode().splitlines(keepends=True))))
+            (store / "SHA256SUMS").write_text("".join(change(changes.sums({n: files[n] for n in self.NAMES}).decode().splitlines(keepends=True))))
             return subprocess.run(["bash", "-e", "-c", 'curl() { cp "$STORE/${2##*/}" .; }\n' + step], cwd=here, capture_output=True, text=True, timeout=60,
-                                  env=os.environ | {"STORE": str(store), "FROM": "https://nowhere.invalid", "NAMES": names, "RUNNER_OS": "Linux"})
+                                  env=os.environ | {"STORE": str(store), "FROM": "https://nowhere.invalid", "TAG": "v1.0.0", "RUNNER_OS": "Linux"} | known)
 
     def test_nine_different_archives_with_their_checksums(self):
         done = self.run_step()
         self.assertEqual((done.returncode, done.stdout.count(": OK")), (0, 9), done.stderr)
 
     def test_one_that_is_missing_twice_or_different_ends_it(self):
+        other = f"{hashlib.sha256(self.OTHER.encode()).hexdigest()}  {self.OTHER}\n"
         for change, spoil in ((lambda l: l[:-1] + l[:1], None), (lambda l: l[:-1], None), (lambda l: l + l[:1], None),
-                              (lambda l: l[:-1] + [l[-1].replace("impossible", "../impossible")], None), (lambda l: l, self.NAMES[4])):
+                              (lambda l: l[:-1] + [l[-1].replace("impossible", "../impossible")], None), (lambda l: l, self.NAMES[4]),
+                              (lambda l: l[:-1] + [other], None), (lambda l: ["bad" + l[0][64:]] + l[1:], None), (lambda l: l + ["bad\n"], None)):
             self.assertNotEqual(self.run_step(change, spoil).returncode, 0)
 
 

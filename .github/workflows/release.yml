@@ -62,7 +62,9 @@ jobs:
     timeout-minutes: 15
     env:
       FROM: https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag || github.ref_name }}
-      NAMES: ^impossible-cursors-[0-9.]+-(windows-11|mac|linux)-(windows\.zip|linux\.tar\.gz|png\.zip)$     # nothing else is written here
+      TAG: ${{ inputs.tag || github.ref_name }}
+      SETS: windows-11 mac linux
+      KINDS: windows.zip linux.tar.gz png.zip     # the list has to hold exactly these nine names of this version
     steps:
       - if: runner.os == 'Windows'
         shell: pwsh
@@ -70,7 +72,8 @@ jobs:
           $ErrorActionPreference = "Stop"
           Invoke-WebRequest "$env:FROM/SHA256SUMS" -OutFile SHA256SUMS
           $names = Get-Content SHA256SUMS | ForEach-Object { ($_ -split "  ")[1] }
-          if ($names.Count -ne 9 -or ($names | Sort-Object -Unique).Count -ne 9 -or ($names -notmatch $env:NAMES)) { throw "not nine archives: $names" }
+          $want = foreach ($set in -split $env:SETS) { foreach ($kind in -split $env:KINDS) { "impossible-cursors-$($env:TAG.Substring(1))-$set-$kind" } }
+          if (Compare-Object $names $want -CaseSensitive) { throw "not the nine archives: $names" }
           foreach ($name in $names) { Invoke-WebRequest "$env:FROM/$name" -OutFile $name }
           $said = Get-ChildItem impossible-cursors-* -File | ForEach-Object {
             "$($_.Name) $((Get-Content SHA256SUMS) -contains "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)")"
@@ -87,8 +90,9 @@ jobs:
       - if: runner.os != 'Windows'
         run: |
           curl -fsSLO "$FROM/SHA256SUMS"
-          test "$(wc -l < SHA256SUMS)" -eq 9
-          test "$(cut -d" " -f3- SHA256SUMS | sort -u | grep -cE "$NAMES")" -eq 9
+          want=$(for set in $SETS; do for kind in $KINDS; do echo "impossible-cursors-${TAG#v}-$set-$kind"; done; done)
+          test "$(cut -d" " -f3- SHA256SUMS | sort)" = "$(sort <<< "$want")"
+          test "$(grep -cE "^[0-9a-f]{64}  i" SHA256SUMS)" -eq 9     # a line that is no checksum is only a warning below
           while read -r digest name; do curl -fsSLO "$FROM/$name"; done < SHA256SUMS
           if [ "$RUNNER_OS" = macOS ]; then shasum -a 256 --check SHA256SUMS; else sha256sum --check SHA256SUMS; fi
           for f in impossible-cursors-*; do
