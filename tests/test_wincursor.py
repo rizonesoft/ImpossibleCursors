@@ -13,6 +13,7 @@ import pytest
 import wincursor as win
 import xcursor
 from gitfixtures import PACK_TIMEOUT, REPO, run_tree
+from plain import plain
 from PIL import Image
 from test_os_pack import pack_inputs
 
@@ -329,7 +330,8 @@ def test_straight_alpha(built):
     for name, drawing, frames in (('arrow', 'arrow.svg', win.read_cur((built / 'mac/windows/arrow.cur').read_bytes(), NINE)), ('wait', 'wait/07.svg', steps[7])):
         assert name not in info.get('pixel_centres', [])
         for size, frame in zip(NINE, frames, strict=True):
-            code, png, err = run_tree(['rsvg-convert', '-w', str(size), '-h', str(size), REPO / 'cursors/mac/src' / drawing], text=False)
+            source = plain((REPO / 'cursors/mac/src' / drawing).read_text(), REPO / 'cursors/mac/src').encode()
+            code, png, err = run_tree(['rsvg-convert', '-w', str(size), '-h', str(size)], text=False, input_data=source)
             assert not code, err
             with Image.open(io.BytesIO(png)) as image:
                 assert frame.image.tobytes() == image.convert('RGBA').tobytes()

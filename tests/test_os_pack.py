@@ -4,7 +4,6 @@ import io
 import json
 import math
 import os
-import re
 import shutil
 import struct
 import sys
@@ -13,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from gitfixtures import PACK_TIMEOUT, run_tree
+from plain import plain
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,7 +41,6 @@ def test_import(tmp_path):
     assert manifest['assets'] == sorted(manifest['assets'], key=lambda a: (a['kind'], a['name'], a['source']))
     sources = set()
     names = read(tmp_path / 'cursors/names.json')
-    roles = read(ROOT / 'palette.json')['roles']
     assert len(names) == 59
     registry = read(tmp_path / 'cursors/themes.json')['themes']
     assert manifest['defaults']['cursor_theme'] in {row['name'] for row in registry}
@@ -86,8 +85,8 @@ def test_import(tmp_path):
                     expected = [(v*size+16)//32 for v in (x, y)]
                 assert struct.unpack_from('<9I', data, pos) == (
                     36, kind, size, 1, size, size, *expected, delays[index])
-                resolved = tmp_path / 'resolved.svg'  # a role is what palette.json says, worked out apart from tools/palette.py
-                resolved.write_text(re.sub(r'palette:([a-z0-9.-]+)', lambda m: roles[m[1]]['light'], frames[index].read_text()))
+                resolved = tmp_path / 'resolved.svg'
+                resolved.write_text(plain(frames[index].read_text(), src))
                 png = run(src, 'rsvg-convert', '-w', str(size), '-h', str(size), resolved)
                 rgba = Image.open(io.BytesIO(png)).convert('RGBA')
                 pixels = bytes(v for r, g, b, a in rgba.get_flattened_data()
@@ -135,7 +134,7 @@ def pack_inputs(root, *, shipped=True):
         src = root / 'cursors' / theme / 'src'
         (src / 'wait').mkdir(parents=True)
         hotspots = {key: [2, 2] for key in set(names.values())}
-        (src / 'hotspots.json').write_text(json.dumps({'grid': 32, 'hotspots': hotspots}))
+        (src / 'hotspots.json').write_text(json.dumps({'grid': 32, 'fill': '#000000', 'edge': '#FFFFFF', 'hotspots': hotspots}))
         for key in hotspots.keys() - {'wait'}:
             shutil.copy(ROOT / 'cursors/mac/src/arrow.svg', src / f'{key}.svg')
         for i in ('00', '01'):
@@ -436,7 +435,7 @@ def test_mac_target_centres(name):
 def test_mac_shadow_below_rotated_shape(name):
     import xml.etree.ElementTree as ET
     source = ET.parse(ROOT / f'cursors/mac/src/{name}.svg')
-    strokes = [p for p in source.iter() if p.get('stroke') == '#FFFFFF']
+    strokes = [p for p in source.iter() if p.get('stroke') == 'palette:cursor.edge']
     shadows = [p for p in source.iter() if p.get('fill-opacity') == '.3']
     assert shadows and [s.get('d') for s in shadows] == [s.get('d') for s in strokes]
     # The four foreground silhouettes are symmetric. The translucent black shadow adds ink below.
@@ -500,7 +499,7 @@ def check_loop_art(folder):
             actual = (src / drawing / f'{i % 24:02}.svg').read_text()
             assert actual == start.replace('rotate(0)', f'rotate({i * 15 % 360})')
     for svg in sorted(src.rglob('*.svg')):
-        data = svg.read_bytes()
+        data = plain(svg.read_text(), src).encode()
         assert data.count(b'viewBox="0 0 32 32"') == 1
         padded = data.replace(b'viewBox="0 0 32 32"', b'viewBox="-4 -4 40 40"')
         for size in (24, 32, 48, 64, 96):

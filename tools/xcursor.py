@@ -179,6 +179,8 @@ def resolve_frame(path, spec, paints):
 def look(info, src, colours=None):
     """The paints of the two colours of a pointer, its fill and its edge. Some shapes of a set have them the other way round
     in the set's own look, as the white hands of Mac: these name the inverse, and in other COLOURS they are like the rest."""
+    if not colours and 'fill' not in info and 'edge' not in info:
+        return {}     # a set from before the two had names, as in the releases up to 1.2.1: its drawings name neither
     own = [info.get('fill'), info.get('edge')]
     if any(not isinstance(value, str) or not palette.HEX.fullmatch(value) for value in own):
         raise ValueError(f'{src}: invalid fill or edge {own}')
