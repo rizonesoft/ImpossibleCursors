@@ -259,7 +259,7 @@ def newest(repository):
     """What release.json has to say: {} before the first release. Raises Unreachable when nobody can say."""
     address = f"https://api.github.com/repos/{repository}/releases"
     try:
-        said = pages(lambda page: json.loads(drift.get(page) or b""), address)
+        said = pages(lambda page: drift.strict(drift.get(page) or b""), address)
         if any(type(r[key]) is not bool for r in said for key in ("draft", "prerelease")):
             raise ValueError
         found = [r for r in said if not r["draft"] and not r["prerelease"] and r["tag_name"][:1] == "v" and VERSION.fullmatch(r["tag_name"][1:])]

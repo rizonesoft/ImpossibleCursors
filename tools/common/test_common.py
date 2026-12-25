@@ -1,4 +1,6 @@
 """The site kit itself, the same tests in each of its four repositories. tests/test_site.py runs them."""
+import contextlib
+import io
 import json
 import os
 import re
@@ -433,9 +435,11 @@ class Drift(unittest.TestCase):
     def test_a_wrong_answer_from_outside_changes_nothing_and_stops_no_other_row(self):
         whole = {"sha": "c" * 40, "truncated": False, "tree": [{"path": "art/a.svg", "type": "blob", "mode": "100644", "sha": drift.blob(b"new")}]}
         entry = whole["tree"][0]
-        bad = [b"<!doctype html><p>busy", b"[]", b"{}", b"", b"\xff\xfe", b"[" * 100000, b'"text"', b"null"]
+        bad = [b"<!doctype html><p>busy", b"[]", b"{}", b"", b"\xff\xfe", b"[" * 100000, b'"text"', b"null", b'{"a": NaN}', b'{"a": -Infinity}']
+        bad += [b'{"tree": null, "members": null, "description": null, ' + json.dumps(whole | {"members": [], "description": "x"})[1:].encode()]     # the last of two would be read
+        none = [answer for answer in bad if answer != b"{}"]
         bad += [json.dumps(whole | change).encode() for change in ({"truncated": True}, {"sha": "main"}, {"tree": {}}, {"tree": [1]}, *({"tree": [entry | e]} for e in (
-            {"path": "art/../../x"}, {"path": "/etc/x"}, {"path": "art//x"}, {"path": ""}, {"path": 1}, {"path": "art/.git/x"}, {"sha": "x"}, {"mode": None})))] + [json.dumps({k: v for k, v in whole.items() if k != "truncated"}).encode()]
+            {"path": "art/../../x"}, {"path": "/etc/x"}, {"path": "art//x"}, {"path": ""}, {"path": 1}, {"path": "art/.git/x"}, {"sha": "x"}, {"mode": None}, {"type": []}, {"type": {}}, {"type": None}, {"path": "art/x\ud800"})))] + [json.dumps({k: v for k, v in whole.items() if k != "truncated"}).encode()]
         rows = [self.row, {"name": "family", "kind": "family"}, {"name": "about", "kind": "about"}, {"name": "values", "kind": "values", "owner": "x/y", "source": "p.json", "here": "p.json", "under": "roles"}]
         (self.root / "p.json").write_text('{"roles": {"blue": "#00f"}}')
         before = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
@@ -444,7 +448,7 @@ class Drift(unittest.TestCase):
             with mock.patch.object(drift, "get", lambda url, **_: answer), mock.patch.object(drift, "facts", shell.facts), mock.patch.object(drift, "tree", self.tree):
                 states = [drift.look(row, given)["state"] for row in rows]
             self.assertEqual(states[:3], ["unreachable"] * 3, answer[:60])
-            self.assertNotEqual(states[3], "in step", answer[:60])
+            self.assertEqual(states[3], "unreachable" if answer in none else "changed", answer[:60])     # a whole object without the values was committed like that
         self.assertEqual({p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}, before)
         about = {"description": "x", "homepage": None, "topics": ["a"]}     # whole JSON, and still no answer
         for change in ({"topics": None}, {"topics": "x"}, {"topics": [1, 2]}, {"topics": [{"a": 1}]}, {"topics": [1, "a"]}, {"description": 5}, {"homepage": []}, {}):
@@ -477,7 +481,7 @@ class Drift(unittest.TestCase):
 
     def test_a_list_that_contradicts_itself_deletes_nothing(self):
         entry = lambda path, kind="blob", mode="100644": {"path": path, "type": kind, "mode": mode, "sha": drift.blob(b"old")}
-        for wrong in ([entry("art/a.svg", "tree")], [entry("art/a.svg", "blob", "040000")], [entry("art/a.svg", "tag")], [entry("art/gone.svg")]):
+        for wrong in ([entry("art/a.svg", "tree")], [entry("art/a.svg", "blob", "040000")], [entry("art/a.svg", "tag")], [entry("art/gone.svg")], [entry("art/gone.svg/b.svg")], [entry("art/gone.svg/b/c.svg")]):
             listed = {"sha": "c" * 40, "truncated": False, "tree": [entry("art/gone.svg"), *wrong]}
             with mock.patch.object(drift, "get", lambda url, **_: json.dumps(listed).encode() if "/git/trees/" in url else b"old"), mock.patch.object(drift, "tree", self.tree), self.assertRaises(drift.Unreachable):
                 drift.copy(self.row, True)
@@ -543,6 +547,18 @@ class Drift(unittest.TestCase):
             self.assertEqual([len(f) for f in found["faults"]], [916] if code else [])     # the report holds the whole text
         self.assertLess(len("".join(drift.brief(found["faults"]))), 410)
         self.assertEqual(drift.brief(list("abcdefghij"))[-1], "and 2 more")
+
+    def test_each_line_of_a_check_is_a_fault_and_the_issue_has_them_all(self):
+        said = [f"icon {n}: " + "is asked for " * 9 for n in range(12)]
+        row = {"name": "asked", "kind": "made", "here": [], "check": [sys.executable, "-c", f"import sys\nprint(*{said!r}, sep='\\n')\nraise ValueError('broke off')"]}
+        found = drift.look(row, mock.Mock(repair=True))
+        self.assertEqual((found["state"], [f.strip() for f in found["left"][:-1]]), ("changed", [f.strip() for f in said]))
+        self.assertTrue(found["left"][-1].startswith("Traceback") and found["left"][-1].endswith("broke off"))
+        text = issue.text_of(issue.settle([found])[0])
+        self.assertEqual([n for n in range(12) if f"- icon {n}: is asked" not in text], [])
+        self.assertIn("ValueError: broke off", text)
+        many = issue.text_of([(str(n), ["x" * 999] * 99) for n in range(12)])
+        self.assertTrue(len(many) < 65536 and many.count("more in the report of the run") == 12)
 
     def test_a_second_check_may_say_so_too(self):
         made = self.root / "made"
@@ -649,6 +665,19 @@ class Drift(unittest.TestCase):
                 drift.main()
             self.assertEqual(there.read_text(), "old")
             self.assertEqual((drift.main(), there.read_text()), (0, "[]"))
+
+    def test_a_name_that_cannot_be_written_stops_no_report(self):
+        half = {"name": "x\ud800", "short": "x", "header": False, "kind": "family", "line": "x", "site": None, "repository": "https://github.com/x/y"}
+        answers = {"family.json": json.dumps({"members": [half]}).encode(), "p.json": b'{"roles": {"blue": "\\ud800"}}'}
+        (self.root / "p.json").write_text('{"roles": {"blue": "#00f"}}')
+        there = self.root / "report.json"
+        rows = [{"name": "family", "kind": "family"}, {"name": "values", "kind": "values", "owner": "x/y", "source": "p.json", "here": "p.json", "under": "roles"}, self.row]
+        with mock.patch.object(drift, "facts", lambda: {"rows": rows}), mock.patch.object(sys, "argv", ["drift.py", "--report", str(there)]), \
+                mock.patch.object(drift, "get", lambda url, **_: answers[url.split("/")[-1]]), contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO(), "utf-8")):
+            self.assertEqual(drift.main(), 1)
+        said = {row["name"]: (row["state"], row["left"]) for row in json.loads(there.read_text())}
+        self.assertEqual((sorted(said), said["family"][0], said["values"]), (["art", "family", "values"], "changed", ("changed", ["blue: #00f here, and the owner has \\ud800"])))
+        self.assertTrue(said["family"][1][0].startswith("x\\ud800: its row in the list"), said["family"])
 
     def test_a_repair_keeps_to_its_rows(self):
         rows = [{"kind": "copy", "files": {"a.jpg": "x"}, "folders": {"identity": "i"}}, {"kind": "made", "here": ["README.md"], "make": ["x"]}, {"kind": "made", "here": ["later.md"]}, {"kind": "family"}]

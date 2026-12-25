@@ -101,16 +101,35 @@ def get(url, tries=4, method="GET"):
     raise Unreachable(f"{url}: {why}")
 
 
+def strict(data):
+    """JSON that says one thing: a name that stands twice in an object, NaN and Infinity raise ValueError."""
+    def pairs(found):
+        if len(dict(found)) != len(found):
+            raise ValueError("a name stands twice in an object")
+        return dict(found)
+
+    def constant(word):
+        raise ValueError(f"{word} is no JSON")
+    return json.loads(data, object_pairs_hook=pairs, parse_constant=constant)
+
+
 def told(url):
     """The JSON object an address answers with, or None when it is not there."""
     data = get(url)
+    if data is None:
+        return None
     try:
-        answer = None if data is None else json.loads(data)
+        answer = strict(data)
     except (ValueError, RecursionError):
-        answer = ""
-    if answer is not None and not isinstance(answer, dict):
-        raise Unreachable(f"{url}: what came is no JSON object")
+        answer = None
+    if not isinstance(answer, dict):
+        raise Unreachable(f"{url}: what came is no JSON object, or one that says two things")
     return answer
+
+
+def plain(text):
+    """Text that can be written: half a pair of surrogates, which JSON allows, stands there as \\udXXX."""
+    return text.encode("utf-8", "backslashreplace").decode()
 
 
 def blob(data):
@@ -123,15 +142,16 @@ MODES = {"blob": ("100644", "100755", "120000"), "tree": ("040000",), "commit": 
 def tree(owner):
     """The commit, and {path: (digest, may it be run)} of every file. None for may it be run: a link or a module, no file."""
     def right(path):
-        return isinstance(path, str) and path not in ("", ".") and str(PurePosixPath(path)) == path and path[0] != "/" and not {"..", ".git"} & set(PurePosixPath(path).parts) and "\0" not in path
+        return isinstance(path, str) and path not in ("", ".") and str(PurePosixPath(path)) == path and path[0] != "/" and plain(path) == path and not {"..", ".git"} & set(PurePosixPath(path).parts) and "\0" not in path
 
     def digest_of(value):
         return isinstance(value, str) and re.fullmatch("[0-9a-f]{40}", value)
     answer = told(f"https://api.github.com/repos/{owner}/git/trees/main?recursive=1") or {}
     listed = answer.get("tree")
     if not isinstance(listed, list) or answer.get("truncated") is not False or not digest_of(answer.get("sha")) \
-            or not all(isinstance(e, dict) and right(e.get("path")) and digest_of(e.get("sha")) and e.get("mode") in MODES.get(e.get("type"), ()) for e in listed) \
-            or len({e["path"] for e in listed}) != len(listed):
+            or not all(isinstance(e, dict) and right(e.get("path")) and digest_of(e.get("sha")) and isinstance(e.get("type"), str) and e.get("mode") in MODES.get(e["type"], ()) for e in listed) \
+            or len({e["path"] for e in listed}) != len(listed) \
+            or {e["path"] for e in listed if e["type"] != "tree"} & {str(way) for e in listed for way in PurePosixPath(e["path"]).parents}:     # a file with files under it
         raise Unreachable(f"{owner}: its files could not be listed")
     return answer["sha"], {e["path"]: (e["sha"], {"100644": False, "100755": True}.get(e["mode"])) for e in listed if e["type"] != "tree"}
 
@@ -254,13 +274,13 @@ def made(row, repair):
     comes here, as long as the one here is still what it was at the start."""
     def run(command, folder=ROOT):
         done = subprocess.run(command, cwd=folder, capture_output=True, text=True)
-        return done.returncode, (done.stdout + done.stderr).strip()
+        return done.returncode, [line for line in done.stdout.splitlines() if line.strip()] + [done.stderr.strip()] * bool(done.stderr.strip())     # each line it prints is a fault; a program that broke off is one
     code, words = run(row["check"])
     if not code:
         return [], [], []
-    faults = [words or "its check fails"]
+    faults = words or ["its check fails"]
     if code == os.EX_TEMPFAIL:
-        raise Unreachable(faults[0])
+        raise Unreachable("\n".join(faults))
     if not repair or "make" not in row:
         return faults, [], faults
     paths, ours = [ROOT / here for here in row["here"]], known(row["here"])
@@ -275,11 +295,11 @@ def made(row, repair):
         if not code:
             code, words = run(row["check"], place)
         if code == os.EX_TEMPFAIL:
-            raise Unreachable(words or faults[0])
+            raise Unreachable("\n".join(words or faults))
         new = {path: Path(place, here) for here, path in zip(row["here"], paths)}
         absent = [here for here, path in zip(row["here"], paths) if new[path].is_symlink() or not new[path].is_file()]
         if code or absent:
-            faults.append("after its repair: " + (words or (f"{absent[0]} is no file" if absent else "its check fails")))
+            faults += [f"after its repair: {said}" for said in words or [f"{absent[0]} is no file" if absent else "its check fails"]]
             return faults, [], faults
         new = {path: (made.read_bytes(), made.stat().st_mode & 0o777) for path, made in new.items()}
     wrote = []
@@ -357,7 +377,7 @@ def about(write=False):
 
 def member(m):
     """Is it a whole row? One without a website says so with null, and is not in the menu."""
-    return isinstance(m, dict) and all(isinstance(m.get(k), str) and m[k].strip() for k in ("name", "short", "kind", "line", "repository")) \
+    return isinstance(m, dict) and all(isinstance(m.get(k), str) and m[k].strip() and plain(m[k]) == m[k] for k in ("name", "short", "kind", "line", "repository")) \
         and isinstance(m.get("header"), bool) and "site" in m and ADDRESS.fullmatch(m["repository"]) \
         and (m["site"] is None and not m["header"] or isinstance(m["site"], str) and ADDRESS.fullmatch(m["site"]))
 
@@ -404,6 +424,11 @@ def links():
 
 
 def look(row, given):
+    found = find(row, given)
+    return found | {key: [plain(said) for said in found[key]] for key in ("faults", "left")}     # what others wrote must not break the report
+
+
+def find(row, given):
     done, left = [], None
     try:
         if row["kind"] == "copy":

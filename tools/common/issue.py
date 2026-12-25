@@ -59,8 +59,18 @@ def settle(found, failed="", proven=False, lasts=()):
 
 
 def text_of(left):
-    short = lambda fault: fault if len(fault) <= 400 else "..." + fault[-400:]
-    lines = [f"- **{name}**: " + "; ".join(map(short, faults[:5])) + (f"; and {len(faults) - 5} more in the report of the run" if len(faults) > 5 else "") for name, faults in left]
+    """Each fault on a line of its own, as many as 2400 characters hold: an issue is read by people, and the run has them all."""
+    def part(name, faults):
+        said, room = [], 2400
+        for fault in (" ".join(fault.split()) for fault in faults):
+            said.append(fault if len(fault) <= 400 else "..." + fault[-400:])
+            room -= len(said[-1])
+            if room < 0:
+                said.pop()
+                break
+        rest = len(faults) - len(said)
+        return "\n  - ".join([f"- **{name}**", *said, *[f"and {rest} more in the report of the run"] * bool(rest)])
+    lines = [part(name, faults) for name, faults in left]
     return "\n".join(lines) + "\n\n`tools/common/drift.py` says what each row means. This issue closes by itself when all is in step."
 
 
