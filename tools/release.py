@@ -122,12 +122,13 @@ def tags():
 
 
 def given(version):
-    """SHA256SUMS of the commit that brought this version, or None. The website gives out what is on main, so from that
-    commit on, and not only from its tag on, a version never changes."""
+    """Each SHA256SUMS that this version was given out with: that of the commit that brought it, because the website gives
+    out what is on main, and that of its tag, wherever the tag stands."""
     if git('rev-parse', '--is-shallow-repository').strip() == b'true':
         raise ValueError('fetch the whole history with its tags to check a version')
     first = git('log', '--reverse', '--format=%H', f'-S## {version} (', '--', 'CHANGELOG.md').decode().split()[:1]
-    return git('show', f'{first[0]}:{SUMS}') if first else None
+    tag = [f'refs/tags/v{version}'] if git('tag', '--list', f'v{version}').strip() else []
+    return {git('show', f'{commit}:{SUMS}') for commit in first + tag}
 
 
 def check(tag=None):
@@ -140,7 +141,7 @@ def check(tag=None):
         wrong = sorted({(line.split() or [b'an empty line'])[-1].decode(errors='replace') for line in set(held.splitlines()) ^ set(made.splitlines())})
         raise ValueError(f'not as {SUMS} says: {", ".join(wrong) or "the end of a line"}. New archives need a new version in CHANGELOG.md, '
                          'and then python3 tools/release.py --write')
-    if given(now.name) not in (None, held):
+    if given(now.name) - {held}:
         raise ValueError(f'{now.name} was given out with other archives: give this one a new version')
     if now.number not in (released := tags()) and released and now.number < max(released):
         raise ValueError(f'{now.name} is older than v{".".join(map(str, max(released)))}, which is published')
@@ -150,7 +151,7 @@ def check(tag=None):
 def write():
     now = changes.newest(ROOT)
     made = archives()[SUMS]
-    if given(now.name) not in (None, made):
+    if given(now.name) - {made}:
         raise ValueError(f'{now.name} was given out with other archives: write a new version on top of CHANGELOG.md first')
     before = safe_files.occupant(ROOT / SUMS)
     if before != made:

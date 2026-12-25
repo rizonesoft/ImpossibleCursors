@@ -81,7 +81,7 @@ class Files(unittest.TestCase):
             release.check()
 
     def test_a_version_that_was_given_out_never_changes(self):
-        with self.held(given=lambda version: b"0  other\n"):
+        with self.held(given=lambda version: {b"0  other\n"}):
             for act in (release.check, release.write):
                 with self.assertRaisesRegex(ValueError, "given out with other archives"):
                     act()
@@ -95,7 +95,23 @@ class Files(unittest.TestCase):
             for log, sums in ((LOG.partition("## 1.10")[0] + "## 1.9.0 (2027-01-01)\n\n- One.\n", "a"), (LOG, "b"), ("# Nothing\n", "c"), (LOG + "- More.\n", "d")):
                 commit_files(root, {"CHANGELOG.md": log, "SHA256SUMS": sums})
             with mock.patch.object(release, "ROOT", root):
-                self.assertEqual([release.given(v) for v in ("1.9.0", "1.10.0", "2.0.0")], [b"a", b"b", None])
+                self.assertEqual([release.given(v) for v in ("1.9.0", "1.10.0", "2.0.0")], [{b"a"}, {b"b"}, set()])
+
+    def test_a_tag_on_another_commit_with_another_list_is_refused(self):
+        """In a real repository: the version came with the right list, and somebody put its tag on a commit with another one."""
+        with tempfile.TemporaryDirectory() as place, self.held(ROOT=Path(place), given=release.given, tags=release.tags):
+            root, right = Path(place), self.files["SHA256SUMS"]
+            log = (ROOT / "CHANGELOG.md").read_text()
+            git(root, "init", "-q")
+            for name, sums in (("CHANGELOG.md", right.decode()), ("README.md", "another list\n"), ("README.md", right.decode())):
+                commit_files(root, {name: log if name == "CHANGELOG.md" else sums, "SHA256SUMS": sums})
+            tag = "v" + changes.newest(ROOT).name
+            git(root, "tag", tag)
+            release.check(), release.write()
+            git(root, "tag", "--delete", tag), git(root, "tag", tag, "HEAD~1")
+            for act in (release.check, release.write):
+                with self.assertRaisesRegex(ValueError, "given out with other archives"):
+                    act()
 
     def test_a_list_that_was_damaged_is_named(self):
         with tempfile.TemporaryDirectory() as place, self.held(ROOT=Path(place)):
