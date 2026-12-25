@@ -180,7 +180,7 @@ class Publishing(unittest.TestCase):
             release.publish("v1.0.0")
 
     def published(self, **other):
-        return {"id": 1, "tag_name": "v1.0.0", "draft": False, "prerelease": False, "author": BOT, "name": "Impossible Cursors 1.0.0", "body": "- One.\r\n", "assets": [asset(n) for n in self.FILES]} | other
+        return {"id": 1, "tag_name": "v1.0.0", "draft": False, "prerelease": False, "author": BOT, "name": "Impossible Cursors 1.0.0", "body": "- One.\n", "assets": [asset(n) for n in self.FILES]} | other
 
     def test_a_draft_is_read_back_before_it_is_published(self):
         hub = GitHub(self.FILES)
@@ -216,6 +216,7 @@ class Publishing(unittest.TestCase):
         me = {"login": "somebody"}
         for other, spoil in (({"author": me, "assets": []}, None), ({"author": me}, None), ({"assets": [asset("a.zip", uploader=me)]}, None),
                              ({"prerelease": True}, None), ({"assets": [asset("a.zip", label="Mine")]}, None), ({"body": "- Mine."}, None),
+                             ({"body": "    - One.\n"}, None), ({"body": "- One.\r\n"}, None), ({"body": "- One."}, None), ({"body": None}, None),
                              ({"name": "Mine"}, None), ({"assets": [asset("mine.png")]}, None), ({"assets": [asset("a.zip")]}, "a.zip")):
             held = self.published(draft=True, **other)
             hub = GitHub(self.FILES, held=dict(held), spoil=lambda n, d, spoil=spoil: b"mine" if n == spoil else d)

@@ -210,7 +210,7 @@ def same(tag, files, notes):
         raise ValueError(f'the release {tag} has other files: {sorted(set(names) ^ set(files)) or names}')
     if release['name'] != title(tag):
         raise ValueError(f'the release {tag} has another title: {release["name"]}')
-    if (release['body'] or '').replace('\r', '').strip() != notes.strip():
+    if release['body'] != notes:      # GitHub gives them back byte by byte. Its page writes \r\n, so that is a person too
         raise ValueError(f'the release {tag} has other notes')
     with tempfile.TemporaryDirectory() as folder:
         if files:
