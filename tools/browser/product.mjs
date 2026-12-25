@@ -127,10 +127,11 @@ export default async function ({browser, engine, address, say, shots}) {
   for (const set of sets) {
     const every = sizes[set].filter(s => s <= most);
     await page.click(`#set label:has([value="${set}"])`); await page.click(`#size label:has([value="${every[0]}"])`); await page.focus('[name=size]:checked');
-    for (const size of [...every.slice(1), every[0]]) {       // after the last one the arrow key goes to the first
-      await page.keyboard.press('ArrowRight');
+    // To the last one and back. What the key does beyond the ends is the browser's: Safari stays, the others go round.
+    for (const [key, size] of [...every.slice(1).map(s => ['ArrowRight', s]), ...every.slice(0, -1).reverse().map(s => ['ArrowLeft', s])]) {
+      await page.keyboard.press(key);
       const now = await shows(), want = `${set} ${size} ${size === 32 ? '' : size} /png/${set}/${size}/arrow.png ${every.length}`;
-      if (now !== want) say(`${engine}: the arrow key ends at ${now}, not at ${want}`);
+      if (now !== want) say(`${engine}: ${key} ends at ${now}, not at ${want}`);
     }
   }
   for (const [had, near] of [[128, 96], [40, 48]]) {
