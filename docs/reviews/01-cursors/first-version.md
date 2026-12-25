@@ -7,10 +7,13 @@ Codex (`gpt-6.3-astra`, read-only, effort medium) read the repository on 2026-12
 - Read C: `tools/adwaita_quality.py`, `tools/contract.py`, `tools/cursor_quality.py`, `tools/cursors.py`, `tools/os_probe.py`, `tools/pack.py`, `tools/pack_inputs.py`, `tools/palette.py`, `tools/preview.py`, `tools/preview_stage.py`, `tools/release.py`, `tools/supervised.py`, `tools/svg_profile.py`, `tools/windows_host.py`, `tests/CursorProbe.cs`, `tests/conftest.py`, `tests/gitfixtures.py`, `tests/test_adwaita_quality.py`, `tests/test_contract.py`, `tests/test_cursor_names.py`, `tests/test_cursor_render.py`, `tests/test_defaults.py`, `tests/test_limits.py`, `tests/test_os_pack.py`, `tests/test_os_probe.py`, `tests/test_pack.py`, `tests/test_palette.py`, `tests/test_preview.py`, `docs/cursors.md`, `docs/drawing.md`, `docs/use.md`, `docs/sets.md`, `AGENTS.md`.
 - Read D: `tools/adwaita_host.c`, `tools/common/__init__.py`, `tools/common/test_common.py`, `tools/common/browser/serve.mjs`, `tools/common/browser/install.sh`, `tools/common/browser/package.json`, `tools/common/browser/package-lock.json`, `tools/common/site/page.html`, `tools/common/site/frame.js`, `tools/common/site/style.css`, `tools/common/site/fonts/faces.css`, `tools/common/site/fonts/OFL-inter.txt`, `tools/common/site/fonts/OFL-plus-jakarta-sans.txt`, `tests/allowed-skips.json`, `tests/test-times.json`, `tests/fixtures/check/missing.json`, `tests/fixtures/check/profile.json`.
 - Read E: `tools/common/repairs.py`, `tools/common/drift.py`, `tools/common/shell.py`, `tools/common/test_common.py`, `tools/common/browser/all.sh`, `tools/common/browser/check.test.mjs`, `.github/workflows/drift.yml`, `.github/workflows/pages.yml`, `tests/fixtures/check/budget.svg`, `tests/fixtures/check/cycles.svg`, `tests/fixtures/check/geometry-and-paint.svg`, `tests/fixtures/check/multiple.svg`, `tools/common/site/icons/copy.svg`, `tools/common/site/icons/download.svg`, `tools/common/site/icons/menu.svg`, `tools/common/site/icons/moon.svg`, `tools/common/site/icons/search.svg`, `tools/common/site/icons/sun.svg`, and of the binary files the kind and the use: `site/icons/file_document.png`, `site/icons/folder_closed.png`, `site/icons/folder_pictures.png`, `site/icons/recycle_bin_empty.png`, `site/silk-light.jpg`, `site/silk-dark.jpg`, `tools/common/site/fonts/inter.woff2`, `tools/common/site/fonts/plus-jakarta-sans.woff2`.
+- The round of §2 (`docs/reviews/01-cursors/D01-T01-s2.md`, on 6ceae69) read the files that section added: `.github/workflows/release.yml`, `tools/changes.py`, `tools/release.py`, `tests/test_release.py`. The first reconciliation of §1 read them again.
+
+Every file that `git ls-files tools site tests .github/workflows` names at e98ddf6 stands in one of these lists.
 
 ## Faults of this repository
 
-All of them were true. "Test" names what fails without the repair; `product.mjs` is `tools/browser/product.mjs`. The findings of reads A to D were repaired in commit 2b7143e, the one of the second plan review in 0cc381e, and those of read E and of the completion review in the commit that carries these lines ("review: what the last read of D01 T01 §1 found").
+All of them were true. "Test" names what fails without the repair; `product.mjs` is `tools/browser/product.mjs`. The findings of reads A to D were repaired in commit 2b7143e, the one of the second plan review in 0cc381e, and those of read E and of the completion review in 9f8b1ef, and the two of the first reconciliation in e98ddf6.
 
 - A4 P1: A set was published before Windows had installed it, and the installed files were not the archive. Repaired: `tests.yml` calls `cursor-install.yml`, which installs the archives.
 - A5 B2 P1: At two pixels to one the click was beside the drawn point. Repaired: `site/cursors.js` `css()`; product.mjs `hotspots(2)`.
@@ -46,6 +49,8 @@ All of them were true. "Test" names what fails without the repair; `product.mjs`
 - E5 P2: The window could be pulled wider than the desktop, with both edges out of reach. Repaired: `site/cursors.js`; product.mjs, "made wide with".
 - E6 P2: At 360 pixels and less the bin was cut off at the side of the desktop. Repaired: `--step` in `site/cursors.css`; product.mjs, "do not fit on the desktop".
 - Completion review, gap 3, P2: product.mjs let every browser cut half a pixel off the point that clicks. Repaired: it asks first what the browser does with a half, and where the half is kept the point has to be exact.
+- First reconciliation, 10, P1: a draft that a person had made with our notes and names would have been deleted. Repaired: `publish()` in `tools/release.py` takes only a draft whose author is `github-actions[bot]`; `test_the_draft_of_a_person_is_left_alone`.
+- First reconciliation, 11, P1: on Linux and macOS a list with one archive twice and one missing passed. Repaired: `.github/workflows/release.yml`; `test_one_that_is_missing_twice_or_different_ends_it` runs that step.
 
 The failures before each repair, all run again on 2026-12-25:
 
@@ -54,6 +59,7 @@ The failures before each repair, all run again on 2026-12-25:
 - The product.mjs of 0cc381e on the build of 2b7143e, in Chromium: 1 fault, "without scripts the page of a pointer has a copy button that does nothing".
 - The product.mjs of read E on the build of 9dafbbd, in Chromium and in Firefox: eight faults each, two for E3 (logo, menu), two for E4, two for E5 (mouse, keyboard) and two for E6 (360 and 320 pixels). On the repaired files: none.
 - For gap 3 the point in `site/cursors.js` was cut to whole pixels: Firefox named `windows-11/grab wears 10,11, not 10,11.5` and others at 24, 32 and 48 pixels, 3 faults. Without the cut: none.
+- The two tests of e98ddf6 on the files before it: `python3 -m pytest -q tests/test_release.py -k "Opened or Publishing"` ended with 2 failed, 8 passed, exactly the two; with the repair 10 passed.
 
 ## Faults of the shared site kit
 
@@ -74,7 +80,7 @@ Impossible Icons owns `tools/common/`. Reported on 2026-12-25 as Heliograph requ
 
 ## Broken on purpose
 
-On 2026-12-25 each fault was planted alone, in a fresh clone of commit ab54389, where all nine rows were in step before it, and `python3 tools/drift.py`, `python3 tools/drift.py --repair` and `python3 tools/drift.py` ran in it one after the other. In every look every other row was in step and none unreachable:
+On 2026-12-25 each fault was planted alone, in a fresh clone of commit ab54389, where all nine rows were in step before it, and again of e98ddf6, the last commit that changed code, with the same results, and `python3 tools/drift.py`, `python3 tools/drift.py --repair` and `python3 tools/drift.py` ran in it one after the other. In every look every other row was in step and none unreachable:
 
 - One byte added to `site/icons/file_document.png`: `icons: changed`, exit 1; repaired, exit 0; all in step, exit 0.
 - `site/silk-dark.jpg` deleted: `wallpapers: changed`, exit 1; repaired, exit 0; all in step, exit 0.
@@ -100,7 +106,7 @@ Commit 1faa59d put a test that always fails and one changed byte in `site/icons/
 
 - [Tests 51717209874](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51717209874), failure: `tests` and `pointers 2` failed, both by `test_red_on_purpose` alone (79 others passed beside it); `pointers 0`, `1`, `3`, `4`, `5`, `windows / archives` and `windows / install` for `windows-11`, `mac` and `linux` succeeded.
 - [Site 51717825516](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51717825516), skipped: started by those tests, and nothing was built.
-- [Drift 51717211224](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51717211224), failure: `look` and `propose` succeeded (branch `drift-repair` at 6675105), `tests / tests` and `tests / pointers 2` failed, `land` and `site` were skipped, `issue` succeeded and opened [issue 2](https://github.com/rizonesoft/ImpossibleCursors/issues/2).
+- [Drift 51717211224](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51717211224), failure: `look` and `propose` succeeded (branch `drift-repair` at 6675105), `tests / tests` and `tests / pointers 2` failed, `tests / pointers 0`, `1`, `3`, `4` and `5`, `tests / windows / archives` and `tests / windows / install` for `windows-11`, `mac` and `linux` succeeded, `land` and `site` were skipped, `issue` succeeded and opened [issue 2](https://github.com/rizonesoft/ImpossibleCursors/issues/2).
 - [Site 51718330942](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51718330942), failure: started by hand on the same commit; `which` said "The tests of 1faa59d... have not passed", and `build`, `deploy` and `proven` were skipped.
 - `https://cursors.impossibleos.co/site.json` named d2b0165 before and after all of this.
 
@@ -117,6 +123,17 @@ After it:
 - [Tests 51722646966](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51722646966) and [Site 51723233318](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51723233318) on 9dafbbd, success in all eleven and all four jobs.
 
 - [Tests 51735733146](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51735733146) on 9f8b1ef, the repairs of read E, success in all eleven jobs: `tests`, `pointers 0` to `5`, `windows / archives` and `windows / install` for the three sets; and [Site 51736390836](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51736390836), success: `which`, `build`, `deploy` and `proven`.
+
+## Proof on the last commit
+
+e98ddf6 is the last commit that changed a tool, a page or a workflow, and ea8b453 after it changed one test. The checkpoint of the section on them, in a clone of its own on this computer (WSL, Ubuntu 26.04):
+
+- `python3 -m pytest -q tests` on e98ddf6: 665 passed, 1 failed. `test_a_check_that_says_much_keeps_only_the_end` measured its program with `ru_maxrss`, which begins with the peak of the process that starts it, here 138 MB of pytest. With a pytest of 180 MB the old test fails alone too and the new one, which reads `VmHWM`, passes; a `spend()` that keeps everything fails it with 601 MB. Repaired in ea8b453.
+- The same files on ea8b453, in two halves side by side: 338 passed; and 327 passed, 1 failed. `test_single_pin` found the lock of the checkout held by the other half, because both ran in one clone; alone it passed.
+- [Tests 51749913893](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51749913893) on ea8b453, where every shard has a computer of its own: success in `tests`, `pointers 0` to `5`, `windows / archives` and `windows / install` for `windows-11`, `mac` and `linux`.
+- `node tools/common/browser/check.mjs build/site --every --pictures build/pictures` on a fresh build of e98ddf6: "31 pages, chromium: all right", exit 0. Its pictures are those that were looked at but for the seven signs of the commit in the footer (compared pixel by pixel).
+- `node tools/common/browser/check.mjs build/site --all` needs WebKit, which does not start on this computer. It runs in the job `build` of every `Site` run on a fresh build: [Site 51750534985](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51750534985) on ea8b453, success in `which`, `build`, `deploy` and `proven`.
+- [Drift 51741583327](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51741583327) on e98ddf6 with nothing planted: `look` and `issue` succeeded, and `propose`, `tests`, `land` and `site` were skipped, because nothing had to be repaired.
 
 ## The Linux archives in use
 
