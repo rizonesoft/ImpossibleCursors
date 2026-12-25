@@ -32,4 +32,4 @@
 .names{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:10px 0 0}.names code{display:block;padding:4px 9px}
 .more{display:flex;flex-wrap:wrap;gap:8px}.more a{display:grid;justify-items:center;gap:8px;width:104px;padding:12px 4px;border-radius:8px;font-size:13px;color:var(--ink2);text-decoration:none;text-align:center}.more a:hover{background:var(--bg2);color:var(--ink)}
 @media(max-width:800px){.stage{height:720px}.thing,.drop[data-drop=alias]{left:10px}.drop[data-drop=copy]{left:98px}.drop[data-drop=alias]{left:186px;top:24px}.drop[data-drop=no-drop]{left:274px;top:24px}.thing{width:84px}.window{left:14px;right:14px;width:auto;top:140px;height:470px}.now{left:16px;bottom:14px}#size label,#set label{padding-inline:11px}.pixels{flex-wrap:wrap}.off{margin-top:8px}.stage{touch-action:pan-y}}
-@media(scripting:none){.tool,.stage,.hint,#ground,#rest{display:none}}
+@media(scripting:none){.tool,.stage,.hint,#ground,#rest,.snip .ib{display:none}}

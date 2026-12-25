@@ -3,6 +3,7 @@ import io
 import json
 import re
 import sys
+import tarfile
 import unittest
 import zipfile
 from pathlib import Path
@@ -26,10 +27,6 @@ class Site(Pages):
         for name in json.loads((ROOT / "catalogue.json").read_bytes())["cursors"]:
             self.assertIn(f"cursors/{name}/index.html", self.files)
             self.assertIn(f'<a href="/cursors/{name}/"', front)
-
-    def test_red_on_purpose(self):
-        """D01 T01 §1: this commit must never be published. The next push takes it back."""
-        self.fail("red on purpose")
 
     def test_a_pointer_in_no_group_stops_the_build(self):
         listed = json.loads((ROOT / "catalogue.json").read_bytes())
@@ -80,6 +77,46 @@ class Site(Pages):
                 self.assertGreaterEqual(len(named), 17)
                 for name in named:
                     self.assertEqual(hashlib.sha256(pack.read(name)).digest(), hashlib.sha256((ROOT / f"cursors/{theme}/windows" / name).read_bytes()).digest())
+                self.assertEqual({n for n in pack.namelist() if n not in self.LICENCES[theme]}, {"install.inf", *named})
+
+    LICENCES = {"windows-11": {"LICENSE.txt": "LICENSE"}, "mac": {"LICENSE.txt": "LICENSE"}, "linux": {"COPYING": "cursors/COPYING", "AUTHORS.txt": None}}
+
+    def test_the_archive_for_linux_is_a_whole_theme(self):
+        names = json.loads((ROOT / "cursors/names.json").read_bytes())
+        for theme, title in (("windows-11", "Windows-11"), ("mac", "Mac"), ("linux", "Linux")):
+            with tarfile.open(fileobj=io.BytesIO(self.files[f"download/{theme}-linux.tar.gz"])) as pack:
+                held = {m.name.removeprefix(f"Impossible-{title}/"): pack.extractfile(m).read() for m in pack}
+            self.assertTrue(held.pop("index.theme").startswith(b"[Icon Theme]\nName=Impossible "))
+            self.licences(theme, held)
+            self.assertEqual(set(held), {f"cursors/{n}" for n in names})
+            for name in names:
+                self.assertEqual(held[f"cursors/{name}"], (ROOT / website.FOLDERS[theme] / name).read_bytes(), name)
+
+    def test_the_archive_of_pictures_holds_every_size_and_the_points(self):
+        listed = json.loads((ROOT / "catalogue.json").read_bytes())
+        for theme in listed["sets"]:
+            with zipfile.ZipFile(io.BytesIO(self.files[f"download/{theme}-png.zip"])) as pack:
+                held = {n: pack.read(n) for n in pack.namelist()}
+            points = json.loads(held.pop("hotspots.json"))
+            self.licences(theme, held)
+            wanted = set()
+            for name, about in listed["cursors"].items():
+                path = ROOT / website.FOLDERS[theme] / about["css"]
+                images = xcursor.decode(path.read_bytes(), path)
+                for size in (24, 32, 48, 64, 96):
+                    frames = [i for i in images if i.nominal == size]
+                    self.assertEqual(points[name][str(size)], [frames[0].x, frames[0].y])
+                    wanted |= {f"{size}/{name}{f'.{i:02}' if len(frames) > 1 else ''}.png" for i in range(len(frames))}
+            self.assertEqual(set(held), wanted)
+
+    def licences(self, theme, held):
+        for name, source in self.LICENCES[theme].items():
+            text = held.pop(name)
+            if source:
+                self.assertEqual(text, (ROOT / source).read_bytes())
+
+    def test_the_browser_check_of_this_website_is_where_the_kit_looks_for_it(self):
+        self.assertTrue((ROOT / "tools/browser/product.mjs").is_file())
 
 
 del Pages     # it runs as Site, with the pages of this repository

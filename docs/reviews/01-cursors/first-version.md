@@ -39,6 +39,7 @@ All of them were true. "Test" names what fails without the repair; `product.mjs`
 - D10 P2: A second finger dropped what the first one held. Repaired: `other()`; product.mjs, "a finger gets".
 - D11 P2: A window made small with the keyboard could leave the desktop. Repaired: `site/cursors.js`; product.mjs, "made small with the keyboard".
 - D12 P2: A tile went on moving after the mouse had left it. Repaired: `pointerleave` of the grid; product.mjs, "goes on moving".
+- Second plan review, gap 10, P2: Without scripts the page of a pointer showed a copy button that does nothing. Repaired: `site/cursors.css`; product.mjs, "a copy button that does nothing".
 
 Every Python test named here failed on commit 01d5f9b, and every check of product.mjs on the build before its repair.
 
@@ -73,3 +74,19 @@ In a scratch clone of commit d2b0165 on 2026-12-25: one byte added to `site/icon
 Every page was looked at again after the repairs, at 1280 and 390 pixels, light and dark. That showed one more fault, made by the repair of A11: a card of a pointer that moves was cut off at its side (430 pixels in 382). Repaired in `site/cursors.css`; product.mjs now looks for it on the page of every pointer, at both widths, and failed on the build before.
 
 Chromium cuts half a pixel off the point that clicks. At two pixels to one a Linux pointer with an odd point is therefore one pixel of the screen beside it there. The page asks for the right point, and Firefox uses it.
+
+## Refused on GitHub
+
+Commit 1faa59d put a test that always fails and one changed byte in `site/icons/file_document.png` on `main`. It stayed the newest commit until each workflow had answered.
+
+- [Tests 51717209874](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51717209874), failure: `tests` and `pointers 2` failed, both by `test_red_on_purpose` alone (79 others passed beside it); `pointers 0`, `1`, `3`, `4`, `5`, `windows / archives` and `windows / install` for `windows-11`, `mac` and `linux` succeeded.
+- [Site 51717825516](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51717825516), skipped: started by those tests, and nothing was built.
+- [Drift 51717211224](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51717211224), failure: `look` and `propose` succeeded (branch `drift-repair` at 6675105), `tests / tests` and `tests / pointers 2` failed, `land` and `site` were skipped, `issue` succeeded and opened [issue 2](https://github.com/rizonesoft/ImpossibleCursors/issues/2).
+- [Site 51718330942](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51718330942), failure: started by hand on the same commit; `which` said "The tests of 1faa59d... have not passed", and `build`, `deploy` and `proven` were skipped.
+- `https://cursors.impossibleos.co/site.json` named d2b0165 before and after all of this.
+
+A drift that was real: [Drift 51697707992](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51697707992) of 2026-12-25 repaired, tested, landed (b524606) and published by itself; every job succeeded.
+
+## The Linux archives in use
+
+The three `linux.tar.gz` of a build were unpacked into an empty folder, and `libXcursor`, which Linux programs use, was pointed at that folder alone (`XCURSOR_PATH`). It loaded all 59 names at 24, 32, 48, 64 and 96 pixels from `Impossible-Windows-11`, `Impossible-Mac` and `Impossible-Linux`, each at the size that was asked for.
