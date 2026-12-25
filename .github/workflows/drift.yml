@@ -63,7 +63,8 @@ jobs:
           path: build/drift
           if-no-files-found: ignore
 
-  # Only git runs here. The repair waits on a branch of its own until its tests pass.
+  # Only git and the program of the starting commit run here: it says whether each path belongs to a row that is repaired.
+  # The repair waits on a branch of its own until its tests pass.
   propose:
     needs: look
     if: needs.look.outputs.repaired
@@ -83,7 +84,9 @@ jobs:
           path: ${{ runner.temp }}/drift
       - id: commit
         run: |
-          git apply --index "$RUNNER_TEMP/drift/repair.patch"
+          git apply --cached "$RUNNER_TEMP/drift/repair.patch"     # the files stay as they are, so what checks it is not what it brings
+          git diff --cached --raw -z --no-renames > "$RUNNER_TEMP/raw"
+          python3 tools/common/repairs.py < "$RUNNER_TEMP/raw"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -qm "drift: what is taken or made here is what its source says again"
@@ -122,7 +125,7 @@ jobs:
     needs: [look, propose, tests, land]
     if: ${{ !failure() && !cancelled() && needs.tests.result == 'success' }}
     permissions:
-      actions: read     # pages.yml asks for it
+      actions: read
       contents: read
       pages: write
       id-token: write
@@ -136,6 +139,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read     # the reports of the looks before this one
       contents: read
       issues: write
     steps:

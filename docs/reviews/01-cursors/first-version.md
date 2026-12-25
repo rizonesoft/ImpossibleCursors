@@ -91,6 +91,13 @@ Commit 1faa59d put a test that always fails and one changed byte in `site/icons/
 
 A drift that was real: [Drift 51697707992](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51697707992) of 2026-12-25 repaired, tested, landed (b524606) and published by itself; every job succeeded.
 
+After it:
+
+- [Tests 51718689572](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51718689572) on 89be292, which took the red test and the changed copy back, failed for a fault of its own (a new test forgot the two notices of the Linux set for Windows), so again nothing was published.
+- [Tests 51720420665](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51720420665) on cc37f21, success in all eleven jobs, `windows / install` for the three sets among them, and [Site 51720884124](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51720884124), success: `which`, `build`, `deploy` and `proven`. Until then the live website served d2b0165.
+- [Drift 51720944825](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51720944825) on d34c948, success in every job: it found the new site kit of Impossible Icons, proposed it, tested it (all eleven jobs), landed it as b70d762, published it and read it back. It closed issue 2, and the branch `drift-repair` is gone.
+- The kit asked for two changes of the workflows (request 1798171554214143-017023 of Impossible Icons): `pages.yml` says when the live website was proven and starts by hand only when the last tests of the commit passed, and `drift.yml` asks `tools/common/repairs.py` of the commit it started from which paths a repair may touch.
+
 ## The Linux archives in use
 
 The three `linux.tar.gz` of a build were unpacked into an empty folder, and `libXcursor`, which Linux programs use, was pointed at that folder alone (`XCURSOR_PATH`). It loaded all 59 names at 24, 32, 48, 64 and 96 pixels from `Impossible-Windows-11`, `Impossible-Mac` and `Impossible-Linux`, each at the size that was asked for.

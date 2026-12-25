@@ -1,7 +1,7 @@
 name: Site
 
 # The website is built from a commit whose tests passed, tested in three browsers, published and read back. It is never
-# kept in git. By hand (workflow_dispatch) it publishes the newest commit again, and only when its tests passed.
+# kept in git. By hand (workflow_dispatch) it publishes the newest commit, when its tests passed.
 on:
   workflow_run:
     workflows: [Tests]
@@ -13,6 +13,10 @@ on:
       commit:
         type: string
         required: true
+    outputs:
+      proven:
+        description: yes when every file of this commit was read back
+        value: ${{ jobs.proven.outputs.proven }}
 
 permissions:
   contents: read
@@ -33,18 +37,19 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: read
+      contents: read
     outputs:
       commit: ${{ steps.which.outputs.commit }}
     steps:
       - id: which
         env:
           COMMIT: ${{ inputs.commit || github.event.workflow_run.head_sha || github.sha }}
-          BY_HAND: ${{ !inputs.commit && github.event_name == 'workflow_dispatch' }}
+          TESTED: ${{ inputs.commit || github.event.workflow_run.head_sha }}     # who started this names a commit whose tests passed
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$BY_HAND" = true ]; then
-            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?head_sha=$COMMIT&status=success" --jq .total_count)
-            if ! [ "$passed" -gt 0 ]; then echo "::error::The tests of $COMMIT have not passed"; exit 1; fi
+          if [ -z "$TESTED" ]; then
+            last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tests.yml --branch main --commit "$COMMIT" --json conclusion,updatedAt --jq 'sort_by(.updatedAt) | last | .conclusion')
+            if [ "$last" != success ]; then echo "::error::the last tests of $COMMIT have not passed, so it is not published"; exit 1; fi
           fi
           newest=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
           test -n "$newest"
@@ -70,8 +75,16 @@ jobs:
         run: python3 tools/website.py --out build/site
       - name: Browsers
         run: tools/common/browser/install.sh chromium firefox webkit
+      - name: The check itself finds what it is for
+        run: ENGINES=chromium,firefox,webkit node --test tools/common/browser/check.test.mjs
       - name: Test what will be published
         run: node tools/common/browser/check.mjs build/site --all
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: traces
+          path: build/trace-*.zip
+          if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v5
         with:
           path: build/site
@@ -95,6 +108,8 @@ jobs:
     needs: [which, deploy]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      proven: ${{ steps.back.outputs.proven }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -102,5 +117,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: github-pages
-      - name: Read every file back
-        run: mkdir -p build/site && tar -xf artifact.tar -C build/site && python3 tools/drift.py --built build/site --live-only --wait 900
+      - id: back
+        name: Read every file back
+        run: |
+          mkdir -p build/site && tar -xf artifact.tar -C build/site
+          python3 tools/drift.py --built build/site --live-only --wait 900
+          echo proven=yes >> "$GITHUB_OUTPUT"
