@@ -119,6 +119,13 @@ class Files(unittest.TestCase):
             self.assertEqual([p.name for p in Path(place).iterdir()], ["release"])
 
 
+BOT = {"login": "github-actions[bot]"}
+
+
+def asset(name, **other):
+    return {"name": name, "label": "", "uploader": BOT} | other
+
+
 class GitHub:
     """What gh and git answer, and what was asked of them."""
     COMMIT = "a" * 40
@@ -145,17 +152,17 @@ class GitHub:
         elif args[1] == "create":
             files = [Path(a) for a in args[args.index("--notes-file") + 2:]]
             self.held = {f.name: f.read_bytes() for f in files}
-            self.release = {"id": 1, "tag_name": "v1.0.0", "draft": True, "name": args[args.index("--title") + 1], "body": Path(args[args.index("--notes-file") + 1]).read_text(),
-                            "assets": [{"name": f.name} for f in files if f.name not in self.drop]}
+            self.release = {"id": 1, "tag_name": "v1.0.0", "draft": True, "prerelease": False, "author": BOT, "name": args[args.index("--title") + 1], "body": Path(args[args.index("--notes-file") + 1]).read_text(),
+                            "assets": [asset(f.name) for f in files if f.name not in self.drop]}
         elif args[1] == "upload":
             for f in map(Path, args[args.index("--repo") + 2:]):
                 if f.name in {a["name"] for a in self.release["assets"]}:
                     raise AssertionError(f"{f.name} would be written over")
                 self.held[f.name] = f.read_bytes()
-                self.release["assets"].append({"name": f.name})
+                self.release["assets"].append(asset(f.name))
         elif args[1] == "download":
-            for asset in self.release["assets"]:
-                (Path(args[-1]) / asset["name"]).write_bytes(self.spoil(asset["name"], self.held[asset["name"]]))
+            for name in [a["name"] for a in self.release["assets"]]:
+                (Path(args[-1]) / name).write_bytes(self.spoil(name, self.held[name]))
         elif args[1] == "edit":
             self.release |= {"draft": False, "latest": "--latest=true" in args}
         return b""
@@ -173,7 +180,7 @@ class Publishing(unittest.TestCase):
             release.publish("v1.0.0")
 
     def published(self, **other):
-        return {"id": 1, "tag_name": "v1.0.0", "draft": False, "name": "Impossible Cursors 1.0.0", "body": "- One.\r\n", "assets": [{"name": n} for n in self.FILES]} | other
+        return {"id": 1, "tag_name": "v1.0.0", "draft": False, "prerelease": False, "author": BOT, "name": "Impossible Cursors 1.0.0", "body": "- One.\r\n", "assets": [asset(n) for n in self.FILES]} | other
 
     def test_a_draft_is_read_back_before_it_is_published(self):
         hub = GitHub(self.FILES)
@@ -199,14 +206,17 @@ class Publishing(unittest.TestCase):
 
     def test_a_run_that_was_cut_off_goes_on(self):
         for there in ([], ["a.zip"], list(self.FILES)):
-            hub = GitHub(self.FILES, held=self.published(draft=True, assets=[{"name": n} for n in there]))
+            hub = GitHub(self.FILES, held=self.published(draft=True, assets=[asset(n) for n in there]))
             self.publish(hub)
             self.assertEqual(("release", "upload") in hub.asked, len(there) < 3)
             self.assertFalse(hub.release["draft"])
             self.assertEqual({a["name"] for a in hub.release["assets"]}, set(self.FILES))
 
     def test_the_draft_that_a_person_touched_is_left_alone(self):
-        for other, spoil in (({"body": "- Mine."}, None), ({"name": "Mine"}, None), ({"assets": [{"name": "mine.png"}]}, None), ({"assets": [{"name": "a.zip"}]}, "a.zip")):
+        me = {"login": "somebody"}
+        for other, spoil in (({"author": me, "assets": []}, None), ({"author": me}, None), ({"assets": [asset("a.zip", uploader=me)]}, None),
+                             ({"prerelease": True}, None), ({"assets": [asset("a.zip", label="Mine")]}, None), ({"body": "- Mine."}, None),
+                             ({"name": "Mine"}, None), ({"assets": [asset("mine.png")]}, None), ({"assets": [asset("a.zip")]}, "a.zip")):
             held = self.published(draft=True, **other)
             hub = GitHub(self.FILES, held=dict(held), spoil=lambda n, d, spoil=spoil: b"mine" if n == spoil else d)
             hub.held["mine.png"] = b"mine"

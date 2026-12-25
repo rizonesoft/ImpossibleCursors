@@ -191,6 +191,15 @@ def title(tag):
     return f'Impossible Cursors {tag.removeprefix("v")}'
 
 
+def by_the_workflow(release):
+    """release.yml made this draft and put every file into it, and no person set anything that same() does not read."""
+    people = {who['login'] for who in (release['author'], *(a['uploader'] for a in release['assets']))} - {'github-actions[bot]'}
+    if people:
+        raise ValueError(f'it is of {", ".join(sorted(people))}')
+    if release['prerelease'] or any(a['label'] for a in release['assets']):
+        raise ValueError('it is marked as a trial version, or a file has a label')
+
+
 def same(tag, files, notes):
     """Read everything back: these files, all of them, nothing else, the title and the notes."""
     release = on_github(tag)
@@ -248,11 +257,12 @@ def publish(tag):
         print(f'{tag} is published already, with these files')
         return
     there = set() if held is None else {a['name'] for a in held['assets']}
-    if held is not None:       # of a run that was cut off: it gets what is missing. Nothing is ever deleted or written over
+    if held is not None:       # of a run of release.yml that was cut off: it gets what is missing. Nothing is ever deleted or written over
         try:
+            by_the_workflow(held)
             same(tag, {name: data for name, data in files.items() if name in there}, now.notes)
         except ValueError as error:
-            raise ValueError(f'the draft of {tag} on GitHub holds something else, so a person has to look, and delete it or publish it: {error}') from error
+            raise ValueError(f'the draft of {tag} on GitHub is not as this tool made it, so a person has to look, and delete it or publish it: {error}') from error
     with tempfile.TemporaryDirectory() as folder:
         for name, data in files.items():
             (Path(folder) / name).write_bytes(data)
