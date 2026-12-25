@@ -1,4 +1,5 @@
 """A release: the version, the nine archives, and what is refused before and while it is published."""
+import ast
 import hashlib
 import io
 import json
@@ -276,6 +277,21 @@ class Opened(unittest.TestCase):
                               (lambda l: l[:-1] + [l[-1].replace("impossible", "../impossible")], None), (lambda l: l, self.NAMES[4]),
                               (lambda l: l[:-1] + [other], None), (lambda l: ["bad" + l[0][64:]] + l[1:], None), (lambda l: l + ["bad\n"], None)):
             self.assertNotEqual(self.run_step(change, spoil).returncode, 0)
+
+
+class Needed(unittest.TestCase):
+    def test_what_the_tools_import_is_installed_where_they_run(self):
+        """The release runs with requirements.txt alone, and the tests with a longer list of their own that hid what was missing."""
+        tools, needs = [*(ROOT / "tools").glob("*.py"), *(ROOT / "tools/common").glob("*.py")], set()
+        for tool in tools:
+            for node in ast.walk(ast.parse(tool.read_text())):
+                names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) and not node.level else []
+                needs |= {n.split(".")[0] for n in names}
+        needs -= set(sys.stdlib_module_names) | {tool.stem for tool in tools} | {"tools", "common"}
+        pins = (ROOT / "requirements.txt").read_text().split()
+        self.assertEqual({{"PIL": "pillow", "markdown_it": "markdown-it-py"}.get(n, n) for n in needs}, {p.split("==")[0] for p in pins})
+        tested = (ROOT / ".github/workflows/tests.yml").read_text().split()
+        self.assertEqual([p for p in pins if p not in tested], [])
 
 
 class Shown(unittest.TestCase):

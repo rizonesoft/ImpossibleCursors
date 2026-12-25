@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The tag to publish, when its first run was cut off
+        description: The tag to publish, when its first run was cut off or failed
         type: string
         required: true
 
@@ -44,7 +44,9 @@ jobs:
           git config --global --add safe.directory "$PWD"
           git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY" .
           git checkout --quiet --detach "refs/tags/$TAG"
-          python3 -m pip install --break-system-packages --quiet -r requirements.txt
+          # The list of this workflow's own commit: a start by hand can finish a tag whose list was wrong.
+          git show "$GITHUB_SHA:requirements.txt" > "$RUNNER_TEMP/requirements.txt"
+          python3 -m pip install --break-system-packages --quiet -r "$RUNNER_TEMP/requirements.txt"
       - name: Publish and read back
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
