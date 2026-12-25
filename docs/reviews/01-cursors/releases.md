@@ -35,3 +35,4 @@
 - Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte.
 - GitHub's Windows installed the Desktop archive and found its 17 roles (job `windows / install (desktop)` of run [51837824568](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51837824568)).
 - Impossible OS was asked to adopt it: request 1798228626314185-1aef90 to impossible/main.
+- The set was offered to Impossible OS at d476511 as a possible default: request 1798228636948198-25ca26, answered in 1798228650474989-f2b2e9. It became no section of its own there: it comes with the import of the release, D08 T01 section 13 of that project, and `windows-11` stays the default.
