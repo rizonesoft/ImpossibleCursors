@@ -17,7 +17,7 @@ import contract
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGED = '.pack-'  # the start of the name of a file that is not whole yet
-DRAWN_EXPORTS = ('windows-11', 'mac')
+DRAWN_EXPORTS = tuple(pack_inputs.REVIEWS)
 
 
 def read(path):
@@ -39,7 +39,7 @@ def cursor_entry(key):
 def cursor_catalogue(root, *, archive_aliases=None):
     """Validate every output destination before rendering or publishing any family."""
     base = root / 'cursors'
-    required = {'mac', 'windows-11', 'linux'}
+    required = {'linux', *DRAWN_EXPORTS}
     approved = pack_inputs.CURSOR_ALIASES if archive_aliases is None else archive_aliases
     registry = pack_inputs.unique_json('cursors/themes.json', (base / 'themes.json').read_bytes())
     if not isinstance(registry, dict) or set(registry) != {'names_sha256', 'themes'} or not isinstance(registry['themes'], list):

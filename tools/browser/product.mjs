@@ -113,7 +113,7 @@ export default async function ({browser, engine, address, say, shots}) {
     if (spots.length) say(`${engine}: other hot spots at ${size} in ${spots.slice(0, 4).join(', ')}`);
   }
   const counts = await page.evaluate(() => { const f = JSON.parse(document.getElementById('facts').textContent); return [...f.sets.map(s => f.sizes[s].length), Object.keys(f.css).length].join(); });
-  if (counts !== '9,9,5,25') say(`${engine}: the sizes of each set and the pointers are ${counts}, not 9,9,5,25`);
+  if (counts !== '9,9,9,5,25') say(`${engine}: the sizes of each set and the pointers are ${counts}, not 9,9,9,5,25`);
   // Every set is worn at every size, and an address that somebody sends on shows what the sender saw.
   const {sets, sizes, worn: most} = await page.evaluate(() => JSON.parse(document.getElementById('facts').textContent));
   for (const set of sets) for (const size of sizes[set].filter(s => s <= most)) {
@@ -310,7 +310,7 @@ export default async function ({browser, engine, address, say, shots}) {
     // Three times CUR or ANI and five sizes, and two drawings: Adwaita gives none.
     const files = await bare.locator('.get a[download]:visible').evaluateAll(l => l.map(a => a.getAttribute('href'))), gone = [];
     await Promise.all(files.map(async f => { if (!(await bare.request.head(address + f)).ok()) gone.push(f); }));
-    if (files.length !== 28 || gone.length) say(`${engine}: without scripts ${at} has ${files.length} downloads, and these cannot be taken: ${gone}`);
+    if (files.length !== 39 || gone.length) say(`${engine}: without scripts ${at} has ${files.length} downloads, and these cannot be taken: ${gone}`);
   }
   await bare.click('.trail a'); if (new URL(bare.url()).pathname !== '/') say(`${engine}: without scripts the way back goes to ${bare.url()}`);
   await plain.close();

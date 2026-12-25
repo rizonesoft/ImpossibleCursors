@@ -171,6 +171,8 @@ Windows lets people make the pointer larger in fifteen steps, up to 256 pixels, 
 
 ## 5. Linux set drawn here
 
+> **Started:** 2026-12-25T13:35Z
+
 The Linux set is Adwaita under its own licence. A set of our own, black with a white edge in the manner of that desktop, can be given under MIT and drawn at every size. Adwaita stays beside it, as the GNOME Project made it.
 
 **Corrected 2026-12-25 (plan review):** a set that is only listed is not yet proven, because many checks name the two drawn sets by hand. So the set is registered first, in every list that a drawn set stands in, and only then drawn on. Its name is `desktop`, shown as "Desktop", so that nobody takes it for Adwaita, which stays "Linux". It has the nine sizes of §4, so this section waits for §4, and it is version 1.2.0. The promise about a killed run is that of `tools/cursors.py`: it replaces one file after the other, marks the set as pending, and no check, archive or release takes a pending set; the same command again finishes it, and a file that is not its own is left alone.

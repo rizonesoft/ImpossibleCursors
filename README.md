@@ -14,8 +14,8 @@
 [![Tests](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml)
 [![Site](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml)
 [![Drift](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml)
-[![Version: 1.1.0](https://img.shields.io/badge/Version-1.1.0-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
-[![Sets: 3](https://img.shields.io/badge/Sets-3-0078D4)](https://cursors.impossibleos.co/)
+[![Version: 1.2.0](https://img.shields.io/badge/Version-1.2.0-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
+[![Sets: 4](https://img.shields.io/badge/Sets-4-0078D4)](https://cursors.impossibleos.co/)
 [![Pointers: 25 in each set](https://img.shields.io/badge/Pointers-25%20in%20each%20set-0078D4)](https://cursors.impossibleos.co/)
 [![Sizes: 24 to 256 px](https://img.shields.io/badge/Sizes-24%20to%20256%20px-0078D4)](https://cursors.impossibleos.co/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
@@ -35,13 +35,13 @@
 <a href="https://cursors.impossibleos.co/"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/site-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/site-light.png">
-  <img alt="The website: a choice of three sets and seven sizes above a small desktop with folders and a window." src="docs/images/site-light.png" width="100%">
+  <img alt="The website: a choice of four sets and seven sizes above a small desktop with folders and a window." src="docs/images/site-light.png" width="100%">
 </picture></a>
 
 ## Which sets are there?
 
 <!-- made:counts -->
-**3 sets, 25 pointers in each.** The Windows 11 and the Mac set come in 24, 32, 40, 48, 64, 96, 128, 192 and 256 pixels, the Linux set in 24, 32, 48, 64 and 96. Together they answer to 59 names that programs ask for.
+**4 sets, 25 pointers in each.** The three that are drawn here come in 24, 32, 40, 48, 64, 96, 128, 192 and 256 pixels, the Linux set in 24, 32, 48, 64 and 96. Together they answer to 59 names that programs ask for.
 <!-- /made:counts -->
 
 <!-- made:sets -->
@@ -49,6 +49,7 @@
 | --- | --- | --- |
 | **[Windows 11](https://cursors.impossibleos.co/?set=windows-11)** | White with a thin dark edge and a blue ring that turns. | MIT |
 | **[Mac](https://cursors.impossibleos.co/?set=mac)** | Black with a white edge, white hands and a wheel of six colours. | MIT |
+| **[Desktop](https://cursors.impossibleos.co/?set=desktop)** | Black and round with a white edge, black hands and a ring that turns. | MIT |
 | **[Linux](https://cursors.impossibleos.co/?set=linux)** | Adwaita, the pointers of the GNOME desktop. | CC BY-SA 3.0 or LGPL 3.0, GNOME Project |
 <!-- /made:sets -->
 
@@ -73,7 +74,7 @@
 
 - **The point that clicks is exact.** It is set for every size and read back from every file. One pixel beside it is a fault.
 - **Seen on every ground.** Each picture is checked on white, black and two greys, at every size.
-- **Drawn, not enlarged.** In our two sets 256 pixels are as sharp as 24, for fine screens and for everybody who needs a large pointer.
+- **Drawn, not enlarged.** In the sets that are drawn here 256 pixels are as sharp as 24, for fine screens and for everybody who needs a large pointer.
 - **Installed before you do.** GitHub installs each set on a clean Windows machine and checks every file.
 
 ## What is in this repository?

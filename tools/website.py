@@ -10,12 +10,13 @@ from html import escape
 from PIL import Image
 
 import changes
+import pack_inputs
 import wincursor
 import xcursor
 from common.shell import Refused, archive, embed, main, slug
 
 START, PROOF, WORN = "windows-11", 32, 128     # a browser takes no pointer that is larger than 128
-FOLDERS = {"windows-11": "cursors/windows-11/xcursor", "mac": "cursors/mac/xcursor", "linux": "cursors"}
+FOLDERS = {**{theme: f"cursors/{theme}/xcursor" for theme in pack_inputs.REVIEWS}, "linux": "cursors"}
 
 
 def png(image):
@@ -169,7 +170,7 @@ def build(site):
     if "{{" in text:
         raise Refused("site/index.html asks for something that is not made")
     facts = dict(sets=[START, *(t for t in sets if t != START)], sizes=has, worn=WORN, spots=spots, frames=frames, css={n: c["css"] for n, c in cursors.items()}, said={n: [c["title"], c["says"]] for n, c in cursors.items()}, lines={t: s["line"] for t, s in sets.items()})
-    site.page("", "Impossible Cursors: pointers for Windows, Mac and Linux to try live", f"Three complete sets of mouse pointers, {len(cursors)} in each, sharp from 24 to {max(map(max, has.values()))} pixels. Try them on the page and download them for Windows, Linux and your own programs.",
+    site.page("", "Impossible Cursors: pointers for Windows, Mac and Linux to try live", f"Four complete sets of mouse pointers, {len(cursors)} in each, sharp from 24 to {max(map(max, has.values()))} pixels. Try them on the page and download them for Windows, Linux and your own programs.",
               f'{text}<script type="application/json" id="facts">{embed(facts)}</script><script src="{site.stamp("cursors.js")}"></script>\n', head=head + '<style id="worn"></style>\n', here="/")
 
     for i, name in enumerate(order):
@@ -198,7 +199,7 @@ def build(site):
         own = own and f'<h3>Drawn otherwise in the Linux set</h3><p>Adwaita has a picture of its own for these names, here at {PROOF} pixels with its point that clicks:</p><ul class="own-names">{own}</ul>'
         near = "".join(f'<a class="keep" href="/cursors/{n}/">{shown(n)}{escape(cursors[n]["title"])}</a>' for n in order if cursors[n]["group"] == c["group"] and n != name)
         before, after = order[i - 1], order[(i + 1) % len(order)]
-        site.page(f"cursors/{name}/", f"{c['title']} pointer for Windows, Mac and Linux, {site.name}", f"The {c['title'].lower()} pointer in three sets, as CUR or ANI, SVG and PNG from 24 to {max(map(max, has.values()))} pixels, with the exact point that clicks. {c['says']}",
+        site.page(f"cursors/{name}/", f"{c['title']} pointer for Windows, Mac and Linux, {site.name}", f"The {c['title'].lower()} pointer in {len(sets)} sets, as CUR or ANI, SVG and PNG from 24 to {max(map(max, has.values()))} pixels, with the exact point that clicks. {c['says']}",
                   f'<main id="main" tabindex="-1" class="wrap page"><p class="trail"><a class="keep" href="/#all">All pointers</a> / <a class="keep" href="/cursors/{before}/">{escape(cursors[before]["title"])}</a> / <a class="keep" href="/cursors/{after}/">{escape(cursors[after]["title"])}</a></p>'
                   f'<header><h1>{escape(c["title"])}</h1><p>{escape(c["says"])}</p></header><div class="three">{"".join(parts)}</div>'
                   f'<section><h2>Which names does it have?</h2><p>A website asks for it as <code>{c["css"]}</code>. Linux programs use these names:</p><ul class="names">{"".join(f"<li><code>{escape(n)}</code></li>" for n in same)}</ul>{own}</section>'

@@ -1,6 +1,7 @@
 {
   "names_sha256": "790557d45e979b3b67bd310dd89e44e03b70a6f0fb7dab05fa0bd2eac1f50f05",
   "themes": [
+    {"name": "desktop", "source": "hand-authored", "folder": "cursors/desktop/xcursor", "licence": "LICENSE"},
     {"name": "linux", "source": "Adwaita", "folder": "cursors", "licence": "cursors/COPYING"},
     {"name": "mac", "source": "hand-authored", "folder": "cursors/mac/xcursor", "licence": "LICENSE"},
     {"name": "windows-11", "source": "hand-authored", "folder": "cursors/windows-11/xcursor", "licence": "LICENSE"}

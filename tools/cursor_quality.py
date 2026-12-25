@@ -115,7 +115,7 @@ def inspect(root, theme, destination, *, extremes=False, aliases=CURSOR_ALIASES)
 
 def verify_record(theme, evidence, record, *, section=""):
     require(hashlib.sha256(evidence.encode()).hexdigest() in record, 'report does not match measurements')
-    if theme in ('mac', 'windows-11'):
+    if theme in REVIEWS:
         names = {row['drawing'] for row in csv.DictReader(io.StringIO(evidence))}
         from markdown_it import MarkdownIt
         label = 'Mac' if theme == 'mac' else theme
@@ -124,11 +124,11 @@ def verify_record(theme, evidence, record, *, section=""):
         cells = None
         parser = MarkdownIt('commonmark').enable('table')
         tokens = parser.parse(record)
-        if theme == 'mac':
+        if theme != 'windows-11':
             scope = 'Verdicts cover #FFFFFF, #000000, #F3F3F3 and #202020.'
             require(any(token.type == 'inline' and token.level == 1 and token.content == scope
                         and tokens[i-1].type == 'paragraph_open' for i, token in enumerate(tokens)),
-                    'missing Mac visual verdict backgrounds')
+                    f'missing {label} visual verdict backgrounds')
 
         def decisions(document):
             # Only the initial contiguous records are authoritative. Review prose can
@@ -188,7 +188,7 @@ def verify(root, theme, evidence):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('theme', choices=['windows-11', 'mac'])
+    parser.add_argument('theme', choices=list(REVIEWS))
     parser.add_argument('--sheets', type=Path)
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--extremes', action='store_true', help='show white and black in the sheets')

@@ -20,6 +20,22 @@
       "kind": "cursor",
       "name": "alias",
       "requested_by": [],
+      "sha256": "6bf8e7c8f3eaf6346d9a30aab85f2d609a232f9af80ded4918389ce45d730650",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/alias",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "alias",
+      "requested_by": [],
       "sha256": "196720a6a685aeb8163828f46e024a1115a9ea199c1649bcc987601f4defd948",
       "sizes": [
         24,
@@ -63,6 +79,22 @@
       "source": "cursors/all-scroll",
       "status": "hand-authored",
       "theme": "linux"
+    },
+    {
+      "kind": "cursor",
+      "name": "all-scroll",
+      "requested_by": [],
+      "sha256": "d42fee14da9cfde2beb663afe7420689f9a1c008857562faf645042fd0ab17b4",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/all-scroll",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -116,6 +148,22 @@
       "kind": "cursor",
       "name": "arrow",
       "requested_by": [],
+      "sha256": "67581a1d80f61b7a780efb293750821eb0987aa1d2552b7406da8e1415fa2178",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/arrow",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "arrow",
+      "requested_by": [],
       "sha256": "5938666849345a4bfae9ab598290420d7eaf3485eaf63368101d1ea9fdc634bf",
       "sizes": [
         24,
@@ -159,6 +207,22 @@
       "source": "cursors/bd_double_arrow",
       "status": "hand-authored",
       "theme": "linux"
+    },
+    {
+      "kind": "cursor",
+      "name": "bd_double_arrow",
+      "requested_by": [],
+      "sha256": "6833e7e8d65f9cd9c6e9e2516949cd69fb624f1a59c9430d33df2bb392d0dbe9",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/bd_double_arrow",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -212,6 +276,22 @@
       "kind": "cursor",
       "name": "bottom_left_corner",
       "requested_by": [],
+      "sha256": "a9fb38bf52c489088090cb2ded62aea1fdda114b68934aa9d8a77d013d4879ed",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/bottom_left_corner",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "bottom_left_corner",
+      "requested_by": [],
       "sha256": "c582da4b688f0346d45435230efa7e86c8bfb8212d6f9c0a1a42c56cdd5a821e",
       "sizes": [
         24,
@@ -255,6 +335,22 @@
       "source": "cursors/bottom_right_corner",
       "status": "hand-authored",
       "theme": "linux"
+    },
+    {
+      "kind": "cursor",
+      "name": "bottom_right_corner",
+      "requested_by": [],
+      "sha256": "6833e7e8d65f9cd9c6e9e2516949cd69fb624f1a59c9430d33df2bb392d0dbe9",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/bottom_right_corner",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -308,6 +404,22 @@
       "kind": "cursor",
       "name": "bottom_side",
       "requested_by": [],
+      "sha256": "7df2d54da14bcd4d7b69041321a8a1a2c62d06baf754c8179a124916fc066ead",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/bottom_side",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "bottom_side",
+      "requested_by": [],
       "sha256": "555ea65ffd067faf6689184ad496a279efb4e7e03cdd60d88729bfad8338e12f",
       "sizes": [
         24,
@@ -351,6 +463,22 @@
       "source": "cursors/cell",
       "status": "hand-authored",
       "theme": "linux"
+    },
+    {
+      "kind": "cursor",
+      "name": "cell",
+      "requested_by": [],
+      "sha256": "ebe7d67429cbeea6ee73af40252240f8dd8b1f1176ab6fb4428c3e02d9598445",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/cell",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -404,6 +532,22 @@
       "kind": "cursor",
       "name": "col-resize",
       "requested_by": [],
+      "sha256": "47e5c16804dfea4d3f2f31c9e3f97ea8a880a92601afe66dd36f11b69025ee45",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/col-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "col-resize",
+      "requested_by": [],
       "sha256": "52673e5e96fbf93ae56fe9bc8c4cf25234b7bca02295540576af0949f3a05cdd",
       "sizes": [
         24,
@@ -447,6 +591,22 @@
       "source": "cursors/context-menu",
       "status": "hand-authored",
       "theme": "linux"
+    },
+    {
+      "kind": "cursor",
+      "name": "context-menu",
+      "requested_by": [],
+      "sha256": "a13cc57ec9859ef14d6f997f84efbf6445a11aaf2d06b9c01047eb044840f7a0",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/context-menu",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -500,6 +660,22 @@
       "kind": "cursor",
       "name": "copy",
       "requested_by": [],
+      "sha256": "2e481849a75ac239266061005b01e239033a0b7cbb918e9cc70d386e05d22e61",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/copy",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "copy",
+      "requested_by": [],
       "sha256": "7b6f2a7e564df6881edd526581de040d766d2fbb2946a644100c19de500b3c5a",
       "sizes": [
         24,
@@ -543,6 +719,22 @@
       "source": "cursors/cross",
       "status": "hand-authored",
       "theme": "linux"
+    },
+    {
+      "kind": "cursor",
+      "name": "cross",
+      "requested_by": [],
+      "sha256": "a997d94544f9d5877160d27a17848929567d21939c7466d12f0e3ad3cf12100d",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/cross",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -596,6 +788,22 @@
       "kind": "cursor",
       "name": "cross_reverse",
       "requested_by": [],
+      "sha256": "a997d94544f9d5877160d27a17848929567d21939c7466d12f0e3ad3cf12100d",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/cross_reverse",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "cross_reverse",
+      "requested_by": [],
       "sha256": "ed00b38c01741309c5484ec9435562e2564404ddcf70f2e8433ff2c048a6a3d5",
       "sizes": [
         24,
@@ -639,6 +847,22 @@
       "source": "cursors/crosshair",
       "status": "hand-authored",
       "theme": "linux"
+    },
+    {
+      "kind": "cursor",
+      "name": "crosshair",
+      "requested_by": [],
+      "sha256": "a997d94544f9d5877160d27a17848929567d21939c7466d12f0e3ad3cf12100d",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/crosshair",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -692,6 +916,22 @@
       "kind": "cursor",
       "name": "default",
       "requested_by": [],
+      "sha256": "67581a1d80f61b7a780efb293750821eb0987aa1d2552b7406da8e1415fa2178",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/default",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "default",
+      "requested_by": [],
       "sha256": "5938666849345a4bfae9ab598290420d7eaf3485eaf63368101d1ea9fdc634bf",
       "sizes": [
         24,
@@ -719,6 +959,22 @@
       "source": "cursors/windows-11/xcursor/default",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "diamond_cross",
+      "requested_by": [],
+      "sha256": "a997d94544f9d5877160d27a17848929567d21939c7466d12f0e3ad3cf12100d",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/diamond_cross",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -772,6 +1028,22 @@
       "kind": "cursor",
       "name": "e-resize",
       "requested_by": [],
+      "sha256": "9278b3b311f61a55ab4228b20536c66813bd7ac5a3063e9cf32b551f54e8a78d",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/e-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "e-resize",
+      "requested_by": [],
       "sha256": "39d6c8650eb5216fa0bcb146ea9273052d1ab443b7353b5a3798f10db214dc9f",
       "sizes": [
         24,
@@ -815,6 +1087,22 @@
       "source": "cursors/windows-11/xcursor/e-resize",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "ew-resize",
+      "requested_by": [],
+      "sha256": "9278b3b311f61a55ab4228b20536c66813bd7ac5a3063e9cf32b551f54e8a78d",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/ew-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -868,6 +1156,22 @@
       "kind": "cursor",
       "name": "fd_double_arrow",
       "requested_by": [],
+      "sha256": "a9fb38bf52c489088090cb2ded62aea1fdda114b68934aa9d8a77d013d4879ed",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/fd_double_arrow",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "fd_double_arrow",
+      "requested_by": [],
       "sha256": "01d1993f00225b35fedf20f3b4820e7f20688542c0bd4c782466b03e58906166",
       "sizes": [
         24,
@@ -911,6 +1215,22 @@
       "source": "cursors/windows-11/xcursor/fd_double_arrow",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "fleur",
+      "requested_by": [],
+      "sha256": "d42fee14da9cfde2beb663afe7420689f9a1c008857562faf645042fd0ab17b4",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/fleur",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -964,6 +1284,22 @@
       "kind": "cursor",
       "name": "grab",
       "requested_by": [],
+      "sha256": "ee3a524459a8f24f417f897e3f341cc244fee0ce00cab6a345cbd338b971cd3a",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/grab",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "grab",
+      "requested_by": [],
       "sha256": "ed44443393eb233fcbcd4e4e093bcf9c720eb932f8dfdbe2d2bf25b2e8ab9c55",
       "sizes": [
         24,
@@ -1007,6 +1343,22 @@
       "source": "cursors/windows-11/xcursor/grab",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "grabbing",
+      "requested_by": [],
+      "sha256": "0bccba4f4e8b68ce3f680c47fbce1b8aafecc02be2cec26798dcd3dd84048469",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/grabbing",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -1060,6 +1412,22 @@
       "kind": "cursor",
       "name": "hand1",
       "requested_by": [],
+      "sha256": "bf0ee4a6263173a28a994a29db100f603cf941f8a2b5f6b1c6e26253d0556ea2",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/hand1",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "hand1",
+      "requested_by": [],
       "sha256": "ed44443393eb233fcbcd4e4e093bcf9c720eb932f8dfdbe2d2bf25b2e8ab9c55",
       "sizes": [
         24,
@@ -1103,6 +1471,22 @@
       "source": "cursors/windows-11/xcursor/hand1",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "hand2",
+      "requested_by": [],
+      "sha256": "bf0ee4a6263173a28a994a29db100f603cf941f8a2b5f6b1c6e26253d0556ea2",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/hand2",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -1156,6 +1540,22 @@
       "kind": "cursor",
       "name": "help",
       "requested_by": [],
+      "sha256": "b21786c31863bbc065c2b5a69772f6346f4c4759d7d77d3d871077b9732cd000",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/help",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "help",
+      "requested_by": [],
       "sha256": "7783cec5e2dbbaa069c0f19bb619963eb86de2f9e8a2af8cdc5c3474068d8da1",
       "sizes": [
         24,
@@ -1199,6 +1599,22 @@
       "source": "cursors/windows-11/xcursor/help",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "left_ptr",
+      "requested_by": [],
+      "sha256": "67581a1d80f61b7a780efb293750821eb0987aa1d2552b7406da8e1415fa2178",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/left_ptr",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -1252,6 +1668,22 @@
       "kind": "cursor",
       "name": "left_side",
       "requested_by": [],
+      "sha256": "9278b3b311f61a55ab4228b20536c66813bd7ac5a3063e9cf32b551f54e8a78d",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/left_side",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "left_side",
+      "requested_by": [],
       "sha256": "2babdbd7634e65fe2b052c06d98d1d9ca84cc282d7cd9b255c43cc8f31271596",
       "sizes": [
         24,
@@ -1295,6 +1727,22 @@
       "source": "cursors/windows-11/xcursor/left_side",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "move",
+      "requested_by": [],
+      "sha256": "d42fee14da9cfde2beb663afe7420689f9a1c008857562faf645042fd0ab17b4",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/move",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -1348,6 +1796,22 @@
       "kind": "cursor",
       "name": "n-resize",
       "requested_by": [],
+      "sha256": "7df2d54da14bcd4d7b69041321a8a1a2c62d06baf754c8179a124916fc066ead",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/n-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "n-resize",
+      "requested_by": [],
       "sha256": "555ea65ffd067faf6689184ad496a279efb4e7e03cdd60d88729bfad8338e12f",
       "sizes": [
         24,
@@ -1391,6 +1855,22 @@
       "source": "cursors/windows-11/xcursor/n-resize",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "ne-resize",
+      "requested_by": [],
+      "sha256": "a9fb38bf52c489088090cb2ded62aea1fdda114b68934aa9d8a77d013d4879ed",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/ne-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -1444,6 +1924,22 @@
       "kind": "cursor",
       "name": "nesw-resize",
       "requested_by": [],
+      "sha256": "a9fb38bf52c489088090cb2ded62aea1fdda114b68934aa9d8a77d013d4879ed",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/nesw-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "nesw-resize",
+      "requested_by": [],
       "sha256": "c582da4b688f0346d45435230efa7e86c8bfb8212d6f9c0a1a42c56cdd5a821e",
       "sizes": [
         24,
@@ -1487,6 +1983,22 @@
       "source": "cursors/windows-11/xcursor/nesw-resize",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "no-drop",
+      "requested_by": [],
+      "sha256": "9830a101c02abb270f5b70688087c30e413ff05c26da133c7dfa7a3acedfabf9",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/no-drop",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -1540,6 +2052,22 @@
       "kind": "cursor",
       "name": "not-allowed",
       "requested_by": [],
+      "sha256": "827b48ccaa04721ce1e93956b2fafabb7c97257fa44f9c53277a235868093416",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/not-allowed",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "not-allowed",
+      "requested_by": [],
       "sha256": "0f6abc18637613343178c54329d3634d70e12cb4af30190cf21d0caae63670f5",
       "sizes": [
         24,
@@ -1583,6 +2111,22 @@
       "source": "cursors/windows-11/xcursor/not-allowed",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "ns-resize",
+      "requested_by": [],
+      "sha256": "7df2d54da14bcd4d7b69041321a8a1a2c62d06baf754c8179a124916fc066ead",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/ns-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -1636,6 +2180,22 @@
       "kind": "cursor",
       "name": "nw-resize",
       "requested_by": [],
+      "sha256": "6833e7e8d65f9cd9c6e9e2516949cd69fb624f1a59c9430d33df2bb392d0dbe9",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/nw-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "nw-resize",
+      "requested_by": [],
       "sha256": "0160a412cd13fccced77404f9d44972c8beca84ed9d23dcff885f673c33269d7",
       "sizes": [
         24,
@@ -1679,6 +2239,22 @@
       "source": "cursors/windows-11/xcursor/nw-resize",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "nwse-resize",
+      "requested_by": [],
+      "sha256": "6833e7e8d65f9cd9c6e9e2516949cd69fb624f1a59c9430d33df2bb392d0dbe9",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/nwse-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -1732,6 +2308,22 @@
       "kind": "cursor",
       "name": "pointer",
       "requested_by": [],
+      "sha256": "bf0ee4a6263173a28a994a29db100f603cf941f8a2b5f6b1c6e26253d0556ea2",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/pointer",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "pointer",
+      "requested_by": [],
       "sha256": "be9e37edb2c124bd0ecb458911e5a9ddec2da0754e0e0bdf1d86f94df9458c4c",
       "sizes": [
         24,
@@ -1775,6 +2367,22 @@
       "source": "cursors/windows-11/xcursor/pointer",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "progress",
+      "requested_by": [],
+      "sha256": "96ef2be3e8a6be0685ae079a1a0db0a2aa8909a7732515af2e770c8122af70c0",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/progress",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -1828,6 +2436,22 @@
       "kind": "cursor",
       "name": "question_arrow",
       "requested_by": [],
+      "sha256": "b21786c31863bbc065c2b5a69772f6346f4c4759d7d77d3d871077b9732cd000",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/question_arrow",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "question_arrow",
+      "requested_by": [],
       "sha256": "2f46a0ca96665c4e63e7c6fd599363c53165b7544242b31a4a7f5c552a758842",
       "sizes": [
         24,
@@ -1871,6 +2495,22 @@
       "source": "cursors/windows-11/xcursor/question_arrow",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "right_side",
+      "requested_by": [],
+      "sha256": "9278b3b311f61a55ab4228b20536c66813bd7ac5a3063e9cf32b551f54e8a78d",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/right_side",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -1924,6 +2564,22 @@
       "kind": "cursor",
       "name": "row-resize",
       "requested_by": [],
+      "sha256": "ca47c047072cd73bf15418514d12ce1308fb2dd20801f7915de84286360b31c9",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/row-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "row-resize",
+      "requested_by": [],
       "sha256": "67ab5a6f4d115f2f018ccd14015232481c3a2c7ae48f39b6a01d99a98a731a60",
       "sizes": [
         24,
@@ -1967,6 +2623,22 @@
       "source": "cursors/windows-11/xcursor/row-resize",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "s-resize",
+      "requested_by": [],
+      "sha256": "7df2d54da14bcd4d7b69041321a8a1a2c62d06baf754c8179a124916fc066ead",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/s-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -2020,6 +2692,22 @@
       "kind": "cursor",
       "name": "sb_h_double_arrow",
       "requested_by": [],
+      "sha256": "9278b3b311f61a55ab4228b20536c66813bd7ac5a3063e9cf32b551f54e8a78d",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/sb_h_double_arrow",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "sb_h_double_arrow",
+      "requested_by": [],
       "sha256": "9c6b9eef025a7e036bb5539a674cc768902ac6f2999a573a7805f5f4ca71252d",
       "sizes": [
         24,
@@ -2063,6 +2751,22 @@
       "source": "cursors/windows-11/xcursor/sb_h_double_arrow",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "sb_v_double_arrow",
+      "requested_by": [],
+      "sha256": "7df2d54da14bcd4d7b69041321a8a1a2c62d06baf754c8179a124916fc066ead",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/sb_v_double_arrow",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -2116,6 +2820,22 @@
       "kind": "cursor",
       "name": "se-resize",
       "requested_by": [],
+      "sha256": "6833e7e8d65f9cd9c6e9e2516949cd69fb624f1a59c9430d33df2bb392d0dbe9",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/se-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "se-resize",
+      "requested_by": [],
       "sha256": "0160a412cd13fccced77404f9d44972c8beca84ed9d23dcff885f673c33269d7",
       "sizes": [
         24,
@@ -2159,6 +2879,22 @@
       "source": "cursors/windows-11/xcursor/se-resize",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "sw-resize",
+      "requested_by": [],
+      "sha256": "a9fb38bf52c489088090cb2ded62aea1fdda114b68934aa9d8a77d013d4879ed",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/sw-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -2212,6 +2948,22 @@
       "kind": "cursor",
       "name": "tcross",
       "requested_by": [],
+      "sha256": "a997d94544f9d5877160d27a17848929567d21939c7466d12f0e3ad3cf12100d",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/tcross",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "tcross",
+      "requested_by": [],
       "sha256": "ed00b38c01741309c5484ec9435562e2564404ddcf70f2e8433ff2c048a6a3d5",
       "sizes": [
         24,
@@ -2255,6 +3007,22 @@
       "source": "cursors/windows-11/xcursor/tcross",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "text",
+      "requested_by": [],
+      "sha256": "be9eac2995bf2c7f0d3e542f8dca65a98f515745909e446931d9436069ea964e",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/text",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -2308,6 +3076,22 @@
       "kind": "cursor",
       "name": "top_left_arrow",
       "requested_by": [],
+      "sha256": "67581a1d80f61b7a780efb293750821eb0987aa1d2552b7406da8e1415fa2178",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/top_left_arrow",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_left_arrow",
+      "requested_by": [],
       "sha256": "5938666849345a4bfae9ab598290420d7eaf3485eaf63368101d1ea9fdc634bf",
       "sizes": [
         24,
@@ -2351,6 +3135,22 @@
       "source": "cursors/windows-11/xcursor/top_left_arrow",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_left_corner",
+      "requested_by": [],
+      "sha256": "6833e7e8d65f9cd9c6e9e2516949cd69fb624f1a59c9430d33df2bb392d0dbe9",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/top_left_corner",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -2404,6 +3204,22 @@
       "kind": "cursor",
       "name": "top_right_corner",
       "requested_by": [],
+      "sha256": "a9fb38bf52c489088090cb2ded62aea1fdda114b68934aa9d8a77d013d4879ed",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/top_right_corner",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_right_corner",
+      "requested_by": [],
       "sha256": "c582da4b688f0346d45435230efa7e86c8bfb8212d6f9c0a1a42c56cdd5a821e",
       "sizes": [
         24,
@@ -2447,6 +3263,22 @@
       "source": "cursors/windows-11/xcursor/top_right_corner",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "top_side",
+      "requested_by": [],
+      "sha256": "7df2d54da14bcd4d7b69041321a8a1a2c62d06baf754c8179a124916fc066ead",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/top_side",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -2500,6 +3332,22 @@
       "kind": "cursor",
       "name": "vertical-text",
       "requested_by": [],
+      "sha256": "d6c619883fdac66078fb317497e9128639fe55fd86b3fb369a1693f1f5ce5b84",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/vertical-text",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "vertical-text",
+      "requested_by": [],
       "sha256": "42b0c3eec62c53be4f5a49204361d11798baebbca65b9153b96571a608c614a9",
       "sizes": [
         24,
@@ -2543,6 +3391,22 @@
       "source": "cursors/windows-11/xcursor/vertical-text",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "w-resize",
+      "requested_by": [],
+      "sha256": "9278b3b311f61a55ab4228b20536c66813bd7ac5a3063e9cf32b551f54e8a78d",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/w-resize",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -2596,6 +3460,22 @@
       "kind": "cursor",
       "name": "wait",
       "requested_by": [],
+      "sha256": "4a6e2bdcdf3ff57f3e6d2b39a04663c077dfa63abab9591ac132e365dee11bd9",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/wait",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "wait",
+      "requested_by": [],
       "sha256": "2440f56b5f00e1a5be421076de8560dd8730b0bc9be8433eeebb8cf1d83d892c",
       "sizes": [
         24,
@@ -2639,6 +3519,22 @@
       "source": "cursors/windows-11/xcursor/wait",
       "status": "hand-authored",
       "theme": "windows-11"
+    },
+    {
+      "kind": "cursor",
+      "name": "watch",
+      "requested_by": [],
+      "sha256": "4a6e2bdcdf3ff57f3e6d2b39a04663c077dfa63abab9591ac132e365dee11bd9",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/watch",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -2692,6 +3588,22 @@
       "kind": "cursor",
       "name": "xterm",
       "requested_by": [],
+      "sha256": "be9eac2995bf2c7f0d3e542f8dca65a98f515745909e446931d9436069ea964e",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/xterm",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "xterm",
+      "requested_by": [],
       "sha256": "13babfa882275a40874d03a93d8c1412e1ee1b5117d21d7951d6010a724052fc",
       "sizes": [
         24,
@@ -2740,6 +3652,22 @@
       "kind": "cursor",
       "name": "zoom-in",
       "requested_by": [],
+      "sha256": "d430500f3f4bfeef7a1739c00bd7ca5bff7b858b03a27d24fe405f5dd3b928b1",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/zoom-in",
+      "status": "hand-authored",
+      "theme": "desktop"
+    },
+    {
+      "kind": "cursor",
+      "name": "zoom-in",
+      "requested_by": [],
       "sha256": "1d5681de23e347833e51a3657aed6aaed556baf336efb90ea5941083c7d5e0de",
       "sizes": [
         24,
@@ -2783,6 +3711,22 @@
       "source": "cursors/zoom-in",
       "status": "hand-authored",
       "theme": "linux"
+    },
+    {
+      "kind": "cursor",
+      "name": "zoom-out",
+      "requested_by": [],
+      "sha256": "28e56d2a53319eec7ef892d6db8b7ee656e1d77c499edc934b2bef6bc022eace",
+      "sizes": [
+        24,
+        32,
+        48,
+        64,
+        96
+      ],
+      "source": "cursors/desktop/xcursor/zoom-out",
+      "status": "hand-authored",
+      "theme": "desktop"
     },
     {
       "kind": "cursor",
@@ -2839,6 +3783,12 @@
   },
   "schema": 1,
   "themes": [
+    {
+      "folder": "cursors/desktop/xcursor",
+      "licence": "LICENSE",
+      "name": "desktop",
+      "status": "hand-authored"
+    },
     {
       "folder": "cursors",
       "licence": "cursors/COPYING",

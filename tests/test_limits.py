@@ -202,6 +202,18 @@ def test_a_raised_limit_needs_a_line_of_its_own(name, change):
     assert not list(limits.unexplained(new, old))  # lower again
 
 
+def test_a_new_set_brings_its_archives_and_none_goes_away_unseen(tree):
+    new, name = limits.ARCHIVES[-1], f'archives.{limits.ARCHIVES[-1]}'
+    fewer = changed(lambda file: file['archives'].pop(new))
+    assert not list(limits.unexplained(fewer, json.dumps(FILE)))
+    assert [name in said for said in limits.unexplained(json.dumps(FILE), fewer)] == [True]
+    root, _ = tree
+    (root / limits.FILE).write_text(fewer)
+    assert list(limits.problems(root)) == [f'{limits.FILE}: archives has no {new}']
+    with pytest.raises(ValueError, match='archives needs exactly'):
+        limits.parse(changed(lambda file: file['archives'].update({'other-png.zip': 5})))
+
+
 def test_the_staged_file_is_judged_and_not_the_one_on_disk(tmp_path):
     git = lambda *arguments: subprocess.run(['git', '-c', 'user.name=a', '-c', 'user.email=a@b', *arguments], cwd=tmp_path, check=True, capture_output=True)
     git('init', '-q')

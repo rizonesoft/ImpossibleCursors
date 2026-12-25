@@ -2,7 +2,7 @@
 
 python3 tools/release.py --write              SHA256SUMS for the version on top of CHANGELOG.md
 python3 tools/release.py --check              the archives are those of SHA256SUMS, and the version is new or unchanged
-python3 tools/release.py --out <new folder>   the nine archives, SHA256SUMS and notes.md
+python3 tools/release.py --out <new folder>   the archives, SHA256SUMS and notes.md
 python3 tools/release.py --publish v1.0.0     the release on GitHub; .github/workflows/release.yml runs it for the tag
 python3 tools/release.py v1.0.0 "<what is new>"   ask Impossible OS to take it
 """
@@ -105,7 +105,7 @@ def verify_asset(kind, name, revision):
 
 
 def archives():
-    """The nine archives that the website of this checkout offers, under the names a release gives them, and SHA256SUMS."""
+    """The archives that the website of this checkout offers, under the names a release gives them, and SHA256SUMS."""
     import website
     from common import shell
     site = shell.Site(commit='0' * 40)

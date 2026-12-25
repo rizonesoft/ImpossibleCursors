@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILE = "contract/limits.json"
 FOLDERS = ("cursors",)
 CHECKS = ("tools/check.py", "tools/pack.py")
-ARCHIVES = tuple(f"{theme}-{kind}" for theme in ("windows-11", "mac") for kind in ("windows.zip", "linux.tar.gz", "png.zip"))     # tests/test_site.py weighs them
+ARCHIVES = tuple(f"{theme}-{kind}" for theme in pack_inputs.REVIEWS for kind in ("windows.zip", "linux.tar.gz", "png.zip"))     # tests/test_site.py weighs them
 KEYS = {"commit", "run", "shipped", "archives", "renders", "processor", "memory", "raised"}
 
 
@@ -43,10 +43,10 @@ def parse(data):
         file = json.loads(data)
         if type(file["raised"]) is not list:
             raise ValueError("raised needs a list")
-        file.setdefault("archives", {})      # the versions before 1.1.0 of the pointers had none. unexplained() sees one that goes away
+        file.setdefault("archives", {})      # an older version has none, or those of fewer sets. problems() wants them all, unexplained() sees one that goes away
         if set(file) != KEYS or not text(file["commit"]) or not text(file["run"]):
             raise ValueError(f"needs exactly the keys {', '.join(sorted(KEYS))}")
-        groups = {"shipped": {*FOLDERS, "all"}, "archives": set(ARCHIVES) if file["archives"] else set(), "renders": set(CHECKS), "processor": set(CHECKS), "memory": set(CHECKS)}
+        groups = {"shipped": {*FOLDERS, "all"}, "archives": set(ARCHIVES) & set(file["archives"]), "renders": set(CHECKS), "processor": set(CHECKS), "memory": set(CHECKS)}
         limits = {}
         for name, wanted in groups.items():
             if set(file[name]) != wanted:
@@ -131,6 +131,9 @@ def problems(root):
         limits, file = parse((root / FILE).read_bytes())
     except (OSError, ValueError) as error:
         yield str(error) if str(error).startswith(FILE) else f"{FILE}: {error}"
+        return
+    if missing := sorted(set(ARCHIVES) - set(file["archives"])):
+        yield f"{FILE}: archives has no {', '.join(missing)}"
         return
     try:
         sizes = {name: weight(root / name) for name in pack_inputs.shipped() if (root / name).exists()}  # tools/release.py misses a file, not this

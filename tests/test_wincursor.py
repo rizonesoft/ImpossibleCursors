@@ -19,7 +19,7 @@ import cursors
 
 SIZES = (24, 32, 48, 64, 96)
 NINE = (24, 32, 40, 48, 64, 96, 128, 192, 256)
-HAS = {'linux': SIZES, 'mac': NINE, 'windows-11': NINE}     # in the words of this file, not of catalogue.json
+HAS = {'linux': SIZES, 'mac': NINE, 'windows-11': NINE, 'desktop': NINE}     # in the words of this file, not of catalogue.json
 
 
 def test_cur():
@@ -120,7 +120,7 @@ def command(root, *args, error=None):
 def example(tmp_path):
     root = pack_inputs(tmp_path / 'brand', shipped=False)
     (root / 'cursors').rename(tmp_path / 'synthetic')
-    for theme in ('windows-11', 'mac'):
+    for theme in ('windows-11', 'mac', 'desktop'):
         shutil.copy(REPO / f'design/cursors-{theme}.json', root / 'design')
     shutil.copytree(REPO / 'cursors', root / 'cursors', ignore=shutil.ignore_patterns('windows', 'xcursor', 'linux'))
     return root
@@ -151,7 +151,7 @@ def expected_roles():
     return expected, aliases
 
 
-@pytest.mark.parametrize('theme', ['linux', 'mac', 'windows-11'])
+@pytest.mark.parametrize('theme', ['linux', 'mac', 'windows-11', 'desktop'])
 def test_installer_and_aliases(built, theme):
     dest = built / theme / 'windows'
     expected, aliases = expected_roles()
@@ -204,7 +204,7 @@ def test_installer_and_aliases(built, theme):
             assert actual.image.getchannel('A') == expected.getchannel('A')
 
 
-@pytest.mark.parametrize('theme', ['mac', 'linux', 'windows-11'])
+@pytest.mark.parametrize('theme', ['mac', 'linux', 'windows-11', 'desktop'])
 def test_windows_loader(built, theme, tmp_path):
     shell = shutil.which('pwsh.exe') or shutil.which('powershell.exe')
     if not shell:
@@ -264,7 +264,7 @@ def test_windows_loader(built, theme, tmp_path):
     print('LoadCursorFromFileW and DrawIconEx passed', lines)
 
 
-@pytest.mark.parametrize('theme', ['mac', 'linux', 'windows-11'])
+@pytest.mark.parametrize('theme', ['mac', 'linux', 'windows-11', 'desktop'])
 def test_windows_shows_each_size_as_it_is_drawn(theme):
     if not (shutil.which('pwsh.exe') or shutil.which('powershell.exe')):
         pytest.skip('Windows PowerShell unavailable')
@@ -603,7 +603,7 @@ def test_fresh_inputs(tmp_path):
     assert not list(tmp_path.rglob('outputs.json'))
 
 
-@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+@pytest.mark.parametrize('theme', ['windows-11', 'mac', 'desktop'])
 def test_drawn_export(theme, built):
     shipped = REPO / 'cursors' / theme / 'windows'
     fresh = built / theme / 'windows'
@@ -612,7 +612,7 @@ def test_drawn_export(theme, built):
         assert (shipped / path.name).read_bytes() == path.read_bytes()
 
 
-@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+@pytest.mark.parametrize('theme', ['windows-11', 'mac', 'desktop'])
 def test_drawn_checks(theme, tmp_path):
     import pack
 
@@ -648,7 +648,7 @@ def test_drawn_checks(theme, tmp_path):
         pack.pack(root)
 
 
-@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+@pytest.mark.parametrize('theme', ['windows-11', 'mac', 'desktop'])
 def test_drawn_archive(theme, tmp_path, monkeypatch):
     import release
     from gitfixtures import git
@@ -667,7 +667,7 @@ def test_drawn_archive(theme, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('omission', ['wait/01.svg', 'wait/frames.json', 'hotspots.json', 'names.json'])
-@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+@pytest.mark.parametrize('theme', ['windows-11', 'mac', 'desktop'])
 def test_approval_inputs(theme, tmp_path, omission):
     root = example(tmp_path)
     approval = root / f'design/cursors-{theme}.json'
@@ -681,7 +681,7 @@ def test_approval_inputs(theme, tmp_path, omission):
     assert not (root / f'cursors/{theme}/windows').exists()
 
 
-@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+@pytest.mark.parametrize('theme', ['windows-11', 'mac', 'desktop'])
 def test_theme_status(theme, tmp_path):
     import copy
 
@@ -782,7 +782,7 @@ def test_loader_sources(tmp_path, monkeypatch):
     assert 'person.cur' in commands[0]
 
 
-@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+@pytest.mark.parametrize('theme', ['windows-11', 'mac', 'desktop'])
 def test_failed_visual_archive(tmp_path, monkeypatch, theme):
     import cursor_quality
     import release

@@ -57,7 +57,7 @@ Every pointer has a page with the line to copy. The two numbers are the point th
 .map { cursor: url(crosshair-32.png) 16 16, crosshair; }
 ```
 
-This is the crosshair of the Windows 11 and the Mac set. The word at the end is what the browser shows when it cannot load the picture. Browsers refuse a picture larger than 128 pixels, and some show one larger than 32 only inside the page.
+This is the crosshair of the Windows 11, the Mac and the Desktop set. The word at the end is what the browser shows when it cannot load the picture. Browsers refuse a picture larger than 128 pixels, and some show one larger than 32 only inside the page.
 
 For a sharp pointer on every screen give two pictures. The browser counts the point in pixels of the page, so it is half of the one of the 64:
 
@@ -67,6 +67,6 @@ For a sharp pointer on every screen give two pictures. The browser counts the po
 
 ## How do I use one in a program?
 
-Windows programs load the CUR or ANI file. One of the Windows 11 or the Mac set holds 24, 32, 40, 48, 64, 96, 128, 192 and 256 pixels, one of the Linux set 24, 32, 48, 64 and 96. Windows has a drawn size for 100, 125, 150, 200 and 300 percent. When somebody chooses a pointer between two sizes, Windows scales one of them. In the files of our two sets every picture is a PNG, which Windows reads since Vista. The archive "Pictures" holds PNG files and `hotspots.json` with the point that clicks for every size.
+Windows programs load the CUR or ANI file. One of the Windows 11, the Mac or the Desktop set holds 24, 32, 40, 48, 64, 96, 128, 192 and 256 pixels, one of the Linux set 24, 32, 48, 64 and 96. Windows has a drawn size for 100, 125, 150, 200 and 300 percent. When somebody chooses a pointer between two sizes, Windows scales one of them. In the files of these three sets every picture is a PNG, which Windows reads since Vista. The archive "Pictures" holds PNG files and `hotspots.json` with the point that clicks for every size.
 
 Do not work the point out by scaling: it is chosen for each size.

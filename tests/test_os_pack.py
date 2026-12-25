@@ -45,7 +45,7 @@ def test_import(tmp_path):
     assert len(names) == 59
     registry = read(tmp_path / 'cursors/themes.json')['themes']
     assert manifest['defaults']['cursor_theme'] in {row['name'] for row in registry}
-    assert {'mac', 'windows-11', 'linux'} <= {t['name'] for t in registry}
+    assert {'mac', 'windows-11', 'desktop', 'linux'} <= {t['name'] for t in registry}
     assert manifest['themes'] == sorted([
         {key: row[key] for key in ('name', 'folder', 'licence')} | {'status': 'hand-authored'}
         for row in registry], key=lambda row: row['name'])
@@ -131,7 +131,7 @@ def pack_inputs(root, *, shipped=True):
     registry['themes'].append({'name': 'extra', 'source': 'hand-authored', 'folder': 'cursors/extra/xcursor', 'licence': 'LICENSE'})
     (root / 'cursors/themes.json').write_text(json.dumps(registry))
     (root / 'design').mkdir()
-    for theme in ('mac', 'windows-11', 'extra'):
+    for theme in ('mac', 'windows-11', 'desktop', 'extra'):
         src = root / 'cursors' / theme / 'src'
         (src / 'wait').mkdir(parents=True)
         hotspots = {key: [2, 2] for key in set(names.values())}
@@ -141,7 +141,7 @@ def pack_inputs(root, *, shipped=True):
         for i in ('00', '01'):
             shutil.copy(ROOT / f'cursors/mac/src/wait/{i}.svg', src / f'wait/{i}.svg')
         (src / 'wait/frames.json').write_text('{"delays_ms":[40,70]}')
-    for theme in ('windows-11', 'mac'):
+    for theme in ('windows-11', 'mac', 'desktop'):
         approval = read(ROOT / f'design/cursors-{theme}.json')
         src = root / 'cursors' / theme / 'src'
         approval['files'] = ['cursors/names.json', *sorted(p.relative_to(root).as_posix() for p in src.rglob('*') if p.is_file())]
@@ -242,7 +242,7 @@ def release_inputs(small):
     objects = git(ROOT, 'rev-parse', '--path-format=absolute', '--git-path', 'objects')
     (small / '.git/objects/info/alternates').write_text(objects)
     # Release checks replay the native measurements of the reviewed artwork.
-    for theme in ('windows-11', 'mac'):
+    for theme in ('windows-11', 'mac', 'desktop'):
         (small / f'cursors/{theme}').rename(small.parent / theme)
         shutil.copytree(ROOT / f'cursors/{theme}', small / f'cursors/{theme}')
         shutil.copy(ROOT / f'design/cursors-{theme}.json', small / 'design')
@@ -362,9 +362,9 @@ def test_rebuild_only_renders_changed_frames(small, monkeypatch):
     assert len(calls) == 9      # the one changed picture at each size of the Mac set, and nothing else
     calls.clear()
     pack.pack(small)
-    # Each set has 24 still drawings and two wait frames. The two sets with Windows files have nine sizes, and
+    # Each set has 24 still drawings and two wait frames. The three sets with Windows files have nine sizes, and
     # `extra` has only its Xcursor files, with five.
-    assert len(calls) == (24 + 2) * (9 + 9 + 5)
+    assert len(calls) == (24 + 2) * (9 + 9 + 9 + 5)
 
 
 def test_windows_pixel_centres():
@@ -396,7 +396,7 @@ def test_render_uses_hashed_snapshot(tmp_path, monkeypatch):
 def test_review_without_history_and_linked_sheet(tmp_path, monkeypatch):
     from cursor_quality import inspect
     monkeypatch.setenv('GIT_DIR', os.devnull)
-    for theme in ('windows-11', 'mac'):
+    for theme in ('windows-11', 'mac', 'desktop'):
         assert len(inspect(ROOT, theme, None).splitlines()) == 1 + (23 + 2*24)*5*2
     other = tmp_path / 'outside'
     other.mkdir()
@@ -480,7 +480,7 @@ def test_hidden_mac_results():
         verify_record('mac', evidence, hidden)
 
 
-@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+@pytest.mark.parametrize('theme', ['windows-11', 'mac', 'desktop'])
 def test_loop_order_and_canvas(theme):
     check_loop_art(ROOT / 'cursors' / theme)
 
@@ -581,7 +581,7 @@ def test_two_cursor_approvals(small, monkeypatch):
             digest = remap(approved)
             pins.write_text(pins.read_text().replace(original, digest))
             monkeypatch.setattr(pack_inputs, 'CURSOR_ALIASES', digest)
-            for theme in ('windows-11', 'mac'):
+            for theme in ('windows-11', 'mac', 'desktop'):
                 run(small, sys.executable, 'tools/cursors.py', 'build', '--theme', theme)
             run(small, sys.executable, 'tools/pack.py', 'build')
             second = save('Second approval')

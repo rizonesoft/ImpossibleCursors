@@ -47,7 +47,7 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install --quiet -r requirements.txt
       - shell: pwsh
-        run: foreach ($set in 'windows-11','mac','linux') { python tests/windows_sizes.py $set; if ($LASTEXITCODE) { exit 1 } }
+        run: foreach ($set in 'windows-11','mac','desktop','linux') { python tests/windows_sizes.py $set; if ($LASTEXITCODE) { exit 1 } }
 
   install:
     needs: archives
@@ -55,7 +55,7 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        theme: [linux, windows-11, mac]
+        theme: [linux, windows-11, mac, desktop]
     env:
       CURSOR_THEME: ${{ matrix.theme }}
     steps:

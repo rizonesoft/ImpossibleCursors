@@ -1,6 +1,11 @@
 # What changed
 
-Every version has all three sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
+Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
+
+## 1.2.0 (2026-12-25)
+
+- Desktop is new: a set in the manner of a Linux desktop, drawn here from the first line to the last. Black and round with a white edge, black hands and a ring that turns, 25 pointers in nine sizes from 24 to 256 pixels.
+- It is under the MIT licence, so it may go into anything. Adwaita, the pointers of the GNOME Project, stays beside it as the Linux set, with its own licence.
 
 ## 1.1.0 (2026-12-25)
 

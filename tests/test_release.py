@@ -1,4 +1,4 @@
-"""A release: the version, the nine archives, and what is refused before and while it is published."""
+"""A release: the version, the archives, and what is refused before and while it is published."""
 import ast
 import hashlib
 import io
@@ -61,7 +61,7 @@ class Files(unittest.TestCase):
         with self.held():
             now, files = release.check("v" + self.now.name)
         self.assertEqual(len(files), 10)
-        self.assertEqual({n for n in files if n != "SHA256SUMS"}, {f"impossible-cursors-{now.name}-{s}-{k}" for s in ("windows-11", "mac", "linux") for k in ("windows.zip", "linux.tar.gz", "png.zip")})
+        self.assertEqual({n for n in files if n != "SHA256SUMS"}, {f"impossible-cursors-{now.name}-{s}-{k}" for s in ("windows-11", "mac", "desktop", "linux") for k in ("windows.zip", "linux.tar.gz", "png.zip")})
 
     def test_a_second_build_gives_the_same_bytes_and_every_archive_opens(self):
         self.assertEqual((self.code, self.wrong), (0, ""))
@@ -266,7 +266,7 @@ class Publishing(unittest.TestCase):
 
 class Opened(unittest.TestCase):
     """The step of release.yml that fetches the files on Linux and macOS, up to where it opens them."""
-    NAMES = [f"impossible-cursors-1.0.0-{s}-{k}" for s in ("windows-11", "mac", "linux") for k in ("windows.zip", "linux.tar.gz", "png.zip")]
+    NAMES = [f"impossible-cursors-1.0.0-{s}-{k}" for s in ("windows-11", "mac", "desktop", "linux") for k in ("windows.zip", "linux.tar.gz", "png.zip")]
     OTHER = "impossible-cursors-1.1.0-mac-png.zip"
 
     def run_step(self, change=lambda lines: lines, spoil=None):
@@ -283,9 +283,9 @@ class Opened(unittest.TestCase):
             return subprocess.run(["bash", "-e", "-c", 'curl() { cp "$STORE/${2##*/}" .; }\n' + step], cwd=here, capture_output=True, text=True, timeout=60,
                                   env=os.environ | {"STORE": str(store), "FROM": "https://nowhere.invalid", "TAG": "v1.0.0", "RUNNER_OS": "Linux"} | known)
 
-    def test_nine_different_archives_with_their_checksums(self):
+    def test_each_archive_with_its_checksum(self):
         done = self.run_step()
-        self.assertEqual((done.returncode, done.stdout.count(": OK")), (0, 9), done.stderr)
+        self.assertEqual((done.returncode, done.stdout.count(": OK")), (0, len(self.NAMES)), done.stderr)
 
     def test_one_that_is_missing_twice_or_different_ends_it(self):
         other = f"{hashlib.sha256(self.OTHER.encode()).hexdigest()}  {self.OTHER}\n"

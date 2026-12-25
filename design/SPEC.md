@@ -5,12 +5,12 @@
 | Part | What it does |
 | --- | --- |
 | Family header | The name, the links of this website, light and dark, the same on all family websites |
-| Choice | Three sets and the sizes that a set has, up to 128, the most that a browser shows. A size that the next set has not becomes the nearest one. The visitor's own pointer becomes the chosen one at once, on the whole page |
+| Choice | Four sets and the sizes that a set has, up to 128, the most that a browser shows. A size that the next set has not becomes the nearest one. The visitor's own pointer becomes the chosen one at once, on the whole page |
 | Desktop | A letter to drag, two folders and a bin that refuses, a window that moves and resizes, words, a table and fields: each of the 25 pointers has a reason to appear |
 | The word below | Names the pointer that shows now and says what it means |
 | All pointers | In six groups, at the chosen size, on four grounds; the busy ones move |
 | Take a set | Windows, Linux and pictures for each set |
-| Page of a pointer | All three sets on light and dark, the pixels with the point that clicks, all files (a moving one moves, its drawings come together) with the point of each size, the line of code for the 32, the licence, every name, and the names for which Adwaita has a picture of its own |
+| Page of a pointer | All four sets on light and dark, the pixels with the point that clicks, all files (a moving one moves, its drawings come together) with the point of each size, the line of code for the 32, the licence, every name, and the names for which Adwaita has a picture of its own |
 | Family footer | Every other website of the family |
 
 - The address keeps the choice: `/?set=mac&size=48&on=dark`, to the page of a pointer and back.

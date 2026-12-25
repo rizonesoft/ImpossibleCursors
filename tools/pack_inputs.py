@@ -26,7 +26,10 @@ FILES = ('CREDITS.md', 'catalogue.json', 'defaults.json', 'LICENSE', 'palette.js
 INPUTS = DIRECTORIES + FILES
 # What tools/release.py archives, tools/limits.py weighs and tools/check.py takes from the index.
 ALWAYS = ('contract', 'cursors', 'pack/manifest.json', *FILES)
-REVIEWS = {'windows-11': 'docs/reviews/05-cursors/D05-T01-s6.md', 'mac': 'docs/reviews/05-cursors/D05-T01-s7.md'}
+# The sets that are drawn here, each with its review. The other tools read them from this list, so that a set cannot be
+# taken out of cursors/themes.json and out of every check in one step.
+REVIEWS = {'windows-11': 'docs/reviews/05-cursors/D05-T01-s6.md', 'mac': 'docs/reviews/05-cursors/D05-T01-s7.md',
+           'desktop': 'docs/reviews/01-cursors/D01-T01-s5.md'}
 
 
 def theme_files(theme):

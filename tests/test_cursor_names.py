@@ -21,7 +21,7 @@ SPEC = pack.read(ROOT / 'contract/os.json')
 def test_approved_map():
     names = check.cursor_names(ROOT, SPEC)
     assert len(names) == 59 and len(set(names.values())) == 25
-    for theme in ('mac', 'windows-11'):
+    for theme in ('mac', 'windows-11', 'desktop'):
         base = ROOT / 'cursors' / theme
         pack.cursor_sources(base / 'src', set(names.values()))
         assert set(names.values()) == pack.read(base / 'src/hotspots.json')['hotspots'].keys()
@@ -50,7 +50,7 @@ def test_wrong_alias(tmp_path, change):
         check.cursor_names(tmp_path, SPEC)
 
 
-@pytest.mark.parametrize('theme', ['windows-11', 'mac'])
+@pytest.mark.parametrize('theme', ['windows-11', 'mac', 'desktop'])
 @pytest.mark.parametrize('drawing', ['arrow', 'crosshair'])
 def test_target(theme, drawing):
     base = ROOT / 'cursors' / theme
@@ -75,7 +75,7 @@ def catalogue(tmp_path):
         shutil.copy(ROOT / 'cursors' / file, base)
     for alias in pack.read(base / 'names.json'):
         (base / alias).touch()
-    for key in ('mac', 'windows-11'):
+    for key in ('mac', 'windows-11', 'desktop'):
         (base / key).mkdir()
     shutil.copy(ROOT / 'LICENSE', tmp_path)
     return tmp_path
@@ -173,7 +173,7 @@ def test_source_inventory(tmp_path):
 
 def test_adwaita_with_fourth_theme(tmp_path):
     base = tmp_path / 'cursors'
-    shutil.copytree(ROOT / 'cursors', base, ignore=shutil.ignore_patterns('mac', 'windows-11'))
+    shutil.copytree(ROOT / 'cursors', base, ignore=shutil.ignore_patterns('mac', 'windows-11', 'desktop'))
     shutil.copytree(ROOT / 'pack', tmp_path / 'pack')
     shutil.copy(ROOT / 'CREDITS.md', tmp_path)
     (base / 'extra').mkdir()
@@ -191,7 +191,7 @@ def test_adwaita_with_fourth_theme(tmp_path):
 def test_native_extremes():
     from PIL import Image, ImageChops
 
-    for theme, expected in [('windows-11', 710), ('mac', 710), ('linux', 1520)]:
+    for theme, expected in [('windows-11', 710), ('mac', 710), ('desktop', 710), ('linux', 1520)]:
         base = ROOT / 'cursors' / theme
         if theme == 'linux':
             groups = {names[0]: adwaita_quality.frames(names[0], data)
@@ -326,7 +326,7 @@ def test_mac_extremes_record():
         cursor_quality.verify_record('mac', evidence, shortened)
 
 
-@pytest.mark.parametrize('theme', ['mac', 'windows-11'])
+@pytest.mark.parametrize('theme', ['mac', 'windows-11', 'desktop'])
 def test_the_diagonals_are_the_turned_straight_arrow(theme):
     """One arrow at three angles: the sources differ in the angle alone, and each shipped picture points its own way."""
     base = ROOT / 'cursors' / theme

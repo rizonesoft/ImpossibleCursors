@@ -10,7 +10,7 @@ The mouse pointers of Impossible OS as a product of their own, for Windows, Mac 
 
 - The repository lives in WSL, in `~/impossible`, and is written there only.
 - **This is the only place where the cursors of the family are drawn** (operator, 2026-12-23). They came from Impossible Brand with their history. Every other project copies them at a commit it names; a wrong cursor is corrected here.
-- **Three sets:** Windows 11 and Mac are drawn here, and Linux is Adwaita of the GNOME project, which keeps its own licence and its notice `cursors/COPYING` in every copy.
+- **Four sets:** Windows 11, Mac and Desktop are drawn here, and Linux is Adwaita of the GNOME project, which keeps its own licence and its notice `cursors/COPYING` in every copy.
 - **Impossible Brand owns the colours** (`palette.json` here is its copy), the logo and the banners in `identity/`.
 - The hot spot of a cursor is part of the drawing: a change of either is tested at every size. CUR, ANI, Xcursor and PNG files, installers and the pack are written by their tools.
 - Licence: MIT for our own cursors and the code; the Linux set as said above.

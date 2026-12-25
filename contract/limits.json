@@ -2,8 +2,8 @@
  "commit": "af74a2cbd7a4fcb793f22cff6879c6c05ee3235a",
  "run": "Measured on the development computer in WSL. No GitHub run of this repository exists yet.",
  "shipped": {
-  "cursors": 93978204,
-  "all": 94539391
+  "cursors": 91019393,
+  "all": 91668128
  },
  "archives": {
   "windows-11-windows.zip": 1951357,
@@ -11,34 +11,37 @@
   "windows-11-png.zip": 2160453,
   "mac-windows.zip": 2764009,
   "mac-linux.tar.gz": 3640129,
-  "mac-png.zip": 3014886
+  "mac-png.zip": 3014886,
+  "desktop-windows.zip": 1488195,
+  "desktop-linux.tar.gz": 1250420,
+  "desktop-png.zip": 1766814
  },
  "renders": {
-  "tools/check.py": 1278,
-  "tools/pack.py": 1278
+  "tools/check.py": 1917,
+  "tools/pack.py": 1917
  },
  "processor": {
   "tools/check.py": [
-   23825,
-   24411,
-   26923
+   29897,
+   30354,
+   32800
   ],
   "tools/pack.py": [
-   22588,
-   24204,
-   25433
+   30315,
+   30670,
+   32440
   ]
  },
  "memory": {
   "tools/check.py": [
-   106300,
-   106492,
-   107180
+   108840,
+   108976,
+   109720
   ],
   "tools/pack.py": [
-   106388,
-   106424,
-   106540
+   107904,
+   108028,
+   108312
   ]
  },
  "raised": [
@@ -83,6 +86,48 @@
    "to": 213080,
    "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
    "commit": "cursors: nine sizes, sharp up to 256"
+  },
+  {
+   "limit": "renders.tools/check.py",
+   "from": 1278,
+   "to": 1917,
+   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
+   "commit": "cursors: a Linux set of our own"
+  },
+  {
+   "limit": "renders.tools/pack.py",
+   "from": 1278,
+   "to": 1917,
+   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
+   "commit": "cursors: a Linux set of our own"
+  },
+  {
+   "limit": "processor.tools/check.py",
+   "from": 53846,
+   "to": 65600,
+   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
+   "commit": "cursors: a Linux set of our own"
+  },
+  {
+   "limit": "processor.tools/pack.py",
+   "from": 50866,
+   "to": 64880,
+   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
+   "commit": "cursors: a Linux set of our own"
+  },
+  {
+   "limit": "memory.tools/check.py",
+   "from": 214360,
+   "to": 219440,
+   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
+   "commit": "cursors: a Linux set of our own"
+  },
+  {
+   "limit": "memory.tools/pack.py",
+   "from": 213080,
+   "to": 216624,
+   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
+   "commit": "cursors: a Linux set of our own"
   }
  ]
 }

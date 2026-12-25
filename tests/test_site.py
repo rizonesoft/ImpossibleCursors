@@ -25,7 +25,7 @@ from common.test_common import Drift, Pages     # noqa: F401  the tests of the s
 
 ROOT = shell.ROOT
 FIVE, NINE = (24, 32, 48, 64, 96), (24, 32, 40, 48, 64, 96, 128, 192, 256)
-HAS = {"windows-11": NINE, "mac": NINE, "linux": FIVE}     # in the words of this file, not of catalogue.json
+HAS = {"windows-11": NINE, "mac": NINE, "desktop": NINE, "linux": FIVE}     # in the words of this file, not of catalogue.json
 
 
 def shipped(theme, css):
@@ -89,7 +89,7 @@ class Site(Pages):
             self.assertEqual({n for n in pack.namelist() if n != "LICENSE.txt"}, {p.name for p in (ROOT / "cursors/mac/src/wait").iterdir()})
 
     def test_the_archive_for_windows_holds_what_its_installer_names(self):
-        for theme in ("windows-11", "mac", "linux"):
+        for theme in ("windows-11", "mac", "desktop", "linux"):
             with zipfile.ZipFile(io.BytesIO(self.files[f"download/{theme}-windows.zip"])) as pack:
                 inf = pack.read("install.inf").decode("utf-8-sig").replace("\r", "")
                 named = re.findall(r"(?m)^([\w.-]+)=1$", inf.partition("[SourceDisksFiles]")[2].partition("\n[")[0])
@@ -109,11 +109,11 @@ class Site(Pages):
             at = re.search(rf'href="/(download/[^"]+)" download="{re.escape(name)}"', page)[1]
             self.assertEqual(hashlib.sha256(self.files[at]).hexdigest(), digest)
 
-    LICENCES = {"windows-11": {"LICENSE.txt": "LICENSE"}, "mac": {"LICENSE.txt": "LICENSE"}, "linux": {"COPYING": "cursors/COPYING", "AUTHORS.txt": None}}
+    LICENCES = {"windows-11": {"LICENSE.txt": "LICENSE"}, "mac": {"LICENSE.txt": "LICENSE"}, "desktop": {"LICENSE.txt": "LICENSE"}, "linux": {"COPYING": "cursors/COPYING", "AUTHORS.txt": None}}
 
     def test_the_archive_for_linux_is_a_whole_theme(self):
         names = json.loads((ROOT / "cursors/names.json").read_bytes())
-        for theme, title in (("windows-11", "Windows-11"), ("mac", "Mac"), ("linux", "Linux")):
+        for theme, title in (("windows-11", "Windows-11"), ("mac", "Mac"), ("desktop", "Desktop"), ("linux", "Linux")):
             with tarfile.open(fileobj=io.BytesIO(self.files[f"download/{theme}-linux.tar.gz"])) as pack:
                 held = {m.name.removeprefix(f"Impossible-{title}/"): pack.extractfile(m).read() for m in pack}
                 links = {Path(m.name).name: m.linkname for m in pack if m.issym()}
@@ -150,7 +150,7 @@ class Site(Pages):
         library = ctypes.CDLL(found)
         library.XcursorLibraryLoadImages.restype = ctypes.POINTER(Pictures)
         with tempfile.TemporaryDirectory() as place, mock.patch.dict(os.environ, {"XCURSOR_PATH": place}):
-            for theme, title in (("windows-11", "Windows-11"), ("mac", "Mac")):
+            for theme, title in (("windows-11", "Windows-11"), ("mac", "Mac"), ("desktop", "Desktop")):
                 with tarfile.open(fileobj=io.BytesIO(self.files[f"download/{theme}-linux.tar.gz"])) as pack:
                     pack.extractall(place, filter="data")
                 for name in json.loads((ROOT / "cursors/names.json").read_bytes()):
@@ -165,7 +165,7 @@ class Site(Pages):
 
     def test_no_archive_grows_unseen(self):
         held, _ = limits.parse((ROOT / limits.FILE).read_bytes())
-        self.assertEqual({n for n in held if n.startswith("archives.")}, {f"archives.{t}-{k}" for t in ("windows-11", "mac") for k in ("windows.zip", "linux.tar.gz", "png.zip")})
+        self.assertEqual({n for n in held if n.startswith("archives.")}, {f"archives.{t}-{k}" for t in ("windows-11", "mac", "desktop") for k in ("windows.zip", "linux.tar.gz", "png.zip")})
         for name in limits.ARCHIVES:
             self.assertLessEqual(len(self.files[f"download/{name}"]), held[f"archives.{name}"], name)
 
@@ -189,7 +189,7 @@ class Site(Pages):
 
     def licences(self, theme, held):
         now = changes.newest(ROOT)
-        title = {"windows-11": "Windows 11", "mac": "Mac", "linux": "Linux"}[theme]
+        title = {"windows-11": "Windows 11", "mac": "Mac", "desktop": "Desktop", "linux": "Linux"}[theme]
         self.assertEqual(held.pop("VERSION.txt").decode().splitlines(), [f"Impossible Cursors {now.name}, {now.day}", f"Set: {title}", "https://github.com/rizonesoft/ImpossibleCursors/releases"])
         for name, source in self.LICENCES[theme].items():
             text = held.pop(name)

@@ -1,6 +1,6 @@
 # Credits
 
-The Windows 11 and the Mac set in `cursors/windows-11/` and `cursors/mac/` are original artwork of Impossible OS. Until December 2026 they were part of Impossible Brand under GPL-3.0; that history is kept in this repository. Their owner gives them, and the tools that make them, under the [MIT licence](LICENSE).
+The Windows 11 and the Mac set in `cursors/windows-11/` and `cursors/mac/` are original artwork of Impossible OS. Until December 2026 they were part of Impossible Brand under GPL-3.0; that history is kept in this repository. The Desktop set in `cursors/desktop/` was drawn for this repository in December 2026. Their owner gives them, and the tools that make them, under the [MIT licence](LICENSE).
 
 | What | Where | From | Licence |
 | --- | --- | --- | --- |

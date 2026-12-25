@@ -25,7 +25,7 @@ def test_guest_fallback(tmp_path):
 
 @pytest.mark.parametrize('failure', ['missing', 'swapped', 'notice'])
 def test_archive(tmp_path, failure):
-    shutil.copytree(REPO / 'cursors', tmp_path / 'cursors', ignore=shutil.ignore_patterns('mac', 'windows-11'))
+    shutil.copytree(REPO / 'cursors', tmp_path / 'cursors', ignore=shutil.ignore_patterns('mac', 'windows-11', 'desktop'))
     shutil.copytree(REPO / 'pack', tmp_path / 'pack')
     shutil.copyfile(REPO / 'CREDITS.md', tmp_path / 'CREDITS.md')
     target = tmp_path / 'cursors' / ('COPYING' if failure == 'notice' else 'default')
