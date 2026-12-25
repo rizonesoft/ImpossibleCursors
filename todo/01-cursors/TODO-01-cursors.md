@@ -131,6 +131,8 @@ Impossible SDK keeps the list of what every repository of the family takes from 
 
 Windows lets people make the pointer larger in fifteen steps, up to 256 pixels, and at 125 and 150 percent it asks for 40 and 48. Today it enlarges the 96.
 
+**Corrected 2026-12-25:** the code says three things that the plan did not. First, the committed Xcursor files hold raw pixels, and the 59 names of a set are 59 whole files: 40, 128, 192 and 256 in them would make `cursors/` (91 MB) about eight times as large. So the committed Xcursor files, which Impossible OS reads, keep their five sizes; the committed Windows files hold all nine, from 128 on as PNG; and `tools/website.py` writes the Xcursor files of the Linux archive with all nine from the Windows files, each alias as a link. Second, 48, 64 and 96 stand twice in a CUR file, as PNG and as a bitmap, because `LoadImageW` may enlarge the bitmap of 32 instead of taking a PNG; whether 128 and more need the same is measured on Windows and not assumed. Third, an archive that changes needs a new version (§2), so this is 1.1.0. The Linux set stays as it is, and so do its three archives but for the version in their names.
+
 **Phase:** 1
 **Needs:** none
 **Surface:** no
@@ -139,12 +141,14 @@ Windows lets people make the pointer larger in fifteen steps, up to 256 pixels, 
 **Build order:**
 
 1. Render 40, 128, 192 and 256. Done when: each is sharp and its point that clicks is exact.
-2. Put them into CUR, ANI and Xcursor. Done when: Windows and GNOME take them.
+2. Put them into CUR and ANI, and from there into the Xcursor files of the archive. Done when: Windows and `libXcursor` load each at its own size.
 
-- [ ] Add 40, 128, 192 and 256 to the sizes of our two sets in `tools/xcursor.py` and `tools/wincursor.py`. Each set names its sizes in `catalogue.json`, and `tools/website.py` reads them there in place of its one list, because the Linux set keeps the five it has until it is drawn here. Done when: `python3 tools/check.py` reads the point that clicks back at every size, and a set that lacks a size it names is a fault. Cheaper substitute: the 96 enlarged.
+- [ ] Add 40, 128, 192 and 256 to the Windows files of our two sets in `tools/wincursor.py`. Each set names its sizes in `catalogue.json`, and every tool that has a list of sizes of its own reads them there, because the Linux set keeps the five it has until it is drawn here. Done when: `python3 tools/check.py` renders each size from the drawing again and compares its pixels and its point that clicks, a set that lacks a size it names or holds one that it does not name is a fault, and the committed Xcursor files are byte for byte those of before. Cheaper substitute: the 96 enlarged.
+- [ ] Write the Xcursor files of the Linux archive of our two sets from their Windows files, with all nine sizes, the pixels premultiplied and the delays of the animation kept, one file for each drawing and a link for each other name. Done when: `libXcursor` loads all 59 names at all nine sizes from the unpacked archive alone, each at the size that was asked for, and a test compares the five old sizes with the committed files. Cheaper substitute: an archive with five sizes.
 - [ ] Keep each archive under twice its size today, with PNG inside CUR from 128 on. Done when: the limit stands in `contract/limits.json` and a test fails above it. Cheaper substitute: files of 20 MB.
-- [ ] Give `tests/CursorProbe.cs` the size to load and draw (it is fixed at 32 today), and load every size with it on Windows at 100, 125, 150, 200 and 300 percent. Done when: the size that Windows loads is the drawn one. Cheaper substitute: a look at the file alone.
-- [ ] Offer the new sizes on the website, with 128 as the largest that a browser shows as a pointer. Done when: the browser check finds them on the page of each pointer. Cheaper substitute: a choice that the browser ignores.
+- [ ] Give `tests/CursorProbe.cs` the size to load and draw (it is fixed at 32 today), and load every size with it on Windows at 100, 125, 150, 200 and 300 percent. Done when: for each size the pixels that Windows loads are those of the drawing at that size and not of an enlarged smaller one, on GitHub's Windows, in both sets, for one still and one moving pointer. Cheaper substitute: a look at the file alone.
+- [ ] Offer the new sizes on the website, with 128 as the largest that a browser shows as a pointer. Done when: the browser check finds them on the page of each pointer, no choice of the Linux set names a size that it lacks, and the page says that 192 and 256 are for programs. Cheaper substitute: a choice that the browser ignores.
+- [ ] Say it everywhere: `CHANGELOG.md` has 1.1.0 with a line for people, `SHA256SUMS` its nine archives, and `README.md`, `docs/use.md`, `docs/sets.md`, `docs/drawing.md` and the description of the repository name the sizes of each set. Done when: `python3 tools/release.py --check` and `python3 tools/drift.py` exit 0, and the release 1.1.0 is on GitHub and read back. Cheaper substitute: the new files under the old version.
 - [ ] Commit: `cursors: sharp at every step of Windows`
 
 **Test checkpoint:** `python3 tools/check.py` exits 0 and fails when a 256 is replaced by an enlarged 96.
