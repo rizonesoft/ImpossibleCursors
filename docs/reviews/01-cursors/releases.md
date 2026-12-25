@@ -1,0 +1,19 @@
+# Releases: what was proven
+
+## 1.0.0, on 2026-12-25
+
+[The release](https://github.com/rizonesoft/ImpossibleCursors/releases/tag/v1.0.0) is commit 98771f3, made by `.github/workflows/release.yml` as `github-actions[bot]`: nine archives and `SHA256SUMS`.
+
+| Run | What happened |
+| --- | --- |
+| [51781425247](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51781425247) | Failed before anything was written |
+| [51783063008](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51783063008) | Failed before anything was written |
+| [51784603722](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51784603722) | Published, read back, opened on three systems |
+
+- The first run missed `markdown-it-py`, which the check of the approvals needs: `requirements.txt` did not name it, and the tests have a longer list of their own that hid it. Repaired in 5cbee82; `test_what_the_tools_import_is_installed_where_they_run` fails on the old list. The workflow now takes the list of its own commit, so that a start by hand finishes a tag whose list was wrong, and the tag did not have to move.
+- The second run had the `gh` 2.46 of Ubuntu 26.04, which does not know `--slurp`. Repaired in adb7226 with `gh` 2.108.0 and its checksum; `test_the_release_is_made_with_a_gh_that_knows_what_is_asked_of_it`. Before the third run the whole way up to the first call that writes was rehearsed here with the same tool, packages and `gh`.
+- Both stopped while they only read, and GitHub had no draft and no release after them. That is what the tool promises about a run that fails.
+- Downloaded here without signing in: `sha256sum -c SHA256SUMS` says OK nine times, and the list is that of the tag.
+- Each of the nine archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte.
+- The job `opens` downloaded, checked and opened every archive on Windows, Mac and Linux with the commands of `docs/use.md`.
+- Impossible OS was asked to adopt it with `python3 tools/release.py v1.0.0 ...`: request 1798201656151384-3ebd45 to impossible/main.
