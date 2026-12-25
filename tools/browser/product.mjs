@@ -119,11 +119,20 @@ export default async function ({browser, engine, address, say, shots}) {
   for (const set of sets) for (const size of sizes[set].filter(s => s <= most)) {
     await page.click(`#set label:has([value="${set}"])`); await page.click(`#size label:has([value="${size}"])`);
     await wants('body', `/png/${set}/${size}/arrow.png`, 'this set is not worn at this size');
+    const tiles = await page.evaluate(s => [...document.querySelectorAll('[data-shown]')].filter(i => { const b = i.getBoundingClientRect(), t = i.closest('a').getBoundingClientRect(); return b.width !== s || b.height !== s || b.left < t.left || b.right > t.right; }).map(i => i.dataset.shown), size);
+    if (tiles.length) say(`${engine}: the tiles of ${set} do not show ${size} pixels as ${size}: ${tiles.slice(0, 4)}`);
   }
   // The keyboard takes the next size and no other than those of the set. A set without it takes the nearest one, everywhere alike.
   const shows = () => page.evaluate(() => [document.querySelector('[name=set]:checked').value, document.querySelector('[name=size]:checked').value, new URLSearchParams(location.search).get('size'), document.querySelector('[data-shown=arrow]').getAttribute('src'), [...document.querySelectorAll('#size label')].filter(l => l.checkVisibility()).length].join(' '));
-  await page.click('#set label:has([value="mac"])'); await page.click('#size label:has([value="96"])'); await page.focus('[name=size]:checked'); await page.keyboard.press('ArrowRight');
-  if (await shows() !== 'mac 128 128 /png/mac/128/arrow.png 7') say(`${engine}: the arrow key after 96 ends at ${await shows()}`);
+  for (const set of sets) {
+    const every = sizes[set].filter(s => s <= most);
+    await page.click(`#set label:has([value="${set}"])`); await page.click(`#size label:has([value="${every[0]}"])`); await page.focus('[name=size]:checked');
+    for (const size of [...every.slice(1), every[0]]) {       // after the last one the arrow key goes to the first
+      await page.keyboard.press('ArrowRight');
+      const now = await shows(), want = `${set} ${size} ${size === 32 ? '' : size} /png/${set}/${size}/arrow.png ${every.length}`;
+      if (now !== want) say(`${engine}: the arrow key ends at ${now}, not at ${want}`);
+    }
+  }
   for (const [had, near] of [[128, 96], [40, 48]]) {
     await page.click('#set label:has([value="mac"])'); await page.click(`#size label:has([value="${had}"])`); await page.click('#set label:has([value="linux"])');
     if (await shows() !== `linux ${near} ${near} /png/linux/${near}/arrow.png 5`) say(`${engine}: ${had} of the Mac set becomes ${await shows()} in the Linux set`);
@@ -231,8 +240,12 @@ export default async function ({browser, engine, address, say, shots}) {
     const fineSpots = await phone.evaluate(hotspots, [2, size]);
     if (fineSpots.length) say(`${engine}: at two pixels to one, at ${size}, ${fineSpots.slice(0, 4).join(', ')}`);
   }
-  const tile = await phone.evaluate(() => document.querySelector('[data-shown=arrow]').currentSrc);
-  if (!tile.endsWith('/64/arrow.png')) say(`${engine}: at two pixels to one a tile shows ${tile}`);
+  // The tiles take the next drawn size at or above twice the chosen one, and the 256 for the 128.
+  for (const [size, drawn] of [[24, 48], [40, 96], [48, 96], [64, 128], [96, 192], [128, 256], [32, 64]]) {
+    await phone.locator(`#size label:has([value="${size}"])`).click(); await phone.waitForTimeout(60);
+    const tile = await phone.evaluate(() => { const i = document.querySelector('[data-shown=arrow]'); return `${i.currentSrc} ${i.getBoundingClientRect().width}`; });
+    if (!tile.endsWith(`/${drawn}/arrow.png ${size}`)) say(`${engine}: at two pixels to one a tile of ${size} shows ${tile}`);
+  }
   // A finger has the pointer ahead of it, with its hot spot 54 pixels above the finger.
   const ahead = await phone.evaluate(() => {
     const stage = document.getElementById('stage'), s = stage.getBoundingClientRect(), [x, y] = [s.left + 60, s.bottom - 200];

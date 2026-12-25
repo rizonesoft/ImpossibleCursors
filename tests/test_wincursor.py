@@ -250,8 +250,8 @@ def test_windows_loader(built, theme, tmp_path):
             frames = [frame for frame in xcursor.decode(data, alias) if frame.nominal == 32]
             rates = [2, 2, 1, 2, 2]*4 + [2, 2, 1, 2]
             for index, (frame, rate) in enumerate(zip(frames, rates, strict=True)):
-                ticks, pixels = steps[start+index].split()
-                assert int(ticks) == rate
+                ticks, width, x, y, pixels = steps[start+index].split()
+                assert (int(ticks), int(width), int(x), int(y)) == (rate, 32, frame.x, frame.y)
                 drawn = base64.b64decode(pixels, validate=True)
                 # Windows and librsvg can round premultiplied channels differently.
                 assert max(abs(a-b) for a, b in zip(drawn, frame.pixels, strict=True)) <= 1, (alias, index)

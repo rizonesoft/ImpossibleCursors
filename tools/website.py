@@ -131,8 +131,9 @@ def build(site):
         folder = root / f"cursors/{theme}/windows"
         # The scheme needs the files that install.inf names; the other names are for programs and stand in the repository.
         scheme = {p.name: p.read_bytes() for p in sorted(folder.iterdir()) if p.name == "install.inf" or f"\n{p.name}=1" in (folder / "install.inf").read_text(encoding="utf-8-sig").replace("\r", "")}
-        theme_files = {n: (root / FOLDERS[theme] / n).read_bytes() for n in names}, about["line"]
-        if theme != "linux":        # one file for each drawing, with every size, and a link for each other name
+        if theme == "linux":
+            theme_files = {n: (root / FOLDERS[theme] / n).read_bytes() for n in names}, about["line"]
+        else:                       # one file for each drawing, with every size, and a link for each other name
             files = pointers(made)
             theme_files = {cursors[n]["css"]: data for n, data in files.items()}, about["line"], {n: cursors[d]["css"] for n, d in names.items() if n != cursors[d]["css"]}
         packed = licence | {"VERSION.txt": f"Impossible Cursors {version.name}, {version.day}\nSet: {about['title']}\n{site.repository}/releases\n".encode()}
@@ -190,7 +191,7 @@ def build(site):
                          f'<div class="pixels"><div class="zoom" style="--n:{PROOF};--x:{x};--y:{y}"><img src="/png/{theme}/{PROOF}/{name}.png" width="{PROOF}" height="{PROOF}" alt=""><i></i></div><p>At {PROOF} pixels.<br>The red square is the point that clicks: {x}, {y}.</p></div>'
                          f'<div class="get"><a class="btn" href="/windows/{theme}/{name}.{suffix}" download>{suffix.upper()}</a>{drawn}'
                          + "".join(f'<a class="btn" href="/{"moving" if moves else "png"}/{theme}/{s}/{name}.png" download="{name}-{s}.png">{s} px<small>{at[0]}, {at[1]}</small></a>' for s, at in zip(has[theme], points))
-                         + f'<p>Beside each size: the point that clicks in it. This line is for the picture of {PROOF} px:</p>'
+                         + f'<p>Beside each size: the point that clicks in it. {f"A browser takes up to {WORN} px, the larger ones are for programs. " if has[theme][-1] > WORN else ""}This line is for the picture of {PROOF} px:</p>'
                          + f'<div class="snip" style="grid-column:1/-1"><pre tabindex="0"><code>{escape(html)}</code></pre><button class="ib" type="button" aria-label="Copy the code for {escape(about["title"])}" data-copy="{escape(html)}">{site.icons["copy"]}</button></div><p>{by}{notice}.</p></div></article>')
         same = sorted(n for n, d in names.items() if d == name)
         own = "".join(f'<li><img src="/names/{n.replace("_", "-")}.png" alt="" width="32" height="32"><code>{escape(n)}</code><span>{others[n][1][0]}, {others[n][1][1]}</span></li>' for n in same if n in others)

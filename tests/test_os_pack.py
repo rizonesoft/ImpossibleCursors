@@ -359,10 +359,12 @@ def test_rebuild_only_renders_changed_frames(small, monkeypatch):
     import cursors
     cursors.build(small, 'mac')
     pack.pack(small, True)
-    assert len(calls) == 5
+    assert len(calls) == 9      # the one changed picture at each size of the Mac set, and nothing else
     calls.clear()
     pack.pack(small)
-    assert len(calls) == 3 * (24 + 2) * 5  # Each theme has 24 static drawings and two wait frames.
+    # Each set has 24 still drawings and two wait frames. The two sets with Windows files have nine sizes, and
+    # `extra` has only its Xcursor files, with five.
+    assert len(calls) == (24 + 2) * (9 + 9 + 5)
 
 
 def test_windows_pixel_centres():

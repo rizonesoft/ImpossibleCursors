@@ -33,10 +33,13 @@ def run_tree(argv, cwd=None, env=None, timeout=30, text=True, input_data=None):
     try:
         out, err = proc.communicate(input=input_data, timeout=timeout)
     except BaseException:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        if sys.platform == "win32":     # it has no process groups: taskkill /T ends the command and all it started
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        else:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         proc.communicate()
         raise
     return proc.returncode, out, err

@@ -4,6 +4,7 @@ The width, the point that clicks and the pixels of a still pointer, and those of
 order and times, against the files, whose pixels tools/check.py compares with the drawings. It runs on Windows and in WSL."""
 import base64
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -50,6 +51,29 @@ def still(path, sizes, wanted):
             yield f"{path.name} at {size}: Windows shows another picture"
 
 
+def moving(path, sizes, frames, ticks):
+    """The same for each picture of a pointer that moves, and for how long it stands."""
+    for i, size in enumerate(sizes):
+        said = ask([f"[CursorProbe]::Frames({native(path)},{size})"])
+        for step, (line, frame, tick) in enumerate(zip(said, frames, ticks)):
+            rate, width, x, y, pixels = line.split()
+            want = frame[i]
+            if (int(rate), int(width), int(x), int(y)) != (tick, size, want.x, want.y):
+                yield f"{path.name} at {size}, picture {step}: {rate} ticks, {width} pixels and the point {x}, {y}, not {tick}, {size} and {want.x}, {want.y}"
+            elif differs(pixels, want.image):
+                yield f"{path.name} at {size}, picture {step}: Windows shows another one"
+
+
+def leftovers():
+    """Whether a command that is stopped for its time takes what it started with it, on Windows itself."""
+    try:
+        run_tree([shutil.which("cmd.exe"), "/c", "cmd /c ping -n 97 127.0.0.1"], timeout=5)
+        yield "a command of 96 seconds was not stopped after 5"
+    except subprocess.TimeoutExpired:
+        if "PING" in subprocess.run(["tasklist", "/FI", "IMAGENAME eq PING.EXE"], capture_output=True, text=True, timeout=60).stdout.upper():
+            yield "a command that was stopped left its child running"
+
+
 def faults(theme):
     folder, sizes = ROOT / f"cursors/{theme}/windows", xcursor.sizes(ROOT, theme)
     asked = [int(n) for n in ask([f"[CursorProbe]::Asked({scale})" for scale in SCALES])[:len(SCALES)]]
@@ -58,12 +82,7 @@ def faults(theme):
     yield from still(folder / "arrow.cur", sizes, arrow)
     frames, ticks = wincursor.read_ani((folder / "busy.ani").read_bytes(), sizes)
     if len(frames) == 24:       # what the probe reads; the 60 of the Linux set are not drawn here
-        for i, size in enumerate(sizes):
-            said = ask([f"[CursorProbe]::Frames({native(folder / 'busy.ani')},{size})"])
-            for step, (line, frame, tick) in enumerate(zip(said, frames, ticks)):
-                rate, pixels = line.split()
-                if int(rate) != tick or differs(pixels, frame[i].image):
-                    yield f"busy.ani at {size}, picture {step}: Windows shows another one, or for {rate} and not {tick}"
+        yield from moving(folder / "busy.ani", sizes, frames, ticks)
     # And what this has to notice: a size that is only a smaller one, enlarged.
     if set(ENLARGED) <= set(sizes):
         with tempfile.TemporaryDirectory(dir=ROOT / "build" if (ROOT / "build").is_dir() else ROOT) as place:
@@ -72,9 +91,15 @@ def faults(theme):
             wrong.write_bytes(wincursor.cur([f._replace(image=soft.get(s, f.image)) for s, f in zip(sizes, arrow)]))
             if len(list(still(wrong, sizes, arrow))) != len(ENLARGED):
                 yield "a picture that is only enlarged was not noticed"
+            # Its pictures are right, and the point of one of them is one pixel beside.
+            steps = [[f._replace(x=f.x + (n == 5)) for f in step] for n, step in enumerate(frames)]
+            wrong = Path(place) / "busy.ani"
+            wrong.write_bytes(wincursor.ani([wincursor.cur(step) for step in steps], [30] * len(steps)))
+            if len(list(moving(wrong, sizes[:1], frames, ticks))) != 1:
+                yield "a point beside the right one in a pointer that moves was not noticed"
 
 
 if __name__ == "__main__":
-    found = list(faults(sys.argv[1]))
+    found = [*faults(sys.argv[1]), *(leftovers() if sys.platform == "win32" else ())]
     print("\n".join(found) or f"{sys.argv[1]}: Windows loads {', '.join(map(str, xcursor.sizes(ROOT, sys.argv[1])))} pixels as they are drawn")
     sys.exit(bool(found))

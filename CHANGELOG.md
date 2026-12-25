@@ -4,7 +4,7 @@ Every version has all three sets, for Windows, for Linux and as pictures. [All r
 
 ## 1.1.0 (2026-12-25)
 
-- Windows 11 and Mac are sharp up to 256 pixels: 40, 128, 192 and 256 are new, each drawn and none enlarged. That is for screens at 125 percent and for everybody who makes the pointer larger in the settings of Windows.
+- Windows 11 and Mac are sharp up to 256 pixels: 40, 128, 192 and 256 are new, each drawn and none enlarged. That is for screens at 125 percent and for everybody who makes the pointer larger in the settings of Windows. Between two of the nine sizes Windows scales one of them.
 - The files for Linux and the pictures have the new sizes too, and on the website you can try them up to 128, the most that a browser shows.
 - The Linux set stays as it was, from 24 to 96 pixels.
 - Every download says inside, in `VERSION.txt`, which version it is.

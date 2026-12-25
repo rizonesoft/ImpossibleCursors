@@ -103,9 +103,10 @@ public static class CursorProbe {
             var frames = new string[24];
             for (int step = 0; step < frames.Length; step++) {
                 int rate, count;
-                if (GetCursorFrameInfo(handle,0,step,out rate,out count) == IntPtr.Zero || count != frames.Length)
+                IntPtr frame = GetCursorFrameInfo(handle,0,step,out rate,out count);
+                if (frame == IntPtr.Zero || count != frames.Length)
                     throw new Exception("Incorrect frame count " + count);
-                frames[step] = rate + " " + Draw(handle,step,size);
+                frames[step] = rate + " " + Shape(frame) + " " + Draw(handle,step,size);
             }
             return frames;
         } finally { DestroyCursor(handle); }
@@ -125,14 +126,21 @@ public static class CursorProbe {
     public static string Check(string path, bool animated, int size = 0) {
         IntPtr handle = size == 0 ? LoadCursorFromFileW(path) : LoadImageW(IntPtr.Zero,path,2,size,size,16);
         if (handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        try {
+            if (animated && Draw(handle,0) == Draw(handle,1)) throw new Exception("animation did not advance");
+            return Shape(handle);
+        } finally { DestroyCursor(handle); }
+    }
+
+    // The width that was really loaded, whatever is drawn from it, and the point that clicks.
+    static string Shape(IntPtr handle) {
         Info info = new Info();
         try {
             Bitmap bitmap;
             if (!GetIconInfo(handle,out info) || info.icon != 0 ||
                 GetObjectW(info.color,Marshal.SizeOf(typeof(Bitmap)),out bitmap) == 0)
                 throw new Exception("cursor information unavailable");
-            if (animated && Draw(handle,0) == Draw(handle,1)) throw new Exception("animation did not advance");
             return bitmap.width + " " + info.x + " " + info.y;
-        } finally { DeleteObject(info.mask); DeleteObject(info.color); DestroyCursor(handle); }
+        } finally { DeleteObject(info.mask); DeleteObject(info.color); }
     }
 }

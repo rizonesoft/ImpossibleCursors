@@ -233,7 +233,7 @@ def encode(drawing, cache=None, *, straight=None, wanted=SIZES):
     """The Xcursor file of a drawing. STRAIGHT takes {size: pictures} of every wanted size, also those the file has not."""
     jobs = [(size, frame, None if straight is None else []) for size in wanted for frame in drawing.frames]
     images = []
-    with ThreadPoolExecutor(4) as pool:     # each picture is a run of rsvg-convert
+    with ThreadPoolExecutor(2) as pool:     # each picture is a run of rsvg-convert
         made = pool.map(lambda job: render(job[1].path, job[0], cache, source=job[1].source, straight=job[2]), jobs)
         for (size, frame, kept), pixels in zip(jobs, made, strict=True):
             if straight is not None:
