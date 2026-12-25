@@ -76,7 +76,8 @@ function tell(text) { $('now').lastChild.textContent = text; $('now').dataset.na
 function land(kind) { file.style.left = file.style.top = ''; say(kind); tell(SAID[kind]); }
 /* A finger hides what is under it, so the pointer is drawn a little ahead of it, and its point is what counts. */
 const tip = e => [e.clientX, e.clientY - (e.pointerType === 'touch' ? 54 : 0)];
-const under = e => document.elementsFromPoint(...tip(e)).find(n => n.dataset?.drop);
+/* What lies behind the window cannot be hit: only the first thing behind the letter counts. */
+const under = e => document.elementsFromPoint(...tip(e)).find(n => !file.contains(n))?.closest('[data-drop]');
 /* What one finger holds, a second one neither moves nor drops. */
 const other = e => held ? e.pointerId !== held.id : !e.isPrimary;
 /* The words for whoever does not see the desktop. */
@@ -104,12 +105,12 @@ stage.addEventListener('pointermove', e => {
     stage.querySelectorAll('.over').forEach(n => n.classList.remove('over')); target?.classList.add('over');
     stage.classList.toggle('holding', kind === 'grabbing'); file.dataset.cursor = kind; say(kind); return;
   }
-  let {left, top, width, height} = held;
+  let {left, top, width, height} = held;     // never wider than the desktop, so one of its edges can always be taken
   if (side === 'move') { left += dx; top += dy; }
   else {
-    if (side.includes('e')) width += dx;
+    if (side.includes('e')) width = Math.min(width + dx, s.width);
     if (side.includes('s')) height += dy;
-    if (side.includes('w')) { const w = Math.max(250, width - dx); left += width - w; width = w; }
+    if (side.includes('w')) { const w = Math.max(250, Math.min(width - dx, s.width)); left += width - w; width = w; }
     if (side.includes('n')) { const h = Math.max(120, height - dy); top += height - h; height = h; }
   }
   Object.assign(box.style, {left: Math.min(Math.max(left, 60 - width), s.width - 60) + 'px', top: Math.min(Math.max(top, 0), s.height - 40) + 'px', width: Math.max(250, width) + 'px', height: Math.max(120, height) + 'px', right: 'auto'});
@@ -138,7 +139,7 @@ $('title').addEventListener('keydown', e => {
   if (!step) return;
   e.preventDefault();
   const b = box.getBoundingClientRect(), s = stage.getBoundingClientRect(), fit = (v, low, high) => Math.min(Math.max(v, low), high) + 'px';
-  const width = Math.max(250, b.width + step[0]);
+  const width = Math.max(250, Math.min(b.width + step[0], s.width));
   if (e.shiftKey) Object.assign(box.style, {left: fit(b.left - s.left, 60 - width, s.width - 60), width: width + 'px', height: Math.max(120, b.height + step[1]) + 'px', right: 'auto'});
   else Object.assign(box.style, {left: fit(b.left - s.left + step[0], 60 - b.width, s.width - 60), top: fit(b.top - s.top + step[1], 0, s.height - 40), width: b.width + 'px', height: b.height + 'px', right: 'auto'});
   say(e.shiftKey ? step[0] ? 'ew-resize' : 'ns-resize' : 'move'); aloud(where());
@@ -148,7 +149,7 @@ stage.addEventListener('pointermove', e => {
   if (e.pointerType !== 'touch' || other(e)) return;
   led = e.pointerId;
   if (!ghost.isConnected) stage.prepend(ghost);
-  const s = stage.getBoundingClientRect(), [x, y] = tip(e), at = document.elementsFromPoint(x, y).find(n => n.dataset?.cursor && stage.contains(n)), name = held?.letter ? (stage.classList.contains('holding') ? 'grabbing' : file.dataset.cursor) : held ? held.side === 'move' ? 'move' : e.target.closest('[data-cursor]')?.dataset.cursor ?? 'arrow' : at?.dataset.cursor ?? 'arrow';
+  const s = stage.getBoundingClientRect(), [x, y] = tip(e), top = document.elementFromPoint(x, y), at = stage.contains(top) ? top.closest('[data-cursor]') : null, name = held?.letter ? (stage.classList.contains('holding') ? 'grabbing' : file.dataset.cursor) : held ? held.side === 'move' ? 'move' : e.target.closest('[data-cursor]')?.dataset.cursor ?? 'arrow' : at?.dataset.cursor ?? 'arrow';
   const [hx, hy] = point(name);
   ghost.hidden = false; ghost.width = ghost.height = state.size; if (name !== drawn || !ghost.src) draw(name);
   ghost.style.left = x - s.left - hx + 'px'; ghost.style.top = y - s.top - hy + 'px'; say(name);

@@ -1,5 +1,5 @@
 /* The page of a pointer: the copy buttons, and the way back to the set, the size and the ground that were chosen. */
-document.querySelectorAll('.keep').forEach(a => { a.search = location.search; });
+document.querySelectorAll('.keep,.top a[href="/"]').forEach(a => { a.search = location.search; });
 const told = Object.assign(document.createElement('p'), {className: 'sr'}); told.setAttribute('role', 'status'); document.body.append(told);
 const tell = (button, text) => { button.dataset.said = told.textContent = text; };
 async function file(address) {

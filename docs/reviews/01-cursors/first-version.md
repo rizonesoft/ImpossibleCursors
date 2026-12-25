@@ -1,15 +1,16 @@
 # Outside read of the first version
 
-Codex (`gpt-6.3-astra`, read-only, effort medium) read the repository on 2026-12-25 in four reads: A and B at commit d2b0165, C at 01d5f9b, which changed no code, and D on the repairs of the first three. Together they name every file of `tools/`, `site/`, `tests/` and `.github/workflows/` but the pictures and the fonts. Each finding was then traced in the code by Claude (`claude-opus-5-6`) before it was accepted. Files without a line below had no finding.
+Codex (`gpt-6.3-astra`, read-only, effort medium) read the repository on 2026-12-25 in five reads: A and B at commit d2b0165, C at 01d5f9b, which changed no code, D on the repairs of the first three, and E at ab54389, after the completion review, on what was still unnamed or had changed. Together they name every file of `tools/`, `site/`, `tests/` and `.github/workflows/`. Each finding was then traced in the code by Claude (`claude-opus-5-6`) before it was accepted. Files without a line below had no finding.
 
 - Read A: `tools/website.py`, `tools/readme.py`, `tools/drift.py`, `tools/common/shell.py`, `tools/common/readme.py`, `tools/common/drift.py`, `tools/common/issue.py`, `family.json`, `catalogue.json`, `README.md`, `.github/workflows/cursor-install.yml`, `.github/workflows/drift.yml`, `.github/workflows/kit-tests.yml`, `.github/workflows/pages.yml`, `.github/workflows/pre-commit-commits.yml`, `.github/workflows/tests.yml`.
 - Read B: `site/index.html`, `site/cursors.js`, `site/copy.js`, `site/cursors.css`, `tools/browser/product.mjs`, `tools/common/browser/check.mjs`, `tools/xcursor.py`, `tools/wincursor.py`, `tools/check.py`, `tools/limits.py`, `tools/safe_files.py`, `tests/test_site.py`, `tests/test_xcursor.py`, `tests/test_wincursor.py`, `tests/test_check.py`.
 - Read C: `tools/adwaita_quality.py`, `tools/contract.py`, `tools/cursor_quality.py`, `tools/cursors.py`, `tools/os_probe.py`, `tools/pack.py`, `tools/pack_inputs.py`, `tools/palette.py`, `tools/preview.py`, `tools/preview_stage.py`, `tools/release.py`, `tools/supervised.py`, `tools/svg_profile.py`, `tools/windows_host.py`, `tests/CursorProbe.cs`, `tests/conftest.py`, `tests/gitfixtures.py`, `tests/test_adwaita_quality.py`, `tests/test_contract.py`, `tests/test_cursor_names.py`, `tests/test_cursor_render.py`, `tests/test_defaults.py`, `tests/test_limits.py`, `tests/test_os_pack.py`, `tests/test_os_probe.py`, `tests/test_pack.py`, `tests/test_palette.py`, `tests/test_preview.py`, `docs/cursors.md`, `docs/drawing.md`, `docs/use.md`, `docs/sets.md`, `AGENTS.md`.
 - Read D: `tools/adwaita_host.c`, `tools/common/__init__.py`, `tools/common/test_common.py`, `tools/common/browser/serve.mjs`, `tools/common/browser/install.sh`, `tools/common/browser/package.json`, `tools/common/browser/package-lock.json`, `tools/common/site/page.html`, `tools/common/site/frame.js`, `tools/common/site/style.css`, `tools/common/site/fonts/faces.css`, `tools/common/site/fonts/OFL-inter.txt`, `tools/common/site/fonts/OFL-plus-jakarta-sans.txt`, `tests/allowed-skips.json`, `tests/test-times.json`, `tests/fixtures/check/missing.json`, `tests/fixtures/check/profile.json`.
+- Read E: `tools/common/repairs.py`, `tools/common/drift.py`, `tools/common/shell.py`, `tools/common/test_common.py`, `tools/common/browser/all.sh`, `tools/common/browser/check.test.mjs`, `.github/workflows/drift.yml`, `.github/workflows/pages.yml`, `tests/fixtures/check/budget.svg`, `tests/fixtures/check/cycles.svg`, `tests/fixtures/check/geometry-and-paint.svg`, `tests/fixtures/check/multiple.svg`, `tools/common/site/icons/copy.svg`, `tools/common/site/icons/download.svg`, `tools/common/site/icons/menu.svg`, `tools/common/site/icons/moon.svg`, `tools/common/site/icons/search.svg`, `tools/common/site/icons/sun.svg`, and of the binary files the kind and the use: `site/icons/file_document.png`, `site/icons/folder_closed.png`, `site/icons/folder_pictures.png`, `site/icons/recycle_bin_empty.png`, `site/silk-light.jpg`, `site/silk-dark.jpg`, `tools/common/site/fonts/inter.woff2`, `tools/common/site/fonts/plus-jakarta-sans.woff2`.
 
 ## Faults of this repository
 
-All of them were true. "Test" names what fails without the repair; `product.mjs` is `tools/browser/product.mjs`.
+All of them were true. "Test" names what fails without the repair; `product.mjs` is `tools/browser/product.mjs`. The findings of reads A to D were repaired in commit 2b7143e, the one of the second plan review in 0cc381e, and those of read E and of the completion review in the commit that carries these lines ("review: what the last read of D01 T01 §1 found").
 
 - A4 P1: A set was published before Windows had installed it, and the installed files were not the archive. Repaired: `tests.yml` calls `cursor-install.yml`, which installs the archives.
 - A5 B2 P1: At two pixels to one the click was beside the drawn point. Repaired: `site/cursors.js` `css()`; product.mjs `hotspots(2)`.
@@ -40,8 +41,19 @@ All of them were true. "Test" names what fails without the repair; `product.mjs`
 - D11 P2: A window made small with the keyboard could leave the desktop. Repaired: `site/cursors.js`; product.mjs, "made small with the keyboard".
 - D12 P2: A tile went on moving after the mouse had left it. Repaired: `pointerleave` of the grid; product.mjs, "goes on moving".
 - Second plan review, gap 10, P2: Without scripts the page of a pointer showed a copy button that does nothing. Repaired: `site/cursors.css`; product.mjs, "a copy button that does nothing".
+- E3 P2: The way back through the logo or the menu lost the set, the size and the ground. Repaired: `site/copy.js`; product.mjs, "back from the page of a pointer through".
+- E4 P2: A letter let go over the window landed in the folder behind it. Repaired: `under()`; product.mjs, "a folder behind the window".
+- E5 P2: The window could be pulled wider than the desktop, with both edges out of reach. Repaired: `site/cursors.js`; product.mjs, "made wide with".
+- E6 P2: At 360 pixels and less the bin was cut off at the side of the desktop. Repaired: `--step` in `site/cursors.css`; product.mjs, "do not fit on the desktop".
+- Completion review, gap 3, P2: product.mjs let every browser cut half a pixel off the point that clicks. Repaired: it asks first what the browser does with a half, and where the half is kept the point has to be exact.
 
-Every Python test named here failed on commit 01d5f9b, and every check of product.mjs on the build before its repair.
+The failures before each repair, all run again on 2026-12-25:
+
+- The tests of 2b7143e on the code of 01d5f9b: `python3 -m pytest -q tests/test_site.py tests/test_contract.py tests/test_pack.py tests/test_os_pack.py` ended with 9 failed, 190 passed. The nine: `test_a_name_with_a_picture_of_its_own_shows_it`, `test_a_pointer_in_no_group_stops_the_build`, `test_a_pointer_that_moves_is_given_whole`, `test_one_file_comes_with_its_notice_too`, `test_the_page_says_the_point_that_clicks_of_the_file_it_gives`, `test_a_pull_keeps_what_is_ours_in_the_folder`, `test_a_killed_build_is_built_again`, `test_a_name_that_the_system_asks_for_and_nobody_draws_stops_the_pack` and `test_release` of `test_os_pack.py`.
+- The product.mjs of 2b7143e on the build of 01d5f9b, in Chromium: 13 faults, "on a narrow page the window stands at 716,1296", "with the focus on Aim it says Busy", "Enter on Aim says", "after a key the window says", "a window made small with the keyboard has -36 pixels on the desktop", "a tile goes on moving after the mouse has left", "nobody sees whether the line was copied", "back from the page of a pointer", "at two pixels to one linux/hand wears 10,7, not 10,6", "at two pixels to one a tile shows", "a finger gets", "the fingertip of the Linux hand is off" and "without scripts there is a button that does nothing".
+- The product.mjs of 0cc381e on the build of 2b7143e, in Chromium: 1 fault, "without scripts the page of a pointer has a copy button that does nothing".
+- The product.mjs of read E on the build of 9dafbbd, in Chromium and in Firefox: eight faults each, two for E3 (logo, menu), two for E4, two for E5 (mouse, keyboard) and two for E6 (360 and 320 pixels). On the repaired files: none.
+- For gap 3 the point in `site/cursors.js` was cut to whole pixels: Firefox named `windows-11/grab wears 10,11, not 10,11.5` and others at 24, 32 and 48 pixels, 3 faults. Without the cut: none.
 
 ## Faults of the shared site kit
 
@@ -57,11 +69,12 @@ Impossible Icons owns `tools/common/`. Reported on 2026-12-25 as Heliograph requ
 - B17: the shared check has no touch. True, small; `product.mjs` has it for this website.
 - D13: the preview server answers `/docs` with the 404 page, where GitHub Pages goes on to `/docs/`. True, small. Added to the same request.
 - D1 to D4 and D7 to D9 say again what A1, A2, A3, A7, A8, A15 and A16 say.
+- E1 E2: a repair by hand can overwrite a file that git does not know and delete one with edits that are not committed. True. E7: the browser test never ends when an engine does not start. True. E8 E9: `ENGINES=firefox` runs Chromium, and a silent address is not told beside a dead one. True, small. Reported as request 1798177394538198-baa2bb.
 - A17: a member that Impossible SDK takes off its list goes here too. **False:** the SDK owns that list, and a list without this repository is not taken.
 
 ## Broken on purpose
 
-On 2026-12-25 each fault was planted alone, in a fresh clone (the first three of commit 6d14299, the others of 89be292), and `python3 tools/drift.py`, `python3 tools/drift.py --repair` and `python3 tools/drift.py` ran in it one after the other. Impossible Icons had published a newer site kit that morning, so the row `site kit` was a real drift in every clone: named by the first look, repaired by the second command, in step in the third. No row was unreachable. The other rows were in step but for these:
+On 2026-12-25 each fault was planted alone, in a fresh clone of commit ab54389, where all nine rows were in step before it, and `python3 tools/drift.py`, `python3 tools/drift.py --repair` and `python3 tools/drift.py` ran in it one after the other. In every look every other row was in step and none unreachable:
 
 - One byte added to `site/icons/file_document.png`: `icons: changed`, exit 1; repaired, exit 0; all in step, exit 0.
 - `site/silk-dark.jpg` deleted: `wallpapers: changed`, exit 1; repaired, exit 0; all in step, exit 0.
@@ -76,6 +89,8 @@ On 2026-12-25 each fault was planted alone, in a fresh clone (the first three of
 ## Seen in the browser
 
 Every page was looked at again after the repairs, at 1280 and 390 pixels, light and dark. That showed one more fault, made by the repair of A11: a card of a pointer that moves was cut off at its side (430 pixels in 382). Repaired in `site/cursors.css`; product.mjs now looks for it on the page of every pointer, at both widths, and failed on the build before.
+
+On commit 9dafbbd `node tools/common/browser/check.mjs build/site --every --pictures build/pictures` ended with "31 pages, chromium: all right", exit 0, and its 124 pictures of pages were looked at in sheets of one kind, width and light: no further fault.
 
 Chromium cuts half a pixel off the point that clicks. At two pixels to one a Linux pointer with an odd point is therefore one pixel of the screen beside it there. The page asks for the right point, and Firefox uses it.
 
@@ -97,6 +112,9 @@ After it:
 - [Tests 51720420665](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51720420665) on cc37f21, success in all eleven jobs, `windows / install` for the three sets among them, and [Site 51720884124](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51720884124), success: `which`, `build`, `deploy` and `proven`. Until then the live website served d2b0165.
 - [Drift 51720944825](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51720944825) on d34c948, success in every job: it found the new site kit of Impossible Icons, proposed it, tested it (all eleven jobs), landed it as b70d762, published it and read it back. It closed issue 2, and the branch `drift-repair` is gone.
 - The kit asked for two changes of the workflows (request 1798171554214143-017023 of Impossible Icons): `pages.yml` says when the live website was proven and starts by hand only when the last tests of the commit passed, and `drift.yml` asks `tools/common/repairs.py` of the commit it started from which paths a repair may touch.
+
+- [Drift 51727364610](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51727364610) on c940db9, with the workflows as they are since 9dafbbd, success in every job: `look`, `propose`, `tests / tests`, `tests / pointers 0` to `5`, `tests / windows / archives`, `tests / windows / install` for the three sets, `land` (ab54389), `site / which`, `site / build`, `site / deploy`, `site / proven` and `issue`. It took the next site kit of Impossible Icons.
+- [Tests 51722646966](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51722646966) and [Site 51723233318](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51723233318) on 9dafbbd, success in all eleven and all four jobs.
 
 ## The Linux archives in use
 

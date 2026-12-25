@@ -2,10 +2,13 @@
 import {join} from 'node:path';
 /* In the page: what it really wears for each pointer, against the header of the file for Windows. On a screen
    with two pixels to one the file's picture of twice the size counts, where there is one, in pixels of the page. Of one
-   that moves the first picture of its ANI counts: that all have the same point is proven by the build. Chromium cuts half a pixel off a point, so that is no fault. */
+   that moves the first picture of its ANI counts: that all have the same point is proven by the build. Chromium cuts half a pixel off a point: what a browser
+   does with one is asked first, and where it keeps the half the point has to be exact. */
 async function hotspots([density, size]) {
   const facts = JSON.parse(document.getElementById('facts').textContent), wrong = [];
   const probe = document.createElement('i'); document.getElementById('stage').append(probe);
+  probe.style.cursor = 'url(/png/windows-11/32/arrow.png) 1.5 1.5, auto';
+  const halves = /\) 1\.5 1\.5,/.test(getComputedStyle(probe).cursor); probe.style.cursor = '';
   document.querySelector(`[name=size][value="${size}"]`).click();
   for (const set of facts.sets) {
     document.querySelector(`[name=set][value="${set}"]`).click();
@@ -16,7 +19,7 @@ async function hotspots([density, size]) {
       if (facts.sizes.some((s, n) => String(file[s]) !== String(facts.spots[set][name][n]))) wrong.push(`${set}/${name}: the page and the file differ`);
       probe.dataset.cursor = name;
       const worn = getComputedStyle(probe).cursor.match(/\)\s+([\d.]+)\s+([\d.]+),/)?.slice(1).map(Number), twice = density === 2 && file[size * 2], want = twice ? twice.map(n => n / 2) : file[size];
-      if (!worn || worn.some((n, i) => n !== want[i] && n !== Math.floor(want[i]))) wrong.push(`${set}/${name} wears ${worn}, not ${want}`);
+      if (!worn || worn.some((n, i) => n !== want[i] && (halves || n !== Math.floor(want[i])))) wrong.push(`${set}/${name} wears ${worn}, not ${want}`);
     }
   }
   probe.remove(); document.querySelector(`[name=set][value="${facts.sets[0]}"]`).click();
@@ -65,6 +68,12 @@ export default async function ({browser, engine, address, say, shots}) {
     await page.mouse.move(...start); await page.mouse.down(); await page.mouse.move(start[0] + 8, start[1] + 12); await page.mouse.move(...to); await page.mouse.up();
     const now = await middle('#file'); if (Math.hypot(now[0] - start[0], now[1] - start[1]) > 2) say(`${engine}: let go at ${to}, the letter stays there`);
   }
+  // A folder behind the window takes nothing.
+  await page.evaluate(() => { document.getElementById('window').style.left = '100px'; });
+  const behind = await middle('[data-drop=copy]'); await page.mouse.move(...start); await page.mouse.down(); await page.mouse.move(start[0] + 8, start[1] + 12); await page.mouse.move(behind[0] + 30, behind[1] + 30);
+  if (await page.locator('.drop.over').count()) say(`${engine}: a folder behind the window takes the letter`);
+  await page.mouse.up(); if (await page.textContent('#done') === 'A copy is in the folder.') say(`${engine}: a letter let go over the window lands in the folder behind it`);
+  await page.evaluate(() => { document.getElementById('window').removeAttribute('style'); });
   // The same without a mouse, and it is said aloud.
   await page.focus('#file'); await page.keyboard.press('Enter');
   if (await page.textContent('#done') !== 'A copy is in the folder.') say(`${engine}: Enter on the letter says ${await page.textContent('#done')}`);
@@ -73,8 +82,8 @@ export default async function ({browser, engine, address, say, shots}) {
   const shown = () => page.evaluate(() => document.querySelector('[data-shown=wait]').getAttribute('src'));
   const runs = await shown(); await page.click('#rest');
   if (!runs.startsWith('/moving/') || (await shown()).startsWith('/moving/')) say(`${engine}: the busy pointers do not hold still: ${runs}, ${await shown()}`);
-  await page.click('#rest'); await page.emulateMedia({reducedMotion: 'reduce'}); await page.waitForTimeout(60);
-  if ((await shown()).startsWith('/moving/')) say(`${engine}: less motion asked for on the open page changes nothing`);
+  await page.click('#rest'); await page.emulateMedia({reducedMotion: 'reduce'});
+  if (!await page.waitForFunction(() => !document.querySelector('[data-shown=wait]').getAttribute('src').startsWith('/moving/'), null, {timeout: 5000}).catch(() => null)) say(`${engine}: less motion asked for on the open page changes nothing`);
   await page.emulateMedia({reducedMotion: 'no-preference'}); await page.waitForTimeout(60);
   const still = await box(); await page.focus('#title'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Shift+ArrowDown');
   const moved = await box(); if (Math.abs(moved[0] - still[0] - 16) > 2 || Math.abs(moved[3] - still[3] - 16) > 2) say(`${engine}: the arrow keys change the window from ${still} to ${moved}`);
@@ -125,6 +134,24 @@ export default async function ({browser, engine, address, say, shots}) {
   await page.focus('#title'); for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowLeft');
   const left = await page.evaluate(() => document.getElementById('window').getBoundingClientRect().right - document.getElementById('stage').getBoundingClientRect().left);
   if (left < 59) say(`${engine}: a window made small with the keyboard has ${left} pixels on the desktop`);
+  // Pulled as wide as it goes, one of its edges can still be taken.
+  for (const way of ['mouse', 'keyboard']) {
+    await page.evaluate(() => { const s = document.getElementById('stage').clientWidth; Object.assign(document.getElementById('window').style, {left: '-40px', top: '44px', width: s - 60 + 'px', height: '300px', right: 'auto'}); });
+    await page.locator('#stage').scrollIntoViewIfNeeded();
+    if (way === 'mouse') { const w = await box(); await drag([w[0] + w[2] - 1, w[1] + 200], 140, 0); }     // not out of the page: there Firefox under test says 0
+    else { await page.focus('#title'); for (let i = 0; i < 12; i++) await page.keyboard.press('Shift+ArrowRight'); }
+    const [w, s] = await page.evaluate(() => ['window', 'stage'].map(i => { const b = document.getElementById(i).getBoundingClientRect(); return [b.left, b.right]; }));
+    if (w[0] < s[0] && w[1] > s[1]) say(`${engine}: made wide with the ${way}, the window stands at ${w}, and the desktop at ${s}`);
+    if (w[1] - w[0] < s[1] - s[0] - 20) say(`${engine}: the ${way} does not make the window as wide as the desktop: ${w}`);
+  }
+  await page.evaluate(() => { document.getElementById('window').removeAttribute('style'); });
+  // On the smallest phones the letter and every folder stand whole on the desktop, and none on another.
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({width, height: 844}); await page.waitForTimeout(100);
+    const cut = await page.evaluate(() => { const s = document.getElementById('stage').getBoundingClientRect(), all = [...document.querySelectorAll('.thing')].map(n => n.getBoundingClientRect()).sort((a, b) => a.left - b.left); return all.length !== 4 || all.some((b, i) => b.left < s.left || b.right > s.right || i && b.left < all[i - 1].right); });
+    if (cut) say(`${engine}: at ${width} pixels the letter and the folders do not fit on the desktop`);
+  }
+  await page.setViewportSize({width: 1280, height: 1000}); await page.waitForTimeout(150);
   // A pointer that moves stops when the mouse leaves its tile, also for the part below.
   await page.hover('.grid a[data-cursor=wait]'); await page.waitForTimeout(250); await page.hover('.takes h3');
   if (await page.evaluate(() => document.querySelector('.grid a[data-cursor=wait]').style.cursor)) say(`${engine}: a tile goes on moving after the mouse has left`);
@@ -154,9 +181,10 @@ export default async function ({browser, engine, address, say, shots}) {
   // To the page of a pointer and back, and nothing that was chosen is lost. What a copy button did is seen.
   await page.click('.grid a[data-cursor=hand]'); await page.waitForURL('**/cursors/hand/**');
   for (const refused of [false, true]) {
-    await page.evaluate(no => { Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async t => { if (no) throw new Error('no'); window.taken = t; }}}); window.taken = null; }, refused);
+    await page.evaluate(no => { Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async t => { if (no) throw new Error('no'); window.taken = t; }}}); window.taken = window.said = null;
+      new MutationObserver(l => l.forEach(m => { window.said = m.target.dataset.said ?? window.said; })).observe(document.querySelector('.snip'), {attributes: true, subtree: true, attributeFilter: ['data-said']}); }, refused);
     await page.locator('.snip button').first().click();
-    const said = await page.waitForFunction(() => document.querySelector('.snip [data-said]')?.dataset.said, null, {timeout: 3000}).then(h => h.jsonValue(), () => 'nothing');
+    const said = await page.waitForFunction(() => window.said, null, {timeout: 5000}).then(h => h.jsonValue(), () => 'nothing');
     const same = await page.evaluate(no => window.taken === (no ? null : document.querySelector('.snip pre').textContent), refused);
     if (said !== (refused ? 'Not copied: the browser refuses it' : 'Copied') || !same) say(`${engine}: a copy that is ${refused ? 'refused' : 'taken'} says ${said}, and the line is ${same ? 'right' : 'wrong'}`);
     await page.waitForFunction(() => !document.querySelector('.snip [data-said]'));
@@ -164,6 +192,10 @@ export default async function ({browser, engine, address, say, shots}) {
   await page.click('.trail a'); await page.waitForURL(/#all$/);
   await wants('body', '/png/linux/96/arrow.png', 'back from the page of a pointer');
   if (!await page.isChecked('[name=ground][value=dark]')) say(`${engine}: the ground is lost on the way to a pointer and back`);
+  for (const way of ['.top .mark', '.top .links a:first-child']) {
+    await page.click('.grid a[data-cursor=hand]'); await page.waitForURL('**/cursors/hand/**'); await page.click(way); await page.waitForSelector('#stage');
+    await wants('body', '/png/linux/96/arrow.png', `back from the page of a pointer through ${way}`);
+  }
   await page.goto(address + '/?set=none&size=7&on=nothing', {waitUntil: 'load'});
   await wants('body', '/png/windows-11/32/arrow.png', 'an address with a choice that does not exist');
   await context.close();
