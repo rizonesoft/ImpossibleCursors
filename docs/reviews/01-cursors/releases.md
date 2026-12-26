@@ -61,3 +61,10 @@
 
 - Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
 - Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `install.sh` there is that of the repository.
+
+## 1.4.6, on 2026-12-27
+
+[The release](https://github.com/rizonesoft/ImpossibleCursors/releases/tag/v1.4.6) is commit 96d69f5, whose tests are green in run [52010615688](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/52010615688).
+
+- Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
+- Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `install.sh` there is that of the repository.
