@@ -230,7 +230,8 @@ stage.addEventListener('pointermove', e => {
 /* To take a set in the chosen colour: the ready files stand aside, and a button makes the archive here. */
 const makes = [...document.querySelectorAll('[data-take]')].map(link => {
   const [set, kind] = link.dataset.take.split('/'), got = Object.assign(document.createElement('p'), {className: 'got'});
-  got.setAttribute('role', 'status'); link.after(got);
+  got.setAttribute('role', 'status'); got.setAttribute('aria-atomic', 'false');     // only what is new is read out
+  link.after(got);
   if (!facts.parts[set]) return {link, got, last: kind === 'png.zip'};
   const button = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', hidden: true}), one = {link, got, button, set, kind, words: link.firstChild.textContent};
   link.after(button); button.addEventListener('click', () => make(one));
@@ -254,13 +255,15 @@ async function make(one) {
   const c = choice(), run = {}, {set, kind, got, button} = one, title = facts.titles[set], words = [set, c.name, ...c.wide ? ['bold'] : []];
   if (button.getAttribute('aria-disabled') === 'true') return;
   const ready = () => { one.run = null; button.removeAttribute('aria-disabled'); label(one, one.words, spoken(c)); };
-  const done = Object.assign(document.createElement('progress'), {max: 1, value: 0}), cancel = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: 'Cancel'});
+  const done = Object.assign(document.createElement('progress'), {max: 1, value: 0}), cancel = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: 'Cancel'}), so = document.createElement('span');
+  // The bar moves with each picture. A voice that reads the page hears each quarter, not every step.
+  const tell = share => { done.value = share; const words = ['', ' A quarter is made.', ' Half is made.', ' Three quarters are made.', ' It is being packed.'][Math.floor(share * 4 + 1e-6)]; if (so.textContent !== words) so.textContent = words; };
   done.setAttribute('aria-label', `How much of ${title}, ${one.words.toLowerCase()}, is made`); cancel.setAttribute('aria-label', `Cancel ${title}, ${one.words.toLowerCase()}`);
   cancel.addEventListener('click', () => { ready(); got.textContent = 'Cancelled. Your colour is still chosen.'; button.focus(); });
-  one.run = run; button.setAttribute('aria-disabled', 'true'); label(one, 'Making it', spoken(c)); got.replaceChildren('This takes some seconds. It is made here, in your browser.', done, cancel);
+  one.run = run; button.setAttribute('aria-disabled', 'true'); label(one, 'Making it', spoken(c)); got.replaceChildren('This takes some seconds. It is made here, in your browser.', so, done, cancel);
   try {
     const long = `${c.title.toLowerCase()} with a ${c.wide ? 'bold ' : ''}${edge(c)} edge`, big = text => text.replace(/(^|[ -])[a-z]/g, l => l.toUpperCase()).replaceAll('-', ' ');
-    const bytes = await (await maker(set)).archive(kind, c, {title: `${title}, ${long}`, id: words.join('-'), theme: big([title, ...words.slice(1)].join(' ')), line: `The ${title} set in ${long}`}, () => one.run !== run, share => { done.value = share; });
+    const bytes = await (await maker(set)).archive(kind, c, {title: `${title}, ${long}`, id: words.join('-'), theme: big([title, ...words.slice(1)].join(' ')), line: `The ${title} set in ${long}`}, () => one.run !== run, tell);
     const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
     if (one.run !== run) return;
     const link = Object.assign(document.createElement('a'), {href: URL.createObjectURL(new Blob([bytes])), download: facts.file.replace('SET', words.join('-')).replace('KIND', kind)});

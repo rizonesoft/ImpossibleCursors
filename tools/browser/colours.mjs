@@ -2,6 +2,7 @@
    And the sizes that no browser takes as its pointer, as pictures on the page of each pointer. */
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {gunzipSync} from 'node:zlib';
 const KEEPS = {'windows-11': ['wait', 'not-allowed'], mac: ['wait'], desktop: ['not-allowed']};     // signs that have no fill of the pointer
 /* In the page: how many pixels of a picture have a colour. */
 const count = async ([address, colour]) => {
@@ -10,6 +11,21 @@ const count = async ([address, colour]) => {
   c.drawImage(image, 0, 0); const p = c.getImageData(0, 0, c.canvas.width, c.canvas.height).data, want = [1, 3, 5].map(i => parseInt(colour.slice(i, i + 2), 16)); let n = 0;
   for (let i = 0; i < p.length; i += 4) if (p[i + 3] > 250 && want.every((v, k) => Math.abs(p[i + k] - v) < 4)) n++;
   return n;
+};
+/* The pointers of a packed set for Linux: {name: how many of its pixels have the colour}, over all its sizes. */
+const inside = (bytes, colour) => {
+  const tar = gunzipSync(bytes), want = [5, 3, 1].map(i => parseInt(colour.slice(i, i + 2), 16)), found = {};
+  for (let at = 0; tar[at];) {
+    const name = tar.toString('latin1', at, at + 100).replace(/\0.*/s, ''), size = parseInt(tar.toString('latin1', at + 124, at + 135), 8), file = tar.subarray(at + 512, at + 512 + size); at += 512 + (size + 511 & ~511);
+    if (!name.includes('/cursors/') || !size) continue;
+    let n = 0;
+    for (let k = 0; k < file.readUInt32LE(12); k++) {
+      const head = file.readUInt32LE(16 + 12 * k + 8), end = head + 36 + 4 * file.readUInt32LE(head + 16) * file.readUInt32LE(head + 20);
+      for (let i = head + 36; i < end; i += 4) if (file[i + 3] === 255 && want.every((v, c) => Math.abs(file[i + c] - v) < 4)) n++;
+    }
+    found[name.split('/').pop()] = n;
+  }
+  return found;
 };
 export async function colours({browser, engine, address, say}) {
   const context = await browser.newContext({viewport: {width: 1280, height: 1000}, acceptDownloads: true}), page = await context.newPage();
@@ -31,17 +47,23 @@ export async function colours({browser, engine, address, say}) {
     }
   };
   // Asked for, cancelled, asked for again with a part that does not come, and once more until it is here, each in one way to press.
-  const taken = async (on, set, press, why) => {
+  const taken = async (on, set, colour, press, why) => {
     let files = 0; on.on('download', () => files++);
     const kinds = on.locator('.takes article').nth(['windows-11', 'mac', 'desktop'].indexOf(set)), one = kinds.locator('.btn[aria-label^="For Linux"]:visible, .btn[aria-label^="Making it"]:visible'), says = kinds.locator('.got').nth(1);
     const before = await on.evaluate(() => location.search); await press(one); await says.locator('progress').waitFor();
+    await on.evaluate(() => { window.waits = []; let was = performance.now(); new MutationObserver(l => { if (l.some(m => m.target.tagName === 'PROGRESS')) { const now = performance.now(); waits.push(now - was); was = now; } }).observe(document.querySelector('.takes'), {subtree: true, attributes: true, attributeFilter: ['value']}); });
     await on.waitForFunction(p => p.value > 0, await says.locator('progress').elementHandle(), {timeout: 60000}).catch(() => say(`${engine}, ${why}: nothing says how much is made`));
     await press(says.getByRole('button', {name: 'Cancel'}));
     if (!(await says.textContent()).startsWith('Cancelled') || await one.getAttribute('aria-disabled') || await on.evaluate(() => location.search) !== before) say(`${engine}, ${why}: cancelled, the page says ${await says.textContent()}`);
     if (!await one.evaluate(b => b === document.activeElement)) say(`${engine}, ${why}: after Cancel the focus is lost`);
     await on.route('**/*-96.bin*', r => r.fulfill({status: 404})); await press(one); await says.filter({hasText: 'could not be made'}).waitFor({timeout: 90000}).catch(() => say(`${engine}, ${why}: a part that is missing is not told`));
     await on.unroute('**/*-96.bin*'); const [file] = await Promise.all([on.waitForEvent('download', {timeout: 240000}), press(one)]);
-    await on.waitForTimeout(500); if (files !== 1 || !/^impossible-cursors-.*-(pink|green|yellow|orange)(-bold)?-linux\.tar\.gz$/.test(file.suggestedFilename())) say(`${engine}, ${why}: ${files} archives came, ${file.suggestedFilename()}`);
+    await on.waitForTimeout(500);
+    if (files !== 1 || file.suggestedFilename() !== facts.file.replace('SET', `${set}-${colour}-bold`).replace('KIND', 'linux.tar.gz')) say(`${engine}, ${why}: ${files} archives came, ${file.suggestedFilename()}`);
+    const drawn = await on.evaluate(async s => Object.values((await (await fetch(`/parts/${s}.json`)).json()).drawings).map(d => d.css).sort().join(), set);
+    const found = inside(await readFile(await file.path()), LOOK[colour].fill), keeps = KEEPS[set].map(n => facts.css?.[n] ?? n), plain = Object.entries(found).filter(([n, seen]) => seen < 100 && !keeps.includes(n));
+    if (Object.keys(found).sort().join() !== drawn || plain.length) say(`${engine}, ${why}: of ${Object.keys(found).length} pointers in the archive these are not ${colour}: ${plain}`);
+    const waits = await on.evaluate(() => window.waits); if (waits.length < 60 || Math.max(...waits.slice(1)) > 5000) say(`${engine}, ${why}: the bar moved ${waits.length} times and stood still for ${Math.round(Math.max(...waits.slice(1)))} ms`);
   };
   // By mouse, in each set, and the address keeps it: after a reload, and on the way back from the page of a pointer.
   for (const [set, colour] of [['windows-11', 'yellow'], ['mac', 'pink'], ['desktop', 'white']]) {
@@ -119,7 +141,7 @@ export async function colours({browser, engine, address, say}) {
   await page.waitForTimeout(1500); const then = reads.length; await page.waitForTimeout(2500);     // the size that was being read when the choice changed is the last one
   if (reads.length !== then || then > 30) say(`${engine}: archives that nobody waits for have read ${then} parts and go on to ${reads.length}`);
   if (await page.locator('.takes article', {hasText: 'Adwaita'}).locator('a[download]:visible').count() !== 3) say(`${engine}: the Linux set cannot be taken while a colour is chosen`);
-  await taken(page, 'desktop', async n => { await n.focus(); await page.keyboard.press('Enter'); }, 'by keyboard');
+  await taken(page, 'desktop', 'pink', async n => { await n.focus(); await page.keyboard.press('Enter'); }, 'by keyboard');
   const all = await page.locator('.takes article .btn:visible').evaluateAll(l => l.map(b => b.getAttribute('aria-label')));
   if (new Set(all).size !== 12 || all.some(n => !n)) say(`${engine}: the names of the buttons to take a set are ${all}`);
   await context.close();
@@ -136,7 +158,7 @@ export async function colours({browser, engine, address, say}) {
     return {off: Math.hypot(at.left + hx / 2 - x, at.top + hy / 2 - y), wide: image.naturalWidth, src: g.currentSrc, over: document.documentElement.scrollWidth};
   });
   if (tip.off > .3 || tip.wide !== 64 || tip.over > 390 || await has(tip.src, 'pink', phone) < 60) say(`${engine}: under a finger the hand is off by ${tip.off}, ${tip.wide} px wide, on a page of ${tip.over}`);
-  await taken(phone, 'mac', (n, p) => n.tap(), 'by touch');
+  await taken(phone, 'mac', 'pink', (n, p) => n.tap(), 'by touch');
   await fine.close();
 }
 

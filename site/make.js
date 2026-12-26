@@ -122,28 +122,37 @@ const makeSet = (() => {
     }
     const wanted = stop => { if (stop?.()) throw new Error('not wanted any more'); };
     const point = (name, size, wide) => facts.drawings[name][wide && size >= BOLD ? 'bold' : 'plain'][facts.every.indexOf(size)];
-    /* Only the pictures of the names in ONLY, when it is given. */
-    async function mixed(look, size, only = names) {
+    /* The page answers while a set is made: whoever works for longer lets it have a turn. */
+    let turn = 0;
+    const rest = async stop => { if (Date.now() - turn > 40) { await new Promise(go => setTimeout(go)); turn = Date.now(); } wanted(stop); };
+    /* Only the pictures of the names in ONLY, when it is given. STEP(size, share) hears of each drawing. */
+    async function mixed(look, size, only = names, stop, step) {
       const all = await planes(look.wide, size), colours = [rgb(look.fill), rgb(look.edge)], made = {}; let at = 0;
       for (const name of names) {
         const count = facts.drawings[name].delays.length;
         if (only.includes(name)) made[name] = Array.from({length: count}, (_, i) => mix(all, at + i * 6 * size * size, size, colours));
         at += count * 6 * size * size;
+        step?.(size, 1 / names.length); await rest(stop);
       }
       if (at !== all.length) throw new Error(`the parts of ${size} pixels are not those of this set`);
       return made;
     }
-    const pictures = async (look, size, only) => Object.fromEntries(Object.entries(await mixed(look, size, only)).map(([name, list]) => [name, list.map(straight)]));
+    async function pictures(look, size, only, stop, step) {
+      const made = await mixed(look, size, only, stop, step);
+      for (const list of Object.values(made)) for (const i of list.keys()) { list[i] = straight(list[i]); await rest(stop); }
+      return made;
+    }
     /* {drawing: [{size: its PNG} of each step]} */
-    /* TELL gets how much is done, from 0 to 1: a picture of twice the size is four times the work. */
-    const share = (sizes, size) => sizes.filter(n => n <= size).reduce((a, n) => a + n * n, 0) / sizes.reduce((a, n) => a + n * n, 0);
+    /* TELL gets how much is done, from 0 to 1: a picture of twice the size is four times the work, and each size goes through ROUNDS. */
+    const meter = (tell, sizes, rounds) => { const all = rounds * sizes.reduce((a, n) => a + n * n, 0); let done = 0; return (size, share) => { done += size * size * share; tell?.(Math.min(1, done / all)); }; };
     async function files(look, sizes, only, stop, tell) {
-      const made = {};
+      const made = {}, step = meter(tell, sizes, 2);
       for (const size of sizes) {
         wanted(stop);
-        const all = Object.entries(await pictures(look, size, only)).flatMap(([name, list]) => list.map((pixels, i) => [name, i, pixels]));
-        await Promise.all(all.map(async ([name, i, pixels]) => { ((made[name] ??= [])[i] ??= {})[size] = await png(pixels, size); }));
-        tell?.(share(sizes, size));
+        const all = Object.entries(await pictures(look, size, only, stop, step)).flatMap(([name, list]) => list.map((pixels, i) => [name, i, pixels]));
+        const under = [];
+        for (const [name, i, pixels] of all) { under.push(png(pixels, size).then(file => { ((made[name] ??= [])[i] ??= {})[size] = file; step(size, 1 / all.length); })); await rest(stop); }
+        await Promise.all(under);
       }
       return made;
     }
@@ -161,12 +170,11 @@ const makeSet = (() => {
         return zip({...out, 'install.inf': text.encode(words), ...papers});
       }
       if (kind === 'linux.tar.gz') {
-        const folder = `Impossible-${names.theme.replaceAll(' ', '-')}`, images = {}, out = {}, links = {};
+        const folder = `Impossible-${names.theme.replaceAll(' ', '-')}`, images = {}, out = {}, links = {}, step = meter(tell, facts.sizes, 1);
         for (const size of facts.sizes) {
           wanted(stop);
-          for (const [name, list] of Object.entries(await mixed(look, size)))
+          for (const [name, list] of Object.entries(await mixed(look, size, undefined, stop, step)))
             list.forEach((pixels, i) => (images[name] ??= []).push({size, point: point(name, size, look.wide), delay: facts.drawings[name].delays[i], pixels: swapped(pixels)}));
-          tell?.(share(facts.sizes, size));
         }
         for (const [name, list] of Object.entries(images)) out[`${folder}/cursors/${facts.drawings[name].css}`] = xcursor(list);
         for (const [name, target] of Object.entries(facts.links)) links[`${folder}/cursors/${name}`] = target;

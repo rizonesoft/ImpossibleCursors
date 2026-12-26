@@ -304,6 +304,7 @@ With the colour in the drawing, a visitor can have any colour, not only the read
 - [ ] Build `/make/` in `site/make.js`: set, fill, edge, thickness, tried on the desktop at once. Done when: the page says when a colour is hard to see and offers the nearest that is not. Cheaper substitute: a colour picker without a warning.
 - [ ] Let `site/make.js` of §6, which writes the CUR, ANI and Xcursor files in the browser, take any fill, edge and thickness. Done when: an archive in a colour that is not on the list installs in the workflow of clean machines. Cheaper substitute: pictures alone.
 - [ ] Keep the choice in the address. Done when: the same address shows the same pointers. Cheaper substitute: a page that forgets.
+- [ ] Give Windows a pointer that inverts what is behind it, in `site/make.js`: a CUR of one bit whose mask turns the pixels round, as the inverted pointers of Windows are made. Done when: the workflow of clean machines draws it dark on light and light on dark, and the page says that it is for Windows alone and has hard edges. (Found by the completion review of §6.) Cheaper substitute: a sentence that Windows has one in its settings.
 - [ ] Commit: `site: pointers in your own colour`
 
 **Test checkpoint:** `node tools/common/browser/check.mjs build/site --all` exits 0 and fails when a made CUR loses its point that clicks.

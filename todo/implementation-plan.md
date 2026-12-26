@@ -36,11 +36,11 @@ Sections: 3 | Checklist items: 25
 
 ### Phase 3: Made by the visitor and for programs
 
-Sections: 2 | Checklist items: 9
+Sections: 2 | Checklist items: 10
 
 | Status | Reference  | Deliverable                                  | Needs | Items |
 | ------ | ---------- | -------------------------------------------- | ----- | ----- |
-| [ ]    | D01 T01 §8 | Pointer of your own colour, made on the page | none  | 4     |
+| [ ]    | D01 T01 §8 | Pointer of your own colour, made on the page | none  | 5     |
 | [ ]    | D01 T01 §9 | Pointers for a pen, a touch pad and drawing  | none  | 5     |
 
 ### Phase 99: Manual, operator only
@@ -53,4 +53,4 @@ Sections: 1 | Checklist items: 2
 
 Progress: 4/10 verified sections, 3 ready to run now.
 
-Checklist: 35/60 items completed (includes Commit items).
+Checklist: 35/61 items completed (includes Commit items).
