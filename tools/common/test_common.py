@@ -80,6 +80,26 @@ class Pages(unittest.TestCase):
         site.files = {"style.css": b"", "x/index.html": '''<b id="q"></b><a href="#q">x</a><a href="?a=b#q">x</a><a href="../style.css">x</a><a href="mailto:x@example.org">x</a><script>const a = '<a href="/not/a/link">';</script>'''.encode()}
         site.links()
 
+    def test_a_page_can_name_its_own_shared_picture(self):
+        def shown(picture):
+            site = shell.Site(commit="0" * 40)
+            site.add("shared/one & two.png", b"png")
+            site.page("x/", "Title", "What it is", "<h1>x</h1>", picture=picture)
+            site.files = {k: v for k, v in site.files.items() if k == "x/index.html" or not k.endswith(".html")} | {"index.html": b"", "docs/index.html": b""}
+            read = dict(re.findall(r'<meta property="og:(image[a-z:]*)" content="([^"]*)">', site.files["x/index.html"].decode()))
+            return site, [read[k] for k in ("image", "image:width", "image:height", "image:alt")]
+        site, usual = shown(None)
+        self.assertEqual(usual, [f"{site.home}/social-preview.png", "1280", "640", f"{site.name}: {site.facts['line']}"])
+        site, own = shown(("shared/one & two.png", 1200, 630, 'The "first" design'))
+        self.assertEqual(own, [f"{site.home}/shared/one%20%26%20two.png", "1200", "630", "The &quot;first&quot; design"])
+        site, _ = shown(("shared/gone.png", 1200, 630, "Gone"))
+        with self.assertRaisesRegex(shell.Refused, "dead links: .*shared/gone.png"):
+            site.links()
+        for wrong in (("https://example.org/a.png", 1, 1, "a"), ("/a.png", 1, 1, "a"), ("../a.png", 1, 1, "a"), ("", 1, 1, "a"), ("a.png", 0, 1, "a"), ("a.png", 1, "1", "a"),
+                      ("a.png", 1, 1, " ")):
+            with self.assertRaisesRegex(shell.Refused, "x/: a shared picture is"):
+                shown(wrong)
+
     def site_of(self, text, repository="x/y"):
         files = {"index.html": text, "a/b.js": b"b"}
         return files | {shell.MARK: shell.compact({"repository": repository, "files": {k: shell.digest(v) for k, v in files.items()}})}

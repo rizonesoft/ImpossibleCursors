@@ -76,6 +76,12 @@ def archive(files):
     return out.getvalue()
 
 
+def place(path):
+    """The path when it is one inside the website, or nothing."""
+    parts = PurePosixPath(path)
+    return None if path != str(parts) or path == "." or path.startswith("/") or ".." in parts.parts else path
+
+
 def commit_of(root=ROOT):
     return subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True).stdout.strip()
 
@@ -102,7 +108,7 @@ class Site:
         self.batch = digest(style + self.files["frame.js"])[:10]
 
     def add(self, path, content):
-        if path != str(PurePosixPath(path)) or path.startswith("/") or ".." in PurePosixPath(path).parts:
+        if place(path) is None:
             raise Refused(f"{path!r} is not a place in the website")
         if path in self.files:
             raise Refused(f"{path}: made twice")
@@ -111,8 +117,13 @@ class Site:
     def stamp(self, path):
         return f"/{path}?v={digest(self.files[path])[:10]}"
 
-    def page(self, path, title, description, main, head="", here=""):
-        """One page. A path that ends in / becomes the index.html of that folder and gets a place in the sitemap."""
+    def page(self, path, title, description, main, head="", here="", picture=None):
+        """One page. A path that ends in / becomes the index.html of that folder and gets a place in the sitemap.
+
+        A shared link shows picture, (path of a file of the site, width, height, words for who cannot see it), or without one the social preview."""
+        shown, wide, high, words = picture or ("social-preview.png", 1280, 640, f"{self.name}: {self.facts['line']}")
+        if place(shown) is None or not all(type(n) is int and n > 0 for n in (wide, high)) or not words.strip():
+            raise Refused(f"{path or 'the first page'}: a shared picture is a file of the site, its width and height, and words")
         index = not path or path.endswith("/")
         about = f'<link rel="canonical" href="{self.home}/{path}">\n' if index else '<meta name="robots" content="noindex">\n'
         family = [m for m in self.facts["links"] if m["name"] != self.name]
@@ -120,7 +131,7 @@ class Site:
         own = "".join(f'<a href="{a}"{" aria-current=page" if a == here else ""}>{escape(t)}</a>' for t, a in self.facts["menu"])
         foot = "".join(f'<li><a href="{escape(m["site"] or m["repository"])}">{escape(m["name"])}</a><span>{escape(m["line"])}</span></li>' for m in family)
         values = dict(title=escape(title), description=escape(description), head=about + head, family=links, own=own, foot=foot, name=escape(self.name),
-                      short=escape(self.short), home=self.home, repository=self.repository, commit=self.commit, seven=self.commit[:7], line=escape(self.facts["line"]),
+                      short=escape(self.short), home=self.home, picture=quote(shown), wide=str(wide), high=str(high), words=escape(words), repository=self.repository, commit=self.commit, seven=self.commit[:7], line=escape(self.facts["line"]),
                       licence=escape(self.facts["licence"] + "".join(f"; {o['name']}: {o['licence']}" for o in self.facts.get("other_licences", []))), batch=self.batch, **{"icon_" + k: v for k, v in self.icons.items()})
         shell = re.sub(r"\{\{(\w+)\}\}", lambda m: values[m[1]] if m[1] != "main" else "\0", self.frame)
         self.add(path + "index.html" if index else path, shell.replace("\0", main))
