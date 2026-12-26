@@ -135,21 +135,24 @@ const makeSet = (() => {
     }
     const pictures = async (look, size, only) => Object.fromEntries(Object.entries(await mixed(look, size, only)).map(([name, list]) => [name, list.map(straight)]));
     /* {drawing: [{size: its PNG} of each step]} */
-    async function files(look, sizes, only, stop) {
+    /* TELL gets how much is done, from 0 to 1: a picture of twice the size is four times the work. */
+    const share = (sizes, size) => sizes.filter(n => n <= size).reduce((a, n) => a + n * n, 0) / sizes.reduce((a, n) => a + n * n, 0);
+    async function files(look, sizes, only, stop, tell) {
       const made = {};
       for (const size of sizes) {
         wanted(stop);
         const all = Object.entries(await pictures(look, size, only)).flatMap(([name, list]) => list.map((pixels, i) => [name, i, pixels]));
         await Promise.all(all.map(async ([name, i, pixels]) => { ((made[name] ??= [])[i] ??= {})[size] = await png(pixels, size); }));
+        tell?.(share(sizes, size));
       }
       return made;
     }
-    /* NAMES: {title: 'Mac, yellow with a bold edge', id: 'mac-yellow-bold', theme: 'Mac Yellow Bold', line}. STOP() is true when nobody waits for it any more. */
-    async function archive(kind, look, names, stop) {
+    /* NAMES: {title: 'Mac, yellow with a bold edge', id: 'mac-yellow-bold', theme: 'Mac Yellow Bold', line}. STOP() is true when nobody waits for it any more, and TELL(share) hears how much is done. */
+    async function archive(kind, look, names, stop, tell) {
       const papers = {};
       for (const [name, words] of Object.entries(facts.papers)) papers[name] = text.encode(words.replace(`Set: ${facts.title}\n`, `Set: ${names.title}\n`));
       if (kind === 'windows.zip') {
-        const used = [...new Set(facts.roles.map(([, drawing]) => drawing))], made = await files(look, facts.every, used, stop), out = {}, done = {};
+        const used = [...new Set(facts.roles.map(([, drawing]) => drawing))], made = await files(look, facts.every, used, stop, tell), out = {}, done = {};
         for (const [file, name] of facts.roles) {
           const steps = done[name] ??= made[name].map(step => facts.every.map(size => ({size, point: point(name, size, look.wide), file: step[size]})));
           out[file] = steps.length > 1 ? ani(steps, facts.drawings[name].ticks, facts.slider) : cur(steps[0]);
@@ -163,6 +166,7 @@ const makeSet = (() => {
           wanted(stop);
           for (const [name, list] of Object.entries(await mixed(look, size)))
             list.forEach((pixels, i) => (images[name] ??= []).push({size, point: point(name, size, look.wide), delay: facts.drawings[name].delays[i], pixels: swapped(pixels)}));
+          tell?.(share(facts.sizes, size));
         }
         for (const [name, list] of Object.entries(images)) out[`${folder}/cursors/${facts.drawings[name].css}`] = xcursor(list);
         for (const [name, target] of Object.entries(facts.links)) links[`${folder}/cursors/${name}`] = target;
@@ -171,7 +175,7 @@ const makeSet = (() => {
         return pack(tar(out, links), 'gzip');
       }
       const out = {...papers}, points = {};
-      for (const [name, steps] of Object.entries(await files(look, facts.sizes, undefined, stop))) {
+      for (const [name, steps] of Object.entries(await files(look, facts.sizes, undefined, stop, tell))) {
         steps.forEach((step, i) => { for (const size of facts.sizes) out[`${size}/${name}${steps.length > 1 ? '.' + String(i).padStart(2, '0') : ''}.png`] = step[size]; });
         points[name] = Object.fromEntries(facts.sizes.map(size => [size, point(name, size, look.wide)]));
       }

@@ -236,13 +236,13 @@ const makes = [...document.querySelectorAll('[data-take]')].map(link => {
   link.after(button); button.addEventListener('click', () => make(one));
   return one;
 });
-let order = 0;     // a new choice of a colour drops what was asked for before
-const label = (one, text, small) => { one.button.replaceChildren(text, Object.assign(document.createElement('small'), {textContent: small})); };
+// The name of the set stands above the button for the eye, and at the end of its name for a list of all buttons.
+const label = (one, text, small) => { one.button.replaceChildren(text, Object.assign(document.createElement('small'), {textContent: small})); one.button.setAttribute('aria-label', `${text} ${small}: ${facts.titles[one.set]}`); };
 const spoken = c => `${c.title.toLowerCase()}${c.wide ? ', bold' : ''}`;
 function offer() {
   const c = choice();
-  order++;
   for (const one of makes) {
+    one.run = null;     // a new choice of a colour drops what was asked for before
     if (one.made) URL.revokeObjectURL(one.made);
     one.made = ''; one.got.textContent = c && one.last ? 'This set has no colours. These are its own files.' : '';
     if (!one.button) continue;
@@ -251,21 +251,25 @@ function offer() {
   }
 }
 async function make(one) {
-  const c = choice(), mine = order, {set, kind, got, button} = one, title = facts.titles[set], words = [set, c.name, ...c.wide ? ['bold'] : []];
+  const c = choice(), run = {}, {set, kind, got, button} = one, title = facts.titles[set], words = [set, c.name, ...c.wide ? ['bold'] : []];
   if (button.getAttribute('aria-disabled') === 'true') return;
-  button.setAttribute('aria-disabled', 'true'); label(one, 'Making it', spoken(c)); got.textContent = 'This takes some seconds. It is made here, in your browser.';
+  const ready = () => { one.run = null; button.removeAttribute('aria-disabled'); label(one, one.words, spoken(c)); };
+  const done = Object.assign(document.createElement('progress'), {max: 1, value: 0}), cancel = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: 'Cancel'});
+  done.setAttribute('aria-label', `How much of ${title}, ${one.words.toLowerCase()}, is made`); cancel.setAttribute('aria-label', `Cancel ${title}, ${one.words.toLowerCase()}`);
+  cancel.addEventListener('click', () => { ready(); got.textContent = 'Cancelled. Your colour is still chosen.'; button.focus(); });
+  one.run = run; button.setAttribute('aria-disabled', 'true'); label(one, 'Making it', spoken(c)); got.replaceChildren('This takes some seconds. It is made here, in your browser.', done, cancel);
   try {
     const long = `${c.title.toLowerCase()} with a ${c.wide ? 'bold ' : ''}${edge(c)} edge`, big = text => text.replace(/(^|[ -])[a-z]/g, l => l.toUpperCase()).replaceAll('-', ' ');
-    const bytes = await (await maker(set)).archive(kind, c, {title: `${title}, ${long}`, id: words.join('-'), theme: big([title, ...words.slice(1)].join(' ')), line: `The ${title} set in ${long}`}, () => mine !== order);
+    const bytes = await (await maker(set)).archive(kind, c, {title: `${title}, ${long}`, id: words.join('-'), theme: big([title, ...words.slice(1)].join(' ')), line: `The ${title} set in ${long}`}, () => one.run !== run, share => { done.value = share; });
     const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
-    if (mine !== order) return;
+    if (one.run !== run) return;
     const link = Object.assign(document.createElement('a'), {href: URL.createObjectURL(new Blob([bytes])), download: facts.file.replace('SET', words.join('-')).replace('KIND', kind)});
     if (one.made) URL.revokeObjectURL(one.made);     // the one before, which nothing leads to any more
     one.made = link.href; link.textContent = link.download;
     got.replaceChildren(link, `, ${(bytes.length / 1e6).toFixed(1)} MB. SHA-256: `, Object.assign(document.createElement('code'), {textContent: sum}));
     reload = false; link.click();
-  } catch { if (mine === order) { reload = true; got.textContent = 'It could not be made, because a part did not arrive whole. Press the button to try again.'; } }
-  if (mine === order) { button.removeAttribute('aria-disabled'); label(one, one.words, spoken(c)); }
+  } catch { if (one.run === run) { reload = true; got.textContent = 'It could not be made, because a part did not arrive whole. Press the button to try again.'; } }
+  if (one.run === run) ready();
 }
 
 const asked = new URLSearchParams(location.search);

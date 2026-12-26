@@ -30,6 +30,19 @@ export async function colours({browser, engine, address, say}) {
       if (KEEPS[set].includes(name) ? !picture(worn) || b < 0 : a < 8 || b < 8) say(`${engine}, ${why}: ${name} of ${set} has ${a} and ${b} pixels in ${colour}`);
     }
   };
+  // Asked for, cancelled, asked for again with a part that does not come, and once more until it is here, each in one way to press.
+  const taken = async (on, set, press, why) => {
+    let files = 0; on.on('download', () => files++);
+    const kinds = on.locator('.takes article').nth(['windows-11', 'mac', 'desktop'].indexOf(set)), one = kinds.locator('.btn[aria-label^="For Linux"]:visible, .btn[aria-label^="Making it"]:visible'), says = kinds.locator('.got').nth(1);
+    const before = await on.evaluate(() => location.search); await press(one); await says.locator('progress').waitFor();
+    await on.waitForFunction(p => p.value > 0, await says.locator('progress').elementHandle(), {timeout: 60000}).catch(() => say(`${engine}, ${why}: nothing says how much is made`));
+    await press(says.getByRole('button', {name: 'Cancel'}));
+    if (!(await says.textContent()).startsWith('Cancelled') || await one.getAttribute('aria-disabled') || await on.evaluate(() => location.search) !== before) say(`${engine}, ${why}: cancelled, the page says ${await says.textContent()}`);
+    if (!await one.evaluate(b => b === document.activeElement)) say(`${engine}, ${why}: after Cancel the focus is lost`);
+    await on.route('**/*-96.bin*', r => r.fulfill({status: 404})); await press(one); await says.filter({hasText: 'could not be made'}).waitFor({timeout: 90000}).catch(() => say(`${engine}, ${why}: a part that is missing is not told`));
+    await on.unroute('**/*-96.bin*'); const [file] = await Promise.all([on.waitForEvent('download', {timeout: 240000}), press(one)]);
+    await on.waitForTimeout(500); if (files !== 1 || !/^impossible-cursors-.*-(pink|green|yellow|orange)(-bold)?-linux\.tar\.gz$/.test(file.suggestedFilename())) say(`${engine}, ${why}: ${files} archives came, ${file.suggestedFilename()}`);
+  };
   // By mouse, in each set, and the address keeps it: after a reload, and on the way back from the page of a pointer.
   for (const [set, colour] of [['windows-11', 'yellow'], ['mac', 'pink'], ['desktop', 'white']]) {
     await label('set', set).click(); await label('colour', colour).click(); await told(`${LOOK[colour].title} with a black edge`); await everywhere(set, colour, 'by mouse');
@@ -82,7 +95,7 @@ export async function colours({browser, engine, address, say}) {
   }
   // Taken: one archive for two presses, with its name, its size and its sum, and its pictures have the colour. Another choice drops one that is being made.
   let came = 0; page.on('download', () => came++);
-  const card = page.locator('.takes article').nth(2), take = card.locator('button').nth(2), got = card.locator('.got').nth(2);
+  const card = page.locator('.takes article').nth(2), take = card.locator(':scope > button').nth(2), got = card.locator('.got').nth(2);
   await page.click('.bold'); await take.click(); await take.click({force: true});
   if (await take.getAttribute('aria-disabled') !== 'true' || !(await take.textContent()).startsWith('Making it')) say(`${engine}: a button does not say that its archive is being made`);
   await label('colour', 'orange').click();
@@ -96,16 +109,19 @@ export async function colours({browser, engine, address, say}) {
     const n = body.length ? await has(`data:image/png;base64,${body.toString('base64')}`, 'orange') : 0; if (n < 60) say(`${engine}: ${entry} in the archive has ${n} orange pixels`);
   }
   // Two archives of one set at the same time: each says its own, and what was made before is still there.
-  await Promise.all([page.waitForEvent('download', {predicate: d => d.suggestedFilename().endsWith('windows.zip'), timeout: 240000}), page.waitForEvent('download', {predicate: d => d.suggestedFilename().endsWith('linux.tar.gz'), timeout: 240000}), card.locator('button').nth(0).click().then(() => card.locator('button').nth(1).click())]);
+  await Promise.all([page.waitForEvent('download', {predicate: d => d.suggestedFilename().endsWith('windows.zip'), timeout: 240000}), page.waitForEvent('download', {predicate: d => d.suggestedFilename().endsWith('linux.tar.gz'), timeout: 240000}), card.locator(':scope > button').nth(0).click().then(() => card.locator(':scope > button').nth(1).click())]);
   await page.waitForTimeout(300); const each = await card.locator('.got a').evaluateAll(l => l.map(a => a.download.replace(/.*-bold-/, '')));
   if (each.join() !== 'windows.zip,linux.tar.gz,png.zip') say(`${engine}: three archives of one set are shown as ${each}`);
   // An archive that nobody waits for is not read to its end.
   const reads = []; page.on('request', r => r.url().includes('/parts/') && reads.push(r.url()));
   await label('colour', 'green').click(); await told('Green'); reads.length = 0;
-  for (const n of [0, 1, 2]) { await card.locator('button').nth(n).click(); await label('colour', n % 2 ? 'green' : 'pink').click(); }
+  for (const n of [0, 1, 2]) { await card.locator(':scope > button').nth(n).click(); await label('colour', n % 2 ? 'green' : 'pink').click(); }
   await page.waitForTimeout(1500); const then = reads.length; await page.waitForTimeout(2500);     // the size that was being read when the choice changed is the last one
   if (reads.length !== then || then > 30) say(`${engine}: archives that nobody waits for have read ${then} parts and go on to ${reads.length}`);
   if (await page.locator('.takes article', {hasText: 'Adwaita'}).locator('a[download]:visible').count() !== 3) say(`${engine}: the Linux set cannot be taken while a colour is chosen`);
+  await taken(page, 'desktop', async n => { await n.focus(); await page.keyboard.press('Enter'); }, 'by keyboard');
+  const all = await page.locator('.takes article .btn:visible').evaluateAll(l => l.map(b => b.getAttribute('aria-label')));
+  if (new Set(all).size !== 12 || all.some(n => !n)) say(`${engine}: the names of the buttons to take a set are ${all}`);
   await context.close();
 
   // A finger on a screen with two pixels to one: the picture of twice the size, bold there, and its point under the finger.
@@ -120,6 +136,7 @@ export async function colours({browser, engine, address, say}) {
     return {off: Math.hypot(at.left + hx / 2 - x, at.top + hy / 2 - y), wide: image.naturalWidth, src: g.currentSrc, over: document.documentElement.scrollWidth};
   });
   if (tip.off > .3 || tip.wide !== 64 || tip.over > 390 || await has(tip.src, 'pink', phone) < 60) say(`${engine}: under a finger the hand is off by ${tip.off}, ${tip.wide} px wide, on a page of ${tip.over}`);
+  await taken(phone, 'mac', (n, p) => n.tap(), 'by touch');
   await fine.close();
 }
 
@@ -132,7 +149,8 @@ export async function large({browser, engine, address, say}) {
       if (await page.locator('.real').count() !== 6) say(`${engine}: ${name} has ${await page.locator('.real').count()} large pictures, not 6`);
       for (const [i, set] of ['windows-11', 'mac', 'desktop'].entries()) for (const [k, size] of [192, 256].entries()) {
         const one = page.locator('.real').nth(2 * i + k), line = one.locator('summary');
-        const press = async () => { if (k) { await line.focus(); await page.keyboard.press('Enter'); } else await line.click(); };
+        const press = async () => { if ((k === 1) === (width === 1280)) {     // each size by mouse and by keyboard
+           await line.focus(); await page.keyboard.press('Enter'); } else await line.click(); };
         await press(); await one.locator('img').evaluate(async m => { await m.decode(); });
         const seen = await one.evaluate(d => { const m = d.querySelector('img').getBoundingClientRect(), p = d.querySelector('i').getBoundingClientRect(); return [m.width, m.height, p.left - m.left, p.top - m.top, document.documentElement.scrollWidth, d.querySelector('p').textContent].map(v => typeof v === 'number' ? Math.round(v * 100) / 100 : v); });
         const point = await page.evaluate(async ([s, n, z]) => { const v = await (await fetch(`/parts/${s}.json`)).json(); return v.drawings[n].plain[v.every.indexOf(z)]; }, [set, name, size]);
