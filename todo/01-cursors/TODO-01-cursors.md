@@ -318,22 +318,40 @@ With the colour in the drawing, a visitor can have any colour, not only the read
 
 ## 9. Pointers for a pen, a touch pad and drawing
 
-Programs of the family that draw and edit need more than the 25: a pen, an eraser, a bucket, a colour picker, a rotating arrow, a hand with a note, a precise dot.
+Programs of the family that draw and edit need more than the 25. Their answers and plans, read on 2026-12-26, name seven: a pencil (Impossible OS calls it a pen), a brush, an eraser, a bucket for the fill, a colour picker, a rotating arrow and a precise dot. Nobody asks for a hand with a note.
 
 **Phase:** 3
 **Needs:** none
-**Surface:** no
-**Threat model:** Linux with Python 3.13, Pillow and `rsvg-convert`; Windows PowerShell where a Windows file is loaded. Drawings are read from this repository only and pass the SVG profile before they are rendered. One run writes at a time and a killed run leaves the old files. Nobody's own pointer is changed by a test.
+**Surface:** yes
+**Fidelity:** `design/SPEC.md`
+**Job:** try the seven pointers for drawing and take them with the set.
+**Treatment:** a sheet of paper to draw on beside the tools, each tool wearing its own pointer, light and dark ground
+**Chrome:** family header, choice, desktop, all pointers, the sheet, take a set
+**Threat model:** Linux with Python 3.13, Pillow and `rsvg-convert`; Windows PowerShell where a Windows file is loaded, and a disposable Windows of GitHub where a set is installed. Drawings are read from this repository only and pass the SVG profile before they are rendered. One run writes at a time and a killed run leaves the old files. What a visitor draws stays on the page: it is sent nowhere and kept nowhere. Nobody's own pointer is changed by a test on a computer that somebody uses.
+
+**Corrected 2026-12-26 (before it is built):** the count of 25 stands in the checks, the archives, the website and the documents, so a second group needs one place that says who has it. `catalogue.json` gets `more`: the seven names and the sets that have them, `windows-11`, `mac` and `desktop`. Everything else reads that list and no tool counts for itself. The 25 and their 59 names stay the ones that every set has, so one set still takes the place of another.
+
+**Names:** `pencil`, `brush`, `eraser`, `fill`, `color-picker`, `rotate` and `dot`. For Linux they also answer to the older names of the same thing: `draft` for the pencil, as KDE asks for it, and `exchange` for the rotating arrow, as X does. A program that asks a set without them, as Linux, has to name the crosshair as its second choice, and `docs/use.md` shows how.
+
+**The points that click:** the tip of the pencil, the brush and the picker, the lowest point of the paint that leaves the bucket, the middle of the eraser's edge, the middle of the rotating arrow and of the dot. The dot is one that can be seen on every ground: a fill, an edge of the other colour, and nothing over the pixel beside it.
+
+**Windows:** a scheme has 17 roles and none for these, so they lie in the archive as seven more `.cur` files that a program loads itself. The role for handwriting, `NWPen`, gets the pencil in our sets. `install.inf`, the installer and `files.sha256` take the new files along.
+
+**Colours:** the seven name their fill and edge as the others do, so all six colours and the bold edge have them. The paint in the bucket, on the brush and in the picker keeps its own colour, because it says something by it.
 
 **Build order:**
 
-1. Ask the programs what they need. Done when: the list names each program.
-2. Draw them for our sets. Done when: each program can use them.
+1. The list of who needs what, and one place that says which set has it. Done when: every check passes with an empty group.
+2. The seven drawings in three sets. Done when: every file is made and read back.
+3. The sheet of paper on the website. Done when: a line is drawn with the pencil in three browsers.
+4. A release. Done when: it is read back.
 
-- [ ] Ask Paint, Icon Editor, Imprint and Impossible OS with `helio ask` which pointers they draw themselves today. Done when: the list stands in `docs/drawing.md` with who asked. Cheaper substitute: a guess.
-- [ ] Name in `catalogue.json` which sets have each of these pointers, and let the checks and the website ask only those sets for it. Done when: the Linux set passes without them, and a set that names one and has no drawing is a fault. Cheaper substitute: a changed Adwaita.
-- [ ] Draw them in each of our sets, with their points that click. Done when: `python3 tools/check.py` exits 0 and every one is named in `cursors/names.json`. Cheaper substitute: one set alone.
-- [ ] Show them on the website as a group of their own, with a canvas to draw on. Done when: the browser check draws a line with the pen. Cheaper substitute: pictures without a use.
+- [ ] Ask Paint, Icon Editor, Imprint and Impossible OS which pointers they draw themselves today. Done when: `docs/drawing.md` has a line for each with where it is from, and each of the seven is needed by one of them. Cheaper substitute: a guess.
+- [ ] Name the group in `catalogue.json` as `more`, and let the tools, the checks, the archives, the preview and the website ask only those sets for it. Done when: the Linux set passes without them and has the same bytes as before; a set of the list that lacks one drawing or one name, a drawing that no list names, and a name that leads to nothing are each a fault in `tests/test_cursor_names.py`. Cheaper substitute: a changed Adwaita.
+- [ ] Draw the seven in Windows 11, Mac and Desktop, in all nine sizes and the eight steps of the slider, with their points that click. Done when: `python3 tools/check.py` exits 0; each looks like its set beside the arrow and the hand on light, grey and dark at 24, 32 and 256; a pencil, a brush and a picker are told apart at 24; and the 25 have the same bytes as before. Cheaper substitute: one set alone.
+- [ ] Put them into every archive, also into those of `site/make.js`, with `pencil` as `NWPen`. Done when: libXcursor and Windows load each of them in every size, the installers take them along and away again, and a coloured set has them in its colour. Cheaper substitute: single files to download.
+- [ ] Show them on the website as a group of their own, "Draw and edit", with a sheet to draw on: pencil, brush and eraser draw, the bucket fills, the picker takes a colour, the arrow turns the sheet and the dot sets one point. Done when: the browser check draws, fills, picks, turns and rubs out by mouse and by touch at 1280 and 390, light and dark, in three browsers; each tool is chosen by keyboard and says its name; a page with the Linux set says in one sentence why the group is not there; and without a script the seven are shown with their downloads. Cheaper substitute: pictures without a use.
+- [ ] Say it in `README.md`, `docs/sets.md`, `docs/use.md`, `docs/cursors.md` and `CHANGELOG.md` and give it out as the next version, with the raised limits and their reasons. Done when: the release is on GitHub and read back, the live website has the same bytes, and the page "Impossible Cursors progress" shows the seven in each set. Cheaper substitute: files that nobody gets.
 - [ ] Commit: `cursors: pointers for programs that draw`
 
 **Test checkpoint:** `python3 -m pytest -q tests/test_cursor_names.py` exits 0 and fails when a set lacks the drawing of a pointer it names.
