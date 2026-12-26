@@ -103,7 +103,8 @@ export async function colours({browser, engine, address, say}) {
   const reads = []; page.on('request', r => r.url().includes('/parts/') && reads.push(r.url()));
   await label('colour', 'green').click(); await told('Green'); reads.length = 0;
   for (const n of [0, 1, 2]) { await card.locator('button').nth(n).click(); await label('colour', n % 2 ? 'green' : 'pink').click(); }
-  await page.waitForTimeout(4000); if (reads.filter(u => !u.includes('-32.bin')).length > 9) say(`${engine}: archives that nobody waits for read ${reads.length} parts`);
+  await page.waitForTimeout(1500); const then = reads.length; await page.waitForTimeout(2500);     // the size that was being read when the choice changed is the last one
+  if (reads.length !== then || then > 30) say(`${engine}: archives that nobody waits for have read ${then} parts and go on to ${reads.length}`);
   if (await page.locator('.takes article', {hasText: 'Adwaita'}).locator('a[download]:visible').count() !== 3) say(`${engine}: the Linux set cannot be taken while a colour is chosen`);
   await context.close();
 

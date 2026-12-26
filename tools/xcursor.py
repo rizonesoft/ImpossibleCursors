@@ -30,8 +30,12 @@ def sizes(root, theme):
 
 
 def rendered(root, theme):
-    """All sizes in which a set that is drawn here is rendered."""
-    return tuple(sorted({*sizes(root, theme), *SLIDER}))
+    """All sizes in which a set that is drawn here is rendered: its own, and the steps of the slider if catalogue.json names
+    them. An older release has none."""
+    steps = json.loads((root / 'catalogue.json').read_bytes())['sets'].get(theme, {}).get('slider', [])
+    if steps not in ([], list(SLIDER)):
+        raise ValueError(f'catalogue.json: the steps of the slider for {theme} are {steps}')
+    return tuple(sorted({*sizes(root, theme), *steps}))
 
 
 class CursorImage(NamedTuple):

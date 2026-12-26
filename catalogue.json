@@ -1,9 +1,9 @@
 {
  "schema_version": 1,
  "sets": {
-  "windows-11": {"title": "Windows 11", "line": "White with a thin dark edge and a blue ring that turns.", "licence": "MIT", "sizes": [24, 32, 40, 48, 64, 96, 128, 192, 256]},
-  "mac": {"title": "Mac", "line": "Black with a white edge, white hands and a wheel of six colours.", "licence": "MIT", "sizes": [24, 32, 40, 48, 64, 96, 128, 192, 256]},
-  "desktop": {"title": "Desktop", "line": "Black and round with a white edge, black hands and a ring that turns.", "licence": "MIT", "sizes": [24, 32, 40, 48, 64, 96, 128, 192, 256]},
+  "windows-11": {"title": "Windows 11", "line": "White with a thin dark edge and a blue ring that turns.", "licence": "MIT", "sizes": [24, 32, 40, 48, 64, 96, 128, 192, 256], "slider": [80, 112, 144, 160, 176, 208, 224, 240]},
+  "mac": {"title": "Mac", "line": "Black with a white edge, white hands and a wheel of six colours.", "licence": "MIT", "sizes": [24, 32, 40, 48, 64, 96, 128, 192, 256], "slider": [80, 112, 144, 160, 176, 208, 224, 240]},
+  "desktop": {"title": "Desktop", "line": "Black and round with a white edge, black hands and a ring that turns.", "licence": "MIT", "sizes": [24, 32, 40, 48, 64, 96, 128, 192, 256], "slider": [80, 112, 144, 160, 176, 208, 224, 240]},
   "linux": {"title": "Linux", "line": "Adwaita, the pointers of the GNOME desktop.", "licence": "CC BY-SA 3.0 or LGPL 3.0, GNOME Project", "sizes": [24, 32, 48, 64, 96]}
  },
  "colours": {
