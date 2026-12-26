@@ -46,6 +46,7 @@ export default async function ({browser, engine, address, say, shots}) {
   await wants('.window th i', '/png/windows-11/32/col-resize.png', 'the line of a column');
   await page.click('#set label:has([value=mac])'); await page.click('#size label:has([value="64"])');
   await wants('body', '/png/mac/64/arrow.png', 'the set or size does not change');
+  await page.waitForTimeout(400);     // the address is written once the choice rests
   if (!/set=mac/.test(page.url()) || !/size=64/.test(page.url())) say(`${engine}: the address does not keep the choice`);
   const loaded = await page.evaluate(async () => { const img = new Image(); img.src = '/png/mac/64/arrow.png'; await img.decode(); return img.naturalWidth; });
   if (loaded !== 64) say(`${engine}: the picture of 64 is ${loaded}`);
@@ -123,8 +124,19 @@ export default async function ({browser, engine, address, say, shots}) {
     const tiles = await page.evaluate(s => [...document.querySelectorAll('[data-shown]')].filter(i => { const b = i.getBoundingClientRect(), t = i.closest('a').getBoundingClientRect(); return b.width !== s || b.height !== s || b.left < t.left || b.right > t.right; }).map(i => i.dataset.shown), size);
     if (tiles.length) say(`${engine}: the tiles of ${set} do not show ${size} pixels as ${size}: ${tiles.slice(0, 4)}`);
   }
+  // An arrow key that is held: no browser is asked for more new addresses than it takes, and the last one is right.
+  const many = await page.evaluate(async () => {
+    const real = history.replaceState, sizes = [...document.querySelectorAll('[name=size]')].filter(i => i.checkVisibility() || i.closest('label').checkVisibility()); let n = 0;
+    history.replaceState = function (...all) { n++; return real.apply(this, all); };
+    for (let i = 0; i < 130; i++) { sizes[i % 2].click(); await new Promise(go => setTimeout(go, 15)); }
+    await new Promise(go => setTimeout(go, 600)); history.replaceState = real;
+    return [n, document.querySelector('[name=size]:checked').value, new URLSearchParams(location.search).get('size') ?? '32'];
+  });
+  if (many[0] > 40 || many[0] < 1 || many[1] !== many[2]) say(`${engine}: 130 quick choices of a size write ${many[0]} addresses and end at ${many[1]}, and the address says ${many[2]}`);
   // The keyboard takes the next size and no other than those of the set. A set without it takes the nearest one, everywhere alike.
-  const shows = () => page.evaluate(() => [document.querySelector('[name=set]:checked').value, document.querySelector('[name=size]:checked').value, new URLSearchParams(location.search).get('size'), document.querySelector('[data-shown=arrow]').getAttribute('src'), [...document.querySelectorAll('#size label')].filter(l => l.checkVisibility()).length].join(' '));
+  // The address is written once the choice rests: what is read is the state after that, and a wrong address is read after 3 seconds.
+  const rests = () => page.waitForFunction(() => { const p = new URLSearchParams(location.search), on = n => document.querySelector(`[name=${n}]:checked`).value; return (p.get('size') ?? '32') === on('size') && (p.get('set') ?? 'windows-11') === on('set'); }, null, {timeout: 3000}).catch(() => {});
+  const shows = async () => (await rests(), page.evaluate(() => [document.querySelector('[name=set]:checked').value, document.querySelector('[name=size]:checked').value, new URLSearchParams(location.search).get('size'), document.querySelector('[data-shown=arrow]').getAttribute('src'), [...document.querySelectorAll('#size label')].filter(l => l.checkVisibility()).length].join(' ')));
   for (const set of sets) {
     const every = sizes[set].filter(s => s <= most);
     await page.click(`#set label:has([value="${set}"])`); await page.click(`#size label:has([value="${every[0]}"])`); await page.focus('[name=size]:checked');
