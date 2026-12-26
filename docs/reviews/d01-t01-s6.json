@@ -1,0 +1,108 @@
+{
+  "ref": "D01 T01 \u00a76",
+  "title": "Pointers for people who lose sight of them",
+  "implementation_sha": "3abbe6e8e782dcaf643a0bd962f07fa65ca961a7",
+  "date": "2026-12-26",
+  "reviews": [
+    {
+      "round": 1,
+      "report": "docs/reviews/01-cursors/D01-T01-s6.md",
+      "verdict": "fixed",
+      "writer_model": "claude-opus-5-6"
+    }
+  ],
+  "checks": [
+    "colours() of tools/browser/colours.mjs in Chromium and Firefox on this code -> 0 faults"
+  ],
+  "completion": {
+    "report": "docs/reviews/01-cursors/D01-T01-s6.md",
+    "verdict": "completed",
+    "candidate": "02d8eb8f229d7a728a3bc165bad2fcd9080573f5",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "filed": [],
+    "writer_model": "claude-opus-5-6"
+  },
+  "rounds_spent": 1,
+  "round_cap": 33,
+  "plan": {
+    "report": "docs/reviews/01-cursors/D01-T01-s6.md",
+    "candidate": "6deca874334787a97bf4ba60cec573cdd89a3e9d",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "lenses": [
+      "plan"
+    ],
+    "writer_model": "claude-opus-5-6"
+  },
+  "schedule_sha": "6deca874334787a97bf4ba60cec573cdd89a3e9d",
+  "schedule": {
+    "policy": "three-pass",
+    "pass_cap": 33,
+    "blocking": [
+      "P1",
+      "P2"
+    ],
+    "finding_classes": true,
+    "recurrence_cap": 3,
+    "replan_cap": 2,
+    "threat_model": true,
+    "plan": {
+      "effort": "medium",
+      "lenses": [
+        "plan"
+      ]
+    },
+    "rounds": [
+      {
+        "effort": "medium",
+        "lenses": [
+          "adversarial",
+          "integration",
+          "source-defect",
+          "consistency",
+          "quality",
+          "optimization",
+          "design"
+        ]
+      }
+    ],
+    "completion": {
+      "effort": "low",
+      "lenses": [
+        "plan-delivery",
+        "record",
+        "excellence"
+      ]
+    },
+    "reconciliation": {
+      "effort": "low",
+      "lenses": [
+        "adversarial",
+        "integration",
+        "plan-delivery",
+        "record"
+      ]
+    },
+    "lenses": {
+      "thread-safety": "Which state is reached from two threads (UI, worker, callback, timer) without one lock or atomic owning it, and which lock order, wait, cancellation or teardown can deadlock or run after its owner is gone?",
+      "memory-safety": "Which pointer, reference, view, handle or iterator can outlive what it refers to, and which size, index or cast is trusted unchecked?"
+    }
+  },
+  "passes_spent": 5,
+  "pass_cap": 33,
+  "writer_model": "claude-opus-5-6",
+  "reconciliations": [
+    {
+      "run": "2026-12-26T06:48:22Z",
+      "candidate": "6601e7a618caaeb592398dad1d0167329ddf8033",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-26T07:28:11Z",
+      "candidate": "02d8eb8f229d7a728a3bc165bad2fcd9080573f5",
+      "writer_model": "claude-opus-5-6"
+    }
+  ]
+}

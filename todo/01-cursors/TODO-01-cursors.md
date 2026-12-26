@@ -38,7 +38,7 @@ title: "TODO-01 -- Impossible Cursors"
 | 3 | §3 | Rows of the family list and proof of every importer | §1 | [ ] |
 | 4 | §4 | Rest of the sizes of Windows | §2 | [x] |
 | 5 | §5 | Linux set drawn here | §4 | [x] |
-| 6 | §6 | Pointers for people who lose sight of them | §4 | [ ] |
+| 6 | §6 | Pointers for people who lose sight of them | §4 | [x] |
 | 7 | §7 | Installer that asks once and can be undone | §2 | [ ] |
 | 8 | §8 | Pointer of your own colour, made on the page | §6 | [ ] |
 | 9 | §9 | Pointers for a pen, a touch pad and drawing | §5 | [ ] |
@@ -240,9 +240,12 @@ Many people cannot find a thin pointer on a bright page. Windows has black, inve
 - [x] Let the visitor choose the colour and the bold edge on the website, see them on the whole page at once, and take the set in them: colours with their names, one named as the easiest to see, one press back to the original, and an address that brings all of it back on the page, after a reload and from the page of a pointer. An unknown colour in the address is the original. Linux has no colours and says so. While an archive is made the button says so and cannot be pressed twice, a choice made meanwhile drops it, a part that does not come or is not whole is said in words with a way to try again, and what was made is shown with its name, its size and its SHA-256; without the script the originals can be taken as before. `design/SPEC.md` says all of this. Done when: `tools/browser/product.mjs` does each of these by mouse, keyboard and touch in the three engines, reads the colour in the pointer, in every tile and in busy and working, also with less motion and at two pixels to one, measures the point under a finger, downloads the coloured set and reads its colour back, and has a part fail and come back. Cheaper substitute: a page that only tells about it.
 - [x] Show 192 and 256 at their real size on the page of each pointer with one click, for the three sets that have them, clearly told from the browser's own pointer, which ends at 128. Done when: `tools/browser/product.mjs` chooses both by mouse and keyboard and compares the pixels with the picture of that size, sees the point that clicks and the way back, and measures it on a phone and on a wide page, without a line that runs over the edge. (Found by the completion review of §4.) Cheaper substitute: a download to look at them.
 - [x] Say it everywhere and give out 1.3.0: `README.md`, the guides, `CHANGELOG.md`, `contract/limits.json` with the reason for each raised value. Done when: `python3 tools/drift.py` exits 0, the release is on GitHub and read back, the live website has the same bytes, and the finished colours are on the page "Impossible Cursors progress" with their commit. Cheaper substitute: a word in one place.
-- [ ] Commit: `cursors: colours and bold edges for people who need them`
+- [x] Commit: `cursors: colours and bold edges for people who need them`
 
 **Test checkpoint:** `python3 tools/check.py` exits 0 for every colour of the list and 1 when an edge falls under 3:1, and `python3 -m pytest -q tests/test_colours.py` fails when one picture of a coloured archive is another.
+
+> **Verified:** 2026-12-26 | §6 | 3abbe6e8e782dcaf643a0bd962f07fa65ca961a7
+> **Review:** `docs/reviews/d01-t01-s6.json`
 
 
 ## 7. Installer that asks once and can be undone
