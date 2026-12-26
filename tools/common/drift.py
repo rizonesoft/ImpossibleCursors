@@ -37,7 +37,7 @@ from pathlib import Path, PurePosixPath
 from queue import Empty, SimpleQueue
 from urllib.parse import quote
 
-from common.shell import MARK, PART, ROOT, digest, facts, save
+from common.shell import MARK, PART, ROOT, aside, digest, facts, save
 
 SDK = "rizonesoft/ImpossibleSDK"
 KEYS = ("name", "short", "header", "kind", "line", "site", "repository")
@@ -171,6 +171,7 @@ def known(paths):
     return {path: head.split()[1] for head, path in (entry.split("\t", 1) for entry in said.split("\0") if entry)}
 
 
+LONGER = 36     # bytes: the end of a path, and how much longer than the shortest name the one is under which a file is written
 WROTE = {}     # what the rows before wrote in this run: a later row may write it again
 
 
@@ -197,6 +198,8 @@ def copy(row, repair):
     whole = {here: source for here, source in whole.items() if source in there or here in ours or not PART.fullmatch(PurePosixPath(here).name)}     # what a killed run left is no fault and is not deleted
     if not any(source in there for source in (*pairs.values(), *whole.values())):
         return ["its source is gone"], [], ["its source is gone"]
+    if long := [here for here in (*whole, *pairs) if len(os.fsencode(ROOT / here)) + LONGER > 4096]:
+        raise Unreachable(f"{row['owner']}: {long[0][:60]}... and the folder it goes to are longer than a path may be here")
     faults, left, gone, fetch, links = [], [], [], {}, []
     for here, source in sorted((whole | pairs).items()):
         path = ROOT / here
@@ -244,22 +247,9 @@ def copy(row, repair):
         if not good:
             left.append(f"{here}: it was changed here while the repair was made")
         return good
-    done, new = [], {ROOT / here: (data, 0o755 if there[fetch[here]][1] else 0o644) for here, data in new.items()}
-    before = {path: stood(path) for path in (*new, *(ROOT / here for here in gone))}
-    try:
-        for path, (data, mode) in new.items():
-            here = str(path.relative_to(ROOT))
-            path.parent.mkdir(parents=True, exist_ok=True)
-            if save(path, data, mode, lambda: still(here, blob(data))):
-                done.append(here)
-        for here in gone:
-            if still(here):
-                (ROOT / here).unlink()
-                done.append(here)
-    except BaseException:
-        back([ROOT / here for here in done], new, before)
-        raise
-    return faults, sorted(done), left
+    new = {ROOT / here: (data, 0o755 if there[fetch[here]][1] else 0o644) for here, data in new.items()}
+    done = change(new, [ROOT / here for here in gone], lambda path: still(str(path.relative_to(ROOT)), blob(new[path][0]) if path in new else None))
+    return faults, sorted(str(path.relative_to(ROOT)) for path in done), left
 
 
 def values(row):
@@ -316,24 +306,14 @@ def made(row, repair):
             faults += [f"after its repair: {said}" for said in words or [f"{absent[0]} is no file" if absent else "its check fails"]]
             return faults, [], faults
         new = {path: (made.read_bytes(), made.stat().st_mode & 0o777) for path, made in new.items()}
-    wrote = []
-    try:
-        for path, (data, mode) in new.items():
-            if now(path) == was[path] == blob(data):
-                continue
-            path.parent.mkdir(parents=True, exist_ok=True)
-            if not save(path, data, mode, lambda: now(path) == was[path]):
-                break
-            wrote.append(path)
-        else:
-            WROTE.update({path: blob(data) for path, (data, _) in new.items()})
-            return faults, row["here"], []
-    except BaseException:
-        back(wrote, new, before)
-        raise
-    back(wrote, new, before)
-    faults.append(f"{path.relative_to(ROOT)}: it was changed here while the repair was made")
-    return faults, [], faults
+    differ = {path: made for path, made in new.items() if not now(path) == was[path] == blob(made[0])}
+    done = change(differ, [], lambda path: now(path) == was[path], together=True)
+    if len(done) < len(differ):
+        other = next((path for path in differ if now(path) != was[path]), [*differ][0])
+        faults.append(f"{other.relative_to(ROOT)}: it was changed here while the repair was made")
+        return faults, [], faults
+    WROTE.update({path: blob(data) for path, (data, _) in new.items()})
+    return faults, row["here"], []
 
 
 def stood(path):
@@ -343,20 +323,43 @@ def stood(path):
     return (path.read_bytes(), path.stat().st_mode & 0o777) if path.exists() else None
 
 
-def back(wrote, new, before):
+def change(new, gone, sure, together=False):
+    """Puts the new files in their places and takes away those that are gone, and gives the paths it changed: each one that
+    is still as sure wants it, or together all or none. What it breaks off at leaves everything as it was. All new files and
+    all old ones are written beside their places first, so that from there on, forward and back, there are only renames,
+    which need no room on a disk that is full."""
+    ready, old, done = {}, {}, []
+    try:
+        for path, made in new.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            ready[path] = aside(path, *made)
+        for path in (*new, *gone):
+            if was := stood(path):
+                old[path] = aside(path, *was)
+        for path in (*new, *gone):
+            if sure(path):
+                ready[path].replace(path) if path in ready else path.unlink()
+                done.append(path)
+            elif together:
+                back(done, new, old)
+                return []
+        return done
+    except BaseException:
+        back(done, new, old)
+        raise
+    finally:
+        for part in (*ready.values(), *old.values()):
+            part.unlink(missing_ok=True)
+
+
+def back(done, new, old):
     """Half a repair is taken back, but only where what it wrote still stands, or where nothing stands that it took away.
     One file that cannot be put back keeps none of the others."""
-    for path in wrote:
-        ours, old = blob(new[path][0]) if path in new else None, before[path]
+    for path in done:
         try:
-            if now(path) != ours:
+            if now(path) != (blob(new[path][0]) if path in new else None):
                 continue
-            if old is None or old[1] is None:
-                path.unlink(missing_ok=True)
-            if old and old[1] is None:
-                path.symlink_to(os.fsdecode(old[0]))
-            elif old:
-                save(path, *old, sure=lambda: now(path) == ours)
+            old[path].replace(path) if path in old else path.unlink()
         except OSError as error:
             print(f"{path}: the half of a repair stays here: {error}", file=sys.stderr)
 

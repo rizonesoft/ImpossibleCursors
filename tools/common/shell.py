@@ -214,13 +214,12 @@ class Addresses(HTMLParser):
 PART = re.compile(r"\.[0-9a-f]{16}\.site-kit-part")     # short, so that it fits wherever a name fits
 
 
-def save(path, data, mode=None, sure=None):
-    """A whole file or none: whatever goes wrong, the old one stays as it was. Only the part this call made is taken away.
-    One that a killed run left stays, because its name does not prove whose it is; drift.py passes over it.
-    With sure, the old file is looked at in the last moment, when the new one is whole: False, and nothing is written."""
-    path = Path(path)
+def aside(path, data, mode):
+    """The whole file under another name beside its place, where a rename puts it. Without a mode it is a link to data."""
     part = path.with_name(f".{secrets.token_hex(8)}.site-kit-part")
-    mode = mode or (path.stat().st_mode & 0o777 if path.exists() else 0o644)
+    if mode is None:
+        part.symlink_to(os.fsdecode(data))
+        return part
     out = open(part, "xb")     # refuses a name that is taken, before there is anything to take away
     try:
         with out:
@@ -228,14 +227,25 @@ def save(path, data, mode=None, sure=None):
             out.flush()
             os.fsync(out.fileno())
         part.chmod(mode)
-        if sure and not sure():
-            part.unlink()
-            return False
-        part.replace(path)
-        return True
+        return part
     except BaseException:
         part.unlink(missing_ok=True)
         raise
+
+
+def save(path, data, mode=None, sure=None):
+    """A whole file or none: whatever goes wrong, the old one stays as it was. Only the part this call made is taken away.
+    One that a killed run left stays, because its name does not prove whose it is; drift.py passes over it.
+    With sure, the old file is looked at in the last moment, when the new one is whole: False, and nothing is written."""
+    path = Path(path)
+    part = aside(path, data, mode or (path.stat().st_mode & 0o777 if path.exists() else 0o644))
+    try:
+        if sure and not sure():
+            return False
+        part.replace(path)
+        return True
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def exchange(one, other):

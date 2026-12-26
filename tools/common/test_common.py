@@ -20,6 +20,21 @@ from unittest import mock
 from common import drift, issue, readme, release, repairs, shell
 
 
+def placed(then, before=0):
+    """Something happens each time a file has taken its place, or once: before the step with that number."""
+    real, steps = Path.replace, []
+
+    def replace(part, path):
+        steps.append(path)
+        if len(steps) == before:
+            then(path)
+        done = real(part, path)
+        if not before:
+            then(path)
+        return done
+    return mock.patch.object(Path, "replace", replace)
+
+
 class Pages(unittest.TestCase):
     """A repository gives build = the build() of its tools/website.py."""
     build = None
@@ -235,6 +250,19 @@ class Pages(unittest.TestCase):
             self.assertEqual(readme.parts({"badges": []})["family"], "[Fonts](https://f.co/) \u00b7 [Savers](https://s.co/)")
 
 
+class Container(unittest.TestCase):
+    def test_the_browsers_take_one_core_or_as_many_as_are_named(self):
+        with tempfile.TemporaryDirectory() as place:
+            for name, does in (("docker", 'printf "%s\\n" "$@"'), ("node", "echo 1.2.3")):
+                (Path(place) / name).write_text(f"#!/bin/sh\n{does}\n")
+                (Path(place) / name).chmod(0o755)
+            for given in ("build/site", "--test"):
+                for cpus, want in ({}, "1"), ({"CPUS": "4"}, "4"):
+                    environment = {k: v for k, v in os.environ.items() if k != "CPUS"} | cpus | {"PATH": f"{place}:{os.environ['PATH']}"}
+                    said = subprocess.run(["bash", Path(drift.__file__).with_name("browser") / "all.sh", given], env=environment, capture_output=True, text=True, check=True).stdout.splitlines()
+                    self.assertEqual((said[0], said[said.index("--cpus") + 1]), ("run", want))
+
+
 class Newest(unittest.TestCase):
     def test_a_release_json_that_changes_while_github_is_asked_stays(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -299,13 +327,7 @@ class Drift(unittest.TestCase):
         self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, dict.fromkeys(("a.svg", "b.svg", "gone.svg"), b"drawn just now"))
 
     def test_what_changes_while_another_file_is_written_stays(self):
-        real = drift.save
-
-        def slow(path, *more):
-            done = real(path, *more)
-            (self.root / "mine/gone.svg").write_bytes(b"drawn just now")
-            return done
-        with mock.patch.object(drift, "save", slow):
+        with placed(lambda path: (self.root / "mine/gone.svg").write_bytes(b"drawn just now")):
             _, done, left = drift.copy(self.row, True)
         self.assertEqual((done, len(left)), (["mine/a.svg", "mine/b.svg"], 1), left)
         self.assertEqual((self.root / "mine/gone.svg").read_bytes(), b"drawn just now")
@@ -497,26 +519,37 @@ class Drift(unittest.TestCase):
             self.assertEqual((left, os.listdir(other)), (["mine/in/x.svg: mine/in is a link here, and no folder"], []))
 
     def test_a_copy_that_breaks_off_is_whole_after_the_next_look(self):
-        real, half = drift.save, f".{'a' * 16}.site-kit-part"
+        half = f".{'a' * 16}.site-kit-part"
 
-        def second_breaks(path, data, mode=None, sure=None):
+        def second_breaks(path):
             calls.append(path)
-            if len(calls) == 2:
+            if len(calls) == 1:
                 (path.parent / half).write_bytes(b"half")     # as a kill leaves it
                 raise KeyboardInterrupt
-            return real(path, data, mode, sure)
         look = lambda: {p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}
         for killed in (False, True):     # a kill gives no time to take anything back
             (self.root / "mine/a.svg").write_bytes(b"old")
             (self.root / "mine/gone.svg").write_bytes(b"gone")
             (self.root / "mine/b.svg").unlink(missing_ok=True)
             calls = []
-            with mock.patch.object(drift, "save", second_breaks), mock.patch.object(drift, "back", mock.Mock() if killed else drift.back), self.assertRaises(KeyboardInterrupt):
+            with placed(second_breaks, before=2), mock.patch.object(drift, "back", mock.Mock() if killed else drift.back), self.assertRaises(KeyboardInterrupt):
                 drift.copy(self.row, True)
             self.assertEqual(look(), {"a.svg": b"new" if killed else b"old", half: b"half", "gone.svg": b"gone"})
             self.assertEqual(drift.copy(self.row, True)[1:], (["mine/a.svg"] * (not killed) + ["mine/b.svg", "mine/gone.svg"], []))
             self.assertEqual(look(), {"a.svg": b"new", "b.svg": b"b", half: b"half"})
             self.assertEqual(drift.copy(self.row, True), ([], [], []))
+
+    @staticmethod
+    def full(good, real=drift.aside):
+        """What writes `good` files, and then finds no room any more."""
+        calls = []
+
+        def write(*given):
+            calls.append(given)
+            if len(calls) > good:
+                raise OSError(28, "full")
+            return real(*given)
+        return write
 
     def test_a_copy_that_cannot_go_on_is_taken_back(self):
         """A full disk at the second file, or a file that cannot be deleted: the report says nothing was done, and so it is."""
@@ -524,16 +557,15 @@ class Drift(unittest.TestCase):
         (self.root / "mine/b.svg").symlink_to("a.svg")     # in the place of a file of the owner, and git has it
         subprocess.run(["git", "add", "mine"], cwd=self.root, check=True)
         look = lambda: {p.name: (os.readlink(p) if p.is_symlink() else p.read_bytes(), p.lstat().st_mode) for p in (self.root / "mine").iterdir()}
-        real, before, calls = drift.save, look(), []
-
-        def full(path, *rest, **more):
-            calls.append(path.name)
-            if len(calls) == 2:
-                raise OSError(28, "full")
-            return real(path, *rest, **more)
-        with mock.patch.object(drift, "save", full), self.assertRaises(OSError):
-            drift.copy(self.row, True)
-        self.assertEqual((calls, look()), (["a.svg", "b.svg", "a.svg"], before))
+        before = look()
+        for broken in range(4):     # the disk is full from the first, second, third or fourth file on that is written beside its place, and stays so
+            with mock.patch.object(drift, "aside", self.full(broken)), self.assertRaises(OSError):
+                drift.copy(self.row, True)
+            self.assertEqual(look(), before, broken)
+        for refused in (1, 2):     # no room at all from the moment all is written, and a rename that is refused
+            with mock.patch.object(shell.os, "fsync", self.full(4, shell.os.fsync)), placed(self.full(0, None), before=refused), self.assertRaises(OSError):
+                drift.copy(self.row, True)
+            self.assertEqual(look(), before, refused)
         away = Path.unlink
 
         def fast(path, *rest, **more):
@@ -573,6 +605,20 @@ class Drift(unittest.TestCase):
             self.addCleanup(tracemalloc.stop)
             self.tree("x/y")
             self.assertLess(tracemalloc.get_traced_memory()[1], 20 << 20)     # each folder of each path at once: 80 MB
+
+    def test_a_path_that_is_too_long_only_here_is_no_list_either(self):
+        """The owner's path is short enough, and with the folder that it goes to it is not."""
+        room = 4096 - drift.LONGER - len(os.fsencode(self.root / "mine")) - 1
+        for size, good in ((room, True), (room + 1, False)):
+            name = "d/" * ((size - 1) // 2) + "x" * (1 + (size - 1) % 2)
+            listed = {"sha": "c" * 40, "truncated": False, "tree": [{"path": f"art/{name}", "type": "blob", "mode": "100644", "sha": drift.blob(b"new")}]}
+            with mock.patch.object(drift, "get", lambda url, **_: json.dumps(listed).encode() if "/git/trees/" in url else b"new"), mock.patch.object(drift, "tree", self.tree):
+                if good:
+                    self.assertIn(f"mine/{name}: not the file of the owner", drift.copy(self.row, False)[0])
+                    path = drift.ROOT / "mine" / name
+                    self.assertRaises(FileNotFoundError, path.with_name("." + "0" * 16 + ".site-kit-part").stat)     # and not that its name is too long
+                else:
+                    self.assertRaisesRegex(drift.Unreachable, "longer than a path may be here", drift.copy, self.row, True)
 
     def test_only_a_whole_answer_is_one(self):
         class Answer(BytesIO):
@@ -701,22 +747,22 @@ class Drift(unittest.TestCase):
         gone = row("") | {"make": [sys.executable, "-c", "import os; os.remove('made')"], "check": [sys.executable, "-c", "raise SystemExit(__import__('os').path.exists('made'))"]}
         found = drift.look(gone, mock.Mock(repair=True))
         self.assertEqual((found["repaired"], made.read_text(), found["left"][-1]), ([], "old", "after its repair: made is no file"))
-        more, real = self.root / "more", drift.save
+        more = self.root / "more"
         both = row("") | {"here": ["made", "more"], "make": [sys.executable, "-c", "for n in ('made', 'more'): open(n, 'w').write('new')"]}
         for first in ("old", None):     # the first one was there, or not
             more.write_text("old")
             made.write_text("old") if first else made.unlink()
             subprocess.run(["git", "add", "-A", "made", "more"], cwd=self.root, check=True)
             both["check"][2] = "import os\nraise SystemExit(not os.path.exists('made') or open('made').read() != 'new')"
-            with mock.patch.object(drift, "save", lambda path, *rest, **named: (real(path, *rest, **named), path == made and more.write_text("mine"))[0]):
+            with placed(lambda path: path == made and more.write_text("mine")):
                 found = drift.look(both, mock.Mock(repair=True))
             self.assertEqual((found["repaired"], made.read_text() if made.exists() else None, more.read_text()), ([], first, "mine"))
             self.assertIn("more: it was changed here", found["left"][-1])
             more.write_text("old")
-            with mock.patch.object(drift, "save", lambda path, *rest, **named: (real(path, *rest, **named), path == made and [p.write_text("mine") for p in (made, more)])[0]):     # both of them
+            with placed(lambda path: path == made and [p.write_text("mine") for p in (made, more)]):     # both of them
                 self.assertEqual((drift.look(both, mock.Mock(repair=True))["repaired"], made.read_text(), more.read_text()), ([], "mine", "mine"))
             made.write_text("old") if first else made.unlink()
-        with mock.patch.object(drift, "save", lambda path, *rest, **named: real(path, *rest, **named) if path == made else 1 / 0):     # the disk is full at the second one
+        with mock.patch.object(drift, "aside", lambda path, *rest: shell.aside(path, *rest) if path == made else 1 / 0):     # the disk is full at the second one
             more.write_text("old")
             self.assertEqual((drift.look(both, mock.Mock(repair=True))["state"], made.exists()), ("changed", False))
         made.write_text("old")
