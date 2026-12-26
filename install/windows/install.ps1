@@ -10,6 +10,7 @@ Set-StrictMode -Version 2
 $Root = Join-Path $env:LOCALAPPDATA 'Impossible Cursors'
 $Record = Join-Path $Root 'before.json'
 $List = 'files.sha256'
+$Fresh = '.impossible-new'     # the end of the name of a file that is still being written: only this program gives it
 $Pointers = 'Control Panel\Cursors'
 $Schemes = 'Control Panel\Cursors\Schemes'
 $Apps = 'Software\Microsoft\Windows\CurrentVersion\Uninstall'
@@ -58,6 +59,19 @@ function Test-Inside($what, $folder) {
   $false
 }
 
+function Test-Ours($what) {
+  # Whether a value, or one of the paths in a scheme, leads into a set that this program installed. A folder that a person made
+  # beside ours has no list. A folder that is gone was ours: nobody has pointers in it to go back to.
+  if (!$what) { return $false }
+  foreach ($path in "$($what.value)".Split(',')) {
+    $path = [Environment]::ExpandEnvironmentVariables($path)
+    if (!$path.StartsWith("$Root\", 'OrdinalIgnoreCase')) { continue }
+    $folder = Join-Path $Root $path.Substring($Root.Length + 1).Split('\')[0]
+    if (!(Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath (Join-Path $folder $List)) -or (Test-Path -LiteralPath (Join-Path $folder "$List$Fresh"))) { return $true }
+  }
+  $false
+}
+
 function Update-Pointers {
   # Windows reads the pointers again, for every program and at once.
   if (!('ImpossibleCursors.Native' -as [type])) {
@@ -71,7 +85,11 @@ function Update-Pointers {
 
 function Test-Link($path) { (Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) }
 
-function Get-Sum($path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
+function Get-Sum($path) {
+  # Not Get-FileHash: Windows PowerShell does not find it when a window of PowerShell 7 started it.
+  $sha = [Security.Cryptography.SHA256]::Create(); $file = [IO.File]::OpenRead($path)
+  try { [BitConverter]::ToString($sha.ComputeHash($file)).Replace('-', '').ToLowerInvariant() } finally { $file.Close(); $sha.Dispose() }
+}
 
 function Read-List($path) {
   # {name: sum} of a list of files. A name is a plain one, so nothing in a list leads out of its folder.
@@ -85,8 +103,8 @@ function Read-List($path) {
 
 function Save-Text($path, $text) {
   # The old file stays until the new one is whole.
-  [IO.File]::WriteAllText("$path.new", $text)
-  Move-Over "$path.new" $path
+  [IO.File]::WriteAllText("$path$Fresh", $text)
+  Move-Over "$path$Fresh" $path
 }
 
 function Move-Over($from, $to) {
@@ -111,23 +129,31 @@ function Get-Set($folder) {
   @{ id = $id; scheme = $scheme; title = $title; version = $version; folder = Join-Path $Root $id }
 }
 
-function Get-Own($folder, $coming) {
-  # Of a folder that is there: own, the files that a list of ours names and that are as it says, and other, all the rest.
-  # A run that was cut off leaves two lists and files that end in .new.
-  $lists = @(@($List, "$List.new") | ForEach-Object { Join-Path $folder $_ } | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object {
-    try { Read-List $_ } catch { }     # a list that was cut off names nothing
-  })
+function Get-Known($folder) {
+  # {name: sums} of the lists in a folder: its own, and that of a run that was cut off, which also has what the older one names.
+  $known = @{}
+  foreach ($path in @((Join-Path $folder $List), (Join-Path $folder "$List$Fresh"))) {
+    if (!(Test-Path -LiteralPath $path)) { continue }
+    foreach ($line in [IO.File]::ReadAllLines($path)) {
+      if ($line -cmatch '^([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*)$') { $known[$Matches[2]] = @($known[$Matches[2]]) + $Matches[1] }     # a line that was cut off names nothing
+    }
+  }
+  $known
+}
+
+function Get-Own($folder) {
+  # Of a folder that is there: own, the files that its lists name and that are as they say, and other, all the rest. Without a
+  # list every file is another's, also one with the bytes of ours.
+  $known = Get-Known $folder
   $own = @(); $other = @()
   foreach ($file in @(Get-ChildItem -LiteralPath $folder -Force)) {
-    $name = $file.Name
-    if ($file.PSIsContainer -or (Test-Link $file.FullName)) { $other += $name; continue }
-    if ($name -in $List, "$List.new") { $own += $name; continue }
-    $plain = $name -replace '\.new$', ''
-    if ($plain -ne $name -and @($lists | Where-Object { $_.ContainsKey($plain) })) { $own += $name; continue }
-    $sum = Get-Sum $file.FullName
-    if (@(@($lists) + @($coming) | Where-Object { $_ -and $_.ContainsKey($name) -and $_[$name] -eq $sum })) { $own += $name } else { $other += $name }
+    $name = $file.Name; $plain = if ($name.EndsWith($Fresh)) { $name.Substring(0, $name.Length - $Fresh.Length) } else { '' }
+    if ($file.PSIsContainer -or (Test-Link $file.FullName)) { $other += $name }
+    elseif ($name -eq $List -or $plain -eq $List -or ($plain -and $known.ContainsKey($plain))) { $own += $name }
+    elseif ($known.ContainsKey($name) -and $known[$name] -contains (Get-Sum $file.FullName)) { $own += $name }
+    else { $other += $name }
   }
-  @{ own = $own; other = $other; listed = [bool]$lists }
+  @{ own = $own; other = $other }
 }
 
 # --- what was there before ---
@@ -178,6 +204,16 @@ function Set-Used($wanted) {
   }
 }
 
+function Get-Line($set) {
+  # The line of a set in Installed apps: ours, none, or that of another program with the same name.
+  $app = "$Apps\Impossible Cursors $($set.id)"
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($app)
+  if (!$key) { return @{ path = $app; is = 'none' } }
+  try { $empty = !$key.ValueCount -and !$key.SubKeyCount } finally { $key.Close() }
+  $place = Read-Value $app 'InstallLocation'     # the first value that is written
+  @{ path = $app; is = if ($empty -or ($place -and "$($place.value)" -eq $set.folder)) { 'ours' } else { 'foreign' } }
+}
+
 # --- the two ways ---
 
 function Install-Set($from) {
@@ -193,9 +229,11 @@ function Install-Set($from) {
   foreach ($folder in $Root, $to) { if (Test-Link $folder) { throw "$folder is a link to another place. Nothing was changed." } }
   $there = $null
   if (Test-Path -LiteralPath $to) {
-    $there = Get-Own $to $files
+    $there = Get-Own $to
     if ($there.other) { throw "In $to there is something that this program did not put there: $($there.other -join ', '). Move it away and start again. Nothing was changed." }
   }
+  $app = Get-Line $set
+  if ($app.is -eq 'foreign') { throw "Another program has a line of this name in Installed apps: HKEY_CURRENT_USER\$($app.path). Nothing was changed." }
   $paths = [ordered]@{}
   foreach ($role in $Roles.Keys) { $paths[$role] = @{ kind = 'ExpandString'; value = Join-Path $to $Roles[$role] } }
   $scheme = @{ kind = 'ExpandString'; value = @($paths.Values | ForEach-Object { $_.value }) -join ',' }
@@ -212,9 +250,11 @@ function Install-Set($from) {
   # step: the files, first all of them beside the old ones
   [void][IO.Directory]::CreateDirectory($to)
   if ($from.TrimEnd('\') -ne $to) {
-    Copy-Item -LiteralPath (Join-Path $from $List) -Destination (Join-Path $to "$List.new") -Force
+    # The new list also keeps what the lists there name, so after a power cut each file is still known.
+    $known = Get-Known $to; $all = @($files.Keys | ForEach-Object { "$($files[$_])  $_" }) + @($known.Keys | ForEach-Object { $name = $_; $known[$name] | Where-Object { $_ } | ForEach-Object { "$_  $name" } })
+    [IO.File]::WriteAllText((Join-Path $to "$List$Fresh"), "$(($all | Sort-Object -Unique) -join "`n")`n")
     foreach ($name in $files.Keys) {
-      $new = Join-Path $to "$name.new"
+      $new = Join-Path $to "$name$Fresh"
       [IO.File]::WriteAllBytes($new, [IO.File]::ReadAllBytes((Join-Path $from $name)))     # without the mark of a download
       if ((Get-Sum $new) -ne $files[$name]) { throw "$name was not written whole. Is the disk full?" }
     }
@@ -223,29 +263,29 @@ function Install-Set($from) {
   # step: what was there before, for every pointer that is not one of ours already
   $held = Read-Record
   $names = @($Named)
-  $ours = $used[''] -and (Test-Inside (Read-Value $Schemes $used[''].value) $Root)
-  foreach ($role in $Roles.Keys) { if (!(Test-Inside $used[$role] $Root)) { $names += $role } }
+  $ours = $used[''] -and (Test-Ours (Read-Value $Schemes $used[''].value))
+  foreach ($role in $Roles.Keys) { if (!(Test-Ours $used[$role])) { $names += $role } }
   foreach ($name in $names) { if ($name -in $Named -and $ours) { continue }; $held.pointers[$name] = $used[$name] }
   if (!(Test-Inside $old $to)) { $held.schemes[$set.scheme] = $old }
   Save-Record $held
 
   # step: the files take their places
   if ($from.TrimEnd('\') -ne $to) {
-    foreach ($name in $files.Keys) { Move-Over (Join-Path $to "$name.new") (Join-Path $to $name) }
+    foreach ($name in $files.Keys) { Move-Over (Join-Path $to "$name$Fresh") (Join-Path $to $name) }
     if ($there) { foreach ($name in $there.own) { if (!$files.ContainsKey($name) -and $name -notlike "$List*") { Remove-Item -LiteralPath (Join-Path $to $name) -Force -ErrorAction SilentlyContinue } } }
-    Move-Over (Join-Path $to "$List.new") (Join-Path $to $List)
+    [IO.File]::WriteAllBytes((Join-Path $to $List), [IO.File]::ReadAllBytes((Join-Path $from $List)))
+    Remove-Item -LiteralPath (Join-Path $to "$List$Fresh") -Force
   }
 
   # step: the scheme, and a line in Installed apps
   Write-Value $Schemes $set.scheme $scheme
-  $app = "$Apps\Impossible Cursors $($set.id)"
   $run = "`"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $to 'install.ps1')`" -Remove"
   $size = [int]((Get-ChildItem -LiteralPath $to | Measure-Object -Property Length -Sum).Sum / 1KB)
-  foreach ($row in @(@('DisplayName', "$($set.title) pointers, Impossible Cursors"), @('DisplayVersion', $set.version), @('DisplayIcon', (Join-Path $to 'arrow.cur')), @('Publisher', 'Impossible Cursors'),
-      @('URLInfoAbout', 'https://cursors.impossibleos.co/'), @('InstallLocation', $to), @('UninstallString', "$run -Wait"), @('QuietUninstallString', $run))) {
-    Write-Value $app $row[0] @{ kind = 'String'; value = $row[1] }
+  foreach ($row in @(@('InstallLocation', $to), @('DisplayName', "$($set.title) pointers, Impossible Cursors"), @('DisplayVersion', $set.version), @('DisplayIcon', (Join-Path $to 'arrow.cur')), @('Publisher', 'Impossible Cursors'),
+      @('URLInfoAbout', 'https://cursors.impossibleos.co/'), @('UninstallString', "$run -Wait"), @('QuietUninstallString', $run))) {
+    Write-Value $app.path $row[0] @{ kind = 'String'; value = $row[1] }
   }
-  foreach ($row in @(@('EstimatedSize', $size), @('NoModify', 1), @('NoRepair', 1))) { Write-Value $app $row[0] @{ kind = 'DWord'; value = $row[1] } }
+  foreach ($row in @(@('EstimatedSize', $size), @('NoModify', 1), @('NoRepair', 1))) { Write-Value $app.path $row[0] @{ kind = 'DWord'; value = $row[1] } }
 
   # step: use it
   $wanted = @{ '' = @{ kind = 'String'; value = $set.scheme }; 'Scheme Source' = @{ kind = 'DWord'; value = 1 } }
@@ -271,32 +311,36 @@ function Remove-Set($from) {
   if ($used[''] -and "$($used[''].value)" -eq $set.scheme -and ((Test-Inside $mine $to) -or $wanted.Count)) {
     foreach ($name in $Named) { $wanted[$name] = $held.pointers[$name] }
   }
-  $app = "$Apps\Impossible Cursors $($set.id)"
-  $was = (Test-Path -LiteralPath $to) -or (Test-Inside $mine $to) -or $wanted.Count -or (Read-Value $app 'DisplayName')
+  $app = Get-Line $set
+  $was = (Test-Path -LiteralPath $to) -or (Test-Inside $mine $to) -or $wanted.Count -or $app.is -eq 'ours'
   if (!$was) { Write-Host "$($set.title) is not installed. Nothing was changed."; return }
   if ($wanted.Count) { Set-Used $wanted }
 
   # step: the scheme of its name
   if (Test-Inside $mine $to) { Write-Value $Schemes $set.scheme $held.schemes[$set.scheme] }
 
-  # step: its files
-  $kept = @()
+  # step: its files, without those that a removal needs which was cut off
+  $kept = @(); $last = @()
   if (Test-Path -LiteralPath $to) {
-    $there = Get-Own $to $null
+    $there = Get-Own $to
     $kept = @($there.other)
-    $last = 'install.inf', 'install.ps1', $List, "$List.new"     # with these a removal that was cut off can go on
-    foreach ($name in @($there.own | Where-Object { $_ -notin $last }) + @($last | Where-Object { $_ -in $there.own })) { Remove-Item -LiteralPath (Join-Path $to $name) -Force }
-    if (!$kept) { [IO.Directory]::Delete($to) }
+    $last = @('Remove.cmd', 'install.inf', 'VERSION.txt', 'install.ps1', "$List$Fresh", $List | Where-Object { $_ -in $there.own })
+    foreach ($name in $there.own) { if ($name -notin $last) { Remove-Item -LiteralPath (Join-Path $to $name) -Force } }
   }
 
-  # step: the record after the last set, and at the very end the line in Installed apps: with it a removal that was cut off is found
+  # step: the record, after the last set
   if (Test-Path -LiteralPath $Root) {
-    $left = @(Get-ChildItem -LiteralPath $Root -Directory -Force | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName $List) })
-    if (!$left) { Remove-Item -LiteralPath $Record, "$Record.new" -Force -ErrorAction SilentlyContinue }
+    $left = @(Get-ChildItem -LiteralPath $Root -Directory -Force | Where-Object { $_.FullName -ne $to -and (Test-Path -LiteralPath (Join-Path $_.FullName $List)) })
+    if (!$left) { Remove-Item -LiteralPath $Record, "$Record$Fresh" -Force -ErrorAction SilentlyContinue }
     elseif ($held.schemes.ContainsKey($set.scheme)) { $held.schemes.Remove($set.scheme); Save-Record $held }
-    if (!@(Get-ChildItem -LiteralPath $Root -Force)) { [IO.Directory]::Delete($Root) }
   }
-  [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($app, $false)
+
+  # step: the line in Installed apps, as long as the program that it starts is whole
+  if ($app.is -eq 'ours') { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($app.path, $false) }
+
+  # step: the last files, and the folders
+  foreach ($name in $last) { Remove-Item -LiteralPath (Join-Path $to $name) -Force }
+  foreach ($folder in $to, $Root) { if ((Test-Path -LiteralPath $folder) -and !@(Get-ChildItem -LiteralPath $folder -Force)) { [IO.Directory]::Delete($folder) } }
   Write-Host "$($set.title) is removed. You use $(Get-Title (Get-Used)) now."
   if ($kept) { Write-Host "In $to these files stay, because this program did not put them there or they were changed: $($kept -join ', ')." }
 }

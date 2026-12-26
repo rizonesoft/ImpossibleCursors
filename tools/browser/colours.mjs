@@ -50,7 +50,8 @@ export async function colours({browser, engine, address, say}) {
   const taken = async (on, set, colour, press, why) => {
     let files = 0; on.on('download', () => files++);
     const kinds = on.locator('.takes article').nth(['windows-11', 'mac', 'desktop'].indexOf(set)), one = kinds.locator('.btn[aria-label^="For Linux"]:visible, .btn[aria-label^="Making it"]:visible'), says = kinds.locator('.got').nth(1);
-    const before = await on.evaluate(() => location.search); await press(one); await says.locator('progress').waitFor();
+    await on.waitForTimeout(400); const before = await on.evaluate(() => location.search);     // written once the choice rests
+    await press(one); await says.locator('progress').waitFor();
     await on.evaluate(() => { window.waits = []; let was = performance.now(); new MutationObserver(l => { if (l.some(m => m.target.tagName === 'PROGRESS')) { const now = performance.now(); waits.push(now - was); was = now; } }).observe(document.querySelector('.takes'), {subtree: true, attributes: true, attributeFilter: ['value']}); });
     await on.waitForFunction(p => p.value > 0, await says.locator('progress').elementHandle(), {timeout: 60000}).catch(() => say(`${engine}, ${why}: nothing says how much is made`));
     const [shown, said, wide] = await says.evaluate(p => { const b = p.querySelector('progress'), n = p.querySelector('b'); return [n.textContent, b.getAttribute('aria-valuetext'), Math.abs(b.getBoundingClientRect().bottom - n.getBoundingClientRect().bottom)]; });
@@ -71,6 +72,7 @@ export async function colours({browser, engine, address, say}) {
   for (const [set, colour] of [['windows-11', 'yellow'], ['mac', 'pink'], ['desktop', 'white']]) {
     await label('set', set).click(); await label('colour', colour).click(); await told(`${LOOK[colour].title} with a black edge`); await everywhere(set, colour, 'by mouse');
   }
+  await page.waitForTimeout(400);
   if (!/set=desktop&colour=white/.test(page.url())) say(`${engine}: the address of a colour is ${page.url()}`);
   await page.reload({waitUntil: 'load'}); await told('White with a black edge'); await everywhere('desktop', 'white', 'after a reload');
   await page.locator('.grid a[data-cursor=arrow]').click(); await page.waitForLoadState('load');
@@ -78,6 +80,7 @@ export async function colours({browser, engine, address, say}) {
   await page.locator('.trail a').first().click(); await page.waitForLoadState('load'); await told('White with a black edge');
   // One press leads back to the original.
   await label('colour', '').click();
+  await page.waitForTimeout(400);
   if (!(await cursor('body')).includes('/png/desktop/32/arrow.png') || /colour/.test(page.url()) || !await page.locator('#bold').isDisabled()) say(`${engine}: one press does not lead back to the original`);
   // By keyboard: the next colour, and the bold edge, which begins at 48.
   await page.focus('[name=colour]:checked'); await page.keyboard.press('ArrowRight'); await told('Yellow with a black edge');
@@ -86,7 +89,7 @@ export async function colours({browser, engine, address, say}) {
   await label('size', 96).click(); await told('Yellow with a bold black edge'); await everywhere('desktop', 'yellow', 'with a bold edge');
   const fat = await has(picture(await cursor('body')), 'yellow'); await page.click('.bold'); await told('Yellow with a black edge');
   if (!thin || !(fat < await has(picture(await cursor('body')), 'yellow'))) say(`${engine}: the bold edge at 96 px leaves no less of the fill`);
-  await page.click('.bold'); await told('Yellow with a bold'); if (!/colour=yellow&edge=bold/.test(page.url())) say(`${engine}: the address of a bold edge is ${page.url()}`);
+  await page.click('.bold'); await told('Yellow with a bold'); await page.waitForTimeout(400); if (!/colour=yellow&edge=bold/.test(page.url())) say(`${engine}: the address of a bold edge is ${page.url()}`);
   // Busy and working turn in their colour, and stand still for who asks for less motion.
   await label('size', 32).click(); await told('begins at 48');
   for (const name of ['wait', 'progress']) {

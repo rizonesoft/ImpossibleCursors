@@ -105,6 +105,19 @@ function explain(sizes) {
 }
 const edge = c => c.edge === '#FFFFFF' ? 'white' : 'black';
 $('again').addEventListener('click', () => { failed = false; wear(); document.querySelector('[name=colour]:checked').focus(); });
+/* The address keeps the choice. Safari refuses more than 100 new addresses in 10 seconds and Chrome more than 200 in 30, and
+   an arrow key that is held asks for more, so after a first change the next ones are written once the key rests. */
+let asks = null, rest = 0, wrote = 0;
+function write() {
+  clearTimeout(rest);
+  if (asks !== null && asks !== (location.search || location.pathname)) { wrote = Date.now(); history.replaceState(null, '', asks + location.hash); }
+  asks = null;
+}
+function address(to) {
+  asks = to; clearTimeout(rest);
+  if (Date.now() - wrote > 500) write(); else rest = setTimeout(write, 250);
+}
+addEventListener('pagehide', write);
 function wear() {
   fit();
   const sizes = [state.size, fine()].filter(Boolean), own = choice() && facts.parts[state.set];
@@ -125,7 +138,7 @@ function wear() {
   if (g !== 'page') p.set('on', g);
   if (state.colour) { p.set('colour', state.colour); if (state.bold) p.set('edge', 'bold'); }
   g === 'page' ? delete $('all').dataset.ground : $('all').dataset.ground = g;
-  history.replaceState(null, '', (p.size ? '?' + p : location.pathname) + location.hash);
+  address(p.size ? '?' + p : location.pathname);
   document.querySelectorAll('.grid a, .own').forEach(a => { a.search = p; });
 }
 still.addEventListener('change', wear);

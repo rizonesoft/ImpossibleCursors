@@ -47,6 +47,7 @@ jobs:
         with:
           name: linux-archives
           path: |
+            build/site/index.html
             build/site/install.sh
             build/site/download/*-linux.tar.gz
             build/site/download/SHA256SUMS
@@ -96,9 +97,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: linux-archives
-          path: site
+          path: built
       - name: Install, choose and remove every set, and refuse what is wrong
-        run: tests/install_linux_all.sh site ${{ matrix.desktop }}
+        run: tests/install_linux_all.sh built ${{ matrix.desktop }}
 
   # Windows loads and draws every size of the files as it is drawn, still ones and moving ones.
   sizes:

@@ -2,7 +2,7 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
-## 1.4.0 (2026-12-26)
+## 1.4.1 (2026-12-26)
 
 - One step on: extract the download, double-click Install and press Enter. Windows uses the pointers at once, for you alone and without an administrator.
 - One step back: remove the set in the installed apps of Windows, and the pointers that you had before are there again. A single pointer that you changed since then stays as you chose it.

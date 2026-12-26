@@ -22,6 +22,6 @@ wrong() {
 }
 if [ "$what" = rules ]; then export PART=gnome; fi
 wrong 'a set that is not selected' 'is not chosen' sed -i 's/^  if ! choose "\$where" "\$theme"; then/  if false; then/' install.sh
-wrong 'a record that is not brought back' 'did not go back' sed -i 's/^    choose "\$where" "\$old" || fail/    true || fail/' install.sh
-wrong 'a file that is not copied' 'is not whole' sed -i 's|^    while read -r name; do mv -f "\$to/\$name.new" "\$to/\$name"|    while read -r name; do [ "$name" = cursors/wait ] \|\| mv -f "$to/$name.new" "$to/$name"|' install.sh
-if [ "$what" != rules ]; then wrong 'a pointer that is missing' 'does not open the files' sh -c 'rm cursors/default cursors/left_ptr; for n in cursors/*; do [ -e "$n" ] || rm "$n"; done'; fi
+wrong 'a record that is not brought back' 'did not go back' sed -i 's/^    choose "\$desk" "\$old" || fail/    true || fail/' install.sh
+wrong 'a file that is not copied' 'is not whole' sed -i -e 's|^    while read -r name; do mv -f "\$to/\$name\$fresh" "\$to/\$name"|    while read -r name; do [ "$name" = cursors/wait ] \|\| mv -f "$to/$name$fresh" "$to/$name"|' -e 's/^  whole "\$to" && /  true || /' install.sh
+if [ "$what" != rules ]; then wrong 'a pointer that is missing' 'does not open the files' sh -c 'rm cursors/default cursors/left_ptr; for n in cursors/*; do [ -e "$n" ] || rm "$n"; done; sed -i "s/^  for name in .needed; do/  for name in pointer; do/" install.sh'; fi

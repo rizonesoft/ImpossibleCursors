@@ -218,7 +218,7 @@ def build(site):
     tile = lambda n: f'<a href="/cursors/{n}/" data-cursor="{n}"><span class="at">{shown(n, f""" data-shown="{n}" """)}</span><span>{escape(cursors[n]["title"])}</span></a>'
     take = lambda t, f, text: f'<a class="btn" data-take="{t}/{f}" href="/download/{t}-{f}" download="{changes.file_name(version.name, t, f)}" aria-label="{text} {sizes[t, f]}: {escape(sets[t]["title"])}">{text}<small>{sizes[t, f]}</small></a>'
     import markdown
-    command = f"curl -fsSL https://cursors.impossibleos.co/install.sh -o install-cursors.sh && sh install-cursors.sh {START}"
+    command = f"curl -fsSL --create-dirs -o ~/.cache/impossible-cursors.sh https://cursors.impossibleos.co/install.sh && sh ~/.cache/impossible-cursors.sh {START}"
     values = dict(command=escape(command), start=escape(sets[START]["title"]), copy=site.icons["copy"], version=version.name, day=version.day, notes=markdown.markdown(version.notes), releases=f"{site.repository}/releases", sets="".join(first("set", t, s["title"], t == START) for t, s in sets.items()), sizes="".join(first("size", s, f"{s} px", s == 32) for s in sorted({s for sizes in has.values() for s in sizes if s <= WORN})), line=escape(sets[START]["line"]), count=len(cursors),
                   colours=first("colour", "", "Original", True) + "".join(tint(n, c) for n, c in listed["colours"].items()),
                   groups="".join(f'<section><h3>{escape(t)}</h3><div class="grid">{"".join(tile(n) for n in order if cursors[n]["group"] == g)}</div></section>' for g, t in listed["groups"]),

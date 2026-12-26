@@ -4,5 +4,6 @@ if not exist "%~dp0install.ps1" (
   pause
   exit /b 1
 )
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" -Remove -Wait
-exit /b %ERRORLEVEL%
+rem The removal also takes this file and the folder that it was started in. So the line leaves both first: "goto" without
+rem a name ends the file, and the rest of a line that was read still runs.
+cd /d "%SystemRoot%" & (goto) 2>nul & "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" -Remove -Wait

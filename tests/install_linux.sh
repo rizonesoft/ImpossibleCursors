@@ -36,8 +36,9 @@ case $1 in
 esac
 F
   printf '#!/bin/sh\ncat "$XDG_CONFIG_HOME/plasma" 2> /dev/null || true\n' > "$work/bin/kreadconfig6"
-  printf '#!/bin/sh\nrm -f "$XDG_CONFIG_HOME/plasma"\n' > "$work/bin/kwriteconfig6"
-  printf '#!/bin/sh\necho "$1" > "$XDG_CONFIG_HOME/plasma"\n' > "$work/bin/plasma-apply-cursortheme"
+  printf '#!/bin/sh\nfor last; do :; done; if [ "$last" = --delete ]; then rm -f "$XDG_CONFIG_HOME/plasma"; else echo "$last" > "$XDG_CONFIG_HOME/plasma"; fi\n' > "$work/bin/kwriteconfig6"
+  printf '#!/bin/sh\ncat "$XDG_CONFIG_HOME/gnome" 2> /dev/null || true\n' > "$work/bin/dconf"
+  printf '#!/bin/sh\n[ "$XDG_CURRENT_DESKTOP" = KDE ] || exit 1\necho "$1" > "$XDG_CONFIG_HOME/plasma"\n' > "$work/bin/plasma-apply-cursortheme"
   chmod +x "$work/bin/"*
 fi
 now() { case $1 in gnome) gsettings get org.gnome.desktop.interface cursor-theme | tr -d "'" ;; plasma) kreadconfig6 --file kcminputrc --group Mouse --key cursorTheme ;; esac; }
@@ -85,12 +86,21 @@ run 1 sh "$mac/install.sh"; for f in mine.txt cursors/cell cursors/away; do is "
 run 0 sh "$mac/install.sh" --remove; is 'what stays is not named' says mine.txt; is 'it took what is not its own' [ "$(cd "$to" && find . ! -type d | sort | tr '\n' ' ')" = './cursors/away ./cursors/cell ./mine.txt ' ]
 run 1 sh "$mac/install.sh"; rm -r "${to:?}"; mkdir "$work/elsewhere"; ln -s "$work/elsewhere" "$to"
 run 1 sh "$mac/install.sh"; run 1 sh "$mac/install.sh" --remove; is 'it followed a link' [ -z "$(ls "$work/elsewhere")" ]; rm "$to"; kept foreign
+# A link in the middle: the folder of the pointers is another collection, with the same names and the same files.
+run 0 sh "$mac/install.sh"; mv "$to/cursors" "$work/collection"; ln -s "$work/collection" "$to/cursors"; held=$(ls -l "$work/collection")
+run 1 sh "$mac/install.sh" --remove; run 1 sh "$mac/install.sh"; is 'it went through a link to another collection' [ "$(ls -l "$work/collection")" = "$held" ]
+rm "$to/cursors"; mv "$work/collection" "$to/cursors"; run 0 sh "$mac/install.sh" --remove; kept 'a link in the middle'
+# A file that ends as one that is being written, and a folder with the same files that no list of ours names.
+run 0 sh "$mac/install.sh"; echo mine > "$to/cursors/default.new"; run 1 sh "$mac/install.sh"; is 'a copy of a person is not named' says cursors/default.new
+run 0 sh "$mac/install.sh" --remove; is 'it took a copy of a person' [ "$(cat "$to/cursors/default.new")" = mine ]; rm -r "${to:?}"; kept 'a copy of a person'
+mkdir -p "$to"; cp -rP "$mac/." "$to/"; rm "$to/files.sha256"; held=$(tree); run 1 sh "$mac/install.sh"; run 1 sh "$mac/install.sh" --remove; is 'it took a folder without a list' [ "$(tree)" = "$held" ]; rm -r "${to:?}"; kept 'without a list'
 # A set that is not whole.
-for case in missing name changed list path link; do
+for case in missing name changed list path link both; do
   rm -rf "${work:?}/broken"; mkdir "$work/broken"; cp -r "$mac" "$work/broken/"; b=$work/broken/Impossible-Mac
   case $case in
     missing) rm "$b/cursors/default" ;; name) rm "$b/cursors/left_ptr" ;; changed) cp "$b/cursors/wait" "$b/cursors/default" ;; list) echo nothing > "$b/files.sha256" ;;
     path) echo "$(printf '0%.0s' {1..64})  ../outside" >> "$b/files.sha256" ;; link) ln -sf ../../../../etc/hosts "$b/cursors/left_ptr" ;;
+    both) rm "$b/cursors/zoom-in"; sed -i '/cursors\/zoom-in$/d' "$b/files.sha256" ;;
   esac
   run 1 sh "$b/install.sh"; kept "$case"
 done
@@ -98,6 +108,28 @@ done
 touch "$XDG_CONFIG_HOME/locked"; run 1 sh "$mac/install.sh"; is 'a locked setting is not told' says 'cannot be changed'; rm "$XDG_CONFIG_HOME/locked"; run 0 sh "$mac/install.sh" --remove; kept locked
 touch "$XDG_CONFIG_HOME/deaf"; run 1 sh "$mac/install.sh"; is 'a setting that was not taken is not told' says 'did not take'; rm "$XDG_CONFIG_HOME/deaf"; run 0 sh "$mac/install.sh" --remove; kept deaf
 run 0 env XDG_CURRENT_DESKTOP=XFCE sh "$mac/install.sh"; is 'another desktop is not told' says 'has its own place'; run 0 env -u XDG_CURRENT_DESKTOP sh "$mac/install.sh" --remove; kept 'another desktop'
+# A set that a desktop uses is not taken away from it, wherever the removal is started.
+run 0 sh "$mac/install.sh"; touch "$XDG_CONFIG_HOME/locked"; held=$(tree); run 1 sh "$mac/install.sh" --remove; is 'a locked setting lost its theme' [ "$(tree)" = "$held" ]; rm "$XDG_CONFIG_HOME/locked"
+run 0 env -u XDG_CURRENT_DESKTOP sh "$mac/install.sh" --remove; kept 'removed outside of the desktop'
+name plasma; choose plasma "$other"; name gnome
+for last in gnome plasma; do
+  for desk in gnome plasma; do name $desk; run 0 sh "$mac/install.sh"; done; name $last; run 0 sh "$mac/install.sh" --remove
+  is "Plasma lost its theme, removed in $last" [ "$(now plasma)" = "$other" ]; name gnome; kept "both desktops, removed in $last"
+done
+unset_ gnome; choose gnome Adwaita; run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is 'the theme of the desktop was chosen, and now none is' [ "$(cat "$XDG_CONFIG_HOME/gnome")" = Adwaita ]; choose gnome "$other"
+# The record of the other desktop cannot be read: nothing is written over it.
+name plasma; run 0 sh "$mac/install.sh"; name gnome; if [ "$(id -u)" != 0 ]; then
+  chmod 000 "$XDG_STATE_HOME/impossible-cursors/before"; run 1 sh "$mac/install.sh"; is 'a record that cannot be read is not told' says 'cannot be read'; chmod 600 "$XDG_STATE_HOME/impossible-cursors/before"
+fi; is 'the record is another' [ "$(cat "$XDG_STATE_HOME/impossible-cursors/before")" = "plasma	$other" ]; run 0 sh "$mac/install.sh" --remove; kept 'a record that cannot be read'
+# A disk that takes no more, at the files, at the list and in the folder for work. The theme that was chosen stays.
+mkdir "$work/full"; for tool in mv cp sort; do
+  printf '#!/bin/sh\nfor last; do :; done; case "%s $last" in "$FULL"*) exit 1 ;; esac\nexec "%s" "$@"\n' $tool "$(command -v $tool)" > "$work/full/$tool"; done; chmod +x "$work/full/"*
+for full in "mv $to/cursors/wait" "mv $to/index.theme" "cp $to/files.sha256" "cp $to/cursors/default" "cp $to/files.sha256.impossible-new" sort; do
+  run 1 env FULL="$full" PATH="$work/full:$PATH" sh "$mac/install.sh"; is "$full: another theme is chosen" [ "$(now gnome)" = "$was" ]; run 0 sh "$mac/install.sh"; is "$full: not whole" whole Impossible-Mac; run 0 sh "$mac/install.sh" --remove; kept "$full"
+done
+# Without the program that keeps two runs apart nothing begins.
+mkdir "$work/few"; for tool in sh basename dirname cat sha256sum awk mktemp mkdir rm rmdir; do ln -s "$(command -v $tool)" "$work/few/$tool"; done
+run 1 env PATH="$work/few" sh "$mac/install.sh"; is 'a missing program is not told' says 'the program flock'; kept 'no flock'
 # A second run beside the first.
 mkdir -p "$XDG_STATE_HOME/impossible-cursors"; (flock 9; sleep 3) 9> "$XDG_STATE_HOME/impossible-cursors/lock" & sleep .5; run 1 sh "$mac/install.sh"; is 'two at once' says 'another window'; wait $!; rm -r "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'two at once'
 ready; fi
@@ -122,13 +154,19 @@ mkdir -p "$work/web/download"; cp "$site"/download/*-linux.tar.gz "$site/downloa
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 python3 -m http.server --bind 127.0.0.1 --directory "$work/web" "$port" > /dev/null 2>&1 & server=$!; sleep 1
 export IMPOSSIBLE_CURSORS_SITE=http://127.0.0.1:$port; cd "$work"
-get() { sh -c "curl -fsSL $IMPOSSIBLE_CURSORS_SITE/install.sh -o install-cursors.sh && sh install-cursors.sh $1"; }
+line=$(python3 - "$site/index.html" <<'P'
+import html, re, sys
+print(html.unescape(re.search(r'<code id="way">(.*?)</code>', open(sys.argv[1], encoding="utf-8").read())[1]))
+P
+)
+got=$HOME/.cache/impossible-cursors.sh; is "the line of the website is another: $line" [ "$(eval "echo ${line##* sh }")" = "$got windows-11" ]
+get() { local here=${line/https:\/\/cursors.impossibleos.co/$IMPOSSIBLE_CURSORS_SITE}; sh -c "${here% *} $1"; }     # the line of the website, with another name
 for one in windows-11:Windows-11 mac:Mac desktop:Desktop linux:Linux; do
   run 0 get "${one%:*}"; is "$one is not chosen" [ "$(now gnome)" = "Impossible-${one#*:}" ]; is "$one is not whole" whole "Impossible-${one#*:}"
-  run 0 env IMPOSSIBLE_CURSORS_SITE=http://127.0.0.1:1 sh install-cursors.sh --remove "${one%:*}"; kept "$one"
+  run 0 env IMPOSSIBLE_CURSORS_SITE=http://127.0.0.1:1 sh "$got" --remove "${one%:*}"; kept "$one"
 done
-run 1 get yellow; is 'an unknown name is not told' says "no set 'yellow'"; run 1 env IMPOSSIBLE_CURSORS_SITE=http://127.0.0.1:1 sh install-cursors.sh mac; kept 'no website'
-run 1 sh install-cursors.sh; is 'a script without a set does not say so' says 'Name one'
+run 1 get yellow; is 'an unknown name is not told' says "no set 'yellow'"; run 1 env IMPOSSIBLE_CURSORS_SITE=http://127.0.0.1:1 sh "$got" mac; kept 'no website'
+run 1 sh "$got"; is 'a script without a set does not say so' says 'Name one'
 pack=$work/web/download/mac-linux.tar.gz; cp "$pack" "$work/good"; sums=$work/web/download/SHA256SUMS; cp "$sums" "$work/sums"
 head -c 100000 "$work/good" > "$pack"; run 1 get mac; is 'half a set is not told' says checksum; kept 'half a set'
 printf x >> "$pack"; cp "$work/good" "$pack"; printf x >> "$pack"; run 1 get mac; kept 'another set'
@@ -149,6 +187,9 @@ P
   sed "s/^[0-9a-f]*\(  .*-mac-linux.tar.gz\)$/$(sha256sum < "$pack" | cut -c1-64)\1/" "$work/sums" > "$sums"; run 1 get mac; kept "$evil"; is "$evil wrote outside" [ ! -e /tmp/outside ]
 done
 grep -v mac "$work/sums" > "$sums"; run 1 get mac; kept 'no checksum'; cp "$work/sums" "$sums"; cp "$work/good" "$pack"
-lines=$(wc -l < "$site/install.sh"); for ((n = 1; n < lines; n += 7)); do head -n $n "$site/install.sh" > half.sh; sh half.sh mac > /dev/null 2>&1 || true; done; kept 'half a script'
-size=$(wc -c < "$site/install.sh"); for ((n = 10; n < size - 12; n += 611)); do head -c $n "$site/install.sh" > half.sh; sh half.sh mac > /dev/null 2>&1 || true; done; kept 'a script cut anywhere'
+# Cut anywhere after its first line, it changes nothing and does not end as if all were well: alone, and in a pipe.
+lines=$(wc -l < "$site/install.sh"); size=$(wc -c < "$site/install.sh")
+half() { if sh half.sh mac > /dev/null 2>&1 || sh -s mac < half.sh > /dev/null 2>&1; then wrong "a script cut at $1 ends with 0"; fi; count=$((count + 1)); }
+for ((n = 2; n < lines; n += 5)); do head -n $n "$site/install.sh" > half.sh; half "line $n"; done; kept 'half a script'
+for ((n = 200; n < size - 12; n += 611)); do head -c $n "$site/install.sh" > half.sh; half "byte $n"; done; kept 'a script cut anywhere'
 ready

@@ -167,8 +167,34 @@ try {
   Is 'It wrote over what is not its own' ((Start-Installer $first) -eq 1 -and $said -like '*hand.cur*mine.txt*'); Same 'foreign files' $held (Read-All)
   Is 'The removal does not name what stays' ((Start-Installer $first -Remove) -eq 0 -and $said -like '*hand.cur*mine.txt*'); Same 'removal beside foreign files' $before (Read-All)
   Is 'The removal took what is not its own' ((@(Get-ChildItem -LiteralPath $installed | ForEach-Object Name | Sort-Object) -join ' ') -eq 'hand.cur mine.txt')
-  Is 'It took a folder that is not its own' ((Start-Installer $first) -eq 1); Same 'a folder without a list' $before (Read-All)
+  Is 'It took a folder that is not its own' ((Start-Installer $first) -eq 1); Same 'a folder with foreign files' $before (Read-All)
   Remove-Item -LiteralPath $installed -Recurse
+  # The same files, copied by hand: no list of ours names them. An empty folder holds nothing of anybody.
+  Copy-Item -LiteralPath $first -Destination $installed -Recurse; Remove-Item -LiteralPath (Join-Path $installed 'files.sha256')
+  Is 'It took a folder without a list' ((Start-Installer $first) -eq 1 -and $said -like '*hand.cur*'); Same 'a folder without a list' $before (Read-All)
+  Is 'The removal took files that no list names' ((Start-Installer $first -Remove) -eq 0 -and @(Get-ChildItem -LiteralPath $installed).Count -eq @(Get-ChildItem -LiteralPath $first).Count - 1)
+  Remove-Item -LiteralPath $installed -Recurse
+  # A copy that a person keeps beside a pointer.
+  [void](Start-Installer $first); $copy = Join-Path $installed 'arrow.cur.new'; Set-Content -LiteralPath $copy 'mine'
+  Is 'It wrote over a copy of a person' ((Start-Installer $first) -eq 1 -and $said -like '*arrow.cur.new*'); Is 'The removal took a copy of a person' ((Start-Installer $first -Remove) -eq 0 -and (Get-Content -LiteralPath $copy) -eq 'mine')
+  Remove-Item -LiteralPath $installed -Recurse; Same 'a copy of a person' $before (Read-All)
+  # Pointers of a person in a folder beside ours come back.
+  $personal = Join-Path $root 'Personal\arrow.cur'; [void][IO.Directory]::CreateDirectory((Split-Path $personal)); Copy-Item -LiteralPath (Join-Path $first 'arrow.cur') -Destination $personal
+  $held = Get-Role 'Arrow'; Set-Role 'Arrow' $personal; $own = Read-All; [void](Start-Installer $first); Confirm-Installed $One; [void](Start-Installer $first -Remove); Same 'pointers of a person beside ours' $own (Read-All)
+  Is 'The folder of a person is gone' (Test-Path -LiteralPath $personal); Set-Role 'Arrow' $held; Same 'the start' $before (Read-All); Remove-Item -LiteralPath $root -Recurse
+  # A line of another program in Installed apps with our name.
+  $line = "${base}Software\Microsoft\Windows\CurrentVersion\Uninstall\Impossible Cursors $One"
+  $key = $user.CreateSubKey($line); $key.SetValue('DisplayName', 'Another program'); $key.SetValue('InstallLocation', 'C:\another'); $key.Close()
+  Is 'It wrote over the line of another program' ((Start-Installer $first) -eq 1 -and $said -like '*Another program*'); [void](Start-Installer $first -Remove)
+  $key = $user.OpenSubKey($line); Is 'The line of another program is gone' ($key -and $key.GetValue('DisplayName') -eq 'Another program' -and $key.ValueCount -eq 2); $key.Close(); $user.DeleteSubKeyTree($line); Same 'the line of another program' $before (Read-All)
+  # Remove.cmd in the installed folder, started there as by a double click: it takes the folder that it stands in.
+  if ($Real) {
+    [void](Start-Installer $first); $done = Start-Process -FilePath $env:ComSpec -ArgumentList "/d /c `"`"$(Join-Path $installed 'Remove.cmd')`" < nul`"" -WorkingDirectory $installed -NoNewWindow -Wait -PassThru
+    Is "Remove.cmd ends with $($done.ExitCode)" ($done.ExitCode -eq 0); Same 'Remove.cmd' $before (Read-All); Is 'Remove.cmd left files' (!(Test-Path -LiteralPath $root))
+    [void](Start-Installer $first); Set-Content -LiteralPath (Join-Path $installed 'arrow.cur') 'x'; Remove-Item -LiteralPath (Join-Path $installed 'install.inf')
+    $done = Start-Process -FilePath $env:ComSpec -ArgumentList "/d /c `"`"$(Join-Path $installed 'Remove.cmd')`" < nul`"" -WorkingDirectory $installed -NoNewWindow -Wait -PassThru
+    Is 'Remove.cmd says that all is well when it is not' ($done.ExitCode -eq 1); [void](Start-Installer $first -Remove); Remove-Item -LiteralPath $root -Recurse; Same 'Remove.cmd without a set' $before (Read-All)
+  }
   $elsewhere = Join-Path $work 'elsewhere'; [void][IO.Directory]::CreateDirectory($elsewhere); [void](New-Item -ItemType Junction -Path $installed -Value $elsewhere)
   Is 'It followed a link' ((Start-Installer $first) -eq 1 -and $said -like '*link*' -and !(Get-ChildItem -LiteralPath $elsewhere)); Same 'a link' $before (Read-All)
   [IO.Directory]::Delete($installed)
@@ -198,12 +224,18 @@ try {
   for ($i = 0; $i -lt $lines.Count; $i++) {
     if ($lines[$i] -like 'function *') { $where = $lines[$i] }
     if ($lines[$i] -notlike '  # step:*' -and $lines[$i] -notmatch '^\s+(Update-Pointers|Move-Over .*List.*|foreach \(\$name in \$wanted.*)$') { continue }
+    if ($lines[$i] -like '*catch*') { continue }     # the way back when Windows refuses a pointer: no run here comes to it
     $at = $i + 1; while ($lines[$at - 1] -match '^\s*(#|$)') { $at++ }
     $removing = $where -like '*Remove-Set*'
     foreach ($again in 'the same', 'back') {
       if ($removing -or $where -like '*Set-Used*') { [void](Start-Installer $first) }
-      [void](Start-Installer $first -Remove:$removing -Line $at)
+      # The process ended at this line and nowhere else, or the cut proves nothing.
+      Is "Line $at was not reached: $($lines[$at - 1])" ((Start-Installer $first -Remove:$removing -Line $at) -eq 77)
       foreach ($name in $names) { $path = "$(Get-Role $name)"; if ($path.StartsWith($root) -and !(Test-Path -LiteralPath $path)) { throw "Line $at`: $name has no file after a power cut" } }
+      if ($removing -and $again -eq 'the same' -and (Read-All).Contains("app|Impossible Cursors $One")) {
+        # The download is gone, and only Installed apps is left to go on with.
+        Is "Line $at`: Installed apps starts a program that is not whole" ((Start-Installer $installed -Remove) -eq 0); Same "Installed apps after a power cut at line $at" $before (Read-All); Is "Line $at left files after Installed apps" (!(Test-Path -LiteralPath $root))
+      }
       if ($again -eq 'the same' -and !$removing) { Is "Line $at`: it does not go on" ((Start-Installer $first) -eq 0); Confirm-Installed $One }
       if ((Start-Installer $first -Remove) -ne 0) { throw "Line $at`: it does not go back: $said" }
       Same "a power cut at line $at" $before (Read-All); Is "Line $at left files" (!(Test-Path -LiteralPath $root))
