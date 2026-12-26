@@ -127,7 +127,7 @@ def verify_drawn(root, theme, names, drawings, encoded, pixels, archived=False):
     verify_files(root, theme, files, archived)
 
 
-def verify_files(root, theme, files, archived):
+def verify_files(root, theme, files, archived=False):
     base = root / 'cursors' / theme
     scheme = base / 'windows/install.inf'
     if archived and read_file(scheme) == wincursor.former(files[scheme]):
