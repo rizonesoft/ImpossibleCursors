@@ -49,7 +49,7 @@ tar xzf impossible-cursors-*-desktop-linux.tar.gz && sh Impossible-Desktop/insta
 
 It copies the set into a folder of its own and selects it. Before that it writes down what you had, and that comes back when you remove the set. It never replaces or deletes a file that it did not put there: it names the file and stops. If the power fails in the middle, start the same command again.
 
-| | Windows | Linux |
+| What | Windows | Linux |
 | --- | --- | --- |
 | The set | `%LOCALAPPDATA%\Impossible Cursors` | `~/.local/share/icons` |
 | What you had before | `before.json` in the same folder | `~/.local/state/impossible-cursors/before` |

@@ -154,6 +154,11 @@ class Site(Pages):
             at = re.search(rf'href="/(download/[^"]+)" download="{re.escape(name)}"', page)[1]
             self.assertEqual(hashlib.sha256(self.files[at]).hexdigest(), digest)
 
+    def test_every_column_of_a_table_has_a_heading(self):
+        for name, data in self.files.items():
+            if name.endswith(".html"):
+                self.assertNotRegex(data.decode(), r"<th[^>]*>\s*</th>", name)
+
     def test_the_guide_names_each_set_as_its_archives_do(self):
         """What somebody copies from the guide installs the set of the download, and the table has the names of every set."""
         guide = (ROOT / "docs/use.md").read_text()
