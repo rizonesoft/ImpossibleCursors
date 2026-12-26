@@ -32,6 +32,7 @@ import urllib.error
 import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from email.utils import parsedate_to_datetime
 from hashlib import sha1
 from pathlib import Path, PurePosixPath
 from queue import Empty, SimpleQueue
@@ -85,9 +86,22 @@ def fetch(call):
     return data
 
 
-def get(url, tries=4, method="GET"):
+def pause(error, turn):
+    """The seconds a busy host asks for (Retry-After as a number or as a moment), or some that double when it does not say."""
+    said = (error.headers or {}).get("Retry-After") or ""
+    if said.strip().isdecimal():
+        return max(1, int(said.strip()[:9]))
+    try:
+        return max(1, parsedate_to_datetime(said).timestamp() - time.time())
+    except (TypeError, ValueError, OverflowError):
+        return min(60, 2 * 2 ** turn)
+
+
+def get(url, tries=4, method="GET", until=0):
+    """What an address answers, None when it is not there. 429 and 503 say "not now": up to the moment `until` they cost no try."""
     head = {"User-Agent": "impossible-drift", "Cache-Control": "no-cache"}
-    for turn in range(tries):
+    turn = busy = 0
+    while turn < tries:
         try:
             call = urllib.request.Request(url, headers=head, method=method)     # a new one each time: urllib leaves its proxy and its redirects in it
             if url.startswith("https://api.github.com/") and os.environ.get("GH_TOKEN"):
@@ -97,9 +111,14 @@ def get(url, tries=4, method="GET"):
             if error.code in (404, 410):
                 return None
             why = f"answers {error.code}"
+            if error.code in (429, 503) and time.monotonic() + (rest := pause(error, busy)) < until:
+                busy += 1
+                time.sleep(rest)
+                continue
         except (OSError, ValueError, http.client.HTTPException) as error:
             why = str(error)
         time.sleep(2 * 3 ** turn if turn < tries - 1 else 0)
+        turn += 1
     raise Unreachable(f"{url}: {why}")
 
 
@@ -375,7 +394,7 @@ def live(row, built, wait=0):
 
     def same(path):
         address = f"{home}/{quote(path.removesuffix('index.html') if path.endswith('index.html') else path)}"
-        got = get(address + f"?drift={int(time.time())}")
+        got = get(address + f"?drift={int(time.time())}", until=until)
         return path, got is not None and digest(got) == want[path]
     while True:
         with ThreadPoolExecutor(12) as pool:
