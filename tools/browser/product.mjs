@@ -245,18 +245,18 @@ export default async function ({browser, engine, address, say, shots}) {
   for (const [width, height, light] of [[1280, 900, 'light'], [1280, 900, 'dark'], [390, 844, 'light'], [390, 844, 'dark']]) {
     const own = await browser.newContext({viewport: {width, height}, colorScheme: light}), at = await own.newPage();
     await at.goto(address + '/?set=mac', {waitUntil: 'load'}); await at.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async t => { window.taken = t; }}}));
-    const way = at.locator('#install'), line = 'sh -c "$(curl -fL https://cursors.impossibleos.co/install.sh || printf \'\\nexit 1\')" - ';
-    if (await at.textContent('#way') !== line + 'mac || false' || await at.textContent('#way-set') !== 'Mac') say(`${engine}: at ${width} the command for Mac is ${await at.textContent('#way')}`);
+    const way = at.locator('#install'), line = `sh -c 's=\$(curl -fL https://cursors.impossibleos.co/install.sh) && sh -c "\$s" - \$0 || exit 1' `;
+    if (await at.textContent('#way') !== line + 'mac' || await at.textContent('#way-set') !== 'Mac') say(`${engine}: at ${width} the command for Mac is ${await at.textContent('#way')}`);
     await at.locator('#set label:has([value=desktop])').click(); await way.locator('pre').focus(); await at.keyboard.press('Tab'); await at.keyboard.press('Enter');
     const said = await at.waitForFunction(() => document.querySelector('#install [data-said]')?.dataset.said, null, {timeout: 5000}).then(h => h.jsonValue(), () => 'nothing');
-    if (said !== 'Copied' || await at.evaluate(() => window.taken) !== line + 'desktop || false' || !await at.locator('.sr[role=status]', {hasText: 'Copied'}).count()) say(`${engine}: at ${width} Enter on the button says ${said} and copies ${await at.evaluate(() => window.taken)}`);
+    if (said !== 'Copied' || await at.evaluate(() => window.taken) !== line + 'desktop' || !await at.locator('.sr[role=status]', {hasText: 'Copied'}).count()) say(`${engine}: at ${width} Enter on the button says ${said} and copies ${await at.evaluate(() => window.taken)}`);
     if (!await way.getByText('Double-click Install').isVisible() || await at.evaluate(() => document.documentElement.scrollWidth) > width) say(`${engine}: at ${width} the way to install is not there or is too wide`);
     if (shots && engine === 'chromium') await way.screenshot({path: join(shots, `install-${width}-${light}.png`)});
     await own.close();
   }
   for (const [width, colorScheme] of [[1280, 'light'], [390, 'dark']]) {
   const without = await browser.newContext({javaScriptEnabled: false, viewport: {width, height: 844}, colorScheme}), dry = await without.newPage(); await dry.goto(address, {waitUntil: 'load'});
-  if (!await dry.locator('#way').isVisible() || !(await dry.textContent('#way')).endsWith(' - windows-11 || false') || await dry.locator('#install button').isVisible()) say(`${engine}: at ${width} without the script the command is ${await dry.textContent('#way')}`);
+  if (!await dry.locator('#way').isVisible() || !(await dry.textContent('#way')).endsWith(' windows-11') || await dry.locator('#install button').isVisible()) say(`${engine}: at ${width} without the script the command is ${await dry.textContent('#way')}`);
   if ((await dry.locator('#install').boundingBox()).width > width || !await dry.getByText('Double-click Install').isVisible()) say(`${engine}: at ${width} without the script the way to install is too wide or not there`);
   await without.close(); }
   // To the page of a pointer and back, and nothing that was chosen is lost. What a copy button did is seen.

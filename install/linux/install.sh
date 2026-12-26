@@ -124,9 +124,10 @@ by_hand() {
 remembered() { [ -f "$state/before" ] && grep -q "^$1$tab" "$state/before"; }
 before() { sed -n "s/^$1$tab//p" "$state/before"; }
 remember() {
-  own_folder "$state" before || return 1
-  if [ -f "$state/before" ]; then grep -v "^$1$tab" "$state/before" > "$made/before"; [ $? -le 1 ] || return 1; fi     # 1: no other line
-  printf '%s\t%s\n' "$1" "$2" >> "$made/before" && mv "$made/before" "$state/before" && clear_folders "$state" before
+  : > "$tmp/before" || return 1
+  if [ -f "$state/before" ]; then grep -v "^$1$tab" "$state/before" > "$tmp/before"; [ $? -le 1 ] || return 1; fi     # 1: no other line
+  { printf '%s\t%s\n' "$1" "$2" >> "$tmp/before" && say "$(sha256sum < "$tmp/before" | cut -c1-64)  before" > "$tmp/one"; } || return 1
+  own_folder "$state" before "$tmp/one" && write "$tmp/before" "$made/before" && mv "$made/before" "$state/before" && clear_folders "$state" before
 }
 
 # --- files ---
@@ -134,42 +135,41 @@ remember() {
 # A theme here is a folder Impossible-Something. A name from outside is never part of a path before this.
 is_theme() { case $1 in Impossible-*[!A-Za-z0-9-]* | Impossible-) return 1 ;; Impossible-*) ;; *) return 1 ;; esac; }
 
-# What is being written lies in a folder of its own until it is whole. Its name is a new one each time, and a line in it says
-# whose it is: no name of a file or folder says that alone. A run that was cut off leaves such a folder, and the next one takes it.
-owner() { say "Impossible Cursors writes $2 in $(basename "$1"), and takes it away again"; }
-own_folder() { made=$(mktemp -d "$1/.$2.XXXXXX") && owner "$made" "$2" > "$made/owner"; }
-# The folders of $2 in $1 that say so, or that are empty as mktemp made them.
+# What is being written lies in a folder of its own until it is whole. Its name is a new one each time. A line in it says whose it is
+# and has the sum of the list beside it, and the list has the sum of each file: only what this chain proves is ours. No name says
+# that, and no file that is empty or written by half. A run that was cut off leaves such a folder, and the next one takes it.
+owner() { say "Impossible Cursors writes $2 in $(basename "$1") by the list $3, and takes it away again"; }
+write() { cp -P "$1" "$2" || { rm -f "$2"; return 1; }; }     # what was not written whole goes while it is known whose it is
+own_folder() {
+  sum=$(sha256sum < "$3" | cut -c1-64) && made=$(mktemp -d "$1/.$2.XXXXXX") || return 1
+  owner "$made" "$2" "$sum" > "$made/owner" && write "$3" "$made/$list" || { rm -f "$made/owner"; rmdir "$made"; return 1; }
+}
+# The sum in the line of folder $1 for $2, when it is such a line and nothing else.
+said() {
+  sum=$(sed -n '1s/^.* by the list \([0-9a-f]\{64\}\), and .*$/\1/p' "$1/owner" 2> /dev/null)
+  [ -n "$sum" ] && [ ! -L "$1/owner" ] && owner "$1" "$2" "$sum" | cmp -s - "$1/owner"
+}
+# Whether the list in folder $1 is the one that its line names, after said.
+listed() { [ -f "$1/$list" ] && [ ! -L "$1/$list" ] && [ "$(sha256sum < "$1/$list" | cut -c1-64)" = "$sum" ] && sound "$1/$list"; }
+# The folders of $2 in $1 that say so, or that are empty.
 own_folders() {
   for one in "$1/.$2."??????; do
-    if [ -d "$one" ] && [ ! -L "$one" ] && { [ -z "$(ls -A "$one")" ] || [ "$(cat "$one/owner" 2> /dev/null)" = "$(owner "$one" "$2")" ] || { [ "$(ls -A "$one")" = owner ] && [ ! -s "$one/owner" ]; }; }; then say "$one"; fi
+    if [ -d "$one" ] && [ ! -L "$one" ] && { [ -z "$(ls -A "$one")" ] || said "$one" "$2"; }; then say "$one"; fi
   done
 }
-# Whether a file in folder $1 with the name $2, which has no name of its own yet, is what this script writes there: nothing at all,
-# a file of the list, the list, or a record of what was there before. Its name does not say that.
-unnamed() {
-  if [ -L "$1/$2" ]; then grep -qxE "[0-9a-f]{64}  cursors/$(readlink "$1/$2" | tr -cd 'A-Za-z0-9_+-')" "$1/$list" 2> /dev/null; return; fi
-  [ -f "$1/$2" ] || return 1
-  [ -s "$1/$2" ] || return 0
-  if [ -f "$1/$list" ]; then cmp -s "$1/$2" "$1/$list" || grep -q "^$(sha256sum < "$1/$2" | cut -c1-64)  " "$1/$list"; return; fi
-  ! grep -qvE "^(gnome|plasma)$tab" "$1/$2"
-}
 # Takes away from them what is there as this script wrote it, found without following a link, and the folder when nothing else is
-# in it. What a run that was cut off had written by half stays too, because nothing tells it from a file of a person.
+# in it.
 clear_folders() {
   own_folders "$1" "$2" > "$tmp/work" || return 1
   while read -r left; do
-    if sound "$left/$list" 2> /dev/null; then
-      others "$left" > "$tmp/kept" || return 1
-      find "$left" -type f -size 0 | cut -c$((${#left} + 2))- > "$tmp/empty"
-      cut -c67- "$left/$list" | grep -xF -f "$tmp/all" > "$tmp/listed"
-      { grep -vxF -f "$tmp/kept" "$tmp/listed"; grep -xF -f "$tmp/empty" "$tmp/listed"; } | (cd "$left" && xargs rm -f) || return 1
+    if said "$left" "$2" && listed "$left"; then
+      { cp "$left/$list" "$tmp/lists" && foreign "$left" '' > "$tmp/kept" && grep -vxF -f "$tmp/kept" "$tmp/all"; } > "$tmp/proven"; [ $? -le 1 ] || return 1
+      (cd "$left" && xargs rm -f) < "$tmp/proven" || return 1
+      if [ -z "$(cd "$left" && find . ! -type d ! -path ./owner ! -path "./$list")" ]; then rm -f "${left:?}/$list" || return 1; fi
     fi
-    for one in before next; do if unnamed "$left" $one; then rm -f "${left:?}/$one" || return 1; fi; done
     if [ -d "$left/cursors" ] && [ ! -L "$left/cursors" ]; then rmdir "$left/cursors" 2> /dev/null || true; fi
-    if [ -n "$(ls -A "$left" | grep -vxF -e owner -e "$list")" ] || { [ -s "$left/$list" ] && ! sound "$left/$list"; }; then
-      say "$left stays, because something in it is not as this script wrote it. Delete it when you do not need it."; continue
-    fi
-    rm -f "${left:?}/$list" && rm -f "${left:?}/owner" && rmdir "$left" || return 1
+    if [ -n "$(ls -A "$left" | grep -vxF owner)" ]; then say "$left stays, because something in it is not as this script wrote it. Delete it when you do not need it."; continue; fi
+    rm -f "${left:?}/owner" && rmdir "$left" || return 1
   done < "$tmp/work"
 }
 unfinished() { [ -n "$(own_folders "$icons" "$theme")" ]; }
@@ -189,18 +189,22 @@ lists() {
   : > "$tmp/lists" || return 1
   if is_list "$1/$list" 2> /dev/null; then cat "$1/$list" >> "$tmp/lists" || return 1; fi
   own_folders "$icons" "$theme" > "$tmp/folders" || return 1
-  while read -r one; do if sound "$one/$list" 2> /dev/null; then cat "$one/$list" >> "$tmp/lists" || return 1; fi; done < "$tmp/folders"
+  while read -r one; do if said "$one" "$theme" && listed "$one"; then cat "$one/$list" >> "$tmp/lists" || return 1; fi; done < "$tmp/folders"
 }
 
 # The files of folder $1 that are not as its own lists say. Without a list that is every file. A name that is a link is ours
 # when it leads to the file beside it that has its sum in the list, also when that file is not there yet.
 others() {
   lists "$1" || return 1
+  known=''; if is_list "$1/$list" 2> /dev/null; then known=$list; fi
+  foreign "$1" "$known"
+}
+# The same by the lists in $tmp/lists, without a word about the file $2.
+foreign() {
   (cd "$1" && find . -type f -exec sha256sum {} + > "$tmp/raw" && sed 's|  \./|  |' "$tmp/raw" > "$tmp/sums" &&
    find . -type l -exec sh -c 'for f; do printf "%s\t%s\n" "${f#./}" "$(readlink "$f")"; done' sh {} + > "$tmp/links" &&
    find . ! -type d > "$tmp/raw" && sed 's|^\./||' "$tmp/raw" > "$tmp/all") || return 1
-  known=''; if is_list "$1/$list" 2> /dev/null; then known=$list; fi
-  awk -v list="$known" '
+  awk -v list="$2" '
     FILENAME == ARGV[1] { said[$0]; next }
     FILENAME == ARGV[2] { if ($0 in said) good[substr($0, 67)]; next }
     FILENAME == ARGV[3] {
@@ -261,15 +265,14 @@ install_set() {
   # step: the files, first all of them in a folder of their own
   if [ "$(cd "$from" && pwd -P)" != "$(cd "$to" 2> /dev/null && pwd -P)" ]; then
     # Its list comes first, so after a power cut each file is still known, here and there.
-    { mkdir -p "$to/cursors" && lists "$to" && own_folder "$icons" "$theme" && cp "$from/$list" "$made/$list" && mkdir "$made/cursors"; } || fail "$to cannot be written."
+    { mkdir -p "$to/cursors" && lists "$to" && own_folder "$icons" "$theme" "$from/$list" && mkdir "$made/cursors"; } || fail "$to cannot be written."
     in_order "$from" || fail 'There is no room for the work of this script. Nothing was changed.'
-    # A copy gets its name when it is whole. So a file there that is not as the list says was changed by somebody.
-    while read -r name; do { cp -P "$from/$name" "$made/next" && mv "$made/next" "$made/$name"; } || { rm -f "$made/next"; false; } || fail "$name was not written. Is the disk full? The pointers are as they were."; done < "$tmp/files"
+    while read -r name; do write "$from/$name" "$made/$name" || fail "$name was not written. Is the disk full? The pointers are as they were."; done < "$tmp/files"
     # step: they take their places
     while read -r name; do mv -f "$made/$name" "$to/$name" || fail "$name was not written. Start this again."; done < "$tmp/files"
     cut -c67- "$tmp/lists" | sort -u | grep -vxF -f "$tmp/files" > "$tmp/gone"
     while read -r name; do rm -f "${to:?}/${name:?}"; done < "$tmp/gone"
-    { cp "$from/$list" "$made/before" && mv -f "$made/before" "$to/$list" && clear_folders "$icons" "$theme"; } || fail "$to cannot be written. Start this again."
+    { mv -f "$made/$list" "$to/$list" && clear_folders "$icons" "$theme"; } || fail "$to cannot be written. Start this again."
   fi
   whole "$to" && cmp -s "$from/$list" "$to/$list" || fail "$to is not as it should be. Is the disk full? Start this again. The pointers are as they were."
   say "$theme is installed in $icons."

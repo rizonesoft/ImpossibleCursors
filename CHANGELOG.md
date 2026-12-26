@@ -4,7 +4,8 @@ Every version has all its sets, for Windows, for Linux and as pictures. [All rel
 
 ## 1.4.7 (2026-12-27)
 
-- In a folder that a cut-off run left, the installers delete only what they find there as they wrote it. A file of yours stays, whatever its name is, and so do pointers of yours behind a link.
+- In a folder that a cut-off run left, the installers delete only a file that has the checksum of their list. Every other file there stays, also an empty one and one behind a link.
+- The command for Linux starts its script only when all of it has arrived.
 
 ## 1.4.6 (2026-12-26)
 

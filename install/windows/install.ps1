@@ -107,57 +107,66 @@ function Test-List($path) {
   !@(@($Roles.Values) + 'install.inf', 'install.ps1' | Where-Object { !$files.ContainsKey($_) })
 }
 
-# What is being written lies in a folder of its own until it is whole. Its name is a new one each time, and a file in it says whose
-# it is: no name of a file or folder says that alone. A run that was cut off leaves such a folder, and the next one takes it.
-function Get-Owner($path, $id) { "Impossible Cursors writes $id in $(Split-Path $path -Leaf), and takes it away again" }
-
-function New-Work($id) {
-  $path = Join-Path $Root ".$id.$([Guid]::NewGuid().ToString('N'))"
-  if (Test-Path -LiteralPath $path) { throw "$path is there already." }
-  [void][IO.Directory]::CreateDirectory($path)
-  [IO.File]::WriteAllText((Join-Path $path 'owner.txt'), (Get-Owner $path $id))
-  $path
-}
-
-function Get-Work($id) {
-  # The folders for $id that say so, or that are empty as New-Work made them.
-  if (!(Test-Path -LiteralPath $Root)) { return }
-  foreach ($folder in @(Get-ChildItem -LiteralPath $Root -Directory -Force)) {
-    if ($folder.Name -cnotmatch "^\.$id\.[0-9a-f]{32}$" -or (Test-Link $folder.FullName)) { continue }
-    $names = @(Get-ChildItem -LiteralPath $folder.FullName -Force | ForEach-Object { $_.Name })
-    $said = Join-Path $folder.FullName 'owner.txt'; $text = if (Test-Path -LiteralPath $said -PathType Leaf) { [IO.File]::ReadAllText($said) } else { $null }
-    if (!$names -or $text -ceq (Get-Owner $folder.FullName $id) -or ($names.Count -eq 1 -and $text -ceq '')) { $folder.FullName }
-  }
-}
+# What is being written lies in a folder of its own until it is whole. Its name is a new one each time. A file in it says whose it is
+# and has the sum of the list beside it, and the list has the sum of each file: only what this chain proves is ours. No name says
+# that, and no file that is empty or written by half. A run that was cut off leaves such a folder, and the next one takes it.
+function Get-Owner($path, $id, $sum) { "Impossible Cursors writes $id in $(Split-Path $path -Leaf) by the list $sum, and takes it away again" }
 
 function Write-New($path, $bytes) {
-  # A file that was not written whole goes at once: later nothing would tell it from a file of a person.
+  # What was not written whole goes while it is known whose it is.
   try { [IO.File]::WriteAllBytes($path, $bytes) } catch { $why = $_; try { [IO.File]::Delete($path) } catch { }; throw $why }
 }
 
-function Test-Unnamed($path, $known, $list) {
-  # Whether a file that has no name of its own yet is what this program writes there: nothing at all, a file of the list, the list,
-  # or a record of what was there before. Its name does not say that.
-  if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Test-Link $path)) { return $false }
-  if (!(Get-Item -LiteralPath $path -Force).Length) { return $true }
-  $sum = Get-Sum $path
-  if ($known.Values -contains $sum -or ((Test-Path -LiteralPath $list -PathType Leaf) -and (Get-Sum $list) -eq $sum)) { return $true }
-  if ($path -notlike '*.json') { return $false }
-  try { $said = [IO.File]::ReadAllText($path) | ConvertFrom-Json } catch { return $false }
-  (@($said.PSObject.Properties.Name | Sort-Object) -join ' ') -ceq 'pointers schemes'
+function Get-SumOf($bytes) {
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try { [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+}
+
+function New-Work($id, $listed) {
+  $path = Join-Path $Root ".$id.$([Guid]::NewGuid().ToString('N'))"
+  if (Test-Path -LiteralPath $path) { throw "$path is there already." }
+  [void][IO.Directory]::CreateDirectory($path)
+  Write-New (Join-Path $path 'owner.txt') ([Text.Encoding]::UTF8.GetBytes((Get-Owner $path $id (Get-SumOf $listed))))
+  Write-New (Join-Path $path $List) $listed
+  $path
+}
+
+function Get-Said($path, $id) {
+  # The sum in the owner.txt of a folder, when it is as New-Work writes it.
+  $file = Join-Path $path 'owner.txt'
+  if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Test-Link $file)) { return '' }
+  $text = [IO.File]::ReadAllText($file)
+  if ($text -cmatch ' by the list ([0-9a-f]{64}), ' -and $text -ceq (Get-Owner $path $id $Matches[1])) { return $Matches[1] }
+  ''
+}
+
+function Read-Work($path, $id) {
+  # {name: sum} of the list in such a folder, when it is the one that its owner.txt names.
+  $file = Join-Path $path $List; $sum = Get-Said $path $id
+  if ($sum -and (Test-Path -LiteralPath $file -PathType Leaf) -and !(Test-Link $file) -and (Get-Sum $file) -eq $sum) { return (Read-Known $file) }
+  $null
+}
+
+function Get-Work($id) {
+  # The folders for $id that say so, or that are empty.
+  if (!(Test-Path -LiteralPath $Root)) { return }
+  foreach ($folder in @(Get-ChildItem -LiteralPath $Root -Directory -Force)) {
+    if ($folder.Name -cnotmatch "^\.$id\.[0-9a-f]{32}$" -or (Test-Link $folder.FullName)) { continue }
+    if (!@(Get-ChildItem -LiteralPath $folder.FullName -Force) -or (Get-Said $folder.FullName $id)) { $folder.FullName }
+  }
 }
 
 function Clear-Work($id) {
-  # Takes away from them what is there as this program wrote it, and the folder when nothing else is in it. What a run that was
-  # cut off had written by half stays too, because nothing tells it from a file of a person.
+  # Takes away from them what is there as this program wrote it, and the folder when nothing else is in it.
   foreach ($path in @(Get-Work $id)) {
-    $known = Read-Known (Join-Path $path $List)
-    foreach ($name in $known.Keys) { $file = Join-Path $path $name; if ((Test-Path -LiteralPath $file -PathType Leaf) -and !(Test-Link $file) -and (!(Get-Item -LiteralPath $file -Force).Length -or (Get-Sum $file) -eq $known[$name])) { [IO.File]::Delete($file) } }
-    foreach ($name in 'last', 'before.json') { if (Test-Unnamed (Join-Path $path $name) $known (Join-Path $path $List)) { [IO.File]::Delete((Join-Path $path $name)) } }
-    $others = @(Get-ChildItem -LiteralPath $path -Force | Where-Object { $_.Name -notin 'owner.txt', $List })
-    if ($others) { Write-Host "$path stays, because this is not as this program wrote it: $($others.Name -join ', '). Delete it when you do not need it."; continue }
-    foreach ($name in $List, 'owner.txt') { [IO.File]::Delete((Join-Path $path $name)) }
-    [IO.Directory]::Delete($path)
+    $known = Read-Work $path $id
+    if ($known) {
+      foreach ($name in $known.Keys) { $file = Join-Path $path $name; if ((Test-Path -LiteralPath $file -PathType Leaf) -and !(Test-Link $file) -and (Get-Sum $file) -eq $known[$name]) { [IO.File]::Delete($file) } }
+      if (!@(Get-ChildItem -LiteralPath $path -Force | Where-Object { $_.Name -notin 'owner.txt', $List })) { [IO.File]::Delete((Join-Path $path $List)) }
+    }
+    $others = @(Get-ChildItem -LiteralPath $path -Force | Where-Object { $_.Name -ne 'owner.txt' })
+    if ($others) { Write-Host "$path stays, because this is not as this program wrote it: $(@($others | Where-Object { !$known -or $_.Name -ne $List } | ForEach-Object Name) -join ', '). Delete it when you do not need it."; continue }
+    [IO.File]::Delete((Join-Path $path 'owner.txt')); [IO.Directory]::Delete($path)
   }
 }
 
@@ -195,10 +204,10 @@ function Read-Known($path) {
 function Get-Known($folder) {
   # {name: sums} of what is known of a folder: its own list, and that of a run that was cut off.
   $known = @{}
-  $lists = @()
-  if (Test-List (Join-Path $folder $List)) { $lists += Join-Path $folder $List }
-  foreach ($path in @(Get-Work (Split-Path $folder -Leaf))) { $lists += Join-Path $path $List }
-  foreach ($path in $lists) { $said = Read-Known $path; foreach ($name in $said.Keys) { $known[$name] = @($known[$name]) + $said[$name] } }
+  $lists = @(); $id = Split-Path $folder -Leaf
+  if (Test-List (Join-Path $folder $List)) { $lists += Read-Known (Join-Path $folder $List) }
+  foreach ($path in @(Get-Work $id)) { $said = Read-Work $path $id; if ($said) { $lists += $said } }
+  foreach ($said in $lists) { foreach ($name in $said.Keys) { $known[$name] = @($known[$name]) + $said[$name] } }
   $known
 }
 
@@ -237,8 +246,9 @@ function Save-Record($held) {
       if ($what) { @{ name = $_; there = $true; kind = $what.kind; value = $what.value } } else { @{ name = $_; there = $false } }
     })
   }
-  $work = New-Work 'record'; $new = Join-Path $work 'before.json'
-  Write-New $new ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $said -Depth 5))); Move-Over $new $Record     # the old one stays until the new one is whole
+  $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $said -Depth 5))
+  $work = New-Work 'record' ([Text.Encoding]::ASCII.GetBytes("$(Get-SumOf $bytes)  before.json`n")); $new = Join-Path $work 'before.json'
+  Write-New $new $bytes; Move-Over $new $Record     # the old one stays until the new one is whole
   Clear-Work 'record'
 }
 
@@ -315,13 +325,11 @@ function Install-Set($from) {
   [void][IO.Directory]::CreateDirectory($Root)
   if ($from.TrimEnd('\') -ne $to) {
     [void][IO.Directory]::CreateDirectory($to)
-    $work = New-Work $set.id
-    Write-New (Join-Path $work $List) ([IO.File]::ReadAllBytes((Join-Path $from $List)))
+    $work = New-Work $set.id ([IO.File]::ReadAllBytes((Join-Path $from $List)))
     foreach ($name in $files.Keys) {
-      $new = Join-Path $work 'last'     # a copy gets its name when it is whole, so one that is not as the list says was changed by somebody
+      $new = Join-Path $work $name
       Write-New $new ([IO.File]::ReadAllBytes((Join-Path $from $name)))     # without the mark of a download
       if ((Get-Sum $new) -ne $files[$name]) { [IO.File]::Delete($new); throw "$name was not written whole. Is the disk full?" }
-      [IO.File]::Move($new, (Join-Path $work $name))
     }
   }
 
@@ -337,8 +345,7 @@ function Install-Set($from) {
   if ($from.TrimEnd('\') -ne $to) {
     foreach ($name in $files.Keys) { Move-Over (Join-Path $work $name) (Join-Path $to $name) }
     if ($there) { foreach ($name in $there.own) { if (!$files.ContainsKey($name) -and $name -ne $List) { Remove-Item -LiteralPath (Join-Path $to $name) -Force -ErrorAction SilentlyContinue } } }
-    Write-New (Join-Path $work 'last') ([IO.File]::ReadAllBytes((Join-Path $from $List)))
-    Move-Over (Join-Path $work 'last') (Join-Path $to $List)
+    Move-Over (Join-Path $work $List) (Join-Path $to $List)
     Clear-Work $set.id
   }
 
