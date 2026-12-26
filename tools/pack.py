@@ -124,7 +124,8 @@ def outputs(root, cache=None, *, snapshot=None, archive_aliases=None, archive_th
     if missing:
         raise ValueError(f'cursors/names.json: missing contract cursor names {sorted(missing)}')
     from cursors import approval, verify_drawn, verify_linux
-    verify_linux(root, names, registered)
+    archived = archive_aliases is not None
+    verify_linux(root, names, registered, archived)
     if name(defaults['cursor_theme']) not in registered:
         raise ValueError(f"unknown cursor_theme: {defaults['cursor_theme']}")
     assets, themes, files = [], [], {}
@@ -147,7 +148,7 @@ def outputs(root, cache=None, *, snapshot=None, archive_aliases=None, archive_th
                 approval(root, theme, names)
                 pixels = {key: {} for key in drawings}
                 images = {key: encode(drawing, cache, straight=pixels[key], wanted=rendered(root, theme)) for key, drawing in drawings.items()}
-                verify_drawn(root, theme, names, drawings, images, pixels)
+                verify_drawn(root, theme, names, drawings, images, pixels, archived)
             else:
                 images = {key: encode(drawing, cache) for key, drawing in drawings.items()}
         for alias, drawing in sorted(names.items()):

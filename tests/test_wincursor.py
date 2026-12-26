@@ -752,6 +752,23 @@ def test_drawn_archive(theme, tmp_path, monkeypatch):
         release.verify_archive(missing)
 
 
+def test_the_form_of_an_older_scheme_is_right_only_in_its_archive(tmp_path):
+    """Before 1.4.4 install.inf named the folder of Windows in full."""
+    base = tmp_path / 'cursors/mac/windows'
+    base.mkdir(parents=True)
+    now = (REPO / 'cursors/mac/windows/install.inf').read_bytes()
+    old = win.former(now)
+    assert b'%10%\\Cursors' in old and b',0x00000002,' in old and b'SystemRoot' not in old and win.former(old) == old
+    for held, archived in ((now, False), (now, True), (old, True), (old, False)):
+        (base / 'install.inf').write_bytes(held)
+        (base / 'outputs.json').write_bytes(cursors.inventory('mac', {'windows/install.inf': [cursors.digest(held)]}))
+        if held == old and not archived:
+            with pytest.raises(ValueError, match='install.inf: missing or stale'):
+                cursors.verify_files(tmp_path, 'mac', {base / 'install.inf': now}, archived)
+        else:
+            cursors.verify_files(tmp_path, 'mac', {base / 'install.inf': now}, archived)
+
+
 def test_an_older_release_is_judged_by_the_sets_it_had(tmp_path, monkeypatch):
     """1.1.0 came before Desktop. A set that was there once is asked for in every later commit, also when all of it is gone."""
     import release

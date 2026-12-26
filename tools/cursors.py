@@ -113,22 +113,25 @@ def inventory(theme, hashes, pending=False):
     return (json.dumps({'theme': theme, 'files': hashes, 'pending': pending}, indent=2, sort_keys=True) + '\n').encode()
 
 
-def verify_linux(root, names, registry):
+def verify_linux(root, names, registry, archived=False):
     files = exports(root, 'linux', registry['linux'], names, None)
-    verify_files(root, 'linux', files)
+    verify_files(root, 'linux', files, archived)
 
 
-def verify_drawn(root, theme, names, drawings, encoded, pixels):
+def verify_drawn(root, theme, names, drawings, encoded, pixels, archived=False):
     base = root / 'cursors' / theme
     sources = {alias: encoded[key] for alias, key in names.items()}
     files = {base / 'xcursor' / name: data for name, data in sources.items()}
     for name, data in drawn_files(theme, names, drawings, pixels, xcursor.rendered(root, theme)).items():
         files[base / 'windows' / name] = data
-    verify_files(root, theme, files)
+    verify_files(root, theme, files, archived)
 
 
-def verify_files(root, theme, files):
+def verify_files(root, theme, files, archived):
     base = root / 'cursors' / theme
+    scheme = base / 'windows/install.inf'
+    if archived and read_file(scheme) == wincursor.former(files[scheme]):
+        files[scheme] = wincursor.former(files[scheme])
     hashes, digests = {}, {}
     for path, data in files.items():
         if data not in digests:

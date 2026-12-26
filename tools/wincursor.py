@@ -278,3 +278,8 @@ def scheme(theme, names, documents=()):
              *(name + '=1' for name in copies), '', '[CursorScheme]',
              f'HKCU,"Control Panel\\Cursors\\Schemes","Impossible {theme}",{flags},"{paths}"', '']
     return '\r\n'.join(lines).encode('ascii')
+
+
+def former(data):
+    """An install.inf as the versions before 1.4.4 wrote it, for the check of their archives."""
+    return data.replace(b'%%SystemRoot%%', b'%10%').replace(b',0x0002000', b',0x0000000')
