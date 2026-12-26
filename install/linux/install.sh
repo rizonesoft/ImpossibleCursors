@@ -7,10 +7,11 @@ trap 'echo "This script did not arrive whole. Fetch it again. Nothing was change
 # Everything stands in functions, so a script that arrived cut in half does nothing and ends with 1.
 
 site=${IMPOSSIBLE_CURSORS_SITE:-https://cursors.impossibleos.co}
+config=${XDG_CONFIG_HOME:-${HOME:?}/.config}
 icons=${XDG_DATA_HOME:-${HOME:?}/.local/share}/icons
 state=${XDG_STATE_HOME:-${HOME:?}/.local/state}/impossible-cursors
 list=files.sha256
-fresh=.impossible-new     # the end of the name of a file that is still being written: only this script gives it
+fresh=.impossible-new     # the end of the name of a file that is still being written; it is ours only while $state says so
 needed='default pointer help context-menu progress wait cell crosshair text vertical-text alias copy move no-drop not-allowed grab grabbing
   all-scroll col-resize row-resize n-resize e-resize s-resize w-resize ne-resize nw-resize se-resize sw-resize ew-resize ns-resize nesw-resize
   nwse-resize zoom-in zoom-out left_ptr'     # a set without one of these is not whole, whatever its list says
@@ -43,10 +44,20 @@ chosen() {
   case $1 in
     gnome)
       now=$(gsettings get $gnome_key) && own=$(GSETTINGS_BACKEND=memory gsettings get $gnome_key) || return 1
-      # The theme of the desktop itself can be chosen too. Only dconf can tell that from none.
-      if [ "$now" != "$own" ] || { command -v dconf > /dev/null && [ -n "$(dconf read $gnome_path 2> /dev/null)" ]; }; then now=${now#\'}; say "${now%\'}"; fi ;;
+      # The theme of the desktop itself can be chosen too. Only dconf, or the file that it keeps, can tell that from none.
+      if [ "$now" != "$own" ] || if command -v dconf > /dev/null; then [ -n "$(dconf read $gnome_path 2> /dev/null)" ]; else grep -aqs cursor-theme "$config/dconf/user"; fi; then
+        now=${now#\'}; say "${now%\'}"
+      fi ;;
     plasma) "$(kde read)" --file kcminputrc --group Mouse --key cursorTheme ;;
   esac
+}
+
+# The file in which a desktop keeps its settings, when that names theme $2 or cannot be read. The tools of a desktop that does not
+# run can be gone, or they answer with the theme that it would have without this file.
+names_it() {
+  case $1 in gnome) kept=$config/dconf/user ;; plasma) kept=$config/kcminputrc ;; esac
+  [ -e "$kept" ] || return 1
+  if [ ! -r "$kept" ] || tr '\0' '\n' < "$kept" | grep -aqE "$2(\$|[^A-Za-z0-9-])"; then say "$kept"; else return 1; fi
 }
 
 # Selects a theme, or none as before, and reads it back.
@@ -96,14 +107,26 @@ remember() {
 
 # A theme here is a folder Impossible-Something. A name from outside is never part of a path before this.
 is_theme() { case $1 in Impossible-*[!A-Za-z0-9-]* | Impossible-) return 1 ;; Impossible-*) ;; *) return 1 ;; esac; }
-ours() { is_theme "$1" && [ -f "$icons/$1/$list" ]; }
+# While a set is being written $state has a file for it. It is made after a look that found no other file in the folder, so what
+# ends with $fresh there is ours as long as this file is there, and never without it.
+unfinished() { [ -e "$state/writing-$theme" ]; }
 no_link() { for one in "$1" "$1/cursors"; do if [ -L "$one" ]; then fail "$one is a link to another place. Nothing was changed."; fi; done; }
 
 # Whether each line of a list is a sum and a plain name in the theme or in its cursors/.
 sound() { [ -s "$1" ] && ! grep -qvE '^[0-9a-f]{64}  (cursors/)?[A-Za-z0-9_+][A-Za-z0-9._+-]*$' "$1"; }
 
+# The first pointer that a list does not name although each set has it.
+lacks() { for one in $needed; do grep -qxE "[0-9a-f]{64}  cursors/$one" "$1" || { say "$one"; return; }; done; }
+# Whether a file is the list of one of our sets: its name alone does not say that.
+is_list() { sound "$1" && [ -z "$(lacks "$1")" ]; }
+ours() { is_theme "$1" && is_list "$icons/$1/$list"; }
+
 # Writes into $tmp/lists what the lists in folder $1 name: its own, and that of a run that was cut off.
-lists() { : > "$tmp/lists" || return 1; for one in "$1/$list" "$1/$list$fresh"; do if sound "$one"; then cat "$one" >> "$tmp/lists" || return 1; fi; done 2> /dev/null; }
+lists() {
+  : > "$tmp/lists" || return 1
+  if is_list "$1/$list" 2> /dev/null; then cat "$1/$list" >> "$tmp/lists" || return 1; fi
+  if unfinished && sound "$1/$list$fresh" 2> /dev/null; then cat "$1/$list$fresh" >> "$tmp/lists" || return 1; fi
+}
 
 # The files of folder $1 that are not as its own lists say. Without a list that is every file. A name that is a link is ours
 # when it leads to the file beside it that has its sum in the list, also when that file is not there yet.
@@ -112,16 +135,17 @@ others() {
   (cd "$1" && find . -type f -exec sha256sum {} + > "$tmp/raw" && sed 's|  \./|  |' "$tmp/raw" > "$tmp/sums" &&
    find . -type l -exec sh -c 'for f; do printf "%s\t%s\n" "${f#./}" "$(readlink "$f")"; done' sh {} + > "$tmp/links" &&
    find . ! -type d > "$tmp/raw" && sed 's|^\./||' "$tmp/raw" > "$tmp/all") || return 1
-  awk -v list="$list" -v fresh="$fresh" '
-    FILENAME == ARGV[1] { said[$0]; name[substr($0, 67)]; next }
+  known=''; if is_list "$1/$list" 2> /dev/null; then known=$list; fi
+  ending=''; if unfinished; then ending=$fresh; fi
+  awk -v list="$known" -v fresh="$ending" '
+    FILENAME == ARGV[1] { said[$0]; next }
     FILENAME == ARGV[2] { if ($0 in said) good[substr($0, 67)]; next }
     FILENAME == ARGV[3] {
       split($0, part, "\t"); at = part[1]; sub(/[^\/]*$/, "", at)
       for (line in said) if (substr(line, 67) == part[1] && (substr(line, 1, 66) at part[2]) in said) good[part[1]]
       next
     }
-    { cut = length($0) - length(fresh); plain = substr($0, cut + 1) == fresh ? substr($0, 1, cut) : "" }
-    $0 == list || plain == list || $0 in good || (plain != "" && plain in name) { next }
+    $0 == list || $0 in good || (fresh != "" && substr($0, length($0) - length(fresh) + 1) == fresh) { next }
     { print }' "$tmp/lists" "$tmp/sums" "$tmp/links" "$tmp/all"
 }
 
@@ -133,7 +157,8 @@ in_order() {
 whole() { (cd "$1" && sha256sum --check --quiet "$list") > /dev/null 2>&1; }
 
 fetch() {
-  if command -v curl > /dev/null; then curl -fsSL --retry 2 "$1" -o "$2"
+  # Somebody who looks on sees how far it is.
+  if command -v curl > /dev/null; then curl -fSL "$(if [ -t 2 ]; then echo --progress-bar; else echo -s; fi)" --retry 2 "$1" -o "$2"
   elif command -v wget > /dev/null; then wget -q "$1" -O "$2"
   else fail 'This needs curl or wget to fetch the set.'; fi
 }
@@ -143,6 +168,7 @@ download() {
   fetch "$site/download/SHA256SUMS" "$tmp/SHA256SUMS" || fail "The checksums did not come from $site. Nothing was changed."
   want=$(grep -E "^[0-9a-f]{64}  impossible-cursors-[0-9.]+-$1-linux\.tar\.gz\$" "$tmp/SHA256SUMS" | cut -c1-64)
   [ "${#want}" = 64 ] || fail "The checksums of $site do not name $1. Nothing was changed."
+  say "Fetching $1 from $site ..."
   fetch "$site/download/$1-linux.tar.gz" "$tmp/set.tar.gz" || fail "The set did not come from $site. Nothing was changed."
   [ "$(sha256sum < "$tmp/set.tar.gz" | cut -c1-64)" = "$want" ] || fail 'The set that came does not fit its checksum. Nothing was changed. Try it again later.'
   tar -tzf "$tmp/set.tar.gz" > "$tmp/names" || fail 'The set that came cannot be opened. Nothing was changed.'
@@ -152,6 +178,9 @@ download() {
   from=$tmp/set/$top
 }
 
+# Takes away what a run that was cut off had still to put into its place.
+unwritten() { if unfinished; then find "$to" ! -type d -name "*$fresh" -exec rm -f {} +; fi; }
+
 # --- the two ways ---
 
 install_set() {
@@ -159,7 +188,7 @@ install_set() {
   { is_theme "$theme" && [ -f "$from/index.theme" ]; } || fail 'There is no set beside this script. Name one: windows-11, mac, desktop or linux.'
   sound "$from/$list" || fail 'The list of files of this set is damaged. Download it again. Nothing was changed.'
   if [ -n "$(find "$from" -type l -exec readlink {} + | grep /)" ]; then fail 'A name in this set leads out of its folder. Nothing was changed.'; fi
-  for name in $needed; do grep -qxE "[0-9a-f]{64}  cursors/$name" "$from/$list" || fail "This set has no pointer $name. Download it again. Nothing was changed."; done
+  name=$(lacks "$from/$list"); if [ -n "$name" ]; then fail "This set has no pointer $name. Download it again. Nothing was changed."; fi
   whole "$from" || fail 'A file of this set is missing or is not as it was made. Download it again. Nothing was changed.'
   no_link "$to"
   if [ -e "$to" ]; then
@@ -172,14 +201,14 @@ install_set() {
   # step: the files, first all of them beside the old ones
   if [ "$(cd "$from" && pwd -P)" != "$(cd "$to" 2> /dev/null && pwd -P)" ]; then
     # The new list also keeps what the lists there name, so after a power cut each file is still known.
-    { mkdir -p "$to/cursors" && lists "$to" && sort -u "$tmp/lists" "$from/$list" > "$tmp/both" && cp "$tmp/both" "$to/$list$fresh"; } || fail "$to cannot be written."
+    { : > "$state/writing-$theme" && mkdir -p "$to/cursors" && lists "$to" && sort -u "$tmp/lists" "$from/$list" > "$tmp/both" && cp "$tmp/both" "$to/$list$fresh"; } || fail "$to cannot be written."
     in_order "$from" || fail 'There is no room for the work of this script. Nothing was changed.'
     while read -r name; do cp -P "$from/$name" "$to/$name$fresh" || fail "$name was not written. Is the disk full? The pointers are as they were."; done < "$tmp/files"
     # step: they take their places
     while read -r name; do mv -f "$to/$name$fresh" "$to/$name" || fail "$name was not written. Start this again."; done < "$tmp/files"
     cut -c67- "$tmp/both" | sort -u | grep -vxF -f "$tmp/files" > "$tmp/gone"
-    while read -r name; do rm -f "${to:?}/${name:?}" "${to:?}/${name:?}$fresh"; done < "$tmp/gone"
-    { cp "$from/$list" "$to/$list" && rm -f "${to:?}/$list$fresh"; } || fail "$to cannot be written. Start this again."
+    while read -r name; do rm -f "${to:?}/${name:?}"; done < "$tmp/gone"
+    { cp "$from/$list" "$to/new$fresh" && mv -f "$to/new$fresh" "$to/$list" && unwritten && rm -f "$state/writing-$theme"; } || fail "$to cannot be written. Start this again."
   fi
   whole "$to" && cmp -s "$from/$list" "$to/$list" || fail "$to is not as it should be. Is the disk full? Start this again. The pointers are as they were."
   say "$theme is installed in $icons."
@@ -205,15 +234,18 @@ remove_set() {
   no_link "$to"
   if [ ! -d "$to" ]; then say "$theme is not installed. Nothing was changed."; forget; return; fi
   # Without a list and without a file it is what an installation or a removal left that was cut off.
-  [ -f "$to/$list" ] || [ -f "$to/$list$fresh" ] || [ -z "$(find "$to" ! -type d)" ] || fail "$to was not put there by this script. Nothing was changed."
+  is_list "$to/$list" 2> /dev/null || unfinished || [ -z "$(find "$to" ! -type d)" ] || fail "$to was not put there by this script. Nothing was changed."
 
   # step: the pointers before it, in each desktop that uses this set, also in one that does not run now
   for desk in gnome plasma; do
     if ! now=$(chosen "$desk" 2> /dev/null); then
       if [ "$desk" = "$(desktop)" ]; then fail "Your desktop does not say which pointers it uses: $(hindrance "$desk"). Nothing was removed."; fi
-      continue     # it is not installed
+      now=     # it is not installed, or only its settings are left
     fi
-    [ "$now" = "$theme" ] || continue
+    if [ "$now" != "$theme" ]; then
+      if at=$(names_it "$desk" "$theme"); then fail "$at cannot be read or still names $theme. Choose other pointers in $(title "$desk") first and start this again. Nothing was removed."; fi
+      continue
+    fi
     why=$(hindrance "$desk"); if [ -n "$why" ]; then fail "$(title "$desk") uses $theme, and it cannot be told otherwise: $why. Nothing was removed."; fi
     old=; if remembered "$desk"; then old=$(before "$desk"); fi
     choose "$desk" "$old" || fail "$(title "$desk") did not take back ${old:-its own pointers}. Choose others in its settings and start this again. Nothing was removed."
@@ -223,9 +255,8 @@ remove_set() {
   # step: its files, the list of them last
   { others "$to" > "$tmp/foreign" && cut -c67- "$tmp/lists" > "$tmp/raw" && sort -u "$tmp/raw" > "$tmp/files"; } || fail "$to cannot be read. No file was removed."
   grep -vxF -f "$tmp/foreign" "$tmp/files" > "$tmp/mine"; [ $? -le 1 ] || fail "$to cannot be read. No file was removed."
-  while read -r name; do rm -f "${to:?}/${name:?}$fresh" "${to:?}/${name:?}" || fail "$to/$name cannot be removed. Start this again."; done < "$tmp/mine"
-  while read -r name; do rm -f "${to:?}/${name:?}$fresh"; done < "$tmp/files"
-  rm -f "${to:?}/$list$fresh" "${to:?}/$list"; rmdir "$to/cursors" "$to" 2> /dev/null || true
+  while read -r name; do rm -f "${to:?}/${name:?}" || fail "$to/$name cannot be removed. Start this again."; done < "$tmp/mine"
+  unwritten; if is_list "$to/$list" 2> /dev/null; then rm -f "${to:?}/$list"; fi; rmdir "$to/cursors" "$to" 2> /dev/null || true
   say "$theme is removed."
   if [ -s "$tmp/foreign" ]; then say "In $to these files stay, because this script did not put them there or they were changed: $(tr '\n' ' ' < "$tmp/foreign")"; fi
   # step: the record, after the last set
@@ -234,7 +265,8 @@ remove_set() {
 
 # What was there before is needed as long as one of ours is installed.
 forget() {
-  for folder in "$icons"/Impossible-*; do if ours "$(basename "$folder")"; then return; fi; done
+  rm -f "${state:?}/writing-$theme"
+  for folder in "$icons"/Impossible-*; do if [ -f "$folder/$list" ]; then return; fi; done
   rm -f "${state:?}/before" "${state:?}/before.new"
 }
 

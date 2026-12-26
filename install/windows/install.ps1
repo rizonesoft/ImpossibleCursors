@@ -10,7 +10,7 @@ Set-StrictMode -Version 2
 $Root = Join-Path $env:LOCALAPPDATA 'Impossible Cursors'
 $Record = Join-Path $Root 'before.json'
 $List = 'files.sha256'
-$Fresh = '.impossible-new'     # the end of the name of a file that is still being written: only this program gives it
+$Fresh = '.impossible-new'     # the end of the name of a file that is still being written; it is ours only while Test-Busy says so
 $Pointers = 'Control Panel\Cursors'
 $Schemes = 'Control Panel\Cursors\Schemes'
 $Apps = 'Software\Microsoft\Windows\CurrentVersion\Uninstall'
@@ -67,7 +67,7 @@ function Test-Ours($what) {
     $path = [Environment]::ExpandEnvironmentVariables($path)
     if (!$path.StartsWith("$Root\", 'OrdinalIgnoreCase')) { continue }
     $folder = Join-Path $Root $path.Substring($Root.Length + 1).Split('\')[0]
-    if (!(Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath (Join-Path $folder $List)) -or (Test-Path -LiteralPath (Join-Path $folder "$List$Fresh"))) { return $true }
+    if (!(Test-Path -LiteralPath $folder) -or (Test-List (Join-Path $folder $List))) { return $true }
   }
   $false
 }
@@ -101,6 +101,17 @@ function Read-List($path) {
   $files
 }
 
+function Test-List($path) {
+  # Whether a file is the list of one of our sets: its name alone does not say that.
+  if (!(Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+  try { $files = Read-List $path } catch { return $false }
+  !@(@($Roles.Values) + 'install.inf', 'install.ps1' | Where-Object { !$files.ContainsKey($_) })
+}
+
+# While a set is being written there is a file beside its folder. It is made after a look that found no other file in the folder,
+# so what ends with $Fresh there is ours as long as this file is there, and never without it.
+function Test-Busy($folder) { Test-Path -LiteralPath "$folder.writing" }
+
 function Save-Text($path, $text) {
   # The old file stays until the new one is whole.
   [IO.File]::WriteAllText("$path$Fresh", $text)
@@ -132,8 +143,10 @@ function Get-Set($folder) {
 function Get-Known($folder) {
   # {name: sums} of the lists in a folder: its own, and that of a run that was cut off, which also has what the older one names.
   $known = @{}
-  foreach ($path in @((Join-Path $folder $List), (Join-Path $folder "$List$Fresh"))) {
-    if (!(Test-Path -LiteralPath $path)) { continue }
+  $lists = @()
+  if (Test-List (Join-Path $folder $List)) { $lists += Join-Path $folder $List }
+  if ((Test-Busy $folder) -and (Test-Path -LiteralPath (Join-Path $folder "$List$Fresh"))) { $lists += Join-Path $folder "$List$Fresh" }
+  foreach ($path in $lists) {
     foreach ($line in [IO.File]::ReadAllLines($path)) {
       if ($line -cmatch '^([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*)$') { $known[$Matches[2]] = @($known[$Matches[2]]) + $Matches[1] }     # a line that was cut off names nothing
     }
@@ -144,12 +157,12 @@ function Get-Known($folder) {
 function Get-Own($folder) {
   # Of a folder that is there: own, the files that its lists name and that are as they say, and other, all the rest. Without a
   # list every file is another's, also one with the bytes of ours.
-  $known = Get-Known $folder
+  $known = Get-Known $folder; $busy = Test-Busy $folder
   $own = @(); $other = @()
   foreach ($file in @(Get-ChildItem -LiteralPath $folder -Force)) {
-    $name = $file.Name; $plain = if ($name.EndsWith($Fresh)) { $name.Substring(0, $name.Length - $Fresh.Length) } else { '' }
+    $name = $file.Name
     if ($file.PSIsContainer -or (Test-Link $file.FullName)) { $other += $name }
-    elseif ($name -eq $List -or $plain -eq $List -or ($plain -and $known.ContainsKey($plain))) { $own += $name }
+    elseif (($busy -and $name.EndsWith($Fresh)) -or ($name -eq $List -and (Test-List $file.FullName))) { $own += $name }
     elseif ($known.ContainsKey($name) -and $known[$name] -contains (Get-Sum $file.FullName)) { $own += $name }
     else { $other += $name }
   }
@@ -248,8 +261,10 @@ function Install-Set($from) {
   }
 
   # step: the files, first all of them beside the old ones
-  [void][IO.Directory]::CreateDirectory($to)
+  [void][IO.Directory]::CreateDirectory($Root)
   if ($from.TrimEnd('\') -ne $to) {
+    [IO.File]::WriteAllText("$to.writing", '')
+    [void][IO.Directory]::CreateDirectory($to)
     # The new list also keeps what the lists there name, so after a power cut each file is still known.
     $known = Get-Known $to; $all = @($files.Keys | ForEach-Object { "$($files[$_])  $_" }) + @($known.Keys | ForEach-Object { $name = $_; $known[$name] | Where-Object { $_ } | ForEach-Object { "$_  $name" } })
     [IO.File]::WriteAllText((Join-Path $to "$List$Fresh"), "$(($all | Sort-Object -Unique) -join "`n")`n")
@@ -273,8 +288,10 @@ function Install-Set($from) {
   if ($from.TrimEnd('\') -ne $to) {
     foreach ($name in $files.Keys) { Move-Over (Join-Path $to "$name$Fresh") (Join-Path $to $name) }
     if ($there) { foreach ($name in $there.own) { if (!$files.ContainsKey($name) -and $name -notlike "$List*") { Remove-Item -LiteralPath (Join-Path $to $name) -Force -ErrorAction SilentlyContinue } } }
-    [IO.File]::WriteAllBytes((Join-Path $to $List), [IO.File]::ReadAllBytes((Join-Path $from $List)))
-    Remove-Item -LiteralPath (Join-Path $to "$List$Fresh") -Force
+    [IO.File]::WriteAllBytes((Join-Path $to "new$Fresh"), [IO.File]::ReadAllBytes((Join-Path $from $List)))
+    Move-Over (Join-Path $to "new$Fresh") (Join-Path $to $List)
+    foreach ($file in @(Get-ChildItem -LiteralPath $to -Force -File | Where-Object { $_.Name.EndsWith($Fresh) })) { Remove-Item -LiteralPath $file.FullName -Force }
+    Remove-Item -LiteralPath "$to.writing" -Force
   }
 
   # step: the scheme, and a line in Installed apps
@@ -312,7 +329,7 @@ function Remove-Set($from) {
     foreach ($name in $Named) { $wanted[$name] = $held.pointers[$name] }
   }
   $app = Get-Line $set
-  $was = (Test-Path -LiteralPath $to) -or (Test-Inside $mine $to) -or $wanted.Count -or $app.is -eq 'ours'
+  $was = (Test-Path -LiteralPath $to) -or (Test-Busy $to) -or (Test-Inside $mine $to) -or $wanted.Count -or $app.is -eq 'ours'
   if (!$was) { Write-Host "$($set.title) is not installed. Nothing was changed."; return }
   if ($wanted.Count) { Set-Used $wanted }
 
@@ -340,7 +357,10 @@ function Remove-Set($from) {
 
   # step: the last files, and the folders
   foreach ($name in $last) { Remove-Item -LiteralPath (Join-Path $to $name) -Force }
-  foreach ($folder in $to, $Root) { if ((Test-Path -LiteralPath $folder) -and !@(Get-ChildItem -LiteralPath $folder -Force)) { [IO.Directory]::Delete($folder) } }
+  foreach ($folder in $to, $Root) {
+    if ($folder -eq $Root) { Remove-Item -LiteralPath "$to.writing" -Force -ErrorAction SilentlyContinue }
+    if ((Test-Path -LiteralPath $folder) -and !@(Get-ChildItem -LiteralPath $folder -Force)) { [IO.Directory]::Delete($folder) }
+  }
   Write-Host "$($set.title) is removed. You use $(Get-Title (Get-Used)) now."
   if ($kept) { Write-Host "In $to these files stay, because this program did not put them there or they were changed: $($kept -join ', ')." }
 }

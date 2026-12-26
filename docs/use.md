@@ -26,7 +26,7 @@ For a larger pointer open "Settings", "Accessibility", "Mouse pointer and touch"
 In GNOME or KDE Plasma, paste this into a terminal:
 
 ```
-curl -fsSL --create-dirs -o ~/.cache/impossible-cursors.sh https://cursors.impossibleos.co/install.sh && sh ~/.cache/impossible-cursors.sh desktop
+sh -c "$(curl -fsSL https://cursors.impossibleos.co/install.sh || echo exit 1)" - desktop
 ```
 
 It fetches Desktop, compares it with its checksum, puts it into `~/.local/share/icons` and selects it. For another set write `windows-11`, `mac` or `linux` in the place of the last word. It needs no `sudo`. Some programs notice the new pointers only after you sign in again.
@@ -34,10 +34,10 @@ It fetches Desktop, compares it with its checksum, puts it into `~/.local/share/
 To go back to the theme that you had before:
 
 ```
-sh ~/.cache/impossible-cursors.sh --remove desktop
+sh ~/.local/share/icons/Impossible-Desktop/install.sh --remove
 ```
 
-This needs no network. If you no longer have the script, it is also in the theme: `sh ~/.local/share/icons/Impossible-Desktop/install.sh --remove`.
+This needs no network, because each set has the script inside. The table below has the name of the folder of each set.
 
 Did you download "For Linux" yourself? Extract it and start the script inside:
 

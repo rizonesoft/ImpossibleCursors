@@ -252,6 +252,8 @@ Many people cannot find a thin pointer on a bright page. Windows has black, inve
 
 Extracting a folder, finding Install and choosing a scheme are four steps too many. One file should do it and undo it.
 
+**Corrected 2026-12-26 (completion review):** the command for Linux is `sh -c "$(curl -fsSL https://cursors.impossibleos.co/install.sh || echo exit 1)" - desktop`, because the one in the item below wrote over a file in `~/.cache`; it writes no file and still ends with 1 when the website does not answer, and each set removes itself with the script inside. A name such as `.impossible-new` no longer says that a file is ours: the installers note beside the sets which one is being written. That is 1.4.2.
+
 **Phase:** 2
 **Needs:** none
 **Surface:** no

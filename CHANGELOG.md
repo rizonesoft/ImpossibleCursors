@@ -2,6 +2,13 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
+## 1.4.2 (2026-12-26)
+
+- The command for Linux leaves no file behind and writes over none.
+- A file of yours in the folder of a set stays also when it has a name that the installer gives to its own files.
+- In Linux a set is not removed while the settings of another desktop still name it, and the theme of GNOME itself comes back when you had chosen it, also without the program dconf.
+- While a set is fetched you see how far it is.
+
 ## 1.4.1 (2026-12-26)
 
 - One step on: extract the download, double-click Install and press Enter. Windows uses the pointers at once, for you alone and without an administrator.

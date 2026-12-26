@@ -178,6 +178,17 @@ try {
   [void](Start-Installer $first); $copy = Join-Path $installed 'arrow.cur.new'; Set-Content -LiteralPath $copy 'mine'
   Is 'It wrote over a copy of a person' ((Start-Installer $first) -eq 1 -and $said -like '*arrow.cur.new*'); Is 'The removal took a copy of a person' ((Start-Installer $first -Remove) -eq 0 -and (Get-Content -LiteralPath $copy) -eq 'mine')
   Remove-Item -LiteralPath $installed -Recurse; Same 'a copy of a person' $before (Read-All)
+  # A file of a person whose name is one that this program gives too, in an installed set and in a folder of their own.
+  foreach ($name in 'arrow.cur.impossible-new', 'files.sha256.impossible-new', 'new.impossible-new', 'files.sha256') {
+    foreach ($there in $true, $false) {
+      if ($there -and $name -eq 'files.sha256') { continue }
+      if ($there) { [void](Start-Installer $first) } else { [void][IO.Directory]::CreateDirectory($installed) }
+      $copy = Join-Path $installed $name; Set-Content -LiteralPath $copy 'mine'
+      Is "It wrote over $name of a person" ((Start-Installer $first) -eq 1 -and $said -like "*$name*" -and (Get-Content -LiteralPath $copy) -eq 'mine')
+      [void](Start-Installer $first -Remove); Is "The removal took $name of a person" ((Get-Content -LiteralPath $copy) -eq 'mine')
+      Remove-Item -LiteralPath $root -Recurse; Same "$name of a person" $before (Read-All)
+    }
+  }
   # Pointers of a person in a folder beside ours come back.
   $personal = Join-Path $root 'Personal\arrow.cur'; [void][IO.Directory]::CreateDirectory((Split-Path $personal)); Copy-Item -LiteralPath (Join-Path $first 'arrow.cur') -Destination $personal
   $held = Get-Role 'Arrow'; Set-Role 'Arrow' $personal; $own = Read-All; [void](Start-Installer $first); Confirm-Installed $One; [void](Start-Installer $first -Remove); Same 'pointers of a person beside ours' $own (Read-All)
