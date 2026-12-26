@@ -257,13 +257,13 @@ async function make(one) {
   const c = choice(), run = {}, {set, kind, got, button} = one, title = facts.titles[set], words = [set, c.name, ...c.wide ? ['bold'] : []];
   if (button.getAttribute('aria-disabled') === 'true') return;
   const ready = () => { one.run = null; button.removeAttribute('aria-disabled'); label(one, one.words, spoken(c)); };
-  const done = Object.assign(document.createElement('progress'), {max: 1, value: 0}), cancel = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: 'Cancel'}), so = document.createElement('span'), much = document.createElement('b');
+  const done = Object.assign(document.createElement('progress'), {max: 1, value: 0}), cancel = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: 'Cancel'}), so = document.createElement('span'), much = document.createElement('b'), row = Object.assign(document.createElement('span'), {className: 'made'});
   // The bar and its number move with each picture, and a screen reader says them as often as its user has set. The page itself speaks at each quarter.
   much.setAttribute('aria-hidden', 'true');
   const tell = share => { done.value = share; const now = `${Math.floor(share * 100)} %`; if (much.textContent !== now) { much.textContent = now; done.setAttribute('aria-valuetext', now); } const words = ['', ' A quarter is made.', ' Half is made.', ' Three quarters are made.', ' It is being packed.'][Math.floor(share * 4 + 1e-6)]; if (so.textContent !== words) so.textContent = words; };
   done.setAttribute('aria-label', `How much of ${title}, ${one.words.toLowerCase()}, is made`); cancel.setAttribute('aria-label', `Cancel ${title}, ${one.words.toLowerCase()}`);
   cancel.addEventListener('click', () => { ready(); got.textContent = 'Cancelled. Your colour is still chosen.'; button.focus(); });
-  one.run = run; button.setAttribute('aria-disabled', 'true'); label(one, 'Making it', spoken(c)); got.replaceChildren('This takes some seconds. It is made here, in your browser.', so, done, much, cancel); tell(0);
+  one.run = run; button.setAttribute('aria-disabled', 'true'); label(one, 'Making it', spoken(c)); got.replaceChildren('This takes some seconds. It is made here, in your browser.', so, row, cancel); row.append(done, much); tell(0);
   try {
     const long = `${c.title.toLowerCase()} with a ${c.wide ? 'bold ' : ''}${edge(c)} edge`, big = text => text.replace(/(^|[ -])[a-z]/g, l => l.toUpperCase()).replaceAll('-', ' ');
     const bytes = await (await maker(set)).archive(kind, c, {title: `${title}, ${long}`, id: words.join('-'), theme: big([title, ...words.slice(1)].join(' ')), line: `The ${title} set in ${long}`}, () => one.run !== run, tell);

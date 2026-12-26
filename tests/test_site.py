@@ -166,7 +166,7 @@ class Site(Pages):
             title = json.loads((ROOT / "catalogue.json").read_bytes())["sets"][theme]["title"]
             self.assertIn(f"| {title} | `{theme}` | {scheme} | `{folder}` |", guide)
             held[theme] = folder
-        [theme] = re.findall(r"^tar xzf impossible-cursors-\*-(\S+)-linux\.tar\.gz", guide, re.M)
+        [theme] = re.findall(r"^tar xzf impossible-cursors-\*-(\S+)-linux\.tar\.gz -C ", guide, re.M)
         [chosen] = re.findall(r"^gsettings set \S+ cursor-theme (\S+)$", guide, re.M)
         self.assertEqual(chosen, held[theme])
         self.assertEqual(theme, "desktop")
