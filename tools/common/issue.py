@@ -1,6 +1,7 @@
 """One issue for the drift that needs a person: opened, renewed and closed by drift.yml. python3 issue.py <report>...
 
---repaired <report> prints the files that a repair wrote, one in a line, for the patch that drift.yml hands on.
+--repaired <report> prints the files that a repair wrote, one in a line, for git add --pathspec-from-file: each is quoted as
+git reads it and names itself alone, also with a pattern or a line break in its name.
 """
 import json
 import os
@@ -15,6 +16,11 @@ LOOKS = 4     # a source that so many looks in a row could not reach is a matter
 
 def gh(*words, text=None):
     return subprocess.run(["gh", *words, "--repo", os.environ["GITHUB_REPOSITORY"]], input=text, capture_output=True, text=True, check=True).stdout
+
+
+def pathspec(path):
+    """A line of a pathspec file that means this one file, whatever its name."""
+    return '":(literal)' + "".join(chr(b) if 32 <= b < 127 and b not in b'"\\' else f"\\{b:03o}" for b in os.fsencode(path)) + '"'
 
 
 def failures(needs, run):
@@ -76,7 +82,7 @@ def text_of(left):
 
 def main():
     if sys.argv[1] == "--repaired":
-        print("".join(f"{path}\n" for row in json.loads(Path(sys.argv[2]).read_text()) for path in row["repaired"]), end="")
+        print("".join(f"{pathspec(path)}\n" for row in json.loads(Path(sys.argv[2]).read_text()) for path in row["repaired"]), end="")
         return
     found, needs = [row for path in sys.argv[1:] if os.path.exists(path) for row in json.loads(Path(path).read_text())], json.loads(os.environ["NEEDS"])
     proven = needs.get("site", {}).get("outputs", {}).get("proven") == "yes"

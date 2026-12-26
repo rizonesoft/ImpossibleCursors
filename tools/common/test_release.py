@@ -316,6 +316,10 @@ class Publish(Folder):
             shutil.rmtree(folder)
 
 
+class Said(io.BytesIO):
+    status = 200
+
+
 class Calls(unittest.TestCase):
     """What is really sent to GitHub."""
     def hub(self, answers):
@@ -326,7 +330,7 @@ class Calls(unittest.TestCase):
             answer = answers[len(self.sent) - 1]
             if isinstance(answer, int):
                 raise urllib.error.HTTPError(call.full_url, answer, "", {}, io.BytesIO())
-            return io.BytesIO(answer if isinstance(answer, bytes) else json.dumps(answer).encode())
+            return Said(answer if isinstance(answer, bytes) else json.dumps(answer).encode())
         patch = mock.patch("urllib.request.urlopen", ask)
         patch.start()
         self.addCleanup(patch.stop)
@@ -366,7 +370,7 @@ class Calls(unittest.TestCase):
 
     def test_the_token_goes_to_no_other_host(self):
         call = []
-        with mock.patch("urllib.request.urlopen", lambda c, timeout: call.append(c) or io.BytesIO(b"")):
+        with mock.patch("urllib.request.urlopen", lambda c, timeout: call.append(c) or Said(b"")):
             release.GitHub("some/where", "token").ask("/x")
         self.assertNotIn("Authorization", call[0].headers)
         self.assertEqual(call[0].unredirected_hdrs["Authorization"], "Bearer token")

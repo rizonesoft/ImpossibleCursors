@@ -70,6 +70,8 @@ def fetch(call):
     def work():
         try:
             with urllib.request.urlopen(call, timeout=40) as answer:
+                if call.get_method() in ("GET", "HEAD") and answer.status != 200:     # 206 is a part, and what a part leaves out would count as gone
+                    raise OSError(f"answers {answer.status}, and only 200 is a whole answer")
                 said.put((whole(answer), None))
         except Exception as error:
             said.put((None, error))
@@ -105,7 +107,8 @@ def strict(data):
     """JSON that says one thing: a name that stands twice in an object, NaN and Infinity raise ValueError."""
     def pairs(found):
         if len(dict(found)) != len(found):
-            raise ValueError("a name stands twice in an object")
+            twice = next(name for name, times in Counter(name for name, _ in found).items() if times > 1)
+            raise ValueError(f"the name {plain(twice[:60])!r} stands twice in an object")
         return dict(found)
 
     def constant(word):
@@ -119,11 +122,11 @@ def told(url):
     if data is None:
         return None
     try:
-        answer = strict(data)
-    except (ValueError, RecursionError):
-        answer = None
+        answer, why = strict(data), "it is another kind of value"
+    except (ValueError, RecursionError) as error:
+        answer, why = None, plain(str(error))[:200]
     if not isinstance(answer, dict):
-        raise Unreachable(f"{url}: what came is no JSON object, or one that says two things")
+        raise Unreachable(f"{url}: what came is no JSON object that can be used: {why}")
     return answer
 
 
@@ -142,16 +145,22 @@ MODES = {"blob": ("100644", "100755", "120000"), "tree": ("040000",), "commit": 
 def tree(owner):
     """The commit, and {path: (digest, may it be run)} of every file. None for may it be run: a link or a module, no file."""
     def right(path):
-        return isinstance(path, str) and path not in ("", ".") and str(PurePosixPath(path)) == path and path[0] != "/" and plain(path) == path and not {"..", ".git"} & set(PurePosixPath(path).parts) and "\0" not in path
+        if not isinstance(path, str) or len(path.encode("utf-8", "surrogatepass")) > 4096 or any(len(part.encode("utf-8", "surrogatepass")) > 255 for part in path.split("/")):
+            return False     # no system here can write it, and a repair would break off at it
+        return path not in ("", ".") and str(PurePosixPath(path)) == path and path[0] != "/" and plain(path) == path and not {"..", ".git"} & set(PurePosixPath(path).parts) and "\0" not in path
 
     def digest_of(value):
         return isinstance(value, str) and re.fullmatch("[0-9a-f]{40}", value)
+
+    def under(files, listed):
+        """Is there a file with files under it? One folder at a time: all of them together would fill the memory."""
+        return any(str(way) in files for e in listed for way in PurePosixPath(e["path"]).parents)
     answer = told(f"https://api.github.com/repos/{owner}/git/trees/main?recursive=1") or {}
     listed = answer.get("tree")
     if not isinstance(listed, list) or answer.get("truncated") is not False or not digest_of(answer.get("sha")) \
             or not all(isinstance(e, dict) and right(e.get("path")) and digest_of(e.get("sha")) and isinstance(e.get("type"), str) and e.get("mode") in MODES.get(e["type"], ()) for e in listed) \
             or len({e["path"] for e in listed}) != len(listed) \
-            or {e["path"] for e in listed if e["type"] != "tree"} & {str(way) for e in listed for way in PurePosixPath(e["path"]).parents}:     # a file with files under it
+            or under({e["path"] for e in listed if e["type"] != "tree"}, listed):
         raise Unreachable(f"{owner}: its files could not be listed")
     return answer["sha"], {e["path"]: (e["sha"], {"100644": False, "100755": True}.get(e["mode"])) for e in listed if e["type"] != "tree"}
 
@@ -235,16 +244,21 @@ def copy(row, repair):
         if not good:
             left.append(f"{here}: it was changed here while the repair was made")
         return good
-    done = []
-    for here, data in new.items():
-        path = ROOT / here
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if save(path, data, 0o755 if there[fetch[here]][1] else 0o644, lambda: still(here, there[fetch[here]][0])):
-            done.append(here)
-    for here in gone:
-        if still(here):
-            (ROOT / here).unlink()
-            done.append(here)
+    done, new = [], {ROOT / here: (data, 0o755 if there[fetch[here]][1] else 0o644) for here, data in new.items()}
+    before = {path: stood(path) for path in (*new, *(ROOT / here for here in gone))}
+    try:
+        for path, (data, mode) in new.items():
+            here = str(path.relative_to(ROOT))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if save(path, data, mode, lambda: still(here, blob(data))):
+                done.append(here)
+        for here in gone:
+            if still(here):
+                (ROOT / here).unlink()
+                done.append(here)
+    except BaseException:
+        back([ROOT / here for here in done], new, before)
+        raise
     return faults, sorted(done), left
 
 
@@ -284,8 +298,8 @@ def made(row, repair):
     if not repair or "make" not in row:
         return faults, [], faults
     paths, ours = [ROOT / here for here in row["here"]], known(row["here"])
-    before = {path: path.read_bytes() if path.exists() else None for path in paths}     # read once: what git is asked about is what may be replaced
-    was = {path: None if data is None else blob(data) for path, data in before.items()}
+    before = {path: stood(path) for path in paths}     # read once: what git is asked about is what may be replaced
+    was = {path: old and blob(old[0]) for path, old in before.items()}
     lost = [f"{here}: git here does not have it as it is, so it is not made again" for here, path in zip(row["here"], paths) if path.is_symlink() or was[path] not in (None, ours.get(here), WROTE.get(path))]
     if lost:
         return faults + lost, [], faults + lost
@@ -322,14 +336,29 @@ def made(row, repair):
     return faults, [], faults
 
 
+def stood(path):
+    """What stands here, to be put back: its bytes and its mode, a link's target and None, or None for nothing."""
+    if path.is_symlink():
+        return os.fsencode(os.readlink(path)), None
+    return (path.read_bytes(), path.stat().st_mode & 0o777) if path.exists() else None
+
+
 def back(wrote, new, before):
-    """Half a repair is taken back, but only where what it wrote still stands."""
+    """Half a repair is taken back, but only where what it wrote still stands, or where nothing stands that it took away.
+    One file that cannot be put back keeps none of the others."""
     for path in wrote:
-        if now(path) == blob(new[path][0]):
-            if before[path] is None:
-                path.unlink()
-            else:
-                save(path, before[path], sure=lambda: now(path) == blob(new[path][0]))
+        ours, old = blob(new[path][0]) if path in new else None, before[path]
+        try:
+            if now(path) != ours:
+                continue
+            if old is None or old[1] is None:
+                path.unlink(missing_ok=True)
+            if old and old[1] is None:
+                path.symlink_to(os.fsdecode(old[0]))
+            elif old:
+                save(path, *old, sure=lambda: now(path) == ours)
+        except OSError as error:
+            print(f"{path}: the half of a repair stays here: {error}", file=sys.stderr)
 
 
 def live(row, built, wait=0):

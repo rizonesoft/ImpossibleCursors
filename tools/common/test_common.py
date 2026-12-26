@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tracemalloc
 import unittest
 import urllib.request
 import urllib.response
@@ -496,20 +497,115 @@ class Drift(unittest.TestCase):
             self.assertEqual((left, os.listdir(other)), (["mine/in/x.svg: mine/in is a link here, and no folder"], []))
 
     def test_a_copy_that_breaks_off_is_whole_after_the_next_look(self):
-        real, calls = drift.save, []
+        real, half = drift.save, f".{'a' * 16}.site-kit-part"
 
         def second_breaks(path, data, mode=None, sure=None):
             calls.append(path)
             if len(calls) == 2:
-                (path.parent / f".{'a' * 16}.site-kit-part").write_bytes(b"half")     # as a kill leaves it
+                (path.parent / half).write_bytes(b"half")     # as a kill leaves it
                 raise KeyboardInterrupt
             return real(path, data, mode, sure)
-        with mock.patch.object(drift, "save", second_breaks), self.assertRaises(KeyboardInterrupt):
+        look = lambda: {p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}
+        for killed in (False, True):     # a kill gives no time to take anything back
+            (self.root / "mine/a.svg").write_bytes(b"old")
+            (self.root / "mine/gone.svg").write_bytes(b"gone")
+            (self.root / "mine/b.svg").unlink(missing_ok=True)
+            calls = []
+            with mock.patch.object(drift, "save", second_breaks), mock.patch.object(drift, "back", mock.Mock() if killed else drift.back), self.assertRaises(KeyboardInterrupt):
+                drift.copy(self.row, True)
+            self.assertEqual(look(), {"a.svg": b"new" if killed else b"old", half: b"half", "gone.svg": b"gone"})
+            self.assertEqual(drift.copy(self.row, True)[1:], (["mine/a.svg"] * (not killed) + ["mine/b.svg", "mine/gone.svg"], []))
+            self.assertEqual(look(), {"a.svg": b"new", "b.svg": b"b", half: b"half"})
+            self.assertEqual(drift.copy(self.row, True), ([], [], []))
+
+    def test_a_copy_that_cannot_go_on_is_taken_back(self):
+        """A full disk at the second file, or a file that cannot be deleted: the report says nothing was done, and so it is."""
+        (self.root / "mine/a.svg").chmod(0o755)
+        (self.root / "mine/b.svg").symlink_to("a.svg")     # in the place of a file of the owner, and git has it
+        subprocess.run(["git", "add", "mine"], cwd=self.root, check=True)
+        look = lambda: {p.name: (os.readlink(p) if p.is_symlink() else p.read_bytes(), p.lstat().st_mode) for p in (self.root / "mine").iterdir()}
+        real, before, calls = drift.save, look(), []
+
+        def full(path, *rest, **more):
+            calls.append(path.name)
+            if len(calls) == 2:
+                raise OSError(28, "full")
+            return real(path, *rest, **more)
+        with mock.patch.object(drift, "save", full), self.assertRaises(OSError):
             drift.copy(self.row, True)
-        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, {"a.svg": b"new", f".{'a' * 16}.site-kit-part": b"half", "gone.svg": b"gone"})
-        self.assertEqual(drift.copy(self.row, True)[1:], (["mine/b.svg", "mine/gone.svg"], []))
-        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, {"a.svg": b"new", "b.svg": b"b", f".{'a' * 16}.site-kit-part": b"half"})
-        self.assertEqual(drift.copy(self.row, True), ([], [], []))
+        self.assertEqual((calls, look()), (["a.svg", "b.svg", "a.svg"], before))
+        away = Path.unlink
+
+        def fast(path, *rest, **more):
+            if path.name == "gone.svg":
+                raise PermissionError(13, "not yours")
+            return away(path, *rest, **more)
+        with mock.patch.object(Path, "unlink", fast), self.assertRaises(PermissionError):
+            drift.copy(self.row, True)
+        self.assertEqual(look(), before)
+        self.assertEqual(drift.copy(self.row, True)[1:], (["mine/a.svg", "mine/b.svg", "mine/gone.svg"], []))
+
+    def test_a_file_that_was_deleted_comes_back_when_the_next_cannot_go(self):
+        (self.root / "mine/later.svg").write_bytes(b"later")
+        subprocess.run(["git", "add", "mine"], cwd=self.root, check=True)
+        away = Path.unlink
+
+        def last(path, *rest, **more):
+            if path.name == "later.svg":
+                raise PermissionError(13, "not yours")
+            return away(path, *rest, **more)
+        with mock.patch.object(Path, "unlink", last), self.assertRaises(PermissionError):
+            drift.copy(self.row, True)
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, {"a.svg": b"old", "gone.svg": b"gone", "later.svg": b"later"})
+
+    def test_a_name_that_no_system_can_write_is_no_list(self):
+        entry = lambda path: {"path": path, "type": "blob", "mode": "100644", "sha": drift.blob(b"new")}
+        for path, good in (("n" * 255, True), ("n" * 256, False), ("\u00e9" * 128, False), ("d/" * 2047 + "x", True), ("d/" * 2048 + "x", False)):
+            listed = {"sha": "c" * 40, "truncated": False, "tree": [entry(path)]}
+            with mock.patch.object(drift, "get", lambda url, **_: json.dumps(listed).encode()):
+                if good:
+                    self.assertEqual(list(self.tree("x/y")[1]), [path])
+                else:
+                    self.assertRaisesRegex(drift.Unreachable, "could not be listed", self.tree, "x/y")
+        listed = {"sha": "c" * 40, "truncated": False, "tree": [entry("d/" * 2000 + str(n)) for n in range(20)]}
+        with mock.patch.object(drift, "get", lambda url, **_: json.dumps(listed).encode()):
+            tracemalloc.start()
+            self.addCleanup(tracemalloc.stop)
+            self.tree("x/y")
+            self.assertLess(tracemalloc.get_traced_memory()[1], 20 << 20)     # each folder of each path at once: 80 MB
+
+    def test_only_a_whole_answer_is_one(self):
+        class Answer(BytesIO):
+            length = 0
+        for status in (200, 203, 204, 206):
+            answer = Answer(b'{"truncated": false}')
+            answer.status = status
+            with mock.patch("urllib.request.urlopen", lambda call, timeout: answer), mock.patch("time.sleep"):
+                if status == 200:
+                    self.assertEqual(self.get("https://x.co/", 1), b'{"truncated": false}')
+                else:
+                    self.assertRaisesRegex(drift.Unreachable, f"answers {status}", self.get, "https://x.co/", 1)
+
+    def test_a_refused_answer_says_why(self):
+        for answer, why in ((b'{"a": 1, "a": 2}', "the name 'a' stands twice"), (b'{"a": NaN}', "NaN is no JSON"), (b"[1]", "another kind"), (b"<p>", "Expecting value"),
+                            (b'{"\\ud800": 1, "\\ud800": 2}', "ud800' stands twice"), (json.dumps({"n" * 999: 1})[:-1].encode() + b', "' + b"n" * 999 + b'": 2}', "the name '" + "n" * 60 + "' stands")):
+            with mock.patch.object(drift, "get", lambda url, **_: answer), self.assertRaisesRegex(drift.Unreachable, why) as said:
+                drift.told("https://x.co/")
+            self.assertLess(len(str(said.exception).encode()), 320)
+
+    def test_a_repaired_file_is_staged_alone_whatever_its_name(self):
+        for name in ("[ab].svg", "two\nlines.svg", 'a "quote" \\ and \u00e9.svg', ":(top)x.svg"):
+            (self.root / "mine" / name).write_bytes(b"new")
+        (self.root / "mine/b.svg").write_bytes(b"not of the repair")
+        names = [f"mine/{name}" for name in ("[ab].svg", "two\nlines.svg", 'a "quote" \\ and \u00e9.svg', ":(top)x.svg", "gone.svg")]
+        subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x.invalid", "commit", "-qm", "x"], cwd=self.root, check=True)
+        (self.root / "mine/gone.svg").unlink()
+        (self.root / "mine/a.svg").write_bytes(b"not of the repair")
+        (self.root / "report.json").write_text(json.dumps([{"repaired": names}]))
+        lines = subprocess.run([sys.executable, Path(drift.__file__).with_name("issue.py"), "--repaired", self.root / "report.json"], capture_output=True, check=True).stdout
+        subprocess.run(["git", "add", "--pathspec-from-file=-"], cwd=self.root, input=lines, check=True)
+        staged = subprocess.run(["git", "diff", "--cached", "--name-only", "-z"], cwd=self.root, capture_output=True, check=True).stdout.decode().split("\0")[:-1]
+        self.assertEqual(sorted(staged), sorted(names))
 
     def test_a_file_of_the_owner_that_looks_like_a_part_is_kept(self):
         """Whatever its name: nothing beside a file is taken away because of what it is called."""
@@ -535,7 +631,7 @@ class Drift(unittest.TestCase):
             drift.whole(broken)
         with mock.patch.object(drift, "LIMIT", 10), self.assertRaisesRegex(OSError, "no end"):
             drift.whole(Answer(b"x" * 100))
-        for opened in (lambda call, timeout: time.sleep(5), lambda call, timeout: mock.MagicMock(__enter__=lambda s: mock.Mock(read1=lambda size: time.sleep(0.1) or b"x"))):     # before its first line, and in it
+        for opened in (lambda call, timeout: time.sleep(5), lambda call, timeout: mock.MagicMock(__enter__=lambda s: mock.Mock(status=200, read1=lambda size: time.sleep(0.1) or b"x"))):     # before its first line, and in it
             with mock.patch("urllib.request.urlopen", opened), mock.patch.object(drift, "WHOLE", 0.3), self.assertRaisesRegex(drift.Unreachable, "no whole answer"):
                 self.get("https://x.co/")
 
