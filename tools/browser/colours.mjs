@@ -82,7 +82,7 @@ export async function colours({browser, engine, address, say}) {
   }
   // Taken: one archive for two presses, with its name, its size and its sum, and its pictures have the colour. Another choice drops one that is being made.
   let came = 0; page.on('download', () => came++);
-  const card = page.locator('.takes article').nth(2), take = card.locator('button').nth(2), got = card.locator('.got');
+  const card = page.locator('.takes article').nth(2), take = card.locator('button').nth(2), got = card.locator('.got').nth(2);
   await page.click('.bold'); await take.click(); await take.click({force: true});
   if (await take.getAttribute('aria-disabled') !== 'true' || !(await take.textContent()).startsWith('Making it')) say(`${engine}: a button does not say that its archive is being made`);
   await label('colour', 'orange').click();
@@ -95,6 +95,15 @@ export async function colours({browser, engine, address, say}) {
     const at = bytes.indexOf(entry), body = at < 0 ? Buffer.alloc(0) : bytes.subarray(at + entry.length, at + entry.length + bytes.readUInt32LE(at - 12));
     const n = body.length ? await has(`data:image/png;base64,${body.toString('base64')}`, 'orange') : 0; if (n < 60) say(`${engine}: ${entry} in the archive has ${n} orange pixels`);
   }
+  // Two archives of one set at the same time: each says its own, and what was made before is still there.
+  await Promise.all([page.waitForEvent('download', {predicate: d => d.suggestedFilename().endsWith('windows.zip'), timeout: 240000}), page.waitForEvent('download', {predicate: d => d.suggestedFilename().endsWith('linux.tar.gz'), timeout: 240000}), card.locator('button').nth(0).click().then(() => card.locator('button').nth(1).click())]);
+  await page.waitForTimeout(300); const each = await card.locator('.got a').evaluateAll(l => l.map(a => a.download.replace(/.*-bold-/, '')));
+  if (each.join() !== 'windows.zip,linux.tar.gz,png.zip') say(`${engine}: three archives of one set are shown as ${each}`);
+  // An archive that nobody waits for is not read to its end.
+  const reads = []; page.on('request', r => r.url().includes('/parts/') && reads.push(r.url()));
+  await label('colour', 'green').click(); await told('Green'); reads.length = 0;
+  for (const n of [0, 1, 2]) { await card.locator('button').nth(n).click(); await label('colour', n % 2 ? 'green' : 'pink').click(); }
+  await page.waitForTimeout(4000); if (reads.filter(u => !u.includes('-32.bin')).length > 9) say(`${engine}: archives that nobody waits for read ${reads.length} parts`);
   if (await page.locator('.takes article', {hasText: 'Adwaita'}).locator('a[download]:visible').count() !== 3) say(`${engine}: the Linux set cannot be taken while a colour is chosen`);
   await context.close();
 

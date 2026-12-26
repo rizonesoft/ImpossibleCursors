@@ -1,15 +1,15 @@
 """The pointers in another colour and with a bold edge: what site/make.js makes from the parts is compared with each drawing
 rendered in that colour, and with the names, points and times of the originals as this file reads them for itself."""
-import ctypes
 import functools
+import hashlib
 import io
 import json
 import math
-import os
 import re
 import shutil
 import struct
 import subprocess
+import sys
 import tarfile
 import zipfile
 from fractions import Fraction
@@ -58,10 +58,14 @@ def parts(tmp_path_factory):
     return folder
 
 
+def node(parts, theme, out, jobs):
+    subprocess.run(['node', REPO / 'tests/make.mjs', parts, theme, out, json.dumps(jobs)], check=True, timeout=1200)
+
+
 def make(parts, out, theme, asked):
     """The archives that site/make.js writes for ASKED, [(kind, colour, wide)], as {the same: bytes}."""
     jobs = [{'kind': kind, 'look': dict(zip(('fill', 'edge'), LOOKS[look], strict=True), wide=wide), 'names': called(theme, look, wide), 'file': f'{look}-{wide}-{kind}'} for kind, look, wide in asked]
-    subprocess.run(['node', REPO / 'tests/make.mjs', parts, theme, out, json.dumps(jobs)], check=True, timeout=1200)
+    node(parts, theme, out, jobs)
     return {key: (out / job['file']).read_bytes() for key, job in zip(asked, jobs, strict=True)}
 
 
@@ -128,7 +132,7 @@ def windows(data, theme, look, wide, drawn):
             if ticks != wincursor.rates(times(theme, name)):
                 yield f'{file}: times'
             left = [size for size in EVERY if size not in sizes]
-            if left and sizes[-1] == 256 and max(size for size in sizes if size not in NINE) > left[0]:
+            if left and max((size for size in sizes if size not in NINE), default=0) > left[0]:
                 yield f'{file}: not the smallest steps'
             for icon in held[file].split(b'icon')[1:]:
                 count = struct.unpack_from('<H', icon, 8)[0]
@@ -143,6 +147,18 @@ def windows(data, theme, look, wide, drawn):
                     yield f'{file} at {size}: the point {frame.x}, {frame.y}'
                 if differs(frame.image.convert('RGBa'), drawn(name, i, size)):
                     yield f'{file} at {size}, picture {i}: another picture'
+
+
+def room(data):
+    """{moving pointer: (the size of the first step that was left out, how much longer it may be in each picture)}."""
+    held, free = unzipped(data), {}
+    for file, name in (('working.ani', 'progress'), ('busy.ani', 'wait')):
+        sizes = wincursor.held(held[file])
+        left = [size for size in EVERY if size not in sizes]
+        if left:
+            begins = [struct.unpack_from('<I', icon, 4 + 6 + 16 * (len(sizes) - 1) + 12)[0] for icon in held[file].split(b'icon')[1:]]
+            free[name] = left[0], [65535 - at - 16 for at in begins]
+    return free
 
 
 def linux(data, theme, look, wide, drawn):
@@ -200,30 +216,51 @@ def test_each_archive_has_the_drawings_in_its_colour(parts, tmp_path, theme, wid
         drawn = Drawn(theme, look, wide)
         for kind, read in KINDS.items():
             assert list(read(made[kind, look, wide], theme, look, wide, drawn)) == [], (kind, look)
+        # A moving pointer has as many steps as Windows loads: the next one would not fit in at least one of its pictures.
+        free = room(made['windows.zip', look, wide])
+        node(parts, theme, tmp_path, [{'kind': 'lengths', 'look': dict(zip(('fill', 'edge'), LOOKS[look], strict=True), wide=wide), 'of': [[n, size] for n, (size, _) in free.items()], 'file': 'lengths'}])
+        for (name, (size, rooms)), lengths in zip(free.items(), json.loads((tmp_path / 'lengths').read_bytes()), strict=True):
+            assert any(n > space for n, space in zip(lengths, rooms, strict=True)), (look, name, size, 'fits and is left out')
+        with tarfile.open(fileobj=io.BytesIO(made['linux.tar.gz', look, wide])) as pack:
+            pack.extractall(tmp_path / 'themes', filter='data')
+    # And Linux loads all of them itself, each picture of each pointer in each size, by each of its names.
+    themes = [f"Impossible-{called(theme, look, wide)['theme'].replace(' ', '-')}" for look in LOOKS]
+    said = json.loads(subprocess.run([sys.executable, '-c', LOADS, tmp_path / 'themes', json.dumps([themes, list(NAMES), NINE])], check=True, capture_output=True, timeout=900).stdout)
+    for one in themes:
+        for name in CSS:
+            held = xcursor.decode((tmp_path / 'themes' / one / 'cursors' / CSS[name]).read_bytes(), name)
+            want = {str(size): [[i.width, i.height, i.x, i.y, i.delay, hashlib.sha256(i.pixels).hexdigest()] for i in held if i.nominal == size] for size in NINE}
+            for alias in (a for a, n in NAMES.items() if n == name):
+                assert said[one][alias] == want, (one, alias)
 
 
-def test_the_theme_loads_as_linux_loads_it(parts, tmp_path):
-    library = ctypes.CDLL('libXcursor.so.1')
+# libXcursor keeps the first place where it looked for as long as a program runs, so it looks in a program of its own.
+LOADS = '''
+import ctypes, hashlib, json, os, sys
+os.environ["XCURSOR_PATH"] = sys.argv[1]
+library = ctypes.CDLL("libXcursor.so.1")
+class Picture(ctypes.Structure):
+    _fields_ = [*((n, ctypes.c_uint) for n in ("version", "size", "width", "height", "x", "y", "delay")), ("pixels", ctypes.c_void_p)]
+class Pictures(ctypes.Structure):
+    _fields_ = [("count", ctypes.c_int), ("list", ctypes.POINTER(ctypes.POINTER(Picture))), ("name", ctypes.c_char_p)]
+library.XcursorLibraryLoadImages.restype = ctypes.POINTER(Pictures)
+def load(theme, name, size):
+    got = library.XcursorLibraryLoadImages(name.encode(), theme.encode(), size)
+    if not got:
+        return None
+    every = [got.contents.list[i].contents for i in range(got.contents.count)]
+    said = [[p.width, p.height, p.x, p.y, p.delay, hashlib.sha256(ctypes.string_at(p.pixels, p.width * p.height * 4)).hexdigest()] for p in every]
+    library.XcursorImagesDestroy(got)
+    return said
+themes, names, sizes = json.loads(sys.argv[2])
+print(json.dumps({t: {n: {s: load(t, n, s) for s in sizes} for n in names} for t in themes}))
+'''
 
-    class Picture(ctypes.Structure):
-        _fields_ = [*((n, ctypes.c_uint) for n in ('version', 'size', 'width', 'height', 'x', 'y', 'delay')), ('pixels', ctypes.POINTER(ctypes.c_uint))]
 
-    class Pictures(ctypes.Structure):
-        _fields_ = [('count', ctypes.c_int), ('list', ctypes.POINTER(ctypes.POINTER(Picture))), ('name', ctypes.c_char_p)]
-    library.XcursorLibraryLoadImages.restype = ctypes.POINTER(Pictures)
-    with tarfile.open(fileobj=io.BytesIO(make(parts, tmp_path, 'mac', [('linux.tar.gz', 'pink', True)])['linux.tar.gz', 'pink', True])) as pack:
-        pack.extractall(tmp_path, filter='data')
-    before = os.environ.get('XCURSOR_PATH')
-    os.environ['XCURSOR_PATH'] = str(tmp_path)
-    try:
-        for alias, name in NAMES.items():
-            for size in NINE:
-                got = library.XcursorLibraryLoadImages(alias.encode(), b'Impossible-Mac-Pink-Bold', size)
-                assert got, alias
-                held = got.contents
-                assert held.count == len(times('mac', name)) and (held.list[0].contents.width, (held.list[0].contents.x, held.list[0].contents.y)) == (size, point('mac', name, size, True)), (alias, size)
-    finally:
-        os.environ.pop('XCURSOR_PATH') if before is None else os.environ.update(XCURSOR_PATH=before)
+@pytest.mark.parametrize('kind', KINDS)
+def test_an_archive_that_nobody_waits_for_is_not_finished(parts, tmp_path, kind):
+    node(parts, 'desktop', tmp_path, [{'kind': kind, 'look': {'fill': '#FFE500', 'edge': '#000000', 'wide': True}, 'names': called('desktop', 'yellow', True), 'file': 'dropped', 'stop': 2}])
+    assert json.loads((tmp_path / 'dropped').read_bytes()) == ['not wanted any more', 2]
 
 
 def test_what_is_wrong_in_a_part_is_noticed(parts, tmp_path):
@@ -233,7 +270,6 @@ def test_what_is_wrong_in_a_part_is_noticed(parts, tmp_path):
 
     def turned(facts):      # two pictures of the same size change places
         import gzip
-        import hashlib
         data = bytearray(gzip.decompress((parts / f'{theme}/plain-32.bin').read_bytes()))
         one, length = sum(len(times(theme, n)) for n in sorted(CSS) if n < 'hand'), 6 * 32 * 32
         data[one * length:(one + 1) * length], data[:length] = data[:length], data[one * length:(one + 1) * length]
