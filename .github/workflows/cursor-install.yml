@@ -101,6 +101,24 @@ jobs:
       - name: Install, choose and remove every set, and refuse what is wrong
         run: tests/install_linux_all.sh built ${{ matrix.desktop }}
 
+  # What docs/use.md tells an administrator, as a person does it: "Install" of install.inf, then the window "Mouse Properties".
+  guide:
+    needs: archives
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-archives
+          path: archives
+      - name: Install for everybody, choose the scheme and go back
+        shell: powershell
+        run: tests/guide_windows.ps1 -Archives archives
+
   # Windows loads and draws every size of the files as it is drawn, still ones and moving ones.
   sizes:
     runs-on: windows-2025

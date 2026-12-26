@@ -189,6 +189,21 @@ try {
       Remove-Item -LiteralPath $root -Recurse; Same "$name of a person" $before (Read-All)
     }
   }
+  # A file of a person that comes after a run was cut off, in the set and in the folder that was left; and a folder and a record of theirs
+  # with names as this program gives them.
+  $lines = Get-Content -LiteralPath (Join-Path $first 'install.ps1'); $cut = 1 + [array]::IndexOf($lines, ($lines | Where-Object { $_ -like '*what was there before, for every pointer*' })) + 1
+  foreach ($again in 'install', 'remove') {
+    Is 'The run was not cut off' ((Start-Installer $first -Line $cut) -eq 77); $left = @(Get-ChildItem -LiteralPath $root -Directory -Force | Where-Object Name -like '.*')[0].FullName
+    foreach ($copy in (Join-Path $installed 'arrow.cur.impossible-new'), (Join-Path $left 'mine.txt')) { Set-Content -LiteralPath $copy 'mine' }
+    if ($again -eq 'install') { Is 'It took a file that came after a cut' ((Start-Installer $first) -eq 1 -and $said -like '*arrow.cur.impossible-new*') } else { [void](Start-Installer $first -Remove) }
+    Is 'A file that came after a cut is gone' ((Get-Content -LiteralPath (Join-Path $installed 'arrow.cur.impossible-new')) -eq 'mine'); Remove-Item -LiteralPath $installed -Recurse
+    Is 'It does not go on beside such a file' ((Start-Installer $first) -eq 0 -and (Start-Installer $first -Remove) -eq 0); Is 'A file in the folder that was left is gone' ((Get-Content -LiteralPath (Join-Path $left 'mine.txt')) -eq 'mine')
+    Remove-Item -LiteralPath $root -Recurse; Same "a file after a cut, then $again" $before (Read-All)
+  }
+  $theirs = Join-Path $root ".$One.$('a' * 32)"; [void][IO.Directory]::CreateDirectory($theirs); foreach ($name in 'owner.txt', 'last', 'files.sha256') { Set-Content -LiteralPath (Join-Path $theirs $name) 'mine' }
+  Is 'A folder of a person stops it' ((Start-Installer $first) -eq 0 -and (Start-Installer $first -Remove) -eq 0); Is 'A folder of a person was changed' (@(Get-ChildItem -LiteralPath $theirs | Where-Object { (Get-Content -LiteralPath $_.FullName) -eq 'mine' }).Count -eq 3)
+  $theirs = Join-Path $root 'before.json'; Set-Content -LiteralPath $theirs 'mine'
+  Is 'It wrote over a record of a person' ((Start-Installer $first) -eq 1 -and $said -like '*before.json*' -and (Start-Installer $first -Remove) -eq 1 -and (Get-Content -LiteralPath $theirs) -eq 'mine'); Remove-Item -LiteralPath $root -Recurse; Same 'names of ours beside the sets' $before (Read-All)
   # Pointers of a person in a folder beside ours come back.
   $personal = Join-Path $root 'Personal\arrow.cur'; [void][IO.Directory]::CreateDirectory((Split-Path $personal)); Copy-Item -LiteralPath (Join-Path $first 'arrow.cur') -Destination $personal
   $held = Get-Role 'Arrow'; Set-Role 'Arrow' $personal; $own = Read-All; [void](Start-Installer $first); Confirm-Installed $One; [void](Start-Installer $first -Remove); Same 'pointers of a person beside ours' $own (Read-All)

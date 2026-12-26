@@ -26,7 +26,7 @@ For a larger pointer open "Settings", "Accessibility", "Mouse pointer and touch"
 In GNOME or KDE Plasma, paste this into a terminal:
 
 ```
-sh -c "$(curl -fsSL https://cursors.impossibleos.co/install.sh || echo exit 1)" - desktop
+sh -c "$(curl -fL https://cursors.impossibleos.co/install.sh || printf '\nexit 1')" - desktop
 ```
 
 It fetches Desktop, compares it with its checksum, puts it into `~/.local/share/icons` and selects it. For another set write `windows-11`, `mac` or `linux` in the place of the last word. It needs no `sudo`. Some programs notice the new pointers only after you sign in again.
@@ -57,7 +57,7 @@ It copies the set into a folder of its own and selects it. Before that it writes
 
 ## How do I install a set for everybody on a Windows computer?
 
-An administrator can copy a set into the folder of Windows: right-click `install.inf` and choose "Install". Windows 11 shows it under "Show more options". Then each person opens "Mouse Properties" (press Start and type `main.cpl`), goes to "Pointers", chooses the scheme that the table names and presses "Apply". To go back, choose "Windows Default" in the same place.
+An administrator can copy a set into the folder of Windows: right-click `install.inf` and choose "Install". Windows 11 shows it under "Show more options". Then each person opens "Mouse Properties" (press Start and type `main.cpl`), goes to "Pointers", chooses the scheme that the table names and presses "Apply". To go back, choose "Windows Default" in the same place and press "Apply".
 
 ## How do I do it by hand in Linux?
 
@@ -69,7 +69,13 @@ tar xzf impossible-cursors-*-desktop-linux.tar.gz -C ~/.local/share/icons
 gsettings set org.gnome.desktop.interface cursor-theme Impossible-Desktop
 ```
 
-The last line is for GNOME. In KDE Plasma open "System Settings", "Colors & Themes", "Cursors". Other desktops have their own place for the theme of the pointer. For another set put its two names from the table in the place of `desktop` and `Impossible-Desktop`.
+The last line is for GNOME. In KDE Plasma write this in its place:
+
+```
+plasma-apply-cursortheme Impossible-Desktop
+```
+
+Other desktops have their own place for the theme of the pointer. For another set put its two names from the table in the place of `desktop` and `Impossible-Desktop`.
 
 ## How do I get a set in another colour?
 

@@ -253,8 +253,6 @@ Many people cannot find a thin pointer on a bright page. Windows has black, inve
 
 Extracting a folder, finding Install and choosing a scheme are four steps too many. One file should do it and undo it.
 
-**Corrected 2026-12-26 (completion review):** the command for Linux is `sh -c "$(curl -fsSL https://cursors.impossibleos.co/install.sh || echo exit 1)" - desktop`, because the one in the item below wrote over a file in `~/.cache`; it writes no file and still ends with 1 when the website does not answer, and each set removes itself with the script inside. A name such as `.impossible-new` no longer says that a file is ours: the installers note beside the sets which one is being written. That is 1.4.2.
-
 **Phase:** 2
 **Needs:** none
 **Surface:** no
@@ -399,6 +397,7 @@ The command of §7 needs a terminal. Plasma has "Install from File..." in its se
 
 - [ ] Install the archive "For Linux" through "Install from File..." of the settings for cursors in a running Plasma 6, with clicks alone, and choose it. Done when: a test in `tests/desktops` does it for one plain and one coloured set, KWin opens the files of the set, and removing it with the button of Plasma leaves no file. Cheaper substitute: a sentence that nobody tried. (Found by the completion review of §7.)
 - [ ] Say it in `docs/use.md` and beside the command on the website, with no word of a terminal. Done when: the words are those that Plasma shows, and the browser check finds them at 1280 and 390. Cheaper substitute: a link to the guide of KDE.
+- [ ] Measure both ways of Plasma from the first click to the new pointer, that of "Install from File..." and that of our command, on the same machine and three times each. Done when: `docs/quality/install.md` has both times and the steps that were done, in the place of the row that says "not measured". Cheaper substitute: steps that were counted in a guide.
 - [ ] Commit: `docs: a set in Plasma without a terminal`
 
 **Test checkpoint:** `bash tests/install_linux_all.sh build/site plasma` exits 0.

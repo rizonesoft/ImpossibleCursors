@@ -41,6 +41,7 @@ F
   printf '#!/bin/sh\nfor last; do :; done; if [ "$last" = --delete ]; then rm -f "$XDG_CONFIG_HOME/kcminputrc"; else echo "cursorTheme=$last" > "$XDG_CONFIG_HOME/kcminputrc"; fi\n' > "$work/bin/kwriteconfig6"
   printf '#!/bin/sh\ncat "$XDG_CONFIG_HOME/dconf/user" 2> /dev/null | tr "\\\\0" "\\\\n" | sed -n 2p\n' > "$work/bin/dconf"
   printf '#!/bin/sh\n[ "$XDG_CURRENT_DESKTOP" = KDE ] || exit 1\necho "cursorTheme=$1" > "$XDG_CONFIG_HOME/kcminputrc"\n' > "$work/bin/plasma-apply-cursortheme"
+  printf '#!/bin/sh\nif [ -s "$XDG_CONFIG_HOME/dconf/user" ]; then echo chosen; else echo none; fi\n' > "$work/bin/gjs"
   chmod +x "$work/bin/"*
 fi
 now() { case $1 in gnome) gsettings get org.gnome.desktop.interface cursor-theme | tr -d "'" ;; plasma) kreadconfig6 --file kcminputrc --group Mouse --key cursorTheme ;; esac; }
@@ -75,15 +76,34 @@ for desk in ${real:-gnome plasma}; do
   run 0 sh "$mac/install.sh" --remove; is 'a set that is not used changed the setting' [ "$(now "$desk")" = "$third" ]
   choose "$desk" "$other"
 done
-# The theme of the desktop itself, chosen by the person, also where the program dconf is not there: it is chosen again, not taken away.
+# The lines of docs/use.md for Linux, each as a script of its own in a folder with a download. $1: the website that is asked.
+written() {
+  mkdir "$work/guide"; cd "$work/guide"; cp "$site/download/desktop-linux.tar.gz" impossible-cursors-9.9.9-desktop-linux.tar.gz
+  python3 - "$guide" "$1" <<'P'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+blocks = re.findall(r"^```\n(.*?)^```", text[text.index("## How do I install a set in Linux?"):text.index("## How do I get a set in another colour?")], re.M | re.S)
+assert len(blocks) == 5, blocks
+for n, block in enumerate(blocks): open(f"step{n}.sh", "w").write(block.replace("https://cursors.impossibleos.co", sys.argv[2]))
+P
+}
+# By hand: three lines, and for Plasma another one in the place of the last.
+by_hand() {
+  if [ "$1" = plasma ]; then sed -i '$d' step3.sh; cat step4.sh >> step3.sh; fi
+  run 0 sh step3.sh; is "by hand in $1: not chosen" [ "$(now "$1")" = Impossible-Desktop ]; is "by hand in $1: not whole" whole Impossible-Desktop
+}
+if [ -n "$real" ]; then written https://cursors.impossibleos.co; by_hand "$real"; ${SHOWN:?} Impossible-Desktop; choose "$real" "$other"; rm -r "${icons:?}/Impossible-Desktop"; cd /; fi
+# The theme of the desktop itself, chosen by the person or not, with dconf, with gjs in its place, and beside the same key of another desktop.
 mkdir "$work/tools"; ln -s /usr/bin/* "$work/tools/"; if [ -z "$real" ]; then ln -sf "$work/bin/"* "$work/tools/"; fi; rm -f "$work/tools/dconf"
 if [ "${real:-$PART}" = gnome ]; then
+  asked() { if [ -n "$(dconf read /org/gnome/desktop/interface/cursor-theme)" ]; then echo yes; else echo no; fi; }
+  if [ -n "$real" ]; then dconf write /org/cinnamon/desktop/interface/cursor-theme "'Third'"; fi
   unset_ gnome; own=$(now gnome)
   for explicit in yes no; do for path in "$PATH" "$work/tools"; do
-    if [ $explicit = yes ]; then choose gnome "$own"; else unset_ gnome; fi; held=$(cat "$XDG_CONFIG_HOME/dconf/user" 2> /dev/null | grep -aoc cursor-theme || true)
-    run 0 env PATH="$path" sh "$mac/install.sh"; run 0 env PATH="$path" sh "$mac/install.sh" --remove
-    is "the theme of the desktop, chosen: $explicit, is not as before" [ "$(cat "$XDG_CONFIG_HOME/dconf/user" 2> /dev/null | grep -aoc cursor-theme || true)" = "$held" ]; is 'chosen is not told from none' [ "$held" = $([ $explicit = yes ] && echo 1 || echo 0) ]
-  done; done; choose gnome "$other"
+    if [ $explicit = yes ]; then choose gnome "$own"; else unset_ gnome; fi; is 'chosen is not told from none' [ "$(asked)" = $explicit ]
+    run 0 env PATH="$path" sh "$mac/install.sh"; run 0 env PATH="$path" sh "$mac/install.sh" --remove; is "the theme of the desktop, chosen: $explicit, is not as before" [ "$(asked)" = $explicit ]
+  done; done
+  rm "$work/tools/gjs"; unset_ gnome; run 0 env PATH="$work/tools" sh "$mac/install.sh"; run 0 env PATH="$work/tools" sh "$mac/install.sh" --remove; is 'the theme that was seen is another' [ "$(now gnome)" = "$own" ]; choose gnome "$other"
 fi
 ready() { echo "${real:-stand-ins, $PART}: $count checks of the installer, all right"; exit; }
 if [ -n "$real" ] || part gnome || part plasma; then ready; fi
@@ -115,6 +135,18 @@ for name in files.sha256.impossible-new cursors/default.impossible-new new.impos
     is "$name of a person was removed" [ "$(cat "$to/$name")" = mine ]; rm -r "${to:?}"; kept "$name of a person"
   done
 done
+# Between a run that was cut off and the next one: a file of a person in the set, in the folder that was left, and a folder of theirs with such a name.
+copies() { mkdir -p "$work/early"; printf '#!/bin/sh\ncase "$*" in *cursors/zoom-in*) kill -9 $PPID; exit 1 ;; esac\nexec %s "$@"\n' "$(command -v cp)" > "$work/early/cp"; chmod +x "$work/early/cp"; (PATH=$work/early:$PATH sh "$mac/install.sh" > /dev/null 2>&1) || true; } 2> /dev/null
+for again in install remove; do
+  copies; left=$(echo "$icons/".Impossible-Mac.*); is 'the run was not cut off' [ -s "$left/files.sha256" ]; echo mine > "$to/cursors/default.impossible-new"; echo mine > "$left/mine.txt"
+  if [ $again = install ]; then run 1 sh "$mac/install.sh"; is 'a file that came after a cut is not named' says default.impossible-new; else run 0 sh "$mac/install.sh" --remove; fi
+  is 'a file that came after a cut is gone' [ "$(cat "$to/cursors/default.impossible-new")" = mine ]; rm -r "${to:?}"; run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove
+  is 'a file in the folder that was left is gone' [ "$(cat "$left/mine.txt")" = mine ]; rm -r "${left:?}"; kept "a file after a cut, then $again"
+done
+mkdir -p "$icons/.Impossible-Mac.abcdef" "$XDG_STATE_HOME/impossible-cursors/.before.abcdef"; for mine in "$icons/.Impossible-Mac.abcdef" "$XDG_STATE_HOME/impossible-cursors/.before.abcdef"; do echo mine > "$mine/before"; echo mine > "$mine/owner"; done; echo mine > "$XDG_STATE_HOME/impossible-cursors/lock"; held=$(tree)
+run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is 'a folder or a file of a person beside ours was changed' [ "$(tree)" = "$held" ]; is 'the file lock of a person was changed' [ "$(cat "$XDG_STATE_HOME/impossible-cursors/lock")" = mine ]
+echo mine > "$XDG_STATE_HOME/impossible-cursors/before"; run 1 sh "$mac/install.sh"; run 1 sh "$mac/install.sh" --remove; is 'a file before of a person was changed' [ "$(cat "$XDG_STATE_HOME/impossible-cursors/before")" = mine ]
+rm -r "${icons:?}/.Impossible-Mac.abcdef" "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'names of ours beside the sets'
 # A set that is not whole.
 for case in missing name changed list path link both; do
   rm -rf "${work:?}/broken"; mkdir "$work/broken"; cp -r "$mac" "$work/broken/"; b=$work/broken/Impossible-Mac
@@ -140,7 +172,12 @@ done
 # The other desktop uses the set, and its programs are gone, or its settings cannot be read: the set stays.
 name plasma; run 0 sh "$mac/install.sh"; choose gnome "$other"; name gnome; run 0 sh "$mac/install.sh"; held=$(tree)
 rm "$work/tools/"k*config6; run 1 env PATH="$work/tools" sh "$mac/install.sh" --remove; is 'the settings that name the set are not told' says kcminputrc; is 'a set that Plasma uses is gone' [ -s "$to/cursors/default" ]
-if [ "$(id -u)" != 0 ]; then chmod 000 "$XDG_CONFIG_HOME/kcminputrc"; run 1 sh "$mac/install.sh" --remove; is 'settings that cannot be read are not told' says kcminputrc; chmod 600 "$XDG_CONFIG_HOME/kcminputrc"; fi
+if [ "$(id -u)" != 0 ]; then chmod 000 "$XDG_CONFIG_HOME/kcminputrc"; run 1 sh "$mac/install.sh" --remove; is 'settings that cannot be read are not told' says kcminputrc; chmod 600 "$XDG_CONFIG_HOME/kcminputrc"
+  mkdir "$work/shut"; mv "$XDG_CONFIG_HOME/kcminputrc" "$work/shut/"; ln -s "$work/shut/kcminputrc" "$XDG_CONFIG_HOME/kcminputrc"; chmod 000 "$work/shut"; run 1 sh "$mac/install.sh" --remove; is 'a folder that lets nobody in is not told' says kcminputrc
+  chmod 700 "$work/shut"; rm "$XDG_CONFIG_HOME/kcminputrc"; mv "$work/shut/kcminputrc" "$XDG_CONFIG_HOME/"; fi
+printf '#!/bin/sh\nfor last; do :; done; case $last in */kcminputrc) echo "I/O error" >&2; exit 1 ;; esac; exec %s "$@"\n' "$(command -v cat)" > "$work/tools/cat.new"; chmod +x "$work/tools/cat.new"; mv -f "$work/tools/cat.new" "$work/tools/cat"
+run 1 env PATH="$work/tools" sh "$mac/install.sh" --remove; is 'a disk that does not read is not told' says kcminputrc; ln -sf "$(command -v cat)" "$work/tools/cat"
+if [ "$(id -u)" != 0 ]; then chmod 000 "$XDG_CONFIG_HOME"; run 1 env -u XDG_CURRENT_DESKTOP PATH="$work/tools" sh "$mac/install.sh" --remove; chmod 700 "$XDG_CONFIG_HOME"; is 'a closed folder of settings lost the set' [ -s "$to/cursors/default" ]; fi
 run 0 sh "$mac/install.sh" --remove; kept 'the programs of the other desktop are gone'
 name plasma; choose gnome Impossible-Mac; run 0 sh "$mac/install.sh"; rm "$work/tools/gsettings"; run 1 env PATH="$work/tools" sh "$mac/install.sh" --remove; is 'the settings of GNOME are not told' says dconf/user; choose gnome "$other"; run 0 sh "$mac/install.sh" --remove; name gnome; kept 'GNOME is gone'
 unset_ gnome; choose gnome Adwaita; run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is 'the theme of the desktop was chosen, and now none is' [ -s "$XDG_CONFIG_HOME/dconf/user" ]; choose gnome "$other"
@@ -150,8 +187,8 @@ name plasma; run 0 sh "$mac/install.sh"; name gnome; if [ "$(id -u)" != 0 ]; the
 fi; is 'the record is another' [ "$(cat "$XDG_STATE_HOME/impossible-cursors/before")" = "plasma	$other" ]; run 0 sh "$mac/install.sh" --remove; kept 'a record that cannot be read'
 # A disk that takes no more, at the files, at the list and in the folder for work. The theme that was chosen stays.
 mkdir "$work/full"; for tool in mv cp sort; do
-  printf '#!/bin/sh\nfor last; do :; done; case "%s $last" in "$FULL"*) exit 1 ;; esac\nexec "%s" "$@"\n' $tool "$(command -v $tool)" > "$work/full/$tool"; done; chmod +x "$work/full/"*
-for full in "mv $to/cursors/wait" "mv $to/index.theme" "mv $to/files.sha256" "cp $to/new.impossible-new" "cp $to/cursors/default" "cp $to/files.sha256.impossible-new" sort; do
+  printf '#!/bin/sh\nfor last; do :; done; case "%s $last" in $FULL*) exit 1 ;; esac\nexec "%s" "$@"\n' $tool "$(command -v $tool)" > "$work/full/$tool"; done; chmod +x "$work/full/"*
+for full in "mv $to/cursors/wait" "mv $to/index.theme" "mv $to/files.sha256" "cp $icons/.Impossible-Mac.*/before" "cp $icons/.Impossible-Mac.*/cursors/default" "cp $icons/.Impossible-Mac.*/files.sha256" "mv $XDG_STATE_HOME/impossible-cursors/before" sort; do
   run 1 env FULL="$full" PATH="$work/full:$PATH" sh "$mac/install.sh"; is "$full: another theme is chosen" [ "$(now gnome)" = "$was" ]; run 0 sh "$mac/install.sh"; is "$full: not whole" whole Impossible-Mac; run 0 sh "$mac/install.sh" --remove; kept "$full"
 done
 # Without the program that keeps two runs apart nothing begins.
@@ -217,18 +254,12 @@ done
 grep -v mac "$work/sums" > "$sums"; run 1 get mac; kept 'no checksum'; cp "$work/sums" "$sums"; cp "$work/good" "$pack"
 # Cut anywhere after its first line, it changes nothing and does not end as if all were well: alone, and in a pipe.
 lines=$(wc -l < "$site/install.sh"); size=$(wc -c < "$site/install.sh")
-half() { if sh half.sh mac > /dev/null 2>&1 || sh -s mac < half.sh > /dev/null 2>&1 || sh -c "$(cat half.sh; echo exit 1)" - mac > /dev/null 2>&1; then wrong "a script cut at $1 ends with 0"; fi; count=$((count + 1)); }
+half() { if sh half.sh mac > /dev/null 2>&1 || sh -s mac < half.sh > /dev/null 2>&1 || sh -c "$(cat half.sh; printf '\nexit 1')" - mac > /dev/null 2>&1; then wrong "a script cut at $1 ends with 0"; fi; count=$((count + 1)); }
 for ((n = 2; n < lines; n += 5)); do head -n $n "$site/install.sh" > half.sh; half "line $n"; done; kept 'half a script'
-for ((n = 200; n < size - 12; n += 611)); do head -c $n "$site/install.sh" > half.sh; half "byte $n"; done; kept 'a script cut anywhere'
+for ((n = 200; n < size - 12; n += 611)); do head -c $n "$site/install.sh" > half.sh; half "byte $n"; done
+for ((n = 0; n < 200; n++)); do head -c $n "$site/install.sh" > half.sh; if sh -c "$(cat half.sh; printf '\nexit 1')" - mac > /dev/null 2>&1; then wrong "the command with $n bytes of the script ends with 0"; fi; count=$((count + 1)); done; kept 'a script cut anywhere'
 # The guide, line by line as it is written: with the command, with a download, and by hand.
-unset XDG_DATA_HOME; icons=$HOME/.local/share/icons; mkdir guide; cd guide; cp "$site/download/desktop-linux.tar.gz" impossible-cursors-9.9.9-desktop-linux.tar.gz; before=$(tree)
-python3 - "$guide" "$IMPOSSIBLE_CURSORS_SITE" <<'P'
-import re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
-blocks = re.findall(r"^```\n(.*?)^```", text[text.index("## How do I install a set in Linux?"):text.index("## How do I get a set in another colour?")], re.M | re.S)
-assert len(blocks) == 4, blocks
-for n, block in enumerate(blocks): open(f"step{n}.sh", "w").write(block.replace("https://cursors.impossibleos.co", sys.argv[2]))
-P
+unset XDG_DATA_HOME; icons=$HOME/.local/share/icons; before=$(tree); written "$IMPOSSIBLE_CURSORS_SITE"
 steps() { is "$1: Desktop is not chosen" [ "$(now gnome)" = Impossible-Desktop ]; is "$1: not whole" whole Impossible-Desktop; run 0 sh step1.sh; kept "$1"; }
-run 0 sh step0.sh; steps 'the command of the guide'; run 0 sh step2.sh; steps 'the download of the guide'; run 0 sh step3.sh; is 'by hand: not chosen' [ "$(now gnome)" = Impossible-Desktop ]; is 'by hand: not whole' whole Impossible-Desktop
+run 0 sh step0.sh; steps 'the command of the guide'; run 0 sh step2.sh; steps 'the download of the guide'; by_hand gnome
 ready

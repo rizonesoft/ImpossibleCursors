@@ -11,7 +11,6 @@ config=${XDG_CONFIG_HOME:-${HOME:?}/.config}
 icons=${XDG_DATA_HOME:-${HOME:?}/.local/share}/icons
 state=${XDG_STATE_HOME:-${HOME:?}/.local/state}/impossible-cursors
 list=files.sha256
-fresh=.impossible-new     # the end of the name of a file that is still being written; it is ours only while $state says so
 needed='default pointer help context-menu progress wait cell crosshair text vertical-text alias copy move no-drop not-allowed grab grabbing
   all-scroll col-resize row-resize n-resize e-resize s-resize w-resize ne-resize nw-resize se-resize sw-resize ew-resize ns-resize nesw-resize
   nwse-resize zoom-in zoom-out left_ptr'     # a set without one of these is not whole, whatever its list says
@@ -22,7 +21,7 @@ say() { printf '%s\n' "$*"; }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 tidy() {
   if [ -n "$tmp" ]; then rm -rf "${tmp:?}"; fi
-  if [ -n "$held" ] && [ ! -f "$state/before" ]; then rm -f "${state:?}/lock"; fi
+  if [ -n "$held" ] && [ ! -f "$state/before" ] && [ ! -s "$state/lock" ]; then rm -f "${state:?}/lock"; fi
   rmdir "$state" 2>/dev/null || true
 }
 
@@ -38,16 +37,17 @@ desktop() {
 title() { case $1 in gnome) echo GNOME ;; plasma) echo Plasma ;; esac; }
 kde() { for n in 6 5; do if command -v "k$1config$n" > /dev/null; then echo "k$1config$n"; return; fi; done; return 1; }
 gnome_key='org.gnome.desktop.interface cursor-theme' gnome_path=/org/gnome/desktop/interface/cursor-theme
+gnome_asks='print(new imports.gi.Gio.Settings({schema_id: "org.gnome.desktop.interface"}).get_user_value("cursor-theme") === null ? "none" : "chosen")'
 
 # The theme that was chosen in a desktop, or nothing when none was: then the desktop shows its own.
 chosen() {
   case $1 in
     gnome)
       now=$(gsettings get $gnome_key) && own=$(GSETTINGS_BACKEND=memory gsettings get $gnome_key) || return 1
-      # The theme of the desktop itself can be chosen too. Only dconf, or the file that it keeps, can tell that from none.
-      if [ "$now" != "$own" ] || if command -v dconf > /dev/null; then [ -n "$(dconf read $gnome_path 2> /dev/null)" ]; else grep -aqs cursor-theme "$config/dconf/user"; fi; then
-        now=${now#\'}; say "${now%\'}"
-      fi ;;
+      # The theme of the desktop itself can be chosen too. dconf tells that from none, or gjs, which GNOME brings. Without both the
+      # one that is seen counts as chosen, so it is the one that comes back.
+      if [ "$now" != "$own" ] || if command -v dconf > /dev/null; then [ -n "$(dconf read $gnome_path 2> /dev/null)" ]
+        elif command -v gjs > /dev/null; then [ "$(gjs -c "$gnome_asks" 2> /dev/null)" != none ]; fi; then now=${now#\'}; say "${now%\'}"; fi ;;
     plasma) "$(kde read)" --file kcminputrc --group Mouse --key cursorTheme ;;
   esac
 }
@@ -56,8 +56,15 @@ chosen() {
 # run can be gone, or they answer with the theme that it would have without this file.
 names_it() {
   case $1 in gnome) kept=$config/dconf/user ;; plasma) kept=$config/kcminputrc ;; esac
-  [ -e "$kept" ] || return 1
-  if [ ! -r "$kept" ] || tr '\0' '\n' < "$kept" | grep -aqE "$2(\$|[^A-Za-z0-9-])"; then say "$kept"; else return 1; fi
+  if absent "$kept"; then return 1; fi
+  if cat "$kept" > "$tmp/kept" && tr '\0' '\n' < "$tmp/kept" > "$tmp/raw"; then grep -aqE "$2(\$|[^A-Za-z0-9-])" "$tmp/raw"; [ $? = 1 ] && return 1; fi 2> /dev/null
+  say "$kept"
+}
+# Whether there is no such file for certain: a folder on the way that lets nobody in hides one.
+absent() {
+  if [ -e "$1" ] || [ -L "$1" ]; then return 1; fi
+  up=$(dirname "$1"); while [ ! -d "$up" ]; do if [ -e "$up" ]; then return 0; fi; up=$(dirname "$up"); done
+  [ -x "$up" ]
 }
 
 # Selects a theme, or none as before, and reads it back.
@@ -98,18 +105,37 @@ by_hand() {
 remembered() { [ -f "$state/before" ] && grep -q "^$1$tab" "$state/before"; }
 before() { sed -n "s/^$1$tab//p" "$state/before"; }
 remember() {
-  : > "$state/before.new" || return 1
-  if [ -f "$state/before" ]; then grep -v "^$1$tab" "$state/before" > "$state/before.new"; [ $? -le 1 ] || return 1; fi     # 1: no other line
-  printf '%s\t%s\n' "$1" "$2" >> "$state/before.new" && mv "$state/before.new" "$state/before"
+  own_folder "$state" before || return 1
+  if [ -f "$state/before" ]; then grep -v "^$1$tab" "$state/before" > "$made/before"; [ $? -le 1 ] || return 1; fi     # 1: no other line
+  printf '%s\t%s\n' "$1" "$2" >> "$made/before" && mv "$made/before" "$state/before" && clear_folders "$state" before
 }
 
 # --- files ---
 
 # A theme here is a folder Impossible-Something. A name from outside is never part of a path before this.
 is_theme() { case $1 in Impossible-*[!A-Za-z0-9-]* | Impossible-) return 1 ;; Impossible-*) ;; *) return 1 ;; esac; }
-# While a set is being written $state has a file for it. It is made after a look that found no other file in the folder, so what
-# ends with $fresh there is ours as long as this file is there, and never without it.
-unfinished() { [ -e "$state/writing-$theme" ]; }
+
+# What is being written lies in a folder of its own until it is whole. Its name is a new one each time, and a line in it says
+# whose it is: no name of a file or folder says that alone. A run that was cut off leaves such a folder, and the next one takes it.
+owner() { say "Impossible Cursors writes $2 in $(basename "$1"), and takes it away again"; }
+own_folder() { made=$(mktemp -d "$1/.$2.XXXXXX") && owner "$made" "$2" > "$made/owner"; }
+# The folders of $2 in $1 that say so, or that are empty as mktemp made them.
+own_folders() {
+  for one in "$1/.$2."??????; do
+    if [ -d "$one" ] && [ ! -L "$one" ] && { [ -z "$(ls -A "$one")" ] || [ "$(cat "$one/owner" 2> /dev/null)" = "$(owner "$one" "$2")" ] || { [ "$(ls -A "$one")" = owner ] && [ ! -s "$one/owner" ]; }; }; then say "$one"; fi
+  done
+}
+# Takes away from them what this script writes there, and the folder when nothing else is in it.
+clear_folders() {
+  own_folders "$1" "$2" > "$tmp/folders" || return 1
+  while read -r one; do
+    if sound "$one/$list" 2> /dev/null; then cut -c67- "$one/$list" | (cd "$one" && xargs rm -f) || return 1; fi
+    if [ -d "$one/cursors" ]; then rmdir "$one/cursors" 2> /dev/null || true; fi
+    if [ -n "$(ls -A "$one" | grep -vxF -e owner -e "$list" -e before)" ]; then say "In $one something stays that this script did not put there."; continue; fi
+    rm -f "${one:?}/$list" "${one:?}/before" && rm -f "${one:?}/owner" && rmdir "$one" || return 1
+  done < "$tmp/folders"
+}
+unfinished() { [ -n "$(own_folders "$icons" "$theme")" ]; }
 no_link() { for one in "$1" "$1/cursors"; do if [ -L "$one" ]; then fail "$one is a link to another place. Nothing was changed."; fi; done; }
 
 # Whether each line of a list is a sum and a plain name in the theme or in its cursors/.
@@ -121,11 +147,12 @@ lacks() { for one in $needed; do grep -qxE "[0-9a-f]{64}  cursors/$one" "$1" || 
 is_list() { sound "$1" && [ -z "$(lacks "$1")" ]; }
 ours() { is_theme "$1" && is_list "$icons/$1/$list"; }
 
-# Writes into $tmp/lists what the lists in folder $1 name: its own, and that of a run that was cut off.
+# Writes into $tmp/lists what is known of folder $1: its own list, and that of a run that was cut off.
 lists() {
   : > "$tmp/lists" || return 1
   if is_list "$1/$list" 2> /dev/null; then cat "$1/$list" >> "$tmp/lists" || return 1; fi
-  if unfinished && sound "$1/$list$fresh" 2> /dev/null; then cat "$1/$list$fresh" >> "$tmp/lists" || return 1; fi
+  own_folders "$icons" "$theme" > "$tmp/folders" || return 1
+  while read -r one; do if sound "$one/$list" 2> /dev/null; then cat "$one/$list" >> "$tmp/lists" || return 1; fi; done < "$tmp/folders"
 }
 
 # The files of folder $1 that are not as its own lists say. Without a list that is every file. A name that is a link is ours
@@ -136,8 +163,7 @@ others() {
    find . -type l -exec sh -c 'for f; do printf "%s\t%s\n" "${f#./}" "$(readlink "$f")"; done' sh {} + > "$tmp/links" &&
    find . ! -type d > "$tmp/raw" && sed 's|^\./||' "$tmp/raw" > "$tmp/all") || return 1
   known=''; if is_list "$1/$list" 2> /dev/null; then known=$list; fi
-  ending=''; if unfinished; then ending=$fresh; fi
-  awk -v list="$known" -v fresh="$ending" '
+  awk -v list="$known" '
     FILENAME == ARGV[1] { said[$0]; next }
     FILENAME == ARGV[2] { if ($0 in said) good[substr($0, 67)]; next }
     FILENAME == ARGV[3] {
@@ -145,7 +171,7 @@ others() {
       for (line in said) if (substr(line, 67) == part[1] && (substr(line, 1, 66) at part[2]) in said) good[part[1]]
       next
     }
-    $0 == list || $0 in good || (fresh != "" && substr($0, length($0) - length(fresh) + 1) == fresh) { next }
+    $0 == list || $0 in good { next }
     { print }' "$tmp/lists" "$tmp/sums" "$tmp/links" "$tmp/all"
 }
 
@@ -178,9 +204,6 @@ download() {
   from=$tmp/set/$top
 }
 
-# Takes away what a run that was cut off had still to put into its place.
-unwritten() { if unfinished; then find "$to" ! -type d -name "*$fresh" -exec rm -f {} +; fi; }
-
 # --- the two ways ---
 
 install_set() {
@@ -198,17 +221,17 @@ install_set() {
   why=$(hindrance "$where")
   if [ "$where" != other ] && [ -z "$why" ]; then old=$(chosen "$where") || why='the setting for the pointer cannot be read'; fi
 
-  # step: the files, first all of them beside the old ones
+  # step: the files, first all of them in a folder of their own
   if [ "$(cd "$from" && pwd -P)" != "$(cd "$to" 2> /dev/null && pwd -P)" ]; then
-    # The new list also keeps what the lists there name, so after a power cut each file is still known.
-    { : > "$state/writing-$theme" && mkdir -p "$to/cursors" && lists "$to" && sort -u "$tmp/lists" "$from/$list" > "$tmp/both" && cp "$tmp/both" "$to/$list$fresh"; } || fail "$to cannot be written."
+    # Its list comes first, so after a power cut each file is still known, here and there.
+    { mkdir -p "$to/cursors" && lists "$to" && own_folder "$icons" "$theme" && cp "$from/$list" "$made/$list" && mkdir "$made/cursors"; } || fail "$to cannot be written."
     in_order "$from" || fail 'There is no room for the work of this script. Nothing was changed.'
-    while read -r name; do cp -P "$from/$name" "$to/$name$fresh" || fail "$name was not written. Is the disk full? The pointers are as they were."; done < "$tmp/files"
+    while read -r name; do cp -P "$from/$name" "$made/$name" || fail "$name was not written. Is the disk full? The pointers are as they were."; done < "$tmp/files"
     # step: they take their places
-    while read -r name; do mv -f "$to/$name$fresh" "$to/$name" || fail "$name was not written. Start this again."; done < "$tmp/files"
-    cut -c67- "$tmp/both" | sort -u | grep -vxF -f "$tmp/files" > "$tmp/gone"
+    while read -r name; do mv -f "$made/$name" "$to/$name" || fail "$name was not written. Start this again."; done < "$tmp/files"
+    cut -c67- "$tmp/lists" | sort -u | grep -vxF -f "$tmp/files" > "$tmp/gone"
     while read -r name; do rm -f "${to:?}/${name:?}"; done < "$tmp/gone"
-    { cp "$from/$list" "$to/new$fresh" && mv -f "$to/new$fresh" "$to/$list" && unwritten && rm -f "$state/writing-$theme"; } || fail "$to cannot be written. Start this again."
+    { cp "$from/$list" "$made/before" && mv -f "$made/before" "$to/$list" && clear_folders "$icons" "$theme"; } || fail "$to cannot be written. Start this again."
   fi
   whole "$to" && cmp -s "$from/$list" "$to/$list" || fail "$to is not as it should be. Is the disk full? Start this again. The pointers are as they were."
   say "$theme is installed in $icons."
@@ -232,7 +255,7 @@ install_set() {
 remove_set() {
   to=$icons/$theme
   no_link "$to"
-  if [ ! -d "$to" ]; then say "$theme is not installed. Nothing was changed."; forget; return; fi
+  if [ ! -d "$to" ]; then clear_folders "$icons" "$theme"; say "$theme is not installed. Nothing was changed."; forget; return; fi
   # Without a list and without a file it is what an installation or a removal left that was cut off.
   is_list "$to/$list" 2> /dev/null || unfinished || [ -z "$(find "$to" ! -type d)" ] || fail "$to was not put there by this script. Nothing was changed."
 
@@ -256,7 +279,7 @@ remove_set() {
   { others "$to" > "$tmp/foreign" && cut -c67- "$tmp/lists" > "$tmp/raw" && sort -u "$tmp/raw" > "$tmp/files"; } || fail "$to cannot be read. No file was removed."
   grep -vxF -f "$tmp/foreign" "$tmp/files" > "$tmp/mine"; [ $? -le 1 ] || fail "$to cannot be read. No file was removed."
   while read -r name; do rm -f "${to:?}/${name:?}" || fail "$to/$name cannot be removed. Start this again."; done < "$tmp/mine"
-  unwritten; if is_list "$to/$list" 2> /dev/null; then rm -f "${to:?}/$list"; fi; rmdir "$to/cursors" "$to" 2> /dev/null || true
+  clear_folders "$icons" "$theme"; if is_list "$to/$list" 2> /dev/null; then rm -f "${to:?}/$list"; fi; rmdir "$to/cursors" "$to" 2> /dev/null || true
   say "$theme is removed."
   if [ -s "$tmp/foreign" ]; then say "In $to these files stay, because this script did not put them there or they were changed: $(tr '\n' ' ' < "$tmp/foreign")"; fi
   # step: the record, after the last set
@@ -265,9 +288,8 @@ remove_set() {
 
 # What was there before is needed as long as one of ours is installed.
 forget() {
-  rm -f "${state:?}/writing-$theme"
   for folder in "$icons"/Impossible-*; do if [ -f "$folder/$list" ]; then return; fi; done
-  rm -f "${state:?}/before" "${state:?}/before.new"
+  rm -f "${state:?}/before"
 }
 
 main() {
@@ -287,8 +309,12 @@ main() {
   for tool in sha256sum flock awk; do command -v $tool > /dev/null || fail "This needs the program $tool. Nothing was changed."; done
   trap tidy EXIT; trap 'exit 1' HUP INT TERM
   { tmp=$(mktemp -d) && mkdir -p "$state"; } || fail "$state cannot be written. Nothing was changed."
-  exec 9> "$state/lock"; flock -n 9 || fail 'This script is still at work in another window. Nothing was changed.'; held=yes
-  if [ -e "$state/before" ] && [ ! -r "$state/before" ]; then fail "$state/before cannot be read, and it says which pointers you had. Nothing was changed."; fi
+  exec 9>> "$state/lock"; flock -n 9 || fail 'This script is still at work in another window. Nothing was changed.'; held=yes
+  if [ -e "$state/before" ]; then
+    if [ ! -r "$state/before" ]; then fail "$state/before cannot be read, and it says which pointers you had. Nothing was changed."; fi
+    if grep -qvE "^(gnome|plasma)$tab" "$state/before"; then fail "$state/before is not a file of this script. Move it away and start again. Nothing was changed."; fi
+  fi
+  clear_folders "$state" before || fail "$state cannot be written. Nothing was changed."
   from=$(cd "$(dirname "$0")" && pwd -P)
   if [ -n "$remove" ]; then
     if [ -z "$name" ]; then theme=$(basename "$from"); is_theme "$theme" || fail 'Name the set to remove: windows-11, mac, desktop or linux.'; fi

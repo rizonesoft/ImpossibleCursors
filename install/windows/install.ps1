@@ -10,7 +10,6 @@ Set-StrictMode -Version 2
 $Root = Join-Path $env:LOCALAPPDATA 'Impossible Cursors'
 $Record = Join-Path $Root 'before.json'
 $List = 'files.sha256'
-$Fresh = '.impossible-new'     # the end of the name of a file that is still being written; it is ours only while Test-Busy says so
 $Pointers = 'Control Panel\Cursors'
 $Schemes = 'Control Panel\Cursors\Schemes'
 $Apps = 'Software\Microsoft\Windows\CurrentVersion\Uninstall'
@@ -108,14 +107,37 @@ function Test-List($path) {
   !@(@($Roles.Values) + 'install.inf', 'install.ps1' | Where-Object { !$files.ContainsKey($_) })
 }
 
-# While a set is being written there is a file beside its folder. It is made after a look that found no other file in the folder,
-# so what ends with $Fresh there is ours as long as this file is there, and never without it.
-function Test-Busy($folder) { Test-Path -LiteralPath "$folder.writing" }
+# What is being written lies in a folder of its own until it is whole. Its name is a new one each time, and a file in it says whose
+# it is: no name of a file or folder says that alone. A run that was cut off leaves such a folder, and the next one takes it.
+function Get-Owner($path, $id) { "Impossible Cursors writes $id in $(Split-Path $path -Leaf), and takes it away again" }
 
-function Save-Text($path, $text) {
-  # The old file stays until the new one is whole.
-  [IO.File]::WriteAllText("$path$Fresh", $text)
-  Move-Over "$path$Fresh" $path
+function New-Work($id) {
+  $path = Join-Path $Root ".$id.$([Guid]::NewGuid().ToString('N'))"
+  if (Test-Path -LiteralPath $path) { throw "$path is there already." }
+  [void][IO.Directory]::CreateDirectory($path)
+  [IO.File]::WriteAllText((Join-Path $path 'owner.txt'), (Get-Owner $path $id))
+  $path
+}
+
+function Get-Work($id) {
+  # The folders for $id that say so, or that are empty as New-Work made them.
+  if (!(Test-Path -LiteralPath $Root)) { return }
+  foreach ($folder in @(Get-ChildItem -LiteralPath $Root -Directory -Force)) {
+    if ($folder.Name -cnotmatch "^\.$id\.[0-9a-f]{32}$" -or (Test-Link $folder.FullName)) { continue }
+    $names = @(Get-ChildItem -LiteralPath $folder.FullName -Force | ForEach-Object { $_.Name })
+    $said = Join-Path $folder.FullName 'owner.txt'; $text = if (Test-Path -LiteralPath $said -PathType Leaf) { [IO.File]::ReadAllText($said) } else { $null }
+    if (!$names -or $text -ceq (Get-Owner $folder.FullName $id) -or ($names.Count -eq 1 -and $text -ceq '')) { $folder.FullName }
+  }
+}
+
+function Clear-Work($id) {
+  # Takes away from them what this program writes there, and the folder when nothing else is in it.
+  foreach ($path in @(Get-Work $id)) {
+    foreach ($name in @((Read-Known (Join-Path $path $List)).Keys) + 'last', 'before.json', $List) { [IO.File]::Delete((Join-Path $path $name)) }
+    $others = @(Get-ChildItem -LiteralPath $path -Force | Where-Object { $_.Name -ne 'owner.txt' })
+    if ($others) { Write-Host "In $path something stays that this program did not put there: $($others.Name -join ', ')."; continue }
+    [IO.File]::Delete((Join-Path $path 'owner.txt')); [IO.Directory]::Delete($path)
+  }
 }
 
 function Move-Over($from, $to) {
@@ -140,29 +162,34 @@ function Get-Set($folder) {
   @{ id = $id; scheme = $scheme; title = $title; version = $version; folder = Join-Path $Root $id }
 }
 
+function Read-Known($path) {
+  # {name: sum} of a list that may be cut off: such a line names nothing.
+  $known = @{}
+  if (Test-Path -LiteralPath $path -PathType Leaf) {
+    foreach ($line in [IO.File]::ReadAllLines($path)) { if ($line -cmatch '^([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*)$') { $known[$Matches[2]] = $Matches[1] } }
+  }
+  $known
+}
+
 function Get-Known($folder) {
-  # {name: sums} of the lists in a folder: its own, and that of a run that was cut off, which also has what the older one names.
+  # {name: sums} of what is known of a folder: its own list, and that of a run that was cut off.
   $known = @{}
   $lists = @()
   if (Test-List (Join-Path $folder $List)) { $lists += Join-Path $folder $List }
-  if ((Test-Busy $folder) -and (Test-Path -LiteralPath (Join-Path $folder "$List$Fresh"))) { $lists += Join-Path $folder "$List$Fresh" }
-  foreach ($path in $lists) {
-    foreach ($line in [IO.File]::ReadAllLines($path)) {
-      if ($line -cmatch '^([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*)$') { $known[$Matches[2]] = @($known[$Matches[2]]) + $Matches[1] }     # a line that was cut off names nothing
-    }
-  }
+  foreach ($path in @(Get-Work (Split-Path $folder -Leaf))) { $lists += Join-Path $path $List }
+  foreach ($path in $lists) { $said = Read-Known $path; foreach ($name in $said.Keys) { $known[$name] = @($known[$name]) + $said[$name] } }
   $known
 }
 
 function Get-Own($folder) {
   # Of a folder that is there: own, the files that its lists name and that are as they say, and other, all the rest. Without a
   # list every file is another's, also one with the bytes of ours.
-  $known = Get-Known $folder; $busy = Test-Busy $folder
+  $known = Get-Known $folder
   $own = @(); $other = @()
   foreach ($file in @(Get-ChildItem -LiteralPath $folder -Force)) {
     $name = $file.Name
     if ($file.PSIsContainer -or (Test-Link $file.FullName)) { $other += $name }
-    elseif (($busy -and $name.EndsWith($Fresh)) -or ($name -eq $List -and (Test-List $file.FullName))) { $own += $name }
+    elseif ($name -eq $List -and (Test-List $file.FullName)) { $own += $name }
     elseif ($known.ContainsKey($name) -and $known[$name] -contains (Get-Sum $file.FullName)) { $own += $name }
     else { $other += $name }
   }
@@ -174,7 +201,7 @@ function Get-Own($folder) {
 function Read-Record {
   if (!(Test-Path -LiteralPath $Record)) { return @{ pointers = @{}; schemes = @{} } }
   $held = @{ pointers = @{}; schemes = @{} }
-  $said = [IO.File]::ReadAllText($Record) | ConvertFrom-Json
+  try { $said = [IO.File]::ReadAllText($Record) | ConvertFrom-Json; [void]$said.pointers; [void]$said.schemes } catch { throw "$Record is not a file of this program, and it should say which pointers you had. Move it away and start again. Nothing was changed." }
   foreach ($part in 'pointers', 'schemes') {
     foreach ($row in @($said.$part)) { $held[$part][$row.name] = if ($row.there) { @{ kind = $row.kind; value = $row.value } } else { $null } }
   }
@@ -189,7 +216,9 @@ function Save-Record($held) {
       if ($what) { @{ name = $_; there = $true; kind = $what.kind; value = $what.value } } else { @{ name = $_; there = $false } }
     })
   }
-  Save-Text $Record (ConvertTo-Json $said -Depth 5)
+  $work = New-Work 'record'; $new = Join-Path $work 'before.json'
+  [IO.File]::WriteAllText($new, (ConvertTo-Json $said -Depth 5)); Move-Over $new $Record     # the old one stays until the new one is whole
+  Clear-Work 'record'
 }
 
 function Get-Used {
@@ -252,6 +281,7 @@ function Install-Set($from) {
   $scheme = @{ kind = 'ExpandString'; value = @($paths.Values | ForEach-Object { $_.value }) -join ',' }
   $old = Read-Value $Schemes $set.scheme
   $used = Get-Used
+  $held = Read-Record
 
   Write-Host "You use $(Get-Title $used) now. This installs $($set.title) and uses it, only for you."
   if ($old -and !(Test-Inside $old $to)) { Write-Host "There is a scheme '$($set.scheme)' already. It is kept, and comes back when you remove this set." }
@@ -260,23 +290,20 @@ function Install-Set($from) {
     if ($answer -and $answer -notmatch '^\s*(y|yes)?\s*$') { Write-Host 'Nothing was changed.'; return }
   }
 
-  # step: the files, first all of them beside the old ones
+  # step: the files, first all of them in a folder of their own. Their list comes first, so after a power cut each is still known.
   [void][IO.Directory]::CreateDirectory($Root)
   if ($from.TrimEnd('\') -ne $to) {
-    [IO.File]::WriteAllText("$to.writing", '')
     [void][IO.Directory]::CreateDirectory($to)
-    # The new list also keeps what the lists there name, so after a power cut each file is still known.
-    $known = Get-Known $to; $all = @($files.Keys | ForEach-Object { "$($files[$_])  $_" }) + @($known.Keys | ForEach-Object { $name = $_; $known[$name] | Where-Object { $_ } | ForEach-Object { "$_  $name" } })
-    [IO.File]::WriteAllText((Join-Path $to "$List$Fresh"), "$(($all | Sort-Object -Unique) -join "`n")`n")
+    $work = New-Work $set.id
+    [IO.File]::WriteAllBytes((Join-Path $work $List), [IO.File]::ReadAllBytes((Join-Path $from $List)))
     foreach ($name in $files.Keys) {
-      $new = Join-Path $to "$name$Fresh"
+      $new = Join-Path $work $name
       [IO.File]::WriteAllBytes($new, [IO.File]::ReadAllBytes((Join-Path $from $name)))     # without the mark of a download
       if ((Get-Sum $new) -ne $files[$name]) { throw "$name was not written whole. Is the disk full?" }
     }
   }
 
   # step: what was there before, for every pointer that is not one of ours already
-  $held = Read-Record
   $names = @($Named)
   $ours = $used[''] -and (Test-Ours (Read-Value $Schemes $used[''].value))
   foreach ($role in $Roles.Keys) { if (!(Test-Ours $used[$role])) { $names += $role } }
@@ -286,12 +313,11 @@ function Install-Set($from) {
 
   # step: the files take their places
   if ($from.TrimEnd('\') -ne $to) {
-    foreach ($name in $files.Keys) { Move-Over (Join-Path $to "$name$Fresh") (Join-Path $to $name) }
-    if ($there) { foreach ($name in $there.own) { if (!$files.ContainsKey($name) -and $name -notlike "$List*") { Remove-Item -LiteralPath (Join-Path $to $name) -Force -ErrorAction SilentlyContinue } } }
-    [IO.File]::WriteAllBytes((Join-Path $to "new$Fresh"), [IO.File]::ReadAllBytes((Join-Path $from $List)))
-    Move-Over (Join-Path $to "new$Fresh") (Join-Path $to $List)
-    foreach ($file in @(Get-ChildItem -LiteralPath $to -Force -File | Where-Object { $_.Name.EndsWith($Fresh) })) { Remove-Item -LiteralPath $file.FullName -Force }
-    Remove-Item -LiteralPath "$to.writing" -Force
+    foreach ($name in $files.Keys) { Move-Over (Join-Path $work $name) (Join-Path $to $name) }
+    if ($there) { foreach ($name in $there.own) { if (!$files.ContainsKey($name) -and $name -ne $List) { Remove-Item -LiteralPath (Join-Path $to $name) -Force -ErrorAction SilentlyContinue } } }
+    [IO.File]::WriteAllBytes((Join-Path $work 'last'), [IO.File]::ReadAllBytes((Join-Path $from $List)))
+    Move-Over (Join-Path $work 'last') (Join-Path $to $List)
+    Clear-Work $set.id
   }
 
   # step: the scheme, and a line in Installed apps
@@ -329,7 +355,7 @@ function Remove-Set($from) {
     foreach ($name in $Named) { $wanted[$name] = $held.pointers[$name] }
   }
   $app = Get-Line $set
-  $was = (Test-Path -LiteralPath $to) -or (Test-Busy $to) -or (Test-Inside $mine $to) -or $wanted.Count -or $app.is -eq 'ours'
+  $was = (Test-Path -LiteralPath $to) -or @(Get-Work $set.id).Count -or (Test-Inside $mine $to) -or $wanted.Count -or $app.is -eq 'ours'
   if (!$was) { Write-Host "$($set.title) is not installed. Nothing was changed."; return }
   if ($wanted.Count) { Set-Used $wanted }
 
@@ -341,14 +367,14 @@ function Remove-Set($from) {
   if (Test-Path -LiteralPath $to) {
     $there = Get-Own $to
     $kept = @($there.other)
-    $last = @('Remove.cmd', 'install.inf', 'VERSION.txt', 'install.ps1', "$List$Fresh", $List | Where-Object { $_ -in $there.own })
+    $last = @('Remove.cmd', 'install.inf', 'VERSION.txt', 'install.ps1', $List | Where-Object { $_ -in $there.own })
     foreach ($name in $there.own) { if ($name -notin $last) { Remove-Item -LiteralPath (Join-Path $to $name) -Force } }
   }
 
   # step: the record, after the last set
   if (Test-Path -LiteralPath $Root) {
-    $left = @(Get-ChildItem -LiteralPath $Root -Directory -Force | Where-Object { $_.FullName -ne $to -and (Test-Path -LiteralPath (Join-Path $_.FullName $List)) })
-    if (!$left) { Remove-Item -LiteralPath $Record, "$Record$Fresh" -Force -ErrorAction SilentlyContinue }
+    $left = @(Get-ChildItem -LiteralPath $Root -Directory -Force | Where-Object { $_.FullName -ne $to -and !$_.Name.StartsWith('.') -and (Test-Path -LiteralPath (Join-Path $_.FullName $List)) })
+    if (!$left) { Remove-Item -LiteralPath $Record -Force -ErrorAction SilentlyContinue }
     elseif ($held.schemes.ContainsKey($set.scheme)) { $held.schemes.Remove($set.scheme); Save-Record $held }
   }
 
@@ -357,8 +383,8 @@ function Remove-Set($from) {
 
   # step: the last files, and the folders
   foreach ($name in $last) { Remove-Item -LiteralPath (Join-Path $to $name) -Force }
+  Clear-Work $set.id; Clear-Work 'record'
   foreach ($folder in $to, $Root) {
-    if ($folder -eq $Root) { Remove-Item -LiteralPath "$to.writing" -Force -ErrorAction SilentlyContinue }
     if ((Test-Path -LiteralPath $folder) -and !@(Get-ChildItem -LiteralPath $folder -Force)) { [IO.Directory]::Delete($folder) }
   }
   Write-Host "$($set.title) is removed. You use $(Get-Title (Get-Used)) now."

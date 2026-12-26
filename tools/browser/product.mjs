@@ -245,7 +245,7 @@ export default async function ({browser, engine, address, say, shots}) {
   for (const [width, height, light] of [[1280, 900, 'light'], [1280, 900, 'dark'], [390, 844, 'light'], [390, 844, 'dark']]) {
     const own = await browser.newContext({viewport: {width, height}, colorScheme: light}), at = await own.newPage();
     await at.goto(address + '/?set=mac', {waitUntil: 'load'}); await at.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async t => { window.taken = t; }}}));
-    const way = at.locator('#install'), line = 'sh -c "$(curl -fsSL https://cursors.impossibleos.co/install.sh || echo exit 1)" - ';
+    const way = at.locator('#install'), line = 'sh -c "$(curl -fL https://cursors.impossibleos.co/install.sh || printf \'\\nexit 1\')" - ';
     if (await at.textContent('#way') !== line + 'mac' || await at.textContent('#way-set') !== 'Mac') say(`${engine}: at ${width} the command for Mac is ${await at.textContent('#way')}`);
     await at.locator('#set label:has([value=desktop])').click(); await way.locator('pre').focus(); await at.keyboard.press('Tab'); await at.keyboard.press('Enter');
     const said = await at.waitForFunction(() => document.querySelector('#install [data-said]')?.dataset.said, null, {timeout: 5000}).then(h => h.jsonValue(), () => 'nothing');
