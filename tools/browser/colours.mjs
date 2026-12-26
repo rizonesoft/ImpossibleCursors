@@ -53,6 +53,8 @@ export async function colours({browser, engine, address, say}) {
     const before = await on.evaluate(() => location.search); await press(one); await says.locator('progress').waitFor();
     await on.evaluate(() => { window.waits = []; let was = performance.now(); new MutationObserver(l => { if (l.some(m => m.target.tagName === 'PROGRESS')) { const now = performance.now(); waits.push(now - was); was = now; } }).observe(document.querySelector('.takes'), {subtree: true, attributes: true, attributeFilter: ['value']}); });
     await on.waitForFunction(p => p.value > 0, await says.locator('progress').elementHandle(), {timeout: 60000}).catch(() => say(`${engine}, ${why}: nothing says how much is made`));
+    const [shown, said, wide] = await says.evaluate(p => { const b = p.querySelector('progress'), n = p.querySelector('b'); return [n.textContent, b.getAttribute('aria-valuetext'), Math.abs(b.getBoundingClientRect().bottom - n.getBoundingClientRect().bottom)]; });
+    if (!/^\d+ %$/.test(shown) || shown !== said || wide > 12) say(`${engine}, ${why}: beside the bar stands ${shown}, and it is read as ${said}, ${wide} px apart`);
     await press(says.getByRole('button', {name: 'Cancel'}));
     if (!(await says.textContent()).startsWith('Cancelled') || await one.getAttribute('aria-disabled') || await on.evaluate(() => location.search) !== before) say(`${engine}, ${why}: cancelled, the page says ${await says.textContent()}`);
     if (!await one.evaluate(b => b === document.activeElement)) say(`${engine}, ${why}: after Cancel the focus is lost`);

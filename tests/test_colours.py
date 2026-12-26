@@ -260,7 +260,7 @@ print(json.dumps({t: {n: {s: load(t, n, s) for s in sizes} for n in names} for t
 @pytest.mark.parametrize('kind', KINDS)
 def test_an_archive_that_nobody_waits_for_is_not_finished(parts, tmp_path, kind):
     node(parts, 'desktop', tmp_path, [{'kind': kind, 'look': {'fill': '#FFE500', 'edge': '#000000', 'wide': True}, 'names': called('desktop', 'yellow', True), 'file': 'dropped', 'stop': 2}])
-    assert json.loads((tmp_path / 'dropped').read_bytes()) == ['not wanted any more', 2]
+    assert json.loads((tmp_path / 'dropped').read_bytes()) == ['not wanted any more', 1]     # it stops between two pointers, not only between two sizes
 
 
 def test_what_is_wrong_in_a_part_is_noticed(parts, tmp_path):
