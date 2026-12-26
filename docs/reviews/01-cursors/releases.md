@@ -54,3 +54,10 @@
 - Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `install.sh` there is that of the repository.
 - The command that stands on the live website was run in a clean Fedora with GNOME for all four names: each set was fetched, compared and selected, and after all four removals the theme was `Adwaita` again and no file was left.
 - GitHub's Windows installed and removed every set as a person without the rights of an administrator, in both PowerShells, with 210 checks each and five planted faults refused (run [51946018055](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51946018055)).
+
+## 1.4.5, on 2026-12-26
+
+[The release](https://github.com/rizonesoft/ImpossibleCursors/releases/tag/v1.4.5) is commit b0c67ba, whose tests are green in run [52001942109](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/52001942109). 1.4.2 was on the website from 142fd80 until this one and has no tag. 1.4.3 and 1.4.4 were never given out.
+
+- Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
+- Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `install.sh` there is that of the repository.

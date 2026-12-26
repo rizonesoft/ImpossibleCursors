@@ -249,7 +249,7 @@ export default async function ({browser, engine, address, say, shots}) {
     if (await at.textContent('#way') !== line + 'mac || false' || await at.textContent('#way-set') !== 'Mac') say(`${engine}: at ${width} the command for Mac is ${await at.textContent('#way')}`);
     await at.locator('#set label:has([value=desktop])').click(); await way.locator('pre').focus(); await at.keyboard.press('Tab'); await at.keyboard.press('Enter');
     const said = await at.waitForFunction(() => document.querySelector('#install [data-said]')?.dataset.said, null, {timeout: 5000}).then(h => h.jsonValue(), () => 'nothing');
-    if (said !== 'Copied' || await at.evaluate(() => window.taken) !== line + 'desktop' || !await at.locator('.sr[role=status]', {hasText: 'Copied'}).count()) say(`${engine}: at ${width} Enter on the button says ${said} and copies ${await at.evaluate(() => window.taken)}`);
+    if (said !== 'Copied' || await at.evaluate(() => window.taken) !== line + 'desktop || false' || !await at.locator('.sr[role=status]', {hasText: 'Copied'}).count()) say(`${engine}: at ${width} Enter on the button says ${said} and copies ${await at.evaluate(() => window.taken)}`);
     if (!await way.getByText('Double-click Install').isVisible() || await at.evaluate(() => document.documentElement.scrollWidth) > width) say(`${engine}: at ${width} the way to install is not there or is too wide`);
     if (shots && engine === 'chromium') await way.screenshot({path: join(shots, `install-${width}-${light}.png`)});
     await own.close();
