@@ -43,6 +43,7 @@ title: "TODO-01 -- Impossible Cursors"
 | 8 | §8 | Pointer of your own colour, made on the page | §6 | [ ] |
 | 9 | §9 | Pointers for a pen, a touch pad and drawing | §5, §7 | [ ] |
 | 10 | §10 | Picture for shared links on GitHub | -- | [ ] |
+| 11 | §11 | Install a set in Plasma with the mouse alone | §7 | [ ] |
 
 ## 1. Outside review of the first version
 
@@ -381,6 +382,26 @@ GitHub has no way for a program to set the picture that is shown when somebody s
 - [ ] Commit: `notes: picture for shared links set`
 
 **Test checkpoint:** `curl -s https://github.com/rizonesoft/ImpossibleCursors | grep -c 'repository-images'` prints 1 or more.
+
+## 11. Install a set in Plasma with the mouse alone
+
+The command of §7 needs a terminal. Plasma has "Install from File..." in its settings for cursors, and its guide says that it takes a theme that was downloaded, but nobody has tried it with our archive.
+
+**Phase:** 3
+**Needs:** none
+**Surface:** no
+**Threat model:** Plasma 6 in a container that is thrown away. The archive is one that this repository made, and Plasma extracts it with its own rules. Nobody's own pointer is changed by the test.
+
+**Build order:**
+
+1. Try it in a running Plasma. Done when: the theme is chosen and shown.
+2. Say it in the guide. Done when: the guide and the website name the way.
+
+- [ ] Install the archive "For Linux" through "Install from File..." of the settings for cursors in a running Plasma 6, with clicks alone, and choose it. Done when: a test in `tests/desktops` does it for one plain and one coloured set, KWin opens the files of the set, and removing it with the button of Plasma leaves no file. Cheaper substitute: a sentence that nobody tried. (Found by the completion review of §7.)
+- [ ] Say it in `docs/use.md` and beside the command on the website, with no word of a terminal. Done when: the words are those that Plasma shows, and the browser check finds them at 1280 and 390. Cheaper substitute: a link to the guide of KDE.
+- [ ] Commit: `docs: a set in Plasma without a terminal`
+
+**Test checkpoint:** `bash tests/install_linux_all.sh build/site plasma` exits 0.
 
 ## Verification
 
