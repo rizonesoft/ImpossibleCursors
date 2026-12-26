@@ -1,15 +1,14 @@
 """Render approved 32-grid drawings to little-endian Xcursor files."""
 import hashlib
-import io
 import json
 import struct
-import subprocess
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
 import palette
+import rsvg
 import svg_profile
 from PIL import Image, ImageChops, __version__
 
@@ -17,13 +16,22 @@ IMAGE = 0xfffd0002
 SIZES = (24, 32, 48, 64, 96)     # of every Xcursor file in this repository, which Impossible OS reads
 
 
+# The steps of the slider of Windows that the nine sizes of a set leave out. Only its Windows files have them.
+SLIDER = (80, 112, 144, 160, 176, 208, 224, 240)
+
+
 def sizes(root, theme):
-    """The sizes that catalogue.json names for a set. Its Windows files, its archives and its pictures have exactly these."""
+    """The sizes that catalogue.json names for a set. Its archive for Linux and its pictures have exactly these."""
     named = json.loads((root / 'catalogue.json').read_bytes())['sets'].get(theme, {}).get('sizes')
     if (not isinstance(named, list) or any(type(n) is not int or not 0 < n <= 256 for n in named)
             or named != sorted(set(named)) or not set(SIZES) <= set(named)):
         raise ValueError(f'catalogue.json: the sizes of {theme} are {named}')
     return tuple(named)
+
+
+def rendered(root, theme):
+    """All sizes in which a set that is drawn here is rendered."""
+    return tuple(sorted({*sizes(root, theme), *SLIDER}))
 
 
 class CursorImage(NamedTuple):
@@ -100,7 +108,7 @@ class FrameCache:
             raise ValueError('linked cursor cache')
         self.publish = publish
         self.version = (Path(__file__).read_bytes() + __version__.encode()
-                        + subprocess.check_output(['rsvg-convert', '--version']))
+                        + rsvg.version().encode())
 
 
 def render(frame, size, cache, *, source=None, straight=None):
@@ -119,14 +127,12 @@ def render(frame, size, cache, *, source=None, straight=None):
                     straight.append(rgba)
                     return rgba.convert('RGBa').tobytes('raw', 'BGRa')
                 return pixels
-    png = subprocess.check_output(['rsvg-convert', '-w', str(size), '-h', str(size)], input=source)
-    with Image.open(io.BytesIO(png)) as image:
-        rgba = image.convert('RGBA')
-        if rgba.size != (size, size) or not rgba.getbbox():
-            raise ValueError(f'{frame}: blank or incorrectly sized')
-        if straight is not None:
-            straight.append(rgba)
-        pixels = rgba.convert('RGBa').tobytes('raw', 'BGRa')
+    rgba = rsvg.draw(source, size)
+    if rgba.size != (size, size) or not rgba.getbbox():
+        raise ValueError(f'{frame}: blank or incorrectly sized')
+    if straight is not None:
+        straight.append(rgba)
+    pixels = rgba.convert('RGBa').tobytes('raw', 'BGRa')
     if cache:
         stored = rgba.tobytes() if straight is not None else pixels
         cache.publish(path, hashlib.sha256(digest + stored).digest() + stored)
@@ -246,7 +252,7 @@ def encode(drawing, cache=None, *, straight=None, wanted=SIZES):
     """The Xcursor file of a drawing. STRAIGHT takes {size: pictures} of every wanted size, also those the file has not."""
     jobs = [(size, frame, None if straight is None else []) for size in wanted for frame in drawing.frames]
     images = []
-    with ThreadPoolExecutor(2) as pool:     # each picture is a run of rsvg-convert
+    with ThreadPoolExecutor(2) as pool:     # librsvg lets go of the interpreter while it draws
         made = pool.map(lambda job: render(job[1].path, job[0], cache, source=job[1].source, straight=job[2]), jobs)
         for (size, frame, kept), pixels in zip(jobs, made, strict=True):
             if straight is not None:

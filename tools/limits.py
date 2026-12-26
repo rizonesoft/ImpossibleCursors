@@ -11,7 +11,6 @@ limit passes. Time and memory depend on the computer, so tests/test_limits.py ju
 import argparse
 import json
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -20,6 +19,7 @@ import threading
 from pathlib import Path
 
 import pack_inputs
+import rsvg
 
 ROOT = Path(__file__).resolve().parents[1]
 FILE = "contract/limits.json"
@@ -111,7 +111,7 @@ def committed(root, revision):
 
 def verdict(limits, script, used, timed):
     """Each limit of a check that one run of it went over. Time and memory count only where TIMED says so."""
-    for name, unit in (("renders", "calls of rsvg-convert"), ("processor", "ms of processor time"), ("memory", "KB of memory")):
+    for name, unit in (("renders", "pictures drawn"), ("processor", "ms of processor time"), ("memory", "KB of memory")):
         if used[name] > limits[f"{name}.{script}"] and (timed or name == "renders"):
             yield f"limits: {name}.{script}: {used[name]} {unit}, where the limit is {limits[f'{name}.{script}']}"
 
@@ -187,18 +187,13 @@ def spend(command, *, env=None, timeout=900, cwd=ROOT):
 
 
 def measure(script, timeout=900, root=ROOT):
-    """What one run of a check costs. A small program in front of rsvg-convert counts its calls."""
-    real = shutil.which("rsvg-convert")
-    if not real:
-        raise ValueError("Install librsvg2-bin for rsvg-convert")
+    """What one run of a check costs. tools/rsvg.py counts its pictures."""
     with tempfile.TemporaryDirectory(prefix="cursors-limits-") as folder:
-        calls, front = Path(folder) / "calls", Path(folder) / "rsvg-convert"
-        front.write_text(f'#!/bin/sh\necho >> "{calls}" || exit 1\nexec "{real}" "$@"\n')
-        front.chmod(0o755)
-        calls.touch()
+        drawn = Path(folder) / "drawn"
+        drawn.touch()
         command = [sys.executable, "-B", script, *(["check"] if script == "tools/pack.py" else [])]
-        used = spend(command, env={**os.environ, "PATH": f"{folder}:{os.environ['PATH']}"}, timeout=timeout, cwd=root)
-        return dict(renders=len(calls.read_bytes()), **used)
+        used = spend(command, env={**os.environ, rsvg.COUNT: str(drawn)}, timeout=timeout, cwd=root)
+        return dict(renders=len(drawn.read_bytes()), **used)
 
 
 def main(arguments=None):

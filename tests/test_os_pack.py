@@ -343,27 +343,26 @@ def test_rebuild_only_renders_changed_frames(small, monkeypatch):
     import xcursor
 
     import pack
-    render = xcursor.subprocess.check_output
+    draw = xcursor.rsvg.draw
     calls = []
 
-    def record(argv, **kwargs):
-        if argv[0] == 'rsvg-convert' and '--version' not in argv:
-            calls.append(argv)
-        return render(argv, **kwargs)
+    def record(source, size):
+        calls.append(size)
+        return draw(source, size)
 
-    monkeypatch.setattr(xcursor.subprocess, 'check_output', record)
+    monkeypatch.setattr(xcursor.rsvg, 'draw', record)
     pack.pack(small, True)
     assert not calls
     shutil.copy(ROOT / 'cursors/mac/src/wait/02.svg', small / 'cursors/mac/src/wait/00.svg')
     import cursors
     cursors.build(small, 'mac')
     pack.pack(small, True)
-    assert len(calls) == 9      # the one changed picture at each size of the Mac set, and nothing else
+    assert len(calls) == 17      # the one changed picture at each of the nine sizes and the eight more steps of the slider of Windows, and nothing else
     calls.clear()
     pack.pack(small)
-    # Each set has 24 still drawings and two wait frames. The three sets with Windows files have nine sizes, and
-    # `extra` has only its Xcursor files, with five.
-    assert len(calls) == (24 + 2) * (9 + 9 + 9 + 5)
+    # Each set has 24 still drawings and two wait frames. The three sets with Windows files have seventeen sizes,
+    # and `extra` has only its Xcursor files, with five.
+    assert len(calls) == (24 + 2) * (17 + 17 + 17 + 5)
 
 
 def test_windows_pixel_centres():
@@ -382,13 +381,13 @@ def test_render_uses_hashed_snapshot(tmp_path, monkeypatch):
     src.write_bytes((ROOT / 'cursors/windows-11/src/arrow.svg').read_bytes())
     reference = xcursor.render(src, 32, None)
     cache = xcursor.FrameCache(tmp_path, pack.publish)
-    convert = xcursor.subprocess.check_output
+    draw = xcursor.rsvg.draw
 
-    def replace_between_reads(*args, **kwargs):
+    def replace_between_reads(*args):
         src.write_bytes((ROOT / 'cursors/windows-11/src/cell.svg').read_bytes())
-        return convert(*args, **kwargs)
+        return draw(*args)
 
-    monkeypatch.setattr(xcursor.subprocess, 'check_output', replace_between_reads)
+    monkeypatch.setattr(xcursor.rsvg, 'draw', replace_between_reads)
     assert xcursor.render(src, 32, cache) == reference
 
 

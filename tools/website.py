@@ -48,7 +48,10 @@ def drawings(root, theme, listed, sizes):
         else:       # an ANI counts in sixtieths of a second, so how long each picture stays is taken from the file for Linux
             delays = [image.delay for image in images if image.nominal == PROOF]
             file = root / f"cursors/{theme}/windows/{row['css']}{'.cur' if len(delays) == 1 else '.ani'}"
-            steps = [wincursor.read_cur(file.read_bytes(), sizes)] if len(delays) == 1 else wincursor.read_ani(file.read_bytes(), sizes)[0]
+            data = file.read_bytes()
+            held = wincursor.held(data)     # its sizes, and more steps of the slider of Windows than the pictures here show
+            steps = [wincursor.read_cur(data, held)] if len(delays) == 1 else wincursor.read_ani(data, held)[0]
+            steps = [[frame for size, frame in zip(held, step, strict=True) if size in sizes] for step in steps]
         made[name] = {size: [(step[i].image, (step[i].x, step[i].y), delay) for step, delay in zip(steps, delays, strict=True)] for i, size in enumerate(sizes)}
         if any(len({at for _, at, _ in frames}) > 1 for frames in made[name].values()):
             raise Refused(f"{theme}/{name}: its point that clicks moves")
@@ -109,7 +112,7 @@ def build(site):
     copying = {"COPYING": (root / "cursors/COPYING").read_bytes(), "AUTHORS.txt": (root / "cursors/linux/windows/AUTHORS.txt").read_bytes()}
     mit = {"LICENSE.txt": (root / "LICENSE").read_bytes()}
     has = {theme: xcursor.sizes(root, theme) for theme in sets}
-    spots, frames, sizes, archives, version = {}, {}, {}, {}, changes.newest(root)
+    spots, frames, scaled, sizes, archives, version = {}, {}, {}, {}, {}, changes.newest(root)
     # Who takes one file takes the notice with it: the page of each pointer links to these.
     site.add("licence/linux.txt", copying["AUTHORS.txt"] + b"\n" + copying["COPYING"])
     site.add("licence/mit.txt", mit["LICENSE.txt"])
@@ -132,7 +135,9 @@ def build(site):
                 if len(here) > 1:
                     site.add(f"moving/{theme}/{size}/{name}.png", moving([i for i, _, _ in here], [d for _, _, d in here]))
             suffix = "ani" if name in frames[theme] else "cur"
-            site.add(f"windows/{theme}/{name}.{suffix}", (root / f"cursors/{theme}/windows/{cursors[name]['css']}.{suffix}").read_bytes())
+            data = (root / f"cursors/{theme}/windows/{cursors[name]['css']}.{suffix}").read_bytes()
+            site.add(f"windows/{theme}/{name}.{suffix}", data)
+            scaled[theme, name] = [] if theme == "linux" else [size for size in xcursor.SLIDER if size not in wincursor.held(data)]
             if theme != "linux":
                 steps = drawn[name].frames
                 if name in frames[theme]:
@@ -203,7 +208,7 @@ def build(site):
                          f'<div class="pixels"><div class="zoom" style="--n:{PROOF};--x:{x};--y:{y}"><img src="/png/{theme}/{PROOF}/{name}.png" width="{PROOF}" height="{PROOF}" alt=""><i></i></div><p>At {PROOF} pixels.<br>The red square is the point that clicks: {x}, {y}.</p></div>'
                          f'<div class="get"><a class="btn" href="/windows/{theme}/{name}.{suffix}" download>{suffix.upper()}</a>{drawn}'
                          + "".join(f'<a class="btn" href="/{"moving" if moves else "png"}/{theme}/{s}/{name}.png" download="{name}-{s}.png">{s} px<small>{at[0]}, {at[1]}</small></a>' for s, at in zip(has[theme], points))
-                         + f'<p>Beside each size: the point that clicks in it. {f"A browser takes up to {WORN} px, the larger ones are for programs. " if has[theme][-1] > WORN else ""}This line is for the picture of {PROOF} px:</p>'
+                         + f'<p>Beside each size: the point that clicks in it. {f"A browser takes up to {WORN} px, the larger ones are for programs. " if has[theme][-1] > WORN else ""}{f"Windows makes its steps of {', '.join(map(str, scaled[theme, name][:-1]))} and {scaled[theme, name][-1]} px from the nearest one, because it cannot load more in one file. " if scaled[theme, name] else ""}This line is for the picture of {PROOF} px:</p>'
                          + f'<div class="snip" style="grid-column:1/-1"><pre tabindex="0"><code>{escape(html)}</code></pre><button class="ib" type="button" aria-label="Copy the code for {escape(about["title"])}" data-copy="{escape(html)}">{site.icons["copy"]}</button></div><p>{by}{notice}.</p></div></article>')
         same = sorted(n for n, d in names.items() if d == name)
         own = "".join(f'<li><img src="/names/{n.replace("_", "-")}.png" alt="" width="32" height="32"><code>{escape(n)}</code><span>{others[n][1][0]}, {others[n][1][1]}</span></li>' for n in same if n in others)

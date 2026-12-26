@@ -282,7 +282,7 @@ def over(script, used, timed=True, **most):
 
 def test_a_check_that_renders_twice_is_named_for_its_renders(tmp_path):
     (tmp_path / 'a.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path/></svg>')
-    once = 'import subprocess; subprocess.run(["rsvg-convert", "a.svg"], check=True, capture_output=True)\n'
+    once = f'import sys; sys.path.insert(0, {str(ROOT / "tools")!r}); import rsvg; rsvg.draw(open("a.svg", "rb").read(), 48)\n'
     runs = [limits.measure(program(tmp_path, once * times), root=tmp_path) for times in (0, 1, 2)]
     assert [used['renders'] for used in runs] == [0, 1, 2]
     most = dict(renders=1, processor=60000, memory=10 ** 7)

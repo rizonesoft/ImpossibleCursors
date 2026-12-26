@@ -2,7 +2,6 @@
 import argparse
 import hashlib
 import json
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,6 +13,7 @@ if __name__ == '__main__':
 
 import limits
 import palette
+import rsvg
 from pack_inputs import CURSOR_ALIASES
 from pack_inputs import INPUTS as PACK_INPUTS
 from pack_inputs import shipped
@@ -33,8 +33,7 @@ def dependencies():
         _ = Image.frombytes
     except ImportError:
         raise ValueError('Install Pillow for cursor validation') from None
-    if not shutil.which('rsvg-convert'):
-        raise ValueError('Install librsvg2-bin for rsvg-convert')
+    rsvg.version()
 
 
 def cursor_names(root, spec):
