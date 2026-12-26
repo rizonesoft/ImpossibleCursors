@@ -26,7 +26,7 @@ For a larger pointer open "Settings", "Accessibility", "Mouse pointer and touch"
 In GNOME or KDE Plasma, paste this into a terminal:
 
 ```
-sh -c "$(curl -fL https://cursors.impossibleos.co/install.sh || printf '\nexit 1')" - desktop
+sh -c "$(curl -fL https://cursors.impossibleos.co/install.sh || printf '\nexit 1')" - desktop || false
 ```
 
 It fetches Desktop, compares it with its checksum, puts it into `~/.local/share/icons` and selects it. For another set write `windows-11`, `mac` or `linux` in the place of the last word. It needs no `sudo`. Some programs notice the new pointers only after you sign in again.

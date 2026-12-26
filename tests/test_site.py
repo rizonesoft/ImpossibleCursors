@@ -177,8 +177,8 @@ class Site(Pages):
         self.assertEqual(theme, "desktop")
         # The one command of the guide and of the front page fetches the script of this website, which knows every set by the name of its download.
         script = self.files["install.sh"].decode()
-        self.assertIn('\nsh -c "$(curl -fL https://cursors.impossibleos.co/install.sh || printf \'\\nexit 1\')" - desktop\n', guide)
-        self.assertIn(website.escape('sh -c "$(curl -fL https://cursors.impossibleos.co/install.sh || printf \'\\nexit 1\')" - windows-11') + '</code>', self.files["index.html"].decode())
+        self.assertIn('\nsh -c "$(curl -fL https://cursors.impossibleos.co/install.sh || printf \'\\nexit 1\')" - desktop || false\n', guide)
+        self.assertIn(website.escape('sh -c "$(curl -fL https://cursors.impossibleos.co/install.sh || printf \'\\nexit 1\')" - windows-11 || false') + '</code>', self.files["index.html"].decode())
         for name, folder in held.items():
             self.assertRegex(script, rf"(?m)^ +{name}\) name=\$word theme={folder} ;;$")
 

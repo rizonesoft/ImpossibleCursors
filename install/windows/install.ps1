@@ -131,12 +131,15 @@ function Get-Work($id) {
 }
 
 function Clear-Work($id) {
-  # Takes away from them what this program writes there, and the folder when nothing else is in it.
+  # Takes away from them what this program wrote there and nobody changed, and the folder when nothing else is in it.
   foreach ($path in @(Get-Work $id)) {
-    foreach ($name in @((Read-Known (Join-Path $path $List)).Keys) + 'last', 'before.json', $List) { [IO.File]::Delete((Join-Path $path $name)) }
-    $others = @(Get-ChildItem -LiteralPath $path -Force | Where-Object { $_.Name -ne 'owner.txt' })
-    if ($others) { Write-Host "In $path something stays that this program did not put there: $($others.Name -join ', ')."; continue }
-    [IO.File]::Delete((Join-Path $path 'owner.txt')); [IO.Directory]::Delete($path)
+    $known = Read-Known (Join-Path $path $List)
+    foreach ($name in $known.Keys) { $file = Join-Path $path $name; if ((Test-Path -LiteralPath $file -PathType Leaf) -and !(Test-Link $file) -and (Get-Sum $file) -eq $known[$name]) { [IO.File]::Delete($file) } }
+    foreach ($name in 'last', 'before.json') { [IO.File]::Delete((Join-Path $path $name)) }
+    $others = @(Get-ChildItem -LiteralPath $path -Force | Where-Object { $_.Name -notin 'owner.txt', $List })
+    if ($others) { Write-Host "In $path something stays that this program did not put there or that was changed: $($others.Name -join ', ')."; continue }
+    foreach ($name in $List, 'owner.txt') { [IO.File]::Delete((Join-Path $path $name)) }
+    [IO.Directory]::Delete($path)
   }
 }
 
@@ -297,9 +300,10 @@ function Install-Set($from) {
     $work = New-Work $set.id
     [IO.File]::WriteAllBytes((Join-Path $work $List), [IO.File]::ReadAllBytes((Join-Path $from $List)))
     foreach ($name in $files.Keys) {
-      $new = Join-Path $work $name
+      $new = Join-Path $work 'last'     # a copy gets its name when it is whole, so one that is not as the list says was changed by somebody
       [IO.File]::WriteAllBytes($new, [IO.File]::ReadAllBytes((Join-Path $from $name)))     # without the mark of a download
       if ((Get-Sum $new) -ne $files[$name]) { throw "$name was not written whole. Is the disk full?" }
+      [IO.File]::Move($new, (Join-Path $work $name))
     }
   }
 

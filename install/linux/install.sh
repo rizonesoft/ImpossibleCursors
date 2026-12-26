@@ -21,8 +21,26 @@ say() { printf '%s\n' "$*"; }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 tidy() {
   if [ -n "$tmp" ]; then rm -rf "${tmp:?}"; fi
+  if [ -n "$held" ] && [ -n "$(holder)" ]; then : > "$state/lock"; fi
   if [ -n "$held" ] && [ ! -f "$state/before" ] && [ ! -s "$state/lock" ]; then rm -f "${state:?}/lock"; fi
   rmdir "$state" 2>/dev/null || true
+}
+
+# --- one at a time ---
+
+# The number of the run that wrote its line into the lock.
+holder() { sed -n 's/^install\.sh \([0-9][0-9]*\)$/\1/p' "$state/lock" 2> /dev/null; }
+# Each program that this script starts for a file holds the lock with it. So after a kill the lock is held until the last of them
+# has ended its work, and that is waited for. A run that is still there is never waited for: then this one ends.
+lock() {
+  tries=0
+  until mkdir -p "$state" && exec 9>> "$state/lock" && flock -n 9 && [ /proc/self/fd/9 -ef "$state/lock" ]; do
+    run=$(holder)
+    if [ $tries = 50 ] || { [ -n "$run" ] && kill -0 "$run" 2> /dev/null; }; then return 1; fi
+    tries=$((tries + 1)); sleep .1
+  done
+  held=yes
+  if [ ! -s "$state/lock" ] || [ -n "$(holder)" ]; then say "install.sh $$" > "$state/lock"; fi     # a file of somebody else stays as it is
 }
 
 # --- the desktops ---
@@ -40,6 +58,7 @@ gnome_key='org.gnome.desktop.interface cursor-theme' gnome_path=/org/gnome/deskt
 gnome_asks='print(new imports.gi.Gio.Settings({schema_id: "org.gnome.desktop.interface"}).get_user_value("cursor-theme") === null ? "none" : "chosen")'
 
 # The theme that was chosen in a desktop, or nothing when none was: then the desktop shows its own.
+# The programs of a desktop do not get the lock (9>&-), because they can leave a service that stays.
 chosen() {
   case $1 in
     gnome)
@@ -125,15 +144,19 @@ own_folders() {
     if [ -d "$one" ] && [ ! -L "$one" ] && { [ -z "$(ls -A "$one")" ] || [ "$(cat "$one/owner" 2> /dev/null)" = "$(owner "$one" "$2")" ] || { [ "$(ls -A "$one")" = owner ] && [ ! -s "$one/owner" ]; }; }; then say "$one"; fi
   done
 }
-# Takes away from them what this script writes there, and the folder when nothing else is in it.
+# Takes away from them what this script wrote there and nobody changed, and the folder when nothing else is in it.
 clear_folders() {
-  own_folders "$1" "$2" > "$tmp/folders" || return 1
-  while read -r one; do
-    if sound "$one/$list" 2> /dev/null; then cut -c67- "$one/$list" | (cd "$one" && xargs rm -f) || return 1; fi
-    if [ -d "$one/cursors" ]; then rmdir "$one/cursors" 2> /dev/null || true; fi
-    if [ -n "$(ls -A "$one" | grep -vxF -e owner -e "$list" -e before)" ]; then say "In $one something stays that this script did not put there."; continue; fi
-    rm -f "${one:?}/$list" "${one:?}/before" && rm -f "${one:?}/owner" && rmdir "$one" || return 1
-  done < "$tmp/folders"
+  own_folders "$1" "$2" > "$tmp/work" || return 1
+  while read -r left; do
+    if sound "$left/$list" 2> /dev/null; then
+      { others "$left" > "$tmp/kept" && cut -c67- "$left/$list" > "$tmp/raw"; } || return 1
+      grep -vxF -f "$tmp/kept" "$tmp/raw" | (cd "$left" && xargs rm -f) || return 1
+    fi
+    if [ -d "$left/cursors" ]; then rmdir "$left/cursors" 2> /dev/null || true; fi
+    rm -f "${left:?}/before" "${left:?}/next" || return 1
+    if [ -n "$(ls -A "$left" | grep -vxF -e owner -e "$list")" ]; then say "In $left something stays that this script did not put there or that was changed."; continue; fi
+    rm -f "${left:?}/$list" && rm -f "${left:?}/owner" && rmdir "$left" || return 1
+  done < "$tmp/work"
 }
 unfinished() { [ -n "$(own_folders "$icons" "$theme")" ]; }
 no_link() { for one in "$1" "$1/cursors"; do if [ -L "$one" ]; then fail "$one is a link to another place. Nothing was changed."; fi; done; }
@@ -226,7 +249,8 @@ install_set() {
     # Its list comes first, so after a power cut each file is still known, here and there.
     { mkdir -p "$to/cursors" && lists "$to" && own_folder "$icons" "$theme" && cp "$from/$list" "$made/$list" && mkdir "$made/cursors"; } || fail "$to cannot be written."
     in_order "$from" || fail 'There is no room for the work of this script. Nothing was changed.'
-    while read -r name; do cp -P "$from/$name" "$made/$name" || fail "$name was not written. Is the disk full? The pointers are as they were."; done < "$tmp/files"
+    # A copy gets its name when it is whole. So a file there that is not as the list says was changed by somebody.
+    while read -r name; do { cp -P "$from/$name" "$made/next" && mv "$made/next" "$made/$name"; } || fail "$name was not written. Is the disk full? The pointers are as they were."; done < "$tmp/files"
     # step: they take their places
     while read -r name; do mv -f "$made/$name" "$to/$name" || fail "$name was not written. Start this again."; done < "$tmp/files"
     cut -c67- "$tmp/lists" | sort -u | grep -vxF -f "$tmp/files" > "$tmp/gone"
@@ -309,9 +333,7 @@ main() {
   for tool in sha256sum flock awk; do command -v $tool > /dev/null || fail "This needs the program $tool. Nothing was changed."; done
   trap tidy EXIT; trap 'exit 1' HUP INT TERM
   { tmp=$(mktemp -d) && mkdir -p "$state"; } || fail "$state cannot be written. Nothing was changed."
-  # Each program that this script starts for a file holds the lock with it, so after a kill the last one still ends its work: that
-  # takes a moment. The programs of a desktop do not get the lock (9>&-), because they can leave a service that stays.
-  exec 9>> "$state/lock"; flock -w 5 9 || fail 'This script is still at work in another window. Nothing was changed.'; held=yes
+  lock || fail 'This script is still at work in another window. Nothing was changed.'
   if [ -e "$state/before" ]; then
     if [ ! -r "$state/before" ]; then fail "$state/before cannot be read, and it says which pointers you had. Nothing was changed."; fi
     if grep -qvE "^(gnome|plasma)$tab" "$state/before"; then fail "$state/before is not a file of this script. Move it away and start again. Nothing was changed."; fi

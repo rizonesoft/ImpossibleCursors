@@ -195,9 +195,11 @@ try {
   foreach ($again in 'install', 'remove') {
     Is 'The run was not cut off' ((Start-Installer $first -Line $cut) -eq 77); $left = @(Get-ChildItem -LiteralPath $root -Directory -Force | Where-Object Name -like '.*')[0].FullName
     foreach ($copy in (Join-Path $installed 'arrow.cur.impossible-new'), (Join-Path $left 'mine.txt')) { Set-Content -LiteralPath $copy 'mine' }
+    $changed = Join-Path $left 'hand.cur'; Add-Content -LiteralPath $changed 'x'; $sum = (Get-FileHash -LiteralPath $changed).Hash; Set-Content -LiteralPath (Join-Path $left 'last') 'half'
     if ($again -eq 'install') { Is 'It took a file that came after a cut' ((Start-Installer $first) -eq 1 -and $said -like '*arrow.cur.impossible-new*') } else { [void](Start-Installer $first -Remove) }
     Is 'A file that came after a cut is gone' ((Get-Content -LiteralPath (Join-Path $installed 'arrow.cur.impossible-new')) -eq 'mine'); Remove-Item -LiteralPath $installed -Recurse
     Is 'It does not go on beside such a file' ((Start-Installer $first) -eq 0 -and (Start-Installer $first -Remove) -eq 0); Is 'A file in the folder that was left is gone' ((Get-Content -LiteralPath (Join-Path $left 'mine.txt')) -eq 'mine')
+    Is 'A file that was changed in the folder that was left is gone' ((Get-FileHash -LiteralPath $changed).Hash -eq $sum); Is 'More than the files of a person was left' ((@(Get-ChildItem -LiteralPath $left | ForEach-Object Name | Sort-Object) -join ' ') -eq 'files.sha256 hand.cur mine.txt owner.txt')
     Remove-Item -LiteralPath $root -Recurse; Same "a file after a cut, then $again" $before (Read-All)
   }
   $theirs = Join-Path $root ".$One.$('a' * 32)"; [void][IO.Directory]::CreateDirectory($theirs); foreach ($name in 'owner.txt', 'last', 'files.sha256') { Set-Content -LiteralPath (Join-Path $theirs $name) 'mine' }

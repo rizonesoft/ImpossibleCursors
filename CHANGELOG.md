@@ -2,6 +2,12 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
+## 1.4.6 (2026-12-26)
+
+- In Linux a second installer beside one that is at work ends at once again. Only after a run that was cut off does the next one wait for its last program.
+- A file that you changed in the folder that a cut-off run left stays, in Windows and in Linux.
+- The command for Linux ends with 1 wherever its script was cut off.
+
 ## 1.4.5 (2026-12-26)
 
 - In Linux the installer goes on right after a run that was cut off, and says no more that it is still at work.
@@ -10,6 +16,13 @@ Every version has all its sets, for Windows, for Linux and as pictures. [All rel
 - A file of yours in the folder of a set stays, whatever its name is and also when the installer was cut off before.
 - In Linux a set is not removed while the settings of another desktop still name it, and the theme of GNOME itself comes back when you had chosen it, also without the program dconf.
 - While the script and a set are fetched you see how far it is.
+
+## 1.4.2 (2026-12-26)
+
+- The command for Linux leaves no file behind and writes over none.
+- A file of yours in the folder of a set stays also when it has a name that the installer gives to its own files.
+- In Linux a set is not removed while the settings of another desktop still name it, and the theme of GNOME itself comes back when you had chosen it, also without the program dconf.
+- While a set is fetched you see how far it is.
 
 ## 1.4.1 (2026-12-26)
 
