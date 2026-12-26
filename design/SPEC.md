@@ -11,6 +11,7 @@
 | The word below | Names the pointer that shows now and says what it means |
 | All pointers | In six groups, at the chosen size, on four grounds; the busy ones move |
 | Take a set | Windows, Linux and pictures for each set, each with its licence. In a colour the buttons make the archive in the browser: they say so, take no second press, and a new choice drops what was asked for. What was made is shown with its name, its size and its SHA-256. The Linux set stays as it is and says so |
+| The way to install | Below the sets, for Windows and for Linux side by side: two steps or one command, and the way back. The command names the set that is worn, has a button to copy it that says so, and stands there without scripts too. In a colour it says that such a set is downloaded and has the script inside |
 | Page of a pointer | The original look, and it says so. All four sets on light and dark, the pixels with the point that clicks, 192 and 256 at their real size behind one press each and named as pictures, because no browser takes a pointer that large, all files (a moving one moves, its drawings come together) with the point of each size, the line of code for the 32, the licence, every name, and the names for which Adwaita has a picture of its own |
 | Family footer | Every other website of the family |
 

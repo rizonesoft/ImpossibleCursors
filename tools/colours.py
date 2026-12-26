@@ -150,7 +150,7 @@ def parts(root, theme, names, spec, *, wide):
     return {size: b"".join(split(next(made), next(made), next(made)) for _ in range(sum(counts.values()))) for size in sizes}, counts
 
 
-def given(root, theme, names, spec, *, title, css, papers, installer):
+def given(root, theme, names, spec, *, title, css, papers, installer, tools):
     """The files of a set that site/make.js reads, below /parts/: {path: bytes}."""
     drawn, every = pack.theme_drawings(root, theme, names, spec), xcursor.rendered(root, theme)
     files, counts = {}, {}
@@ -161,7 +161,7 @@ def given(root, theme, names, spec, *, title, css, papers, installer):
                     "ticks": wincursor.rates([frame.delay for frame in drawn[name].frames]) if counts[name] > 1 else None,
                     "plain": [point(drawn[name], size, False) for size in every], "bold": [point(drawn[name], size, True) for size in every]} for name in counts}
     roles = [[f"{role}{'.ani' if counts[names[alias]] > 1 else '.cur'}", names[alias]] for role, alias in wincursor.ROLES]
-    facts = dict(set=theme, title=title, sizes=xcursor.sizes(root, theme), every=every, slider=xcursor.SLIDER, drawings=table, roles=roles, installer=installer,
+    facts = dict(set=theme, title=title, sizes=xcursor.sizes(root, theme), every=every, slider=xcursor.SLIDER, drawings=table, roles=roles, installer=installer, tools=tools,
                  links={alias: css[name] for alias, name in names.items() if alias != css[name]}, papers=papers,
                  sums={path: hashlib.sha256(data).hexdigest() for path, data in files.items()})
     return files | {f"{theme}.json": json.dumps(facts, separators=(",", ":")).encode()}

@@ -39,6 +39,11 @@ def shipped(theme, css):
     return {size: [(step[held.index(size)].image, (step[held.index(size)].x, step[held.index(size)].y)) for step in steps] for size in HAS[theme]}
 
 
+def sums(held):
+    """The list of sums that an archive with these files has to have, in the order of the names."""
+    return "".join(f"{hashlib.sha256(held[name]).hexdigest()}  {name}\n" for name in sorted(held) if name != "files.sha256")
+
+
 class Site(Pages):
     build = staticmethod(website.build)
 
@@ -123,7 +128,20 @@ class Site(Pages):
                 self.assertGreaterEqual(len(named), 17)
                 for name in named:
                     self.assertEqual(hashlib.sha256(pack.read(name)).digest(), hashlib.sha256((ROOT / f"cursors/{theme}/windows" / name).read_bytes()).digest())
-                self.assertEqual(set(pack.namelist()), {"install.inf", "VERSION.txt", *named, *self.LICENCES[theme]})     # the one for Linux installs its notices too
+                self.assertEqual(set(pack.namelist()), {"install.inf", "install.ps1", "Install.cmd", "Remove.cmd", "files.sha256", "VERSION.txt", *named, *self.LICENCES[theme]})     # the one for Linux installs its notices too
+
+    def test_what_is_installed_brings_its_installer_and_the_sums_of_all_its_files(self):
+        """The installers compare every file with files.sha256 and take nothing away that is not in it."""
+        for theme in HAS:
+            with zipfile.ZipFile(io.BytesIO(self.files[f"download/{theme}-windows.zip"])) as pack:
+                held = {name: pack.read(name) for name in pack.namelist()}
+            for name in ("install.ps1", "Install.cmd", "Remove.cmd"):
+                self.assertEqual(held[name].decode("ascii"), (ROOT / "install/windows" / name).read_text().replace("\n", "\r\n"), name)
+            self.assertEqual(sums(held), held["files.sha256"].decode(), theme)
+            with tarfile.open(fileobj=io.BytesIO(self.files[f"download/{theme}-linux.tar.gz"])) as pack:
+                held = {m.name.partition("/")[2]: pack.extractfile(m).read() for m in pack}
+            self.assertEqual(sums(held), held["files.sha256"].decode(), theme)
+        self.assertEqual(self.files["install.sh"], (ROOT / "install/linux/install.sh").read_bytes())
 
     def test_the_front_page_gives_the_version_and_its_checksums(self):
         now, page = changes.newest(), self.files["index.html"].decode()
@@ -151,8 +169,13 @@ class Site(Pages):
         [theme] = re.findall(r"^tar xzf impossible-cursors-\*-(\S+)-linux\.tar\.gz", guide, re.M)
         [chosen] = re.findall(r"^gsettings set \S+ cursor-theme (\S+)$", guide, re.M)
         self.assertEqual(chosen, held[theme])
-        self.assertIn("\n\nThis installs Desktop. For another set, ", guide)
         self.assertEqual(theme, "desktop")
+        # The one command of the guide and of the front page fetches the script of this website, which knows every set by the name of its download.
+        script = self.files["install.sh"].decode()
+        self.assertIn("\ncurl -fsSL https://cursors.impossibleos.co/install.sh -o install-cursors.sh && sh install-cursors.sh desktop\n", guide)
+        self.assertIn("curl -fsSL https://cursors.impossibleos.co/install.sh -o install-cursors.sh &amp;&amp; sh install-cursors.sh windows-11</code>", self.files["index.html"].decode())
+        for name, folder in held.items():
+            self.assertRegex(script, rf"(?m)^ +{name}\) name=\$word theme={folder} ;;$")
 
     LICENCES = {"windows-11": {"LICENSE.txt": "LICENSE"}, "mac": {"LICENSE.txt": "LICENSE"}, "desktop": {"LICENSE.txt": "LICENSE"}, "linux": {"COPYING": "cursors/COPYING", "AUTHORS.txt": None}}
 
@@ -163,6 +186,8 @@ class Site(Pages):
                 held = {m.name.removeprefix(f"Impossible-{title}/"): pack.extractfile(m).read() for m in pack}
                 links = {Path(m.name).name: m.linkname for m in pack if m.issym()}
             self.assertTrue(held.pop("index.theme").startswith(b"[Icon Theme]\nName=Impossible "))
+            self.assertEqual(held.pop("install.sh"), (ROOT / "install/linux/install.sh").read_bytes())
+            held.pop("files.sha256")
             self.licences(theme, held)
             self.assertEqual(set(held), {f"cursors/{n}" for n in names})
             if theme == "linux":

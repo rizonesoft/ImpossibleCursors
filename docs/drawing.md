@@ -16,7 +16,7 @@ One pixel of a pointer is where the click goes: the tip of the arrow, the end of
 - **It is the same everywhere.** The Windows, Linux and PNG files are read back and compared pixel by pixel.
 - **It stands still.** While a pointer moves, the point that clicks does not.
 - **It has all its names.** Programs ask for a pointer under 59 names, and each leads to one of the 25 drawings.
-- **It installs.** GitHub installs each set on a clean Windows machine and checks every file and setting.
+- **It installs.** GitHub installs and removes each set on clean machines with Windows, GNOME and Plasma and checks every file and setting.
 
 ## Which pointers do drawing programs need?
 

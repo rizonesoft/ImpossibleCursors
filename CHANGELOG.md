@@ -2,6 +2,14 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
+## 1.4.0 (2026-12-26)
+
+- One step on: extract the download, double-click Install and press Enter. Windows uses the pointers at once, for you alone and without an administrator.
+- One step back: remove the set in the installed apps of Windows, and the pointers that you had before are there again. A single pointer that you changed since then stays as you chose it.
+- For GNOME and KDE Plasma one command fetches a set, compares it with its checksum and selects it, and `--remove` brings your old theme back.
+- The installer never replaces or deletes a file that is not its own, and after a power cut the same command goes on where it stopped. A set in another colour brings it too.
+- While the website makes a set in a colour, a bar and a number show how much is done, and you can cancel it.
+
 ## 1.3.0 (2026-12-26)
 
 - Windows 11, Mac and Desktop in six colours: yellow, black, white, green, pink and orange. Yellow is the easiest to see. Each has an edge that stands out from it, so a pointer is found on every ground.

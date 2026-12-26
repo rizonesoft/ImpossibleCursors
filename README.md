@@ -14,7 +14,7 @@
 [![Tests](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml)
 [![Site](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml)
 [![Drift](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml)
-[![Version: 1.3.0](https://img.shields.io/badge/Version-1.3.0-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
+[![Version: 1.4.0](https://img.shields.io/badge/Version-1.4.0-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
 [![Sets: 4](https://img.shields.io/badge/Sets-4-0078D4)](https://cursors.impossibleos.co/)
 [![Pointers: 25 in each set](https://img.shields.io/badge/Pointers-25%20in%20each%20set-0078D4)](https://cursors.impossibleos.co/)
 [![Sizes: 24 to 256 px](https://img.shields.io/badge/Sizes-24%20to%20256%20px-0078D4)](https://cursors.impossibleos.co/)
@@ -67,7 +67,7 @@
 ## How do I install one?
 
 1. Download a set for Windows or Linux on [the website](https://cursors.impossibleos.co/#take).
-2. Follow [the steps for your system](docs/use.md). Windows needs a right-click and "Install", Linux three lines in a terminal.
+2. In Windows extract it and double-click `Install`. In Linux [one command](docs/use.md#how-do-i-install-a-set-in-linux) fetches a set and selects it. Both need no administrator, and both bring back the pointers you had.
 3. For a website or a program take one pointer from its own page, with the line of code to copy.
 
 ## What makes them different?
@@ -76,7 +76,7 @@
 - **Seen on every ground.** Each picture is checked on white, black and two greys, at every size.
 - **Drawn, not enlarged.** In the sets that are drawn here 256 pixels are as sharp as 24, for fine screens and for everybody who needs a large pointer.
 - **In six colours.** Windows 11, Mac and Desktop also come in yellow, black, white, green, pink and orange, with a bold edge if you like, for everybody who loses a thin pointer on a bright page. [Try yellow](https://cursors.impossibleos.co/?colour=yellow).
-- **Installed before you do.** GitHub installs each set on a clean Windows machine and checks every file.
+- **Installed before you do.** GitHub installs and removes each set on clean machines with Windows, GNOME and Plasma and checks every file and setting.
 
 ## What is in this repository?
 
@@ -86,6 +86,7 @@
 | [`cursors/linux/`](cursors/linux/), the files in [`cursors/`](cursors/) | Adwaita of the GNOME Project, for Windows and for Linux |
 | [`cursors/names.json`](cursors/names.json) | Which drawing serves which name |
 | [`catalogue.json`](catalogue.json) | Titles, groups and what each pointer says |
+| [`install/`](install/) | The installers for Windows and Linux that every set brings with it |
 | [`tools/`](tools/) | The renderer, the checks and the website |
 | [`identity/`](identity/) | Icon and banners, from [Impossible Brand](https://github.com/rizonesoft/ImpossibleBrand) |
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """cursors.impossibleos.co, built whole from cursors/, catalogue.json, docs/ and site/: python3 tools/website.py --out build/site"""
 import gzip
+import hashlib
 import io
 import json
 import sys
@@ -77,10 +78,27 @@ def adwaita(root, listed, names):
     return made
 
 
+LISTED = "files.sha256"      # in every archive that is installed: what the installer compares, and what it may take away again
+
+
+def installers(root):
+    """{kind of archive: {name: words}} of what installs a set, with the ends of lines of its system."""
+    return {"windows.zip": {p.name: p.read_text().replace("\n", "\r\n") for p in sorted((root / "install/windows").iterdir())},
+            "linux.tar.gz": {"install.sh": (root / "install/linux/install.sh").read_text()}}
+
+
+def with_list(files, links=()):
+    """FILES and their list of sums. LINKS: {name: file}, each with the sum of its file."""
+    sums = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    sums |= {name: sums[file] for name, file in dict(links).items()}
+    return files | {LISTED: "".join(f"{sums[name]}  {name}\n" for name in sorted(sums)).encode()}
+
+
 def linux(title, licence, files, about, links=()):
     """A theme as Linux takes it: a folder with index.theme and cursors/, packed the same way each time. LINKS: {name: file}."""
     folder = f"Impossible-{title.replace(' ', '-')}"
     held = {"index.theme": f"[Icon Theme]\nName=Impossible {title}\nComment={about}\n".encode(), **{f"cursors/{n}": d for n, d in files.items()}, **licence}
+    held = with_list(held, {f"cursors/{n}": f"cursors/{file}" for n, file in dict(links).items()})
     plain = io.BytesIO()
     with tarfile.open(fileobj=plain, mode="w", format=tarfile.USTAR_FORMAT) as pack:
         for name, data in sorted(held.items()):
@@ -127,6 +145,8 @@ def build(site):
     copying = {"COPYING": (root / "cursors/COPYING").read_bytes(), "AUTHORS.txt": (root / "cursors/linux/windows/AUTHORS.txt").read_bytes()}
     mit = {"LICENSE.txt": (root / "LICENSE").read_bytes()}
     has = {theme: xcursor.sizes(root, theme) for theme in sets}
+    tools = installers(root)
+    site.add("install.sh", tools["linux.tar.gz"]["install.sh"].encode())     # the same script fetches a set
     spots, frames, scaled, sizes, archives, version = {}, {}, {}, {}, {}, changes.newest(root)
     # Who takes one file takes the notice with it: the page of each pointer links to these.
     site.add("licence/linux.txt", copying["AUTHORS.txt"] + b"\n" + copying["COPYING"])
@@ -171,10 +191,10 @@ def build(site):
         packed = licence | {"VERSION.txt": f"Impossible Cursors {version.name}, {version.day}\nSet: {about['title']}\n{site.repository}/releases\n".encode()}
         if theme != "linux":        # what site/make.js puts together in another colour
             for path, data in colours.given(root, theme, names, contract.load(root)[0], title=about["title"], css={n: c["css"] for n, c in cursors.items()},
-                                            papers={n: d.decode() for n, d in packed.items()}, installer=scheme["install.inf"].decode()).items():
+                                            papers={n: d.decode() for n, d in packed.items()}, installer=scheme["install.inf"].decode(), tools=tools).items():
                 site.add(f"parts/{path}", data)
-        given = {"windows.zip": archive(scheme | packed),
-                 "linux.tar.gz": linux(about["title"], packed, *theme_files),
+        given = {"windows.zip": archive(with_list(scheme | packed | {n: w.encode() for n, w in tools["windows.zip"].items()})),
+                 "linux.tar.gz": linux(about["title"], packed | {n: w.encode() for n, w in tools["linux.tar.gz"].items()}, *theme_files),
                  "png.zip": archive(pictures | {"hotspots.json": json.dumps({n: {s: at for s, at in zip(every, spots[theme][n])} for n in cursors}, indent=1).encode()} | packed)}
         for name, data in given.items():
             site.add(f"download/{theme}-{name}", data)
@@ -198,7 +218,8 @@ def build(site):
     tile = lambda n: f'<a href="/cursors/{n}/" data-cursor="{n}"><span class="at">{shown(n, f""" data-shown="{n}" """)}</span><span>{escape(cursors[n]["title"])}</span></a>'
     take = lambda t, f, text: f'<a class="btn" data-take="{t}/{f}" href="/download/{t}-{f}" download="{changes.file_name(version.name, t, f)}" aria-label="{text} {sizes[t, f]}: {escape(sets[t]["title"])}">{text}<small>{sizes[t, f]}</small></a>'
     import markdown
-    values = dict(version=version.name, day=version.day, notes=markdown.markdown(version.notes), releases=f"{site.repository}/releases", sets="".join(first("set", t, s["title"], t == START) for t, s in sets.items()), sizes="".join(first("size", s, f"{s} px", s == 32) for s in sorted({s for sizes in has.values() for s in sizes if s <= WORN})), line=escape(sets[START]["line"]), count=len(cursors),
+    command = f"curl -fsSL https://cursors.impossibleos.co/install.sh -o install-cursors.sh && sh install-cursors.sh {START}"
+    values = dict(command=escape(command), start=escape(sets[START]["title"]), copy=site.icons["copy"], version=version.name, day=version.day, notes=markdown.markdown(version.notes), releases=f"{site.repository}/releases", sets="".join(first("set", t, s["title"], t == START) for t, s in sets.items()), sizes="".join(first("size", s, f"{s} px", s == 32) for s in sorted({s for sizes in has.values() for s in sizes if s <= WORN})), line=escape(sets[START]["line"]), count=len(cursors),
                   colours=first("colour", "", "Original", True) + "".join(tint(n, c) for n, c in listed["colours"].items()),
                   groups="".join(f'<section><h3>{escape(t)}</h3><div class="grid">{"".join(tile(n) for n in order if cursors[n]["group"] == g)}</div></section>' for g, t in listed["groups"]),
                   takes="".join(f'<article><h3>{escape(s["title"])}</h3><p>{escape(s["line"])} {escape(s["licence"])}.</p>{take(t, "windows.zip", "For Windows")}{take(t, "linux.tar.gz", "For Linux")}{take(t, "png.zip", "Pictures, all sizes")}</article>' for t, s in sets.items()))
@@ -210,7 +231,7 @@ def build(site):
     facts = dict(sets=[START, *(t for t in sets if t != START)], sizes=has, worn=WORN, spots=spots, frames=frames, css={n: c["css"] for n, c in cursors.items()}, said={n: [c["title"], c["says"]] for n, c in cursors.items()}, lines={t: s["line"] for t, s in sets.items()},
                  colours=colours.named(root), titles={t: s["title"] for t, s in sets.items()}, parts={t: site.stamp(f"parts/{t}.json") for t in sets if t != "linux"}, file=changes.file_name(version.name, "SET", "KIND"))
     site.page("", "Impossible Cursors: pointers for Windows, Mac and Linux to try live", f"Four complete sets of mouse pointers, {len(cursors)} in each, sharp from 24 to {max(map(max, has.values()))} pixels. Try them on the page and download them for Windows, Linux and your own programs.",
-              f'{text}<script type="application/json" id="facts">{embed(facts)}</script><script src="{site.stamp("make.js")}"></script><script src="{site.stamp("cursors.js")}"></script>\n', head=head + '<style id="worn"></style>\n', here="/")
+              f'{text}<script type="application/json" id="facts">{embed(facts)}</script><script src="{site.stamp("make.js")}"></script><script src="{site.stamp("cursors.js")}"></script><script src="{site.stamp("copy.js")}"></script>\n', head=head + '<style id="worn"></style>\n', here="/")
 
     for i, name in enumerate(order):
         c, parts = cursors[name], []

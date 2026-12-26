@@ -18,6 +18,7 @@ import colours
 import numpy as np
 import pytest
 import rsvg
+import website
 import wincursor
 import xcursor
 from gitfixtures import REPO
@@ -51,7 +52,7 @@ def parts(tmp_path_factory):
     folder = tmp_path_factory.mktemp('parts')
     for theme in SETS:
         papers = {'LICENSE.txt': LICENCE, 'VERSION.txt': f"Impossible Cursors 9.9.9\nSet: {theme}\n"}
-        files = colours.given(REPO, theme, NAMES, spec(), title=theme, css=CSS, papers=papers, installer=(REPO / f'cursors/{theme}/windows/install.inf').read_bytes().decode())
+        files = colours.given(REPO, theme, NAMES, spec(), title=theme, css=CSS, papers=papers, installer=(REPO / f'cursors/{theme}/windows/install.inf').read_bytes().decode(), tools=website.installers(REPO))
         for path, data in files.items():
             (folder / path).parent.mkdir(exist_ok=True)
             (folder / path).write_bytes(data)
@@ -102,18 +103,32 @@ def differs(image, want):
     return image.size != want.size or max(high for _, high in ImageChops.difference(image, want).getextrema()) > 2
 
 
+def listed(held, kind):
+    """What is wrong with the installer and the list of sums of an archive. HELD: {name in the set: bytes}."""
+    ends = '\r\n' if kind == 'windows' else '\n'
+    for path in sorted((REPO / 'install' / kind).iterdir()):
+        if held.get(path.name) != path.read_text().replace('\n', ends).encode():
+            yield f'{path.name}: another installer'
+    if held.get('files.sha256', b'').decode() != ''.join(f'{hashlib.sha256(held[n]).hexdigest()}  {n}\n' for n in sorted(held) if n != 'files.sha256'):
+        yield 'files.sha256: other sums'
+
+
 def unzipped(data):
     with zipfile.ZipFile(io.BytesIO(data)) as pack:
         assert pack.testzip() is None
         return {name: pack.read(name) for name in pack.namelist()}
 
 
+PAPERS = 'install.inf', 'install.ps1', 'Install.cmd', 'Remove.cmd', 'files.sha256', 'LICENSE.txt', 'VERSION.txt'
+
+
 def windows(data, theme, look, wide, drawn):
     """Everything in an archive for Windows that is not as it has to be."""
     held, said = unzipped(data), called(theme, look, wide)
     files = [f"{role}{'.ani' if len(times(theme, name)) > 1 else '.cur'}" for role, name in ROLES.items()]
-    if set(held) != {*files, 'install.inf', 'LICENSE.txt', 'VERSION.txt'}:
-        yield f"files: {sorted(set(held) ^ {*files, 'install.inf', 'LICENSE.txt', 'VERSION.txt'})}"
+    if set(held) != {*files, *PAPERS}:
+        yield f"files: {sorted(set(held) ^ {*files, *PAPERS})}"
+    yield from listed(held, 'windows')
     if held['LICENSE.txt'].decode() != LICENCE or held['VERSION.txt'].decode() != f"Impossible Cursors 9.9.9\nSet: {said['title']}\n":
         yield 'papers'
     folder, paths = f"Impossible-{said['id']}", held['install.inf'].decode()
@@ -166,7 +181,8 @@ def linux(data, theme, look, wide, drawn):
     folder = f"Impossible-{said['theme'].replace(' ', '-')}"
     with tarfile.open(fileobj=io.BytesIO(data)) as pack:
         held = {entry.name: entry for entry in pack}
-        want = {f'{folder}/cursors/{name}' for name in NAMES} | {f'{folder}/{name}' for name in ('index.theme', 'LICENSE.txt', 'VERSION.txt')}
+        want = {f'{folder}/cursors/{name}' for name in NAMES} | {f'{folder}/{name}' for name in ('index.theme', 'install.sh', 'files.sha256', 'LICENSE.txt', 'VERSION.txt')}
+        yield from listed({name.partition('/')[2]: pack.extractfile(entry).read() for name, entry in held.items()}, 'linux')
         if set(held) != want:
             yield f'files: {sorted(set(held) ^ want)}'
         if pack.extractfile(f'{folder}/index.theme').read().decode() != f"[Icon Theme]\nName=Impossible {said['theme']}\nComment=In {look}\n":

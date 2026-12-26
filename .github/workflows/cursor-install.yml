@@ -1,6 +1,7 @@
 name: Verify Windows cursor installation
 
-# Installs what a visitor downloads: the archives of a build of the website, on clean Windows machines. tests.yml calls
+# Installs what a visitor downloads: the archives of a build of the website, on clean machines with Windows, with GNOME
+# and with Plasma, by the installer in them and in Windows also by install.inf, the way of administrators. tests.yml calls
 # it, so nothing is published that did not install.
 on:
   workflow_dispatch:
@@ -34,12 +35,70 @@ jobs:
             {"kind": "windows.zip", "file": "mac-yellow-bold-windows.zip", "look": {"fill": "#FFE500", "edge": "#000000", "wide": true},
              "names": {"title": "Mac, yellow with a bold black edge", "id": "mac-yellow-bold", "theme": "Mac Yellow Bold", "line": ""}},
             {"kind": "windows.zip", "file": "mac-white-windows.zip", "look": {"fill": "#FFFFFF", "edge": "#000000", "wide": false},
-             "names": {"title": "Mac, white with a black edge", "id": "mac-white", "theme": "Mac White", "line": ""}}]'
+             "names": {"title": "Mac, white with a black edge", "id": "mac-white", "theme": "Mac White", "line": ""}},
+            {"kind": "linux.tar.gz", "file": "mac-yellow-bold-linux.tar.gz", "look": {"fill": "#FFE500", "edge": "#000000", "wide": true},
+             "names": {"title": "Mac, yellow with a bold black edge", "id": "mac-yellow-bold", "theme": "Mac Yellow Bold", "line": ""}}]'
       - uses: actions/upload-artifact@v7
         with:
           name: windows-archives
           path: build/site/download/*-windows.zip
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-archives
+          path: |
+            build/site/install.sh
+            build/site/download/*-linux.tar.gz
+            build/site/download/SHA256SUMS
+          if-no-files-found: error
+
+  # The installer in the archives, as somebody without the rights of an administrator starts it, in both PowerShells: on,
+  # off, two sets, what is not ours, and an end after every step. Then five installers and sets that are wrong.
+  person:
+    name: person, ${{ matrix.shell }}
+    needs: archives
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell.exe, pwsh.exe]
+    env:
+      SHELL_OF_THE_PERSON: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-archives
+          path: archives
+      - name: Install, choose and remove every set, and refuse what is wrong
+        shell: pwsh
+        run: tests/install_windows_all.ps1 -Archives archives -Shell $env:SHELL_OF_THE_PERSON
+
+  # The same for Linux: each rule with stand-ins for the desktops, then a running GNOME Shell and a running KWin.
+  linux:
+    name: linux, ${{ matrix.desktop }}
+    needs: archives
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [rules, gnome, plasma]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-archives
+          path: site
+      - name: Install, choose and remove every set, and refuse what is wrong
+        run: tests/install_linux_all.sh site ${{ matrix.desktop }}
 
   # Windows loads and draws every size of the files as it is drawn, still ones and moving ones.
   sizes:

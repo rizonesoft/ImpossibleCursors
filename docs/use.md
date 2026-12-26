@@ -11,18 +11,57 @@ Choose a set on [the website](https://cursors.impossibleos.co/) and try it befor
 
 ## How do I install a set in Windows?
 
-1. Download "For Windows" of the set and extract the whole folder.
-2. Right-click `install.inf` and choose "Install". Windows 11 shows it under "Show more options".
-3. Open "Mouse Properties" (press Start and type `main.cpl`), go to "Pointers" and choose the scheme that the table names for your set.
-4. Press "Apply".
+1. Download "For Windows" of the set, right-click the file and choose "Extract All".
+2. Open the folder and double-click `Install`. Windows may say that it does not know the publisher: choose "More info" and "Run anyway", or "Run".
+3. It names the pointers you have now and the ones that come. Press Enter.
 
-To go back, choose "Windows Default" in the same place.
+Windows uses the set at once. You need no administrator, and nobody else on the computer gets other pointers.
+
+To go back, open "Settings", "Apps", "Installed apps" and remove the set there, or double-click `Remove` in the folder. You get the pointers that you had before. If you changed a single pointer since then, that one stays as you chose it.
 
 For a larger pointer open "Settings", "Accessibility", "Mouse pointer and touch" and move the slider for the size. Each step from 32 to 256 pixels is drawn, except the largest ones of the pointers that move: the page of a pointer names those.
 
 ## How do I install a set in Linux?
 
-This installs Desktop. For another set, put its two names from the table in the place of `desktop` and `Impossible-Desktop`.
+In GNOME or KDE Plasma, paste this into a terminal:
+
+```
+curl -fsSL https://cursors.impossibleos.co/install.sh -o install-cursors.sh && sh install-cursors.sh desktop
+```
+
+It fetches Desktop, compares it with its checksum, puts it into `~/.local/share/icons` and selects it. For another set write `windows-11`, `mac` or `linux` in the place of the last word. It needs no `sudo`. Some programs notice the new pointers only after you sign in again.
+
+To go back to the theme that you had before:
+
+```
+sh install-cursors.sh --remove desktop
+```
+
+This needs no network. If you no longer have the script, it is also in the theme: `sh ~/.local/share/icons/Impossible-Desktop/install.sh --remove`.
+
+Did you download "For Linux" yourself? Extract it and start the script inside:
+
+```
+tar xzf impossible-cursors-*-desktop-linux.tar.gz && sh Impossible-Desktop/install.sh
+```
+
+## What does the installer change?
+
+It copies the set into a folder of its own and selects it. Before that it writes down what you had, and that comes back when you remove the set. It never replaces or deletes a file that it did not put there: it names the file and stops. If the power fails in the middle, start the same command again.
+
+| | Windows | Linux |
+| --- | --- | --- |
+| The set | `%LOCALAPPDATA%\Impossible Cursors` | `~/.local/share/icons` |
+| What you had before | `before.json` in the same folder | `~/.local/state/impossible-cursors/before` |
+| What it sets | your pointers and a scheme, for you alone | the theme of the pointer of your desktop |
+
+## How do I install a set for everybody on a Windows computer?
+
+An administrator can copy a set into the folder of Windows: right-click `install.inf` and choose "Install". Windows 11 shows it under "Show more options". Then each person opens "Mouse Properties" (press Start and type `main.cpl`), goes to "Pointers", chooses the scheme that the table names and presses "Apply". To go back, choose "Windows Default" in the same place.
+
+## How do I do it by hand in Linux?
+
+On another desktop than GNOME and Plasma, or without the script, put the theme into its place and choose it:
 
 ```
 mkdir -p ~/.local/share/icons
@@ -30,7 +69,7 @@ tar xzf impossible-cursors-*-desktop-linux.tar.gz -C ~/.local/share/icons
 gsettings set org.gnome.desktop.interface cursor-theme Impossible-Desktop
 ```
 
-The last line is for GNOME. In KDE Plasma open "System Settings", "Cursors" and choose the set. Some programs notice it only after you sign in again.
+The last line is for GNOME. In KDE Plasma open "System Settings", "Colors & Themes", "Cursors". Other desktops have their own place for the theme of the pointer. For another set put its two names from the table in the place of `desktop` and `Impossible-Desktop`.
 
 ## How do I get a set in another colour?
 

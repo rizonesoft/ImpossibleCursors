@@ -9,6 +9,7 @@ const makeSet = (() => {
   const text = new TextEncoder(), BOLD = 48, FAR = 0xffff;
   const join = parts => { const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; } return all; };
   const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  const sum = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
   const pack = (bytes, format) => through(bytes, new CompressionStream(format)), unpack = bytes => through(bytes, new DecompressionStream('gzip'));
   /* Numbers as a file has them: little('HI', 1, 2) is a short and a long one, the low byte first. */
   function little(kinds, ...values) {
@@ -116,8 +117,7 @@ const makeSet = (() => {
     /* The planes of a size, and nothing of them is kept: a set has 156 MB of them. */
     async function planes(wide, size) {
       const path = `${facts.set}/${wide && size >= BOLD ? 'bold' : 'plain'}-${size}.bin`, bytes = await read(path);
-      const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
-      if (sum !== facts.sums[path]) throw new Error(`${path} did not come whole`);
+      if (await sum(bytes) !== facts.sums[path]) throw new Error(`${path} did not come whole`);
       return unpack(bytes);
     }
     const wanted = stop => { if (stop?.()) throw new Error('not wanted any more'); };
@@ -156,10 +156,19 @@ const makeSet = (() => {
       }
       return made;
     }
+    /* With the list of their sums, which the installer compares; each link has the sum of its file. */
+    async function listed(files, links = {}, folder = '') {
+      const sums = {};
+      await Promise.all(Object.entries(files).map(async ([name, bytes]) => { sums[name] = await sum(bytes); }));
+      for (const [name, file] of Object.entries(links)) sums[name] = sums[`${folder}cursors/${file}`];
+      const lines = Object.keys(sums).sort().map(name => `${sums[name]}  ${name.slice(folder.length)}\n`);
+      return {...files, [`${folder}files.sha256`]: text.encode(lines.join(''))};
+    }
     /* NAMES: {title: 'Mac, yellow with a bold edge', id: 'mac-yellow-bold', theme: 'Mac Yellow Bold', line}. STOP() is true when nobody waits for it any more, and TELL(share) hears how much is done. */
     async function archive(kind, look, names, stop, tell) {
       const papers = {};
       for (const [name, words] of Object.entries(facts.papers)) papers[name] = text.encode(words.replace(`Set: ${facts.title}\n`, `Set: ${names.title}\n`));
+      for (const [name, words] of Object.entries(facts.tools[kind] || {})) papers[name] = text.encode(words);
       if (kind === 'windows.zip') {
         const used = [...new Set(facts.roles.map(([, drawing]) => drawing))], made = await files(look, facts.every, used, stop, tell), out = {}, done = {};
         for (const [file, name] of facts.roles) {
@@ -167,7 +176,7 @@ const makeSet = (() => {
           out[file] = steps.length > 1 ? ani(steps, facts.drawings[name].ticks, facts.slider) : cur(steps[0]);
         }
         const words = facts.installer.replaceAll(`Impossible-${facts.set}`, `Impossible-${names.id}`).replaceAll(`"Impossible ${facts.set}"`, `"Impossible ${names.id.replaceAll('-', ' ')}"`);
-        return zip({...out, 'install.inf': text.encode(words), ...papers});
+        return zip(await listed({...out, 'install.inf': text.encode(words), ...papers}));
       }
       if (kind === 'linux.tar.gz') {
         const folder = `Impossible-${names.theme.replaceAll(' ', '-')}`, images = {}, out = {}, links = {}, step = meter(tell, facts.sizes, 1);
@@ -180,7 +189,7 @@ const makeSet = (() => {
         for (const [name, target] of Object.entries(facts.links)) links[`${folder}/cursors/${name}`] = target;
         out[`${folder}/index.theme`] = text.encode(`[Icon Theme]\nName=Impossible ${names.theme}\nComment=${names.line}\n`);
         for (const [name, bytes] of Object.entries(papers)) out[`${folder}/${name}`] = bytes;
-        return pack(tar(out, links), 'gzip');
+        return pack(tar(await listed(out, links, `${folder}/`), links), 'gzip');
       }
       const out = {...papers}, points = {};
       for (const [name, steps] of Object.entries(await files(look, facts.sizes, undefined, stop, tell))) {

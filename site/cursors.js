@@ -116,6 +116,8 @@ function wear() {
   if (!ghost.hidden) { draw(drawn); lead(); }     // one finger on the desktop, another on the choice
   document.querySelectorAll('[data-shown]').forEach(i => put(i, s => i.dataset.shown in facts.frames[state.set] && !calm() ? film(i.dataset.shown, s) : picture(i.dataset.shown, s)));
   $('all').style.setProperty('--s', state.size + 'px');
+  $('way').textContent = document.querySelector('#install [data-copy]').dataset.copy = $('way').textContent.replace(/[\w-]+$/, state.set);
+  $('way-set').textContent = facts.titles[state.set]; $('way-colour').hidden = !own;
   $('line').textContent = facts.lines[state.set]; $('line').hidden = !!tinted;     // it tells of the original colours
   const p = new URLSearchParams(), g = document.querySelector('[name=ground]:checked').value;
   if (state.set !== facts.sets[0]) p.set('set', state.set);
