@@ -138,10 +138,16 @@ done
 # Between a run that was cut off and the next one: a file of a person in the set, in the folder that was left, and a folder of theirs with such a name.
 copies() { mkdir -p "$work/early"; printf '#!/bin/sh\ncase "$*" in *cursors/zoom-in*) kill -9 $PPID; exit 1 ;; esac\nexec %s "$@"\n' "$(command -v cp)" > "$work/early/cp"; chmod +x "$work/early/cp"; (PATH=$work/early:$PATH sh "$mac/install.sh" > /dev/null 2>&1) || true; } 2> /dev/null
 for again in install remove; do
-  copies; left=$(echo "$icons/".Impossible-Mac.*); is 'the run was not cut off' [ -s "$left/files.sha256" ]; echo mine >> "$left/cursors/default"; held=$(cat "$left/cursors/default" | sha256sum); printf half > "$left/next"; echo mine > "$to/cursors/default.impossible-new"; echo mine > "$left/mine.txt"
+  copies; left=$(echo "$icons/".Impossible-Mac.*); is 'the run was not cut off' [ -s "$left/files.sha256" ]; echo mine >> "$left/cursors/default"; held=$(cat "$left/cursors/default" | sha256sum); echo mine > "$left/next"; echo mine > "$left/before"; echo mine > "$to/cursors/default.impossible-new"; echo mine > "$left/mine.txt"
   if [ $again = install ]; then run 1 sh "$mac/install.sh"; is 'a file that came after a cut is not named' says default.impossible-new; else run 0 sh "$mac/install.sh" --remove; fi
   is 'a file that came after a cut is gone' [ "$(cat "$to/cursors/default.impossible-new")" = mine ]; rm -r "${to:?}"; run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove
-  is 'a file in the folder that was left is gone' [ "$(cat "$left/mine.txt")" = mine ]; is 'a file that was changed in the folder that was left is gone' [ "$(sha256sum < "$left/cursors/default")" = "$held" ]; is 'more than the files of a person was left' [ "$(cd "$left" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = './cursors/default ./files.sha256 ./mine.txt ./owner ' ]; rm -r "${left:?}"; kept "a file after a cut, then $again"
+  is 'a file in the folder that was left is gone' [ "$(cat "$left/mine.txt")" = mine ]; is 'a file that was changed in the folder that was left is gone' [ "$(sha256sum < "$left/cursors/default")" = "$held" ]; is 'more than the files of a person was left' [ "$(cd "$left" && find . -type f | LC_ALL=C sort | tr '\n' ' ')" = './before ./cursors/default ./files.sha256 ./mine.txt ./next ./owner ' ]; rm -r "${left:?}"; kept "a file after a cut, then $again"
+done
+# The folder for the pointers in the one that was left is a link to pointers of a person, with the names and the bytes of ours: they stay.
+for again in install remove; do
+  copies; left=$(echo "$icons/".Impossible-Mac.*); mv "$left/cursors" "$work/theirs"; ln -s "$work/theirs" "$left/cursors"; held=$(ls "$work/theirs" | wc -l); is 'nothing was copied before the cut' [ "$held" -gt 9 ]
+  if [ $again = install ]; then run 0 sh "$mac/install.sh"; fi; run 0 sh "$mac/install.sh" --remove; is 'pointers of a person behind a link are gone' [ "$(ls "$work/theirs" | wc -l)" = "$held" ]; is 'the link of a person is gone' [ -L "$left/cursors" ]
+  rm -r "${left:?}" "${work:?}/theirs"; kept "a link in the folder that was left, then $again"
 done
 mkdir -p "$icons/.Impossible-Mac.abcdef" "$XDG_STATE_HOME/impossible-cursors/.before.abcdef"; for mine in "$icons/.Impossible-Mac.abcdef" "$XDG_STATE_HOME/impossible-cursors/.before.abcdef"; do echo mine > "$mine/before"; echo mine > "$mine/owner"; done; echo mine > "$XDG_STATE_HOME/impossible-cursors/lock"; held=$(tree)
 run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is 'a folder or a file of a person beside ours was changed' [ "$(tree)" = "$held" ]; is 'the file lock of a person was changed' [ "$(cat "$XDG_STATE_HOME/impossible-cursors/lock")" = mine ]
@@ -195,7 +201,7 @@ done
 mkdir "$work/few"; for tool in sh basename dirname cat sha256sum awk mktemp mkdir rm rmdir; do ln -s "$(command -v $tool)" "$work/few/$tool"; done
 run 1 env PATH="$work/few" sh "$mac/install.sh"; is 'a missing program is not told' says 'the program flock'; kept 'no flock'
 # A second run beside the first.
-mkdir -p "$XDG_STATE_HOME/impossible-cursors"; (flock 9; sleep 8) 9> "$XDG_STATE_HOME/impossible-cursors/lock" & sleep .5; run 1 sh "$mac/install.sh"; is 'two at once' says 'another window'; wait $!; rm -r "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'two at once'
+mkdir -p "$XDG_STATE_HOME/impossible-cursors"; (flock 9; sleep 9) 9> "$XDG_STATE_HOME/impossible-cursors/lock" & sleep .5; run 1 sh "$mac/install.sh"; is 'two at once' says 'another window'; wait $!; rm -r "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'two at once'
 # A first run that is still at work, and is done within the time that a killed one is waited for: the second one ends at once.
 mkdir -p "$work/late"; printf '#!/bin/sh\ncase "$*" in *cursors/zoom-in*) sleep 3 ;; esac\nexec %s "$@"\n' "$(command -v cp)" > "$work/late/cp"; chmod +x "$work/late/cp"
 (PATH=$work/late:$PATH exec sh "$mac/install.sh" > /dev/null 2>&1) & first=$!; until grep -q "^install.sh $first\$" "$XDG_STATE_HOME/impossible-cursors/lock" 2> /dev/null; do sleep .05; done

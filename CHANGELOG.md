@@ -2,6 +2,10 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
+## 1.4.7 (2026-12-27)
+
+- In a folder that a cut-off run left, the installers delete only what they find there as they wrote it. A file of yours stays, whatever its name is, and so do pointers of yours behind a link.
+
 ## 1.4.6 (2026-12-26)
 
 - In Linux a second installer beside one that is at work ends at once again. Only after a run that was cut off does the next one wait for its last program.

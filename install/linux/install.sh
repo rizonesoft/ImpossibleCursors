@@ -33,11 +33,11 @@ holder() { sed -n 's/^install\.sh \([0-9][0-9]*\)$/\1/p' "$state/lock" 2> /dev/n
 # Each program that this script starts for a file holds the lock with it. So after a kill the lock is held until the last of them
 # has ended its work, and that is waited for. A run that is still there is never waited for: then this one ends.
 lock() {
-  tries=0
+  last=$(($(date +%s) + 5))
   until mkdir -p "$state" && exec 9>> "$state/lock" && flock -n 9 && [ /proc/self/fd/9 -ef "$state/lock" ]; do
     run=$(holder)
-    if [ $tries = 50 ] || { [ -n "$run" ] && kill -0 "$run" 2> /dev/null; }; then return 1; fi
-    tries=$((tries + 1)); sleep .1
+    if [ "$(date +%s)" -gt $last ] || { [ -n "$run" ] && kill -0 "$run" 2> /dev/null; }; then return 1; fi
+    sleep .1
   done
   held=yes
   if [ ! -s "$state/lock" ] || [ -n "$(holder)" ]; then say "install.sh $$" > "$state/lock"; fi     # a file of somebody else stays as it is
@@ -144,17 +144,31 @@ own_folders() {
     if [ -d "$one" ] && [ ! -L "$one" ] && { [ -z "$(ls -A "$one")" ] || [ "$(cat "$one/owner" 2> /dev/null)" = "$(owner "$one" "$2")" ] || { [ "$(ls -A "$one")" = owner ] && [ ! -s "$one/owner" ]; }; }; then say "$one"; fi
   done
 }
-# Takes away from them what this script wrote there and nobody changed, and the folder when nothing else is in it.
+# Whether a file in folder $1 with the name $2, which has no name of its own yet, is what this script writes there: nothing at all,
+# a file of the list, the list, or a record of what was there before. Its name does not say that.
+unnamed() {
+  if [ -L "$1/$2" ]; then grep -qxE "[0-9a-f]{64}  cursors/$(readlink "$1/$2" | tr -cd 'A-Za-z0-9_+-')" "$1/$list" 2> /dev/null; return; fi
+  [ -f "$1/$2" ] || return 1
+  [ -s "$1/$2" ] || return 0
+  if [ -f "$1/$list" ]; then cmp -s "$1/$2" "$1/$list" || grep -q "^$(sha256sum < "$1/$2" | cut -c1-64)  " "$1/$list"; return; fi
+  ! grep -qvE "^(gnome|plasma)$tab" "$1/$2"
+}
+# Takes away from them what is there as this script wrote it, found without following a link, and the folder when nothing else is
+# in it. What a run that was cut off had written by half stays too, because nothing tells it from a file of a person.
 clear_folders() {
   own_folders "$1" "$2" > "$tmp/work" || return 1
   while read -r left; do
     if sound "$left/$list" 2> /dev/null; then
-      { others "$left" > "$tmp/kept" && cut -c67- "$left/$list" > "$tmp/raw"; } || return 1
-      grep -vxF -f "$tmp/kept" "$tmp/raw" | (cd "$left" && xargs rm -f) || return 1
+      others "$left" > "$tmp/kept" || return 1
+      find "$left" -type f -size 0 | cut -c$((${#left} + 2))- > "$tmp/empty"
+      cut -c67- "$left/$list" | grep -xF -f "$tmp/all" > "$tmp/listed"
+      { grep -vxF -f "$tmp/kept" "$tmp/listed"; grep -xF -f "$tmp/empty" "$tmp/listed"; } | (cd "$left" && xargs rm -f) || return 1
     fi
-    if [ -d "$left/cursors" ]; then rmdir "$left/cursors" 2> /dev/null || true; fi
-    rm -f "${left:?}/before" "${left:?}/next" || return 1
-    if [ -n "$(ls -A "$left" | grep -vxF -e owner -e "$list")" ]; then say "In $left something stays that this script did not put there or that was changed."; continue; fi
+    for one in before next; do if unnamed "$left" $one; then rm -f "${left:?}/$one" || return 1; fi; done
+    if [ -d "$left/cursors" ] && [ ! -L "$left/cursors" ]; then rmdir "$left/cursors" 2> /dev/null || true; fi
+    if [ -n "$(ls -A "$left" | grep -vxF -e owner -e "$list")" ] || { [ -s "$left/$list" ] && ! sound "$left/$list"; }; then
+      say "$left stays, because something in it is not as this script wrote it. Delete it when you do not need it."; continue
+    fi
     rm -f "${left:?}/$list" && rm -f "${left:?}/owner" && rmdir "$left" || return 1
   done < "$tmp/work"
 }
@@ -250,7 +264,7 @@ install_set() {
     { mkdir -p "$to/cursors" && lists "$to" && own_folder "$icons" "$theme" && cp "$from/$list" "$made/$list" && mkdir "$made/cursors"; } || fail "$to cannot be written."
     in_order "$from" || fail 'There is no room for the work of this script. Nothing was changed.'
     # A copy gets its name when it is whole. So a file there that is not as the list says was changed by somebody.
-    while read -r name; do { cp -P "$from/$name" "$made/next" && mv "$made/next" "$made/$name"; } || fail "$name was not written. Is the disk full? The pointers are as they were."; done < "$tmp/files"
+    while read -r name; do { cp -P "$from/$name" "$made/next" && mv "$made/next" "$made/$name"; } || { rm -f "$made/next"; false; } || fail "$name was not written. Is the disk full? The pointers are as they were."; done < "$tmp/files"
     # step: they take their places
     while read -r name; do mv -f "$made/$name" "$to/$name" || fail "$name was not written. Start this again."; done < "$tmp/files"
     cut -c67- "$tmp/lists" | sort -u | grep -vxF -f "$tmp/files" > "$tmp/gone"

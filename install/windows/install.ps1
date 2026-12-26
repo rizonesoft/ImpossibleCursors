@@ -130,14 +130,32 @@ function Get-Work($id) {
   }
 }
 
+function Write-New($path, $bytes) {
+  # A file that was not written whole goes at once: later nothing would tell it from a file of a person.
+  try { [IO.File]::WriteAllBytes($path, $bytes) } catch { $why = $_; try { [IO.File]::Delete($path) } catch { }; throw $why }
+}
+
+function Test-Unnamed($path, $known, $list) {
+  # Whether a file that has no name of its own yet is what this program writes there: nothing at all, a file of the list, the list,
+  # or a record of what was there before. Its name does not say that.
+  if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Test-Link $path)) { return $false }
+  if (!(Get-Item -LiteralPath $path -Force).Length) { return $true }
+  $sum = Get-Sum $path
+  if ($known.Values -contains $sum -or ((Test-Path -LiteralPath $list -PathType Leaf) -and (Get-Sum $list) -eq $sum)) { return $true }
+  if ($path -notlike '*.json') { return $false }
+  try { $said = [IO.File]::ReadAllText($path) | ConvertFrom-Json } catch { return $false }
+  (@($said.PSObject.Properties.Name | Sort-Object) -join ' ') -ceq 'pointers schemes'
+}
+
 function Clear-Work($id) {
-  # Takes away from them what this program wrote there and nobody changed, and the folder when nothing else is in it.
+  # Takes away from them what is there as this program wrote it, and the folder when nothing else is in it. What a run that was
+  # cut off had written by half stays too, because nothing tells it from a file of a person.
   foreach ($path in @(Get-Work $id)) {
     $known = Read-Known (Join-Path $path $List)
-    foreach ($name in $known.Keys) { $file = Join-Path $path $name; if ((Test-Path -LiteralPath $file -PathType Leaf) -and !(Test-Link $file) -and (Get-Sum $file) -eq $known[$name]) { [IO.File]::Delete($file) } }
-    foreach ($name in 'last', 'before.json') { [IO.File]::Delete((Join-Path $path $name)) }
+    foreach ($name in $known.Keys) { $file = Join-Path $path $name; if ((Test-Path -LiteralPath $file -PathType Leaf) -and !(Test-Link $file) -and (!(Get-Item -LiteralPath $file -Force).Length -or (Get-Sum $file) -eq $known[$name])) { [IO.File]::Delete($file) } }
+    foreach ($name in 'last', 'before.json') { if (Test-Unnamed (Join-Path $path $name) $known (Join-Path $path $List)) { [IO.File]::Delete((Join-Path $path $name)) } }
     $others = @(Get-ChildItem -LiteralPath $path -Force | Where-Object { $_.Name -notin 'owner.txt', $List })
-    if ($others) { Write-Host "In $path something stays that this program did not put there or that was changed: $($others.Name -join ', ')."; continue }
+    if ($others) { Write-Host "$path stays, because this is not as this program wrote it: $($others.Name -join ', '). Delete it when you do not need it."; continue }
     foreach ($name in $List, 'owner.txt') { [IO.File]::Delete((Join-Path $path $name)) }
     [IO.Directory]::Delete($path)
   }
@@ -220,7 +238,7 @@ function Save-Record($held) {
     })
   }
   $work = New-Work 'record'; $new = Join-Path $work 'before.json'
-  [IO.File]::WriteAllText($new, (ConvertTo-Json $said -Depth 5)); Move-Over $new $Record     # the old one stays until the new one is whole
+  Write-New $new ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $said -Depth 5))); Move-Over $new $Record     # the old one stays until the new one is whole
   Clear-Work 'record'
 }
 
@@ -298,11 +316,11 @@ function Install-Set($from) {
   if ($from.TrimEnd('\') -ne $to) {
     [void][IO.Directory]::CreateDirectory($to)
     $work = New-Work $set.id
-    [IO.File]::WriteAllBytes((Join-Path $work $List), [IO.File]::ReadAllBytes((Join-Path $from $List)))
+    Write-New (Join-Path $work $List) ([IO.File]::ReadAllBytes((Join-Path $from $List)))
     foreach ($name in $files.Keys) {
       $new = Join-Path $work 'last'     # a copy gets its name when it is whole, so one that is not as the list says was changed by somebody
-      [IO.File]::WriteAllBytes($new, [IO.File]::ReadAllBytes((Join-Path $from $name)))     # without the mark of a download
-      if ((Get-Sum $new) -ne $files[$name]) { throw "$name was not written whole. Is the disk full?" }
+      Write-New $new ([IO.File]::ReadAllBytes((Join-Path $from $name)))     # without the mark of a download
+      if ((Get-Sum $new) -ne $files[$name]) { [IO.File]::Delete($new); throw "$name was not written whole. Is the disk full?" }
       [IO.File]::Move($new, (Join-Path $work $name))
     }
   }
@@ -319,7 +337,7 @@ function Install-Set($from) {
   if ($from.TrimEnd('\') -ne $to) {
     foreach ($name in $files.Keys) { Move-Over (Join-Path $work $name) (Join-Path $to $name) }
     if ($there) { foreach ($name in $there.own) { if (!$files.ContainsKey($name) -and $name -ne $List) { Remove-Item -LiteralPath (Join-Path $to $name) -Force -ErrorAction SilentlyContinue } } }
-    [IO.File]::WriteAllBytes((Join-Path $work 'last'), [IO.File]::ReadAllBytes((Join-Path $from $List)))
+    Write-New (Join-Path $work 'last') ([IO.File]::ReadAllBytes((Join-Path $from $List)))
     Move-Over (Join-Path $work 'last') (Join-Path $to $List)
     Clear-Work $set.id
   }
