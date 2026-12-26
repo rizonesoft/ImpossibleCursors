@@ -50,7 +50,7 @@ chosen() {
         elif command -v gjs > /dev/null; then [ "$(gjs -c "$gnome_asks" 2> /dev/null)" != none ]; fi; then now=${now#\'}; say "${now%\'}"; fi ;;
     plasma) "$(kde read)" --file kcminputrc --group Mouse --key cursorTheme ;;
   esac
-}
+} 9>&-
 
 # The file in which a desktop keeps its settings, when that names theme $2 or cannot be read. The tools of a desktop that does not
 # run can be gone, or they answer with the theme that it would have without this file.
@@ -78,7 +78,7 @@ choose() {
       if [ -z "$2" ]; then "$(kde write)" --file kcminputrc --group Mouse --key cursorTheme --delete; fi ;;
   esac || return 1
   [ "$(chosen "$1")" = "$2" ]
-}
+} 9>&-
 
 # Says why a desktop cannot be told, or nothing.
 hindrance() {
@@ -90,7 +90,7 @@ hindrance() {
       for n in read write; do kde $n > /dev/null || { say "the program k${n}config6 is missing"; return; }; done
       [ "$(desktop)" != plasma ] || command -v plasma-apply-cursortheme > /dev/null || say 'the program plasma-apply-cursortheme is missing' ;;
   esac
-}
+} 9>&-
 
 by_hand() {
   case $1 in
@@ -309,7 +309,9 @@ main() {
   for tool in sha256sum flock awk; do command -v $tool > /dev/null || fail "This needs the program $tool. Nothing was changed."; done
   trap tidy EXIT; trap 'exit 1' HUP INT TERM
   { tmp=$(mktemp -d) && mkdir -p "$state"; } || fail "$state cannot be written. Nothing was changed."
-  exec 9>> "$state/lock"; flock -n 9 || fail 'This script is still at work in another window. Nothing was changed.'; held=yes
+  # Each program that this script starts for a file holds the lock with it, so after a kill the last one still ends its work: that
+  # takes a moment. The programs of a desktop do not get the lock (9>&-), because they can leave a service that stays.
+  exec 9>> "$state/lock"; flock -w 5 9 || fail 'This script is still at work in another window. Nothing was changed.'; held=yes
   if [ -e "$state/before" ]; then
     if [ ! -r "$state/before" ]; then fail "$state/before cannot be read, and it says which pointers you had. Nothing was changed."; fi
     if grep -qvE "^(gnome|plasma)$tab" "$state/before"; then fail "$state/before is not a file of this script. Move it away and start again. Nothing was changed."; fi

@@ -195,7 +195,14 @@ done
 mkdir "$work/few"; for tool in sh basename dirname cat sha256sum awk mktemp mkdir rm rmdir; do ln -s "$(command -v $tool)" "$work/few/$tool"; done
 run 1 env PATH="$work/few" sh "$mac/install.sh"; is 'a missing program is not told' says 'the program flock'; kept 'no flock'
 # A second run beside the first.
-mkdir -p "$XDG_STATE_HOME/impossible-cursors"; (flock 9; sleep 3) 9> "$XDG_STATE_HOME/impossible-cursors/lock" & sleep .5; run 1 sh "$mac/install.sh"; is 'two at once' says 'another window'; wait $!; rm -r "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'two at once'
+mkdir -p "$XDG_STATE_HOME/impossible-cursors"; (flock 9; sleep 8) 9> "$XDG_STATE_HOME/impossible-cursors/lock" & sleep .5; run 1 sh "$mac/install.sh"; is 'two at once' says 'another window'; wait $!; rm -r "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'two at once'
+# The script is killed while a program of it still works on a file: the next run waits for that program and is not refused.
+mkdir -p "$work/late"; printf '#!/bin/sh\ncase "$*" in *cursors/zoom-in*) kill -9 $PPID; sleep 2; exit 1 ;; esac\nexec %s "$@"\n' "$(command -v cp)" > "$work/late/cp"; chmod +x "$work/late/cp"
+{ (PATH=$work/late:$PATH sh "$mac/install.sh" > /dev/null 2>&1) || true; } 2> /dev/null
+is 'the run was not killed' [ -d "$(echo "$icons/".Impossible-Mac.*)" ]; run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; kept 'a late end after a kill'
+# A program of the desktop leaves a service behind: it does not hold the lock.
+printf '#!/bin/sh\nsleep 20 > /dev/null 2>&1 & echo $! >> "%s"\nexec %s "$@"\n' "$work/services" "$(command -v gsettings)" > "$work/late/gsettings"; chmod +x "$work/late/gsettings"; rm "$work/late/cp"
+run 0 env PATH="$work/late:$PATH" sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is 'no service was left' [ -s "$work/services" ]; kill $(cat "$work/services") 2> /dev/null || true; kept 'a service that stays'
 ready; fi
 # A power cut after each command that changes something: the theme that is chosen is there, and the same command goes on.
 mkdir "$work/cut"

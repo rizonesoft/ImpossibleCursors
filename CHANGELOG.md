@@ -2,8 +2,9 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
-## 1.4.4 (2026-12-26)
+## 1.4.5 (2026-12-26)
 
+- In Linux the installer goes on right after a run that was cut off, and says no more that it is still at work.
 - When you choose a set in "Mouse Properties", Windows no longer asks whether to replace the scheme.
 - The command for Linux leaves no file behind and writes over none, and it ends with an error when it arrives cut off.
 - A file of yours in the folder of a set stays, whatever its name is and also when the installer was cut off before.
