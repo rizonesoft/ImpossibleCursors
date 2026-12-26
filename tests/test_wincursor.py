@@ -174,10 +174,10 @@ def test_installer_and_aliases(built, theme):
         documents = {name: (dest / name).read_bytes() for name in lines[11:end]}
         assert documents['COPYING'] == (REPO / 'cursors/COPYING').read_bytes()
         assert b'GNOME Project' in documents['AUTHORS.txt'] and b'adwaita-icon-theme' in documents['AUTHORS.txt']
-    paths = ','.join(f'%10%\\{folder}\\{name}' for name in expected)
+    paths = ','.join(f'%%SystemRoot%%\\{folder}\\{name}' for name in expected)
     assert lines[end:end+5] == ['', '[SourceDisksNames]', '1="Impossible cursors",,,', '', '[SourceDisksFiles]']
     assert lines[end+5:end+5+len(copies)] == [name + '=1' for name in copies]
-    flags = '0x00000002' if theme == 'mac' else '0x00000000'
+    flags = '0x00020002' if theme == 'mac' else '0x00020000'
     assert lines[end+5+len(copies):] == ['', '[CursorScheme]',
                           f'HKCU,"Control Panel\\Cursors\\Schemes","Impossible {theme}",{flags},"{paths}"']
     for name, alias in zip(expected, aliases, strict=True):

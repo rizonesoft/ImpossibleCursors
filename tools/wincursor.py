@@ -266,10 +266,10 @@ ROLES = (
 def scheme(theme, names, documents=()):
     """Register a selectable scheme without changing the active scheme."""
     folder = 'Cursors\\Impossible-' + theme
-    paths = ','.join(f'%10%\\{folder}\\{name}' for name in names)
+    # As "Mouse Properties" writes a scheme itself: with the full path it asks whether to replace the scheme that was chosen.
+    paths = ','.join(f'%%SystemRoot%%\\{folder}\\{name}' for name in names)
     # Preserve customized Mac registrations on reinstall (FLG_ADDREG_NOCLOBBER).
-    # The earlier published schemes have pinned installer bytes.
-    flags = '0x00000002' if theme == 'mac' else '0x00000000'
+    flags = '0x00020002' if theme == 'mac' else '0x00020000'     # 0x00020000: Windows puts its folder into the text
     copies = [*names, *documents]
     lines = ['[Version]', 'Signature="$Windows NT$"', '', '[DefaultInstall]',
              'CopyFiles=CursorFiles', 'AddReg=CursorScheme', '', '[DestinationDirs]',

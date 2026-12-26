@@ -57,7 +57,7 @@ It copies the set into a folder of its own and selects it. Before that it writes
 
 ## How do I install a set for everybody on a Windows computer?
 
-An administrator can copy a set into the folder of Windows: right-click `install.inf` and choose "Install". Windows 11 shows it under "Show more options". Then each person opens "Mouse Properties" (press Start and type `main.cpl`), goes to "Pointers", chooses the scheme that the table names and presses "Apply". To go back, choose "Windows Default" in the same place and press "Apply".
+An administrator can copy a set into the folder of Windows: right-click `install.inf` and choose "Install". Windows 11 shows it under "Show more options". Then each person opens "Mouse Properties" (press Start and type `main.cpl`), goes to "Pointers", chooses the scheme that the table names and presses "Apply". To go back, choose "Windows Default (system scheme)" in the same place and press "Apply".
 
 ## How do I do it by hand in Linux?
 
