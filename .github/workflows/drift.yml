@@ -109,21 +109,31 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+    outputs:
+      late: ${{ steps.push.outputs.late }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.propose.outputs.commit }}
           fetch-depth: 0
       # Never forced: when main went on meanwhile, the next look in six hours repairs the newer one.
-      - env:
+      # That is no fault, so it is said and not red, and the older commit is not published.
+      - id: push
+        env:
           COMMIT: ${{ needs.propose.outputs.commit }}
         run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor FETCH_HEAD "$COMMIT"; then
+            echo "late=yes" >> "$GITHUB_OUTPUT"
+            echo "::notice::main went on while this repair was tested. The next look repairs the newer one."
+            exit 0
+          fi
           git push origin "$COMMIT:refs/heads/main"
           git push origin --delete drift-repair || echo "the branch drift-repair stays until the next repair writes over it"
 
   site:
     needs: [look, propose, tests, land]
-    if: ${{ !failure() && !cancelled() && needs.tests.result == 'success' }}
+    if: ${{ !failure() && !cancelled() && needs.tests.result == 'success' && needs.land.outputs.late != 'yes' }}
     permissions:
       actions: read
       contents: read

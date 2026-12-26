@@ -45,3 +45,12 @@
 - Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and the parts of the colours there are those that are built here.
 - GitHub's Windows installed Mac beside Mac in yellow with a bold edge and Mac in white, with 17 roles each, and removed one without the others noticing (job `windows / colours` of run [51898467267](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51898467267)).
 - Impossible OS was asked to adopt it: request 1798262297693652-5f1587 to impossible/main.
+
+## 1.4.1, on 2026-12-26
+
+[The release](https://github.com/rizonesoft/ImpossibleCursors/releases/tag/v1.4.1) is commit f696edf, made by run [51954602622](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51954602622): twelve archives and `SHA256SUMS`, opened on Windows, Mac and Linux. There is no 1.4.0: that number stands in a commit with other archives and was never given out.
+
+- Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
+- Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `install.sh` there is that of the repository.
+- The command that stands on the live website was run in a clean Fedora with GNOME for all four names: each set was fetched, compared and selected, and after all four removals the theme was `Adwaita` again and no file was left.
+- GitHub's Windows installed and removed every set as a person without the rights of an administrator, in both PowerShells, with 210 checks each and five planted faults refused (run [51946018055](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51946018055)).
