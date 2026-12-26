@@ -51,12 +51,14 @@ export async function colours({browser, engine, address, say}) {
     let files = 0; on.on('download', () => files++);
     const kinds = on.locator('.takes article').nth(['windows-11', 'mac', 'desktop'].indexOf(set)), one = kinds.locator('.btn[aria-label^="For Linux"]:visible, .btn[aria-label^="Making it"]:visible'), says = kinds.locator('.got').nth(1);
     await on.waitForTimeout(400); const before = await on.evaluate(() => location.search);     // written once the choice rests
+    // One part does not come before Cancel is pressed, so the set is still being made then, however slow this computer is.
+    let go; const pressed = new Promise(ok => { go = ok; }); await on.route('**/*-96.bin*', async r => { await pressed; await r.abort().catch(() => {}); });
     await press(one); await says.locator('progress').waitFor();
     await on.evaluate(() => { window.waits = []; let was = performance.now(); new MutationObserver(l => { if (l.some(m => m.target.tagName === 'PROGRESS')) { const now = performance.now(); waits.push(now - was); was = now; } }).observe(document.querySelector('.takes'), {subtree: true, attributes: true, attributeFilter: ['value']}); });
     await on.waitForFunction(p => p.value > 0, await says.locator('progress').elementHandle(), {timeout: 60000}).catch(() => say(`${engine}, ${why}: nothing says how much is made`));
     const [shown, said, wide] = await says.evaluate(p => { const b = p.querySelector('progress'), n = p.querySelector('b'); return [n.textContent, b.getAttribute('aria-valuetext'), Math.abs(b.getBoundingClientRect().bottom - n.getBoundingClientRect().bottom)]; });
     if (!/^\d+ %$/.test(shown) || shown !== said || wide > 12) say(`${engine}, ${why}: beside the bar stands ${shown}, and it is read as ${said}, ${wide} px apart`);
-    await press(says.getByRole('button', {name: 'Cancel'}));
+    await press(says.getByRole('button', {name: 'Cancel'})); go(); await on.unroute('**/*-96.bin*');
     if (!(await says.textContent()).startsWith('Cancelled') || await one.getAttribute('aria-disabled') || await on.evaluate(() => location.search) !== before) say(`${engine}, ${why}: cancelled, the page says ${await says.textContent()}`);
     if (!await one.evaluate(b => b === document.activeElement)) say(`${engine}, ${why}: after Cancel the focus is lost`);
     await on.route('**/*-96.bin*', r => r.fulfill({status: 404})); await press(one); await says.filter({hasText: 'could not be made'}).waitFor({timeout: 90000}).catch(() => say(`${engine}, ${why}: a part that is missing is not told`));

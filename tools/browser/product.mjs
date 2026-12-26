@@ -172,7 +172,8 @@ export default async function ({browser, engine, address, say, shots}) {
   }
   // A window that hangs over the edge comes back when the page gets narrow, and a small one still shows what has the focus.
   await page.evaluate(() => { document.getElementById('window').style.left = '700px'; });
-  await page.setViewportSize({width: 390, height: 844}); await page.waitForTimeout(150);
+  await page.setViewportSize({width: 390, height: 844});
+  await page.waitForFunction(() => { const [s, w] = ['stage', 'window'].map(i => document.getElementById(i).getBoundingClientRect()); return w.width && w.left >= s.left && w.right <= s.right; }, null, {timeout: 5000}).catch(() => {});
   const [stage, small] = await page.evaluate(() => ['stage', 'window'].map(i => { const b = document.getElementById(i).getBoundingClientRect(); return [b.left, b.right]; }));
   if (small[0] < stage[0] || small[1] > stage[1]) say(`${engine}: on a narrow page the window stands at ${small}, the desktop at ${stage}`);
   await page.setViewportSize({width: 1280, height: 1000}); await page.waitForTimeout(150);
