@@ -77,6 +77,12 @@ def test_cur_of_every_size():
         win.read_cur(data)
 
 
+def shown(path):
+    """The pictures of a cursor file, whatever sizes it holds."""
+    data = path.read_bytes()
+    return win.read_ani(data, win.held(data))[0] if path.suffix == '.ani' else [win.read_cur(data, win.held(data))]
+
+
 def test_a_set_has_the_sizes_that_it_names(tmp_path):
     assert {theme: xcursor.sizes(REPO, theme) for theme in HAS} == HAS
     for named in (None, [], [32, 48], [*SIZES, 257], [*SIZES, 96], [32, 24, 48, 64, 96], [*SIZES, 128.0], [True, *SIZES]):
@@ -91,7 +97,7 @@ def test_one_wrong_picture_or_point_is_a_fault(built):
     files = cursors.exports(root, 'mac', registry['mac'], names, cursors.contract.load(root)[0])
     cursors.verify_files(root, 'mac', dict(files))
     arrow, moving = built / 'mac/windows/arrow.cur', built / 'mac/windows/wait.ani'
-    frames, (steps, ticks) = win.read_cur(arrow.read_bytes(), NINE), win.read_ani(moving.read_bytes(), NINE)
+    frames, (steps, ticks) = shown(arrow)[0], (shown(moving), win.read_ani(moving.read_bytes(), win.held(moving.read_bytes()))[1])
     soft = frames[5].image.resize((256, 256))
     late = [*steps[:7], [f._replace(image=steps[8][i].image) if i == 2 else f for i, f in enumerate(steps[7])], *steps[8:]]
     for path, data in ((arrow, win.cur([*frames[:-1], frames[-1]._replace(image=soft)])), (arrow, win.cur([frames[0]._replace(x=2), *frames[1:]])),
@@ -188,13 +194,14 @@ def test_installer_and_aliases(built, theme):
         count = len(images)//5
         if count > 1:
             raw = (dest / (name + '.ani')).read_bytes()
-            frames, ticks = win.read_ani(raw, HAS[theme])
+            frames, ticks = win.read_ani(raw, win.held(raw))
             assert len(frames) == count
             assert ticks == ([1]*60 if theme == 'linux' else [2, 2, 1, 2, 2]*4 + [2, 2, 1, 2])
         else:
-            frames = [win.read_cur((dest / (name + '.cur')).read_bytes(), HAS[theme])]
+            raw = (dest / (name + '.cur')).read_bytes()
+            frames = [win.read_cur(raw, win.held(raw))]
         for i, image in enumerate(images):
-            actual = frames[i % count][HAS[theme].index(SIZES[i // count])]
+            actual = frames[i % count][win.held(raw).index(SIZES[i // count])]
             assert (actual.x, actual.y) == (image.x, image.y)
             assert actual.image.size == (image.width, image.height)
             # Verify straight alpha independently by reconstructing the source channels.
@@ -274,6 +281,47 @@ def test_windows_shows_each_size_as_it_is_drawn(theme):
     assert list(windows_sizes.faults(theme)) == []
 
 
+def test_each_role_has_the_steps_of_the_slider(built, tmp_path):
+    import windows_sizes
+    for theme in HAS:
+        assert windows_sizes.incomplete(theme, built / theme / 'windows') == []
+    folder = tmp_path / 'windows'
+    shutil.copytree(built / 'desktop/windows', folder)
+    for name, change, said in (('hand.cur', lambda f, t: win.cur([i for i in f[0] if i.image.width != 112]), 'the sizes'),
+                               ('busy.ani', lambda f, t: win.ani([win.cur(step) for step in f[:-1]], [30]*23), '23 pictures'),
+                               ('busy.ani', lambda f, t: win.ani([win.cur(step) for step in (*f, f[0])], [30]*25), '25 pictures')):
+        good = (folder / name).read_bytes()
+        frames, ticks = win.read_ani(good, win.held(good)) if name.endswith('.ani') else ([win.read_cur(good, win.held(good))], None)
+        (folder / name).write_bytes(change(frames, ticks))
+        found = windows_sizes.incomplete('desktop', folder)
+        assert found and all(name in fault and said in fault for fault in found)
+        (folder / name).write_bytes(good)
+
+
+def test_an_animation_leaves_out_the_largest_steps_that_do_not_fit():
+    noise = Image.effect_noise((256, 256), 90).convert('RGBA')
+
+    def steps(dots):
+        made = []
+        for n in sorted({*NINE, *xcursor.SLIDER}):
+            image = Image.new('RGBA', (n, n), 'black')
+            image.paste(noise.crop((0, 0, min(n, dots), min(n, dots))))
+            made.append(win.ImageFrame(1, 2, image))
+        return [made, made]
+    every = sorted({*NINE, *xcursor.SLIDER})
+    assert [f.image.width for f in win.fit(steps(8))[0]] == every       # all fit
+    kept = [f.image.width for f in win.fit(steps(40))[1]]
+    left = [n for n in xcursor.SLIDER if n not in kept]
+    assert left and left == list(xcursor.SLIDER)[-len(left):] and set(NINE) <= set(kept)
+    last = lambda sizes: struct.unpack_from('<I', win.cur([f for f in steps(40)[0] if f.image.width in sizes]), 6 + 16*len(sizes) - 4)[0]
+    assert last(kept) <= 65535 < last(sorted([*kept, left[0]]))
+    whole = win.cur(steps(40)[0])
+    with pytest.raises(ValueError, match='before its last picture'):
+        win.ani([whole, whole], [30, 30])
+    with pytest.raises(ValueError, match='sizes'):
+        win.fitting(NINE[1:], (*NINE, *xcursor.SLIDER))
+
+
 def test_partial_build(tmp_path, monkeypatch):
     root = example(tmp_path)
     dest = root / 'cursors/mac/windows'
@@ -309,7 +357,7 @@ def test_partial_build(tmp_path, monkeypatch):
     assert json.loads((dest / 'outputs.json').read_bytes())['pending']
     command(root, '--theme', 'mac')
     assert not json.loads((dest / 'outputs.json').read_bytes())['pending']
-    assert win.read_cur(arrow.read_bytes(), NINE)[1].x == 2
+    assert shown(arrow)[0][1].x == 2
     assert (dest / 'default.cur').read_bytes() == arrow.read_bytes()
     assert unrelated.read_bytes() == b'keep' and (dest / 'saved').read_bytes() == b'my cursor'
     assert not (root / 'cursors/windows-11/windows').exists()
@@ -326,10 +374,11 @@ def test_partial_build(tmp_path, monkeypatch):
 
 def test_straight_alpha(built):
     info = json.loads((REPO / 'cursors/mac/src/hotspots.json').read_bytes())
-    steps, _ = win.read_ani((built / 'mac/windows/wait.ani').read_bytes(), NINE)
-    for name, drawing, frames in (('arrow', 'arrow.svg', win.read_cur((built / 'mac/windows/arrow.cur').read_bytes(), NINE)), ('wait', 'wait/07.svg', steps[7])):
+    for name, drawing, frames in (('arrow', 'arrow.svg', shown(built / 'mac/windows/arrow.cur')[0]), ('wait', 'wait/07.svg', shown(built / 'mac/windows/wait.ani')[7])):
         assert name not in info.get('pixel_centres', [])
-        for size, frame in zip(NINE, frames, strict=True):
+        assert set(NINE) <= {frame.image.width for frame in frames}
+        for frame in frames:
+            size = frame.image.width
             source = plain((REPO / 'cursors/mac/src' / drawing).read_text(), REPO / 'cursors/mac/src').encode()
             code, png, err = run_tree(['rsvg-convert', '-w', str(size), '-h', str(size)], text=False, input_data=source)
             assert not code, err
@@ -422,14 +471,7 @@ def test_warm_render_count(tmp_path, monkeypatch):
     root = pack_inputs(tmp_path / 'brand', shipped=False)
     cursors.build(root, 'mac')
     calls = []
-    original = xcursor.subprocess.check_output
-
-    def count(command, **kwargs):
-        if '-w' in command:
-            calls.append(command)
-        return original(command, **kwargs)
-
-    monkeypatch.setattr(xcursor.subprocess, 'check_output', count)
+    monkeypatch.setattr(xcursor.rsvg, 'draw', lambda *asked: calls.append(asked))
     assert cursors.build(root, 'mac') == 0 and not calls
 
 

@@ -1,10 +1,11 @@
 """Windows multi-image cursors and RIFF animated cursors."""
+import functools
 import io
 import struct
 from typing import NamedTuple
 
 from PIL import Image
-from xcursor import SIZES
+from xcursor import SIZES, SLIDER
 
 
 class ImageFrame(NamedTuple):
@@ -26,12 +27,17 @@ def mask(image):
     return transparent.tobytes('raw', '1', stride, -1)
 
 
+@functools.lru_cache(maxsize=512)    # fit() asks for all pictures of an animation, and then cur() for the same ones
+def packed(mode, size, pixels, optimize):
+    output = io.BytesIO()
+    Image.frombytes(mode, size, pixels).save(output, format='PNG', optimize=optimize)
+    return output.getvalue()
+
+
 def bitmap(image, *, dib=False, optimize=False):
     w, h = image.size
     if not dib:
-        output = io.BytesIO()
-        image.save(output, format='PNG', optimize=optimize)
-        return output.getvalue()
+        return packed(image.mode, image.size, image.tobytes(), optimize)
     pixels = image.tobytes('raw', 'BGRA', 0, -1)
     header = struct.pack('<IiiHH6I', 40, w, h*2, 1, 32, 0, len(pixels), 0, 0, 0, 0)
     return header + pixels + mask(image)
@@ -40,7 +46,7 @@ def bitmap(image, *, dib=False, optimize=False):
 def directory(sizes):
     """The pictures of a CUR file as (size, is it a DIB). Where a file holds a DIB at all, LoadImageW takes the nearest DIB
     and scales it, and never a PNG. So up to 96 there is a DIB of every size, with a PNG beside the large ones. A DIB of 256
-    has 270 KB, and Windows loads no ANI whose single pictures have more than about 100 KB: a set with larger sizes holds
+    has 270 KB, and Windows loads no ANI with so many bytes before its last picture (FAR): a set with larger sizes holds
     PNGs alone, which Windows takes at every size. tests/windows_sizes.py asks it."""
     if wide(sizes):
         return [(size, False) for size in sizes]
@@ -49,6 +55,45 @@ def directory(sizes):
 
 def wide(sizes):
     return sizes[-1] > 96
+
+
+# Windows loads no ANI in which a picture of a step begins behind this byte of the step. How large the step is does not
+# matter: asked on 2026-12-26, one of 105 KB whose last picture begins at 62663 is shown, and one of 76 KB with 66112 is not.
+FAR = 0xffff
+
+
+def held(data):
+    """The sizes in a CUR, or in the first picture of an ANI."""
+    if data[:4] == b'RIFF':
+        at = data.find(b'icon', data.find(b'fram')) + 8
+        require(at > 8, 'an ANI without pictures')
+        data = data[at:]
+    count = struct.unpack_from('<H', data, 4)[0]
+    require(len(data) >= 6 + 16*count, 'invalid CUR directory')
+    return tuple(sorted({data[6 + 16*i] or 256 for i in range(count)}))
+
+
+def fitting(found, sizes):
+    """The sizes FOUND in an ANI, when they are what its rule allows: all of SIZES but some steps of the slider."""
+    require(set(sizes) - set(found) <= set(SLIDER) and set(found) <= set(sizes), f'an ANI with the sizes {found}')
+    return found
+
+
+def fit(steps):
+    """The STEPS of an animation without the steps of the slider for which Windows would not load it.
+    The smallest come first, because more people use them."""
+    sizes = [frame.image.width for frame in steps[0]]
+    if not set(SLIDER) <= set(sizes):
+        return steps
+    # Each picture is written once here and once in cur(), so what is measured is what the file gets.
+    weight = [{size: len(bitmap(frame.image, optimize=True)) for size, frame in zip(sizes, step, strict=True)} for step in steps]
+    kept = set(sizes) - set(SLIDER)
+    for size in SLIDER:
+        *before, _ = sorted(kept | {size})
+        if max(6 + 16*(len(before) + 1) + sum(step[s] for s in before) for step in weight) > FAR:
+            break
+        kept.add(size)
+    return [[frame for frame in step if frame.image.width in kept] for step in steps]
 
 
 def cur(images):
@@ -134,6 +179,8 @@ def chunk(tag, body):
 def ani(frames, delays):
     count = len(frames)
     require(count == len(delays) and count > 1, 'invalid animation length')
+    require(all(struct.unpack_from('<I', frame, 6 + 16*i + 12)[0] <= FAR for frame in frames for i in range(struct.unpack_from('<H', frame, 4)[0])),
+            'Windows does not load an animation with so many bytes before its last picture')
     ticks = rates(delays)
     header = struct.pack('<9I', 36, count, count, 0, 0, 0, 0, ticks[0], 3)
     body = (b'ACON' + chunk(b'anih', header) + chunk(b'rate', struct.pack(f'<{count}I', *ticks))
@@ -202,7 +249,7 @@ def from_drawing(drawing, straight):
 
 def convert(steps, delays):
     """One multi-size cursor, or an animation of one for each step."""
-    frames = [cur(variants) for variants in steps]
+    frames = [cur(variants) for variants in (fit(steps) if len(steps) > 1 else steps)]
     return ('.cur', frames[0]) if len(frames) == 1 else ('.ani', ani(frames, delays))
 
 

@@ -1,14 +1,19 @@
 """Check the Xcursor codec against independent pixel values and shipped themes."""
 import hashlib
+import io
 import json
 import shutil
 import struct
+import subprocess
 import sys
 
 import adwaita_quality
 import pytest
+import rsvg
 import xcursor
 from gitfixtures import REPO
+from PIL import Image
+from plain import plain
 from test_os_pack import pack_inputs, run
 from test_os_pack import small as pack_fixture
 
@@ -16,6 +21,21 @@ small = pack_fixture
 SIZES = (24, 32, 48, 64, 96)
 BASE = REPO / 'cursors'
 NAMES = json.loads((BASE / 'names.json').read_bytes())
+
+
+def test_the_library_draws_what_the_program_draws():
+    """The tests elsewhere compare with rsvg-convert, so both have to give the same pixels, with gradients and at odd sizes too."""
+    for name in ('mac/src/wait/07.svg', 'windows-11/src/progress/03.svg', 'mac/src/nesw-resize.svg'):
+        folder = BASE / name.split('/')[0] / 'src'
+        source = plain((BASE / name).read_text(), folder).encode()
+        for size in (24, 40, 96, 176, 256):
+            with Image.open(io.BytesIO(subprocess.check_output(['rsvg-convert', '-w', str(size), '-h', str(size)], input=source))) as image:
+                assert rsvg.draw(source, size).tobytes() == image.convert('RGBA').tobytes(), (name, size)
+    for broken in (b'', b'<svg', b'<svg xmlns="http://www.w3.org/2000/svg"><path></svg>'):
+        with pytest.raises(ValueError, match='librsvg'):
+            rsvg.draw(broken, 32)
+    with pytest.raises(ValueError, match='cairo'):
+        rsvg.draw(b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>', 40000)
 
 
 def test_roundtrip(tmp_path):

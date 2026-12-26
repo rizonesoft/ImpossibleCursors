@@ -25,7 +25,10 @@ def windows_files(theme, names, load, sizes, documents=()):
         key = names[alias]
         if key not in cache:
             extension, payload = wincursor.convert(*load(key))
-            (wincursor.read_ani if extension == '.ani' else wincursor.read_cur)(payload, sizes)
+            if extension == '.ani':
+                wincursor.read_ani(payload, wincursor.fitting(wincursor.held(payload), sizes))
+            else:
+                wincursor.read_cur(payload, sizes)
             cache[key] = extension, payload
         extension, payload = cache[key]
         suffixes[alias] = extension
@@ -60,13 +63,13 @@ def drawn_files(theme, names, drawings, pixels, sizes):
 
 def exports(root, theme, entry, names, spec):
     base = root / 'cursors' / theme
-    files, documents, sizes = {}, {}, xcursor.sizes(root, theme)
+    files, documents, sizes = {}, {}, (xcursor.sizes if entry['source'] != 'hand-authored' else xcursor.rendered)(root, theme)
     if entry['source'] == 'hand-authored':
         if theme in pack.DRAWN_EXPORTS:
             approval(root, theme, names)
         drawings = pack.theme_drawings(root, theme, names, spec)
-        pixels = {key: {} for key in drawings}
         cache = xcursor.FrameCache(root, pack.publish)
+        pixels = {key: {} for key in drawings}
         encoded = {key: xcursor.encode(drawing, cache, straight=pixels[key], wanted=sizes) for key, drawing in drawings.items()}
         sources = {alias: encoded[key] for alias, key in names.items()}
         folder = base / 'xcursor'
@@ -119,7 +122,7 @@ def verify_drawn(root, theme, names, drawings, encoded, pixels):
     base = root / 'cursors' / theme
     sources = {alias: encoded[key] for alias, key in names.items()}
     files = {base / 'xcursor' / name: data for name, data in sources.items()}
-    for name, data in drawn_files(theme, names, drawings, pixels, xcursor.sizes(root, theme)).items():
+    for name, data in drawn_files(theme, names, drawings, pixels, xcursor.rendered(root, theme)).items():
         files[base / 'windows' / name] = data
     verify_files(root, theme, files)
 

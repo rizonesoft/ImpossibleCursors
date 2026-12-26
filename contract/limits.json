@@ -2,46 +2,46 @@
  "commit": "af74a2cbd7a4fcb793f22cff6879c6c05ee3235a",
  "run": "Measured on the development computer in WSL. No GitHub run of this repository exists yet.",
  "shipped": {
-  "cursors": 91019393,
-  "all": 91668128
+  "cursors": 105569688,
+  "all": 106238240
  },
  "archives": {
-  "windows-11-windows.zip": 1951357,
+  "windows-11-windows.zip": 3551513,
   "windows-11-linux.tar.gz": 1696146,
   "windows-11-png.zip": 2160453,
-  "mac-windows.zip": 2764009,
+  "mac-windows.zip": 4085851,
   "mac-linux.tar.gz": 3640129,
   "mac-png.zip": 3014886,
-  "desktop-windows.zip": 1539929,
+  "desktop-windows.zip": 3820752,
   "desktop-linux.tar.gz": 1272263,
   "desktop-png.zip": 1826283
  },
  "renders": {
-  "tools/check.py": 1917,
-  "tools/pack.py": 1917
+  "tools/check.py": 3621,
+  "tools/pack.py": 3621
  },
  "processor": {
   "tools/check.py": [
-   29897,
-   30354,
-   32800
+   36533,
+   41805,
+   45743
   ],
   "tools/pack.py": [
-   30315,
-   30670,
-   32440
+   36828,
+   43069,
+   45476
   ]
  },
  "memory": {
   "tools/check.py": [
-   108840,
-   108976,
-   109720
+   267712,
+   268168,
+   270816
   ],
   "tools/pack.py": [
-   107904,
-   108028,
-   108312
+   267196,
+   267796,
+   278212
   ]
  },
  "raised": [
@@ -149,6 +149,83 @@
    "to": 1693922,
    "reason": "The Desktop set has a wider white edge and a larger arrow, so that it is seen on dark (D01 T01 \u00a75).",
    "commit": "cursors: Desktop is brighter on dark, and no archive is made from half a set"
+  },
+  {
+   "limit": "shipped.cursors",
+   "from": 100121333,
+   "to": 116126657,
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "commit": "cursors: Windows gets every step of its size slider as it is drawn"
+  },
+  {
+   "limit": "shipped.all",
+   "from": 100834941,
+   "to": 116862064,
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "commit": "cursors: Windows gets every step of its size slider as it is drawn"
+  },
+  {
+   "limit": "renders.tools/check.py",
+   "from": 1917,
+   "to": 3621,
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "commit": "cursors: Windows gets every step of its size slider as it is drawn"
+  },
+  {
+   "limit": "renders.tools/pack.py",
+   "from": 1917,
+   "to": 3621,
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "commit": "cursors: Windows gets every step of its size slider as it is drawn"
+  },
+  {
+   "limit": "memory.tools/check.py",
+   "from": 219440,
+   "to": 541632,
+   "reason": "The pictures of an animation are kept until its file is written, so none is packed twice, and there are seventeen sizes for nine (D01 T01 \u00a76).",
+   "commit": "cursors: Windows gets every step of its size slider as it is drawn"
+  },
+  {
+   "limit": "memory.tools/pack.py",
+   "from": 216624,
+   "to": 556424,
+   "reason": "The pictures of an animation are kept until its file is written, so none is packed twice, and there are seventeen sizes for nine (D01 T01 \u00a76).",
+   "commit": "cursors: Windows gets every step of its size slider as it is drawn"
+  },
+  {
+   "limit": "processor.tools/check.py",
+   "from": 65600,
+   "to": 91486,
+   "reason": "The pictures of an animation are kept until its file is written, so none is packed twice, and there are seventeen sizes for nine (D01 T01 \u00a76).",
+   "commit": "cursors: Windows gets every step of its size slider as it is drawn"
+  },
+  {
+   "limit": "processor.tools/pack.py",
+   "from": 64880,
+   "to": 90952,
+   "reason": "The pictures of an animation are kept until its file is written, so none is packed twice, and there are seventeen sizes for nine (D01 T01 \u00a76).",
+   "commit": "cursors: Windows gets every step of its size slider as it is drawn"
+  },
+  {
+   "limit": "archives.windows-11-windows.zip",
+   "from": 2146493,
+   "to": 3906665,
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "commit": "cursors: Windows gets every step of its size slider as it is drawn"
+  },
+  {
+   "limit": "archives.mac-windows.zip",
+   "from": 3040410,
+   "to": 4494437,
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "commit": "cursors: Windows gets every step of its size slider as it is drawn"
+  },
+  {
+   "limit": "archives.desktop-windows.zip",
+   "from": 1693922,
+   "to": 4202828,
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "commit": "cursors: Windows gets every step of its size slider as it is drawn"
   }
  ]
 }

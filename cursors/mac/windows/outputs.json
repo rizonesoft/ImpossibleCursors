@@ -1,220 +1,220 @@
 {
   "files": {
     "windows/alias.cur": [
-      "42d4d38b13028b0f4616e20efcd1c21c0da0f236502b92bc5c21fcffc8ee19ca"
+      "cb2661a78880929721f739ed117f46dfd18d006f7fa40cc3545a2b4329cd236e"
     ],
     "windows/all-scroll.cur": [
-      "76c20ed966cad9cb893dd1937263c8744d1827088bddc93552687b5ddbbe30d5"
+      "e54794879131800879c6105509d46cc214facf9310c59eb48f75ea227ccaa075"
     ],
     "windows/alternate.cur": [
-      "4323c075a1c35e308803793a973cfc6e41ee85ffb49325ed0968b27e20263ef6"
+      "63dfa78a607035ab40ca8eee97dee99d7345cfc112a174cb4145fb055fadd764"
     ],
     "windows/arrow.cur": [
-      "4323c075a1c35e308803793a973cfc6e41ee85ffb49325ed0968b27e20263ef6"
+      "63dfa78a607035ab40ca8eee97dee99d7345cfc112a174cb4145fb055fadd764"
     ],
     "windows/bd_double_arrow.cur": [
-      "f63a9d8ccde2304f220d1c265d6b7ab927f602f527e9b456179c2aa472fe55b0"
+      "af3b9d6635a97381bdf23cf99250ba5b5705c7a02beb449c5006e3d824a3c781"
     ],
     "windows/bottom_left_corner.cur": [
-      "58c5eac0e8fe78873eab641d26a95863e582eb735aabe26bab027756c488f191"
+      "30f4c1aac3d35325d4b440f9b431bd046b2439977095bf06bda3431c620c8e37"
     ],
     "windows/bottom_right_corner.cur": [
-      "f63a9d8ccde2304f220d1c265d6b7ab927f602f527e9b456179c2aa472fe55b0"
+      "af3b9d6635a97381bdf23cf99250ba5b5705c7a02beb449c5006e3d824a3c781"
     ],
     "windows/bottom_side.cur": [
-      "ff78e32ad72a05f3aa3dd6b94f690b7645899c5be04ee06a158ddb4a06814595"
+      "6d88c4eb6d8b40ac03234b6c4f07b328c24fc0a49ce80e7f55150c0a2319bad8"
     ],
     "windows/busy.ani": [
-      "c18b4933ff67e3f84ac8cd8b70e344234f9215d0ecf1371fa778451af786aac9"
+      "d989e1a50f520f25218dd410a0055ab70bc33498f75f7a0661a574eb664d1b31"
     ],
     "windows/cell.cur": [
-      "64eaac782579ab0a6564a1d86593be0716fe2ae7186415021c8e983d608dfec3"
+      "f7d2721ac6ccdf607281545d257940e155416bb0cafa0b3929075ec3b3ac7ca3"
     ],
     "windows/col-resize.cur": [
-      "b9a17ced8dff5b5f676f883f95fdf8c99732288d7a7accc20abeaca4b14c76f7"
+      "9ad966f39d8e9fe89a347d9daad2903ae6a7c1c1c75e1cd9aaf71feb0704606f"
     ],
     "windows/context-menu.cur": [
-      "5fb3aceec3c176b7d201b32e60c4e6568d4e1ae43f1e45a2309a786746115821"
+      "ff4134cdb151d94808394576c720db230e3b9186315addc08c0c04ffbccd9e6a"
     ],
     "windows/copy.cur": [
-      "fc1af16df86dfcd2de3e6e518a9a7b33110730523517c150383b17a52fd063b8"
+      "d822aeeafc2b22634dc7765585f41a1920751340b683cb9d07a04b6de2f371f7"
     ],
     "windows/cross.cur": [
-      "6974cafeecc46982c62e39235851e0d5fa48d2fce6ab223c31f8b1441df00849"
+      "34a04b77ef5abd0b5c278489516e39e555767e7884ef430f62faaa2779b2bdf8"
     ],
     "windows/cross_reverse.cur": [
-      "6974cafeecc46982c62e39235851e0d5fa48d2fce6ab223c31f8b1441df00849"
+      "34a04b77ef5abd0b5c278489516e39e555767e7884ef430f62faaa2779b2bdf8"
     ],
     "windows/crosshair.cur": [
-      "6974cafeecc46982c62e39235851e0d5fa48d2fce6ab223c31f8b1441df00849"
+      "34a04b77ef5abd0b5c278489516e39e555767e7884ef430f62faaa2779b2bdf8"
     ],
     "windows/default.cur": [
-      "4323c075a1c35e308803793a973cfc6e41ee85ffb49325ed0968b27e20263ef6"
+      "63dfa78a607035ab40ca8eee97dee99d7345cfc112a174cb4145fb055fadd764"
     ],
     "windows/diamond_cross.cur": [
-      "6974cafeecc46982c62e39235851e0d5fa48d2fce6ab223c31f8b1441df00849"
+      "34a04b77ef5abd0b5c278489516e39e555767e7884ef430f62faaa2779b2bdf8"
     ],
     "windows/e-resize.cur": [
-      "ccd0e21602411f54be89b5e16f899a7edb6a78dff128c340c86a5ac1521a6dc3"
+      "7717bbb7215cd01edf429efbff304ff2ed51c6010a63806c2ab0adc1e0068b05"
     ],
     "windows/ew-resize.cur": [
-      "ccd0e21602411f54be89b5e16f899a7edb6a78dff128c340c86a5ac1521a6dc3"
+      "7717bbb7215cd01edf429efbff304ff2ed51c6010a63806c2ab0adc1e0068b05"
     ],
     "windows/fd_double_arrow.cur": [
-      "58c5eac0e8fe78873eab641d26a95863e582eb735aabe26bab027756c488f191"
+      "30f4c1aac3d35325d4b440f9b431bd046b2439977095bf06bda3431c620c8e37"
     ],
     "windows/fleur.cur": [
-      "76c20ed966cad9cb893dd1937263c8744d1827088bddc93552687b5ddbbe30d5"
+      "e54794879131800879c6105509d46cc214facf9310c59eb48f75ea227ccaa075"
     ],
     "windows/grab.cur": [
-      "20220e9751d3cdce8caa5a7b95f2bc5939e32046909ac3b3538022d24ea2a58c"
+      "9520a85193706784dd3c71c3f5a427c58c7ab4e9ee1af3b9efdb47b20273fc5f"
     ],
     "windows/grabbing.cur": [
-      "062279fc0969dc0745c9e2579db1a23bc1dfb8d1e0de6cb8e5478f45c53a0eef"
+      "11f8f894835a7f9ce6af105c8c4a3dfbb3cf27ba6c3481a19b51080bf2da5b32"
     ],
     "windows/hand.cur": [
-      "60119ec46f6926e3065e93f630b9a90bf01d7d4eae222dd6822c916f1564a1c7"
+      "cef447c9d5245ad2166282ae5c8101cc9dad24818922f345e8be9abe6f1f5b82"
     ],
     "windows/hand1.cur": [
-      "60119ec46f6926e3065e93f630b9a90bf01d7d4eae222dd6822c916f1564a1c7"
+      "cef447c9d5245ad2166282ae5c8101cc9dad24818922f345e8be9abe6f1f5b82"
     ],
     "windows/hand2.cur": [
-      "60119ec46f6926e3065e93f630b9a90bf01d7d4eae222dd6822c916f1564a1c7"
+      "cef447c9d5245ad2166282ae5c8101cc9dad24818922f345e8be9abe6f1f5b82"
     ],
     "windows/help.cur": [
-      "594a3950e6cd33e178be897bbb7ed039b9573cd52fb434446039a97e9eba2f2f"
+      "53aedea8b1b2a544efc2247ab83bd6fbb422909d76c59db67e45cab0aec3c508"
     ],
     "windows/horizontal.cur": [
-      "ccd0e21602411f54be89b5e16f899a7edb6a78dff128c340c86a5ac1521a6dc3"
+      "7717bbb7215cd01edf429efbff304ff2ed51c6010a63806c2ab0adc1e0068b05"
     ],
     "windows/install.inf": [
       "8b15032b0c519cc604e2aedabae2132458e0fef371f1ce5942b8be631bf1e5e4"
     ],
     "windows/left_ptr.cur": [
-      "4323c075a1c35e308803793a973cfc6e41ee85ffb49325ed0968b27e20263ef6"
+      "63dfa78a607035ab40ca8eee97dee99d7345cfc112a174cb4145fb055fadd764"
     ],
     "windows/left_side.cur": [
-      "ccd0e21602411f54be89b5e16f899a7edb6a78dff128c340c86a5ac1521a6dc3"
+      "7717bbb7215cd01edf429efbff304ff2ed51c6010a63806c2ab0adc1e0068b05"
     ],
     "windows/move.cur": [
-      "76c20ed966cad9cb893dd1937263c8744d1827088bddc93552687b5ddbbe30d5"
+      "e54794879131800879c6105509d46cc214facf9310c59eb48f75ea227ccaa075"
     ],
     "windows/n-resize.cur": [
-      "ff78e32ad72a05f3aa3dd6b94f690b7645899c5be04ee06a158ddb4a06814595"
+      "6d88c4eb6d8b40ac03234b6c4f07b328c24fc0a49ce80e7f55150c0a2319bad8"
     ],
     "windows/ne-resize.cur": [
-      "58c5eac0e8fe78873eab641d26a95863e582eb735aabe26bab027756c488f191"
+      "30f4c1aac3d35325d4b440f9b431bd046b2439977095bf06bda3431c620c8e37"
     ],
     "windows/nesw-resize.cur": [
-      "58c5eac0e8fe78873eab641d26a95863e582eb735aabe26bab027756c488f191"
+      "30f4c1aac3d35325d4b440f9b431bd046b2439977095bf06bda3431c620c8e37"
     ],
     "windows/nesw.cur": [
-      "58c5eac0e8fe78873eab641d26a95863e582eb735aabe26bab027756c488f191"
+      "30f4c1aac3d35325d4b440f9b431bd046b2439977095bf06bda3431c620c8e37"
     ],
     "windows/no-drop.cur": [
-      "931e09c1ae80728bc79e77a358638dee4e5fbb6136e8047e1cc63652ece23633"
+      "d60596c0ab0a1ddf95a3770e6c3834635070339720596cbfe08bedde4f5150a3"
     ],
     "windows/not-allowed.cur": [
-      "cee569e3f381eeda19054c5fa8183f0966c59de153d0e71bd6dfaacaf204dacf"
+      "72ca9f451d05ad47ec0b855ec8a81b994ddf4d689db4e92c9d058f12fc5efaf8"
     ],
     "windows/ns-resize.cur": [
-      "ff78e32ad72a05f3aa3dd6b94f690b7645899c5be04ee06a158ddb4a06814595"
+      "6d88c4eb6d8b40ac03234b6c4f07b328c24fc0a49ce80e7f55150c0a2319bad8"
     ],
     "windows/nw-resize.cur": [
-      "f63a9d8ccde2304f220d1c265d6b7ab927f602f527e9b456179c2aa472fe55b0"
+      "af3b9d6635a97381bdf23cf99250ba5b5705c7a02beb449c5006e3d824a3c781"
     ],
     "windows/nwse-resize.cur": [
-      "f63a9d8ccde2304f220d1c265d6b7ab927f602f527e9b456179c2aa472fe55b0"
+      "af3b9d6635a97381bdf23cf99250ba5b5705c7a02beb449c5006e3d824a3c781"
     ],
     "windows/nwse.cur": [
-      "f63a9d8ccde2304f220d1c265d6b7ab927f602f527e9b456179c2aa472fe55b0"
+      "af3b9d6635a97381bdf23cf99250ba5b5705c7a02beb449c5006e3d824a3c781"
     ],
     "windows/pen.cur": [
-      "6974cafeecc46982c62e39235851e0d5fa48d2fce6ab223c31f8b1441df00849"
+      "34a04b77ef5abd0b5c278489516e39e555767e7884ef430f62faaa2779b2bdf8"
     ],
     "windows/person.cur": [
-      "60119ec46f6926e3065e93f630b9a90bf01d7d4eae222dd6822c916f1564a1c7"
+      "cef447c9d5245ad2166282ae5c8101cc9dad24818922f345e8be9abe6f1f5b82"
     ],
     "windows/pin.cur": [
-      "4323c075a1c35e308803793a973cfc6e41ee85ffb49325ed0968b27e20263ef6"
+      "63dfa78a607035ab40ca8eee97dee99d7345cfc112a174cb4145fb055fadd764"
     ],
     "windows/pointer.cur": [
-      "60119ec46f6926e3065e93f630b9a90bf01d7d4eae222dd6822c916f1564a1c7"
+      "cef447c9d5245ad2166282ae5c8101cc9dad24818922f345e8be9abe6f1f5b82"
     ],
     "windows/progress.ani": [
-      "f0115f67756ae7d155b39e63a38b44ad5d97df2375f44833e83116b7a3bfd2c7"
+      "d8ec2ea9959d9fc3735280cde3786b664a61f480cf8987dce96f9726284d3ca9"
     ],
     "windows/question_arrow.cur": [
-      "594a3950e6cd33e178be897bbb7ed039b9573cd52fb434446039a97e9eba2f2f"
+      "53aedea8b1b2a544efc2247ab83bd6fbb422909d76c59db67e45cab0aec3c508"
     ],
     "windows/right_side.cur": [
-      "ccd0e21602411f54be89b5e16f899a7edb6a78dff128c340c86a5ac1521a6dc3"
+      "7717bbb7215cd01edf429efbff304ff2ed51c6010a63806c2ab0adc1e0068b05"
     ],
     "windows/row-resize.cur": [
-      "aa5fc45f57d12a1c55145720b9b69c78de742f9a1a5ad51f88c7ef1d034f6c73"
+      "a2925adc9824dda8a81adb24ea4914a1134e4541ed04df8cfa3c6b5f5734d095"
     ],
     "windows/s-resize.cur": [
-      "ff78e32ad72a05f3aa3dd6b94f690b7645899c5be04ee06a158ddb4a06814595"
+      "6d88c4eb6d8b40ac03234b6c4f07b328c24fc0a49ce80e7f55150c0a2319bad8"
     ],
     "windows/sb_h_double_arrow.cur": [
-      "ccd0e21602411f54be89b5e16f899a7edb6a78dff128c340c86a5ac1521a6dc3"
+      "7717bbb7215cd01edf429efbff304ff2ed51c6010a63806c2ab0adc1e0068b05"
     ],
     "windows/sb_v_double_arrow.cur": [
-      "ff78e32ad72a05f3aa3dd6b94f690b7645899c5be04ee06a158ddb4a06814595"
+      "6d88c4eb6d8b40ac03234b6c4f07b328c24fc0a49ce80e7f55150c0a2319bad8"
     ],
     "windows/se-resize.cur": [
-      "f63a9d8ccde2304f220d1c265d6b7ab927f602f527e9b456179c2aa472fe55b0"
+      "af3b9d6635a97381bdf23cf99250ba5b5705c7a02beb449c5006e3d824a3c781"
     ],
     "windows/sw-resize.cur": [
-      "58c5eac0e8fe78873eab641d26a95863e582eb735aabe26bab027756c488f191"
+      "30f4c1aac3d35325d4b440f9b431bd046b2439977095bf06bda3431c620c8e37"
     ],
     "windows/tcross.cur": [
-      "6974cafeecc46982c62e39235851e0d5fa48d2fce6ab223c31f8b1441df00849"
+      "34a04b77ef5abd0b5c278489516e39e555767e7884ef430f62faaa2779b2bdf8"
     ],
     "windows/text.cur": [
-      "d59bd3112b25a89779a67b7b9b58726695f0d492c0aa73d3b1d5ad912665dc90"
+      "f568a78367237d66f17e0b1ac955e1b9d1e7a401ae3bc31a56285182dc2767ad"
     ],
     "windows/top_left_arrow.cur": [
-      "4323c075a1c35e308803793a973cfc6e41ee85ffb49325ed0968b27e20263ef6"
+      "63dfa78a607035ab40ca8eee97dee99d7345cfc112a174cb4145fb055fadd764"
     ],
     "windows/top_left_corner.cur": [
-      "f63a9d8ccde2304f220d1c265d6b7ab927f602f527e9b456179c2aa472fe55b0"
+      "af3b9d6635a97381bdf23cf99250ba5b5705c7a02beb449c5006e3d824a3c781"
     ],
     "windows/top_right_corner.cur": [
-      "58c5eac0e8fe78873eab641d26a95863e582eb735aabe26bab027756c488f191"
+      "30f4c1aac3d35325d4b440f9b431bd046b2439977095bf06bda3431c620c8e37"
     ],
     "windows/top_side.cur": [
-      "ff78e32ad72a05f3aa3dd6b94f690b7645899c5be04ee06a158ddb4a06814595"
+      "6d88c4eb6d8b40ac03234b6c4f07b328c24fc0a49ce80e7f55150c0a2319bad8"
     ],
     "windows/unavailable.cur": [
-      "cee569e3f381eeda19054c5fa8183f0966c59de153d0e71bd6dfaacaf204dacf"
+      "72ca9f451d05ad47ec0b855ec8a81b994ddf4d689db4e92c9d058f12fc5efaf8"
     ],
     "windows/vertical-text.cur": [
-      "65f0224e9836d093c3c036d53e8982acdbf7bcb6c9cde709930e7e153535f371"
+      "6760703fe5bac6b2c7e6730c1b8ef097a05d7a16c1279de9460baa6ad55cea3a"
     ],
     "windows/vertical.cur": [
-      "ff78e32ad72a05f3aa3dd6b94f690b7645899c5be04ee06a158ddb4a06814595"
+      "6d88c4eb6d8b40ac03234b6c4f07b328c24fc0a49ce80e7f55150c0a2319bad8"
     ],
     "windows/w-resize.cur": [
-      "ccd0e21602411f54be89b5e16f899a7edb6a78dff128c340c86a5ac1521a6dc3"
+      "7717bbb7215cd01edf429efbff304ff2ed51c6010a63806c2ab0adc1e0068b05"
     ],
     "windows/wait.ani": [
-      "c18b4933ff67e3f84ac8cd8b70e344234f9215d0ecf1371fa778451af786aac9"
+      "d989e1a50f520f25218dd410a0055ab70bc33498f75f7a0661a574eb664d1b31"
     ],
     "windows/watch.ani": [
-      "c18b4933ff67e3f84ac8cd8b70e344234f9215d0ecf1371fa778451af786aac9"
+      "d989e1a50f520f25218dd410a0055ab70bc33498f75f7a0661a574eb664d1b31"
     ],
     "windows/working.ani": [
-      "f0115f67756ae7d155b39e63a38b44ad5d97df2375f44833e83116b7a3bfd2c7"
+      "d8ec2ea9959d9fc3735280cde3786b664a61f480cf8987dce96f9726284d3ca9"
     ],
     "windows/xterm.cur": [
-      "d59bd3112b25a89779a67b7b9b58726695f0d492c0aa73d3b1d5ad912665dc90"
+      "f568a78367237d66f17e0b1ac955e1b9d1e7a401ae3bc31a56285182dc2767ad"
     ],
     "windows/zoom-in.cur": [
-      "3748a54bf1a2c78a0d1e9939b3b05c8b1106e2a5d2604d6467eef8275fa8a3ab"
+      "4d3728ba19aa4c2699a7bf7f46579218d9373fb94dac817abbac6e3ad4a41bad"
     ],
     "windows/zoom-out.cur": [
-      "03f2f3171cbe1260b69f3d433b8fdd92661f437b1556a3dd083bcc614f0a1f09"
+      "2525c2d4816832484ee22394e938d50cdbeacbf16bcf090383d8903f0a6d60b9"
     ],
     "xcursor/alias": [
       "196720a6a685aeb8163828f46e024a1115a9ea199c1649bcc987601f4defd948"
