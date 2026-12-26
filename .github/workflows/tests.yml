@@ -27,7 +27,7 @@ jobs:
           python-version: "3.13"
       - run: python3 -m pip install --quiet -r requirements.txt
       - name: The project's own tests
-        run: python3 -m unittest tests.test_site
+        run: .github/drawn.sh python3 -m unittest tests.test_site
       - name: The plan
         run: |
           python3 scripts/todo-graph.py validate

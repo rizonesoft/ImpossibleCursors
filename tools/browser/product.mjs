@@ -1,5 +1,6 @@
 /* What only this website does: the page wears the chosen set, the desktop reacts, and each hot spot is the one of the file. */
 import {join} from 'node:path';
+import {colours, large} from './colours.mjs';
 /* In the page: what it really wears for each pointer, against the header of the file for Windows. On a screen
    with two pixels to one the file's picture of twice the size counts, or the next larger one, where there is one, in pixels of the page. Of one
    that moves the first picture of its ANI counts: that all have the same point is proven by the build. Chromium cuts half a pixel off a point: what a browser
@@ -196,7 +197,7 @@ export default async function ({browser, engine, address, say, shots}) {
     // Each set and each size that it has can be read and reached: the row of the sizes hides what is wider than it.
     for (const set of await page.evaluate(() => JSON.parse(document.getElementById('facts').textContent).sets)) {
       await page.check(`#set input[value=${set}]`, {force: true});
-      const lost = await page.evaluate(() => [...document.querySelectorAll('.tool label:not([hidden])')].filter(l => { const box = l.closest('fieldset').getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(l); const w = r.getBoundingClientRect(); return w.left < Math.max(0, box.left) || w.right > Math.min(innerWidth, box.right) || w.bottom > box.bottom; }).map(l => l.textContent.trim()));
+      const lost = await page.evaluate(() => [...document.querySelectorAll('.tool label:not([hidden])')].filter(l => { const box = l.closest('fieldset, .bold').getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(l); const w = r.getBoundingClientRect(); return w.left < Math.max(0, box.left) || w.right > Math.min(innerWidth, box.right) || w.bottom > box.bottom; }).map(l => l.textContent.trim()));
       if (lost.length) say(`${engine}: at ${width} pixels these choices of ${set} are cut off: ${lost}`);
     }
   }
@@ -207,7 +208,7 @@ export default async function ({browser, engine, address, say, shots}) {
   await page.goto(address + '/?set=desktop&size=96&on=dark', {waitUntil: 'load'});
   await wants('body', '/png/desktop/96/arrow.png', 'an address opened again');
   const chosen = await page.evaluate(() => [...document.querySelectorAll('.cursors input:checked')].map(i => i.value).concat(document.getElementById('all').dataset.ground).join());
-  if (chosen !== 'desktop,96,dark,dark') say(`${engine}: an address opened again shows ${chosen}`);
+  if (chosen !== 'desktop,96,,dark,dark') say(`${engine}: an address opened again shows ${chosen}`);
   // On the page of every pointer nothing is cut off at the side of its card, and every picture is there.
   const inner = await context.newPage();
   for (const name of await page.evaluate(() => Object.keys(JSON.parse(document.getElementById('facts').textContent).css))) {
@@ -277,7 +278,7 @@ export default async function ({browser, engine, address, say, shots}) {
   // Its point is what counts: over a folder it says so and drops there, a busy one turns, and with the finger it is gone.
   const finger = await phone.evaluate(async () => {
     const stage = document.getElementById('stage'), file = document.getElementById('file'), middle = n => { const b = n.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
-    file.setPointerCapture = () => {};
+    file.setPointerCapture = () => {}; stage.scrollIntoView();
     const send = (target, type, [clientX, clientY], pointerId = 7) => target.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId, isPrimary: pointerId === 7, clientX, clientY, button: 0, bubbles: true}));
     const said = [], [x, y] = middle(document.querySelector('[data-drop=copy]')), ghost = () => document.querySelector('.ghost');
     send(file, 'pointerdown', middle(file)); send(file, 'pointermove', [x, y + 54]); said.push(document.querySelector('#now b').textContent);
@@ -340,4 +341,5 @@ export default async function ({browser, engine, address, say, shots}) {
   }
   await bare.click('.trail a'); if (new URL(bare.url()).pathname !== '/') say(`${engine}: without scripts the way back goes to ${bare.url()}`);
   await plain.close();
+  await colours({browser, engine, address, say}); await large({browser, engine, address, say});
 }

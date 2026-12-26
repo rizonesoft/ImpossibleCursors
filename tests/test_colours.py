@@ -1,0 +1,375 @@
+"""The pointers in another colour and with a bold edge: what site/make.js makes from the parts is compared with each drawing
+rendered in that colour, and with the names, points and times of the originals as this file reads them for itself."""
+import ctypes
+import functools
+import io
+import json
+import math
+import os
+import re
+import shutil
+import struct
+import subprocess
+import tarfile
+import zipfile
+from fractions import Fraction
+
+import colours
+import numpy as np
+import pytest
+import rsvg
+import wincursor
+import xcursor
+from gitfixtures import REPO
+from PIL import Image, ImageChops
+from test_os_pack import pack_inputs, run
+
+import contract
+import pack
+
+SETS = {'windows-11': ('#FFFFFF', '#000000'), 'mac': ('#000000', '#FFFFFF'), 'desktop': ('#000000', '#FFFFFF')}
+NINE = (24, 32, 40, 48, 64, 96, 128, 192, 256)
+EVERY = (24, 32, 40, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256)
+LISTED = json.loads((REPO / 'catalogue.json').read_bytes())
+LOOKS = {name: (row['fill'], row['edge']) for name, row in LISTED['colours'].items()}
+NAMES = json.loads((REPO / 'cursors/names.json').read_bytes())
+CSS = {name: row['css'] for name, row in LISTED['cursors'].items()}
+ROLES = {'arrow': 'arrow', 'help': 'help', 'working': 'progress', 'busy': 'wait', 'crosshair': 'crosshair', 'text': 'text', 'pen': 'crosshair', 'unavailable': 'not-allowed',
+         'vertical': 'ns-resize', 'horizontal': 'ew-resize', 'nwse': 'nwse-resize', 'nesw': 'nesw-resize', 'move': 'move', 'alternate': 'arrow', 'hand': 'hand', 'pin': 'arrow', 'person': 'hand'}
+spec = functools.cache(lambda: contract.load(REPO)[0])
+LICENCE = (REPO / 'LICENSE').read_text()
+
+
+def called(theme, look, wide):
+    """What a coloured set is called, as the page says it to site/make.js."""
+    words = [theme, look, *(['bold'] if wide else [])]
+    return {'title': f'{theme} in {look}{" with a bold edge" if wide else ""}', 'id': '-'.join(words), 'theme': ' '.join(words).title(), 'line': f'In {look}'}
+
+
+@pytest.fixture(scope='module')
+def parts(tmp_path_factory):
+    folder = tmp_path_factory.mktemp('parts')
+    for theme in SETS:
+        papers = {'LICENSE.txt': LICENCE, 'VERSION.txt': f"Impossible Cursors 9.9.9\nSet: {theme}\n"}
+        files = colours.given(REPO, theme, NAMES, spec(), title=theme, css=CSS, papers=papers, installer=(REPO / f'cursors/{theme}/windows/install.inf').read_bytes().decode())
+        for path, data in files.items():
+            (folder / path).parent.mkdir(exist_ok=True)
+            (folder / path).write_bytes(data)
+    return folder
+
+
+def make(parts, out, theme, asked):
+    """The archives that site/make.js writes for ASKED, [(kind, colour, wide)], as {the same: bytes}."""
+    jobs = [{'kind': kind, 'look': dict(zip(('fill', 'edge'), LOOKS[look], strict=True), wide=wide), 'names': called(theme, look, wide), 'file': f'{look}-{wide}-{kind}'} for kind, look, wide in asked]
+    subprocess.run(['node', REPO / 'tests/make.mjs', parts, theme, out, json.dumps(jobs)], check=True, timeout=1200)
+    return {key: (out / job['file']).read_bytes() for key, job in zip(asked, jobs, strict=True)}
+
+
+def point(theme, name, size, wide):
+    info = json.loads((REPO / f'cursors/{theme}/src/hotspots.json').read_bytes())
+    whole, moved = (34, 1) if wide and size >= 48 else (32, 0)
+    at = [Fraction(value + moved) for value in info['hotspots'][name]]
+    if name in info.get('pixel_centres', []):
+        return tuple(math.ceil((v + Fraction(1, 2)) * size / whole) - 1 for v in at)
+    return tuple(math.floor(v * size / whole + Fraction(1, 2)) for v in at)
+
+
+def times(theme, name):
+    folder = REPO / f'cursors/{theme}/src/{name}'
+    return json.loads((folder / 'frames.json').read_bytes())['delays_ms'] if folder.is_dir() else [0]
+
+
+class Drawn:
+    """The drawings of a set in a colour, each rendered when it is asked for."""
+
+    def __init__(self, theme, look, wide):
+        self.theme, self.wide, self.made = theme, wide, {}
+        self.plain, self.bold = (colours.drawings(REPO, theme, NAMES, spec(), LOOKS[look], wide=w) for w in (False, True))
+
+    def __call__(self, name, step, size):
+        key = name, step, size
+        if key not in self.made:
+            self.made[key] = rsvg.draw((self.bold if self.wide and size >= 48 else self.plain)[name][step], size).convert('RGBa')
+        return self.made[key]
+
+
+def differs(image, want):
+    """More than 2 steps of 255 in a colour times its alpha, or in the alpha."""
+    return image.size != want.size or max(high for _, high in ImageChops.difference(image, want).getextrema()) > 2
+
+
+def unzipped(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as pack:
+        assert pack.testzip() is None
+        return {name: pack.read(name) for name in pack.namelist()}
+
+
+def windows(data, theme, look, wide, drawn):
+    """Everything in an archive for Windows that is not as it has to be."""
+    held, said = unzipped(data), called(theme, look, wide)
+    files = [f"{role}{'.ani' if len(times(theme, name)) > 1 else '.cur'}" for role, name in ROLES.items()]
+    if set(held) != {*files, 'install.inf', 'LICENSE.txt', 'VERSION.txt'}:
+        yield f"files: {sorted(set(held) ^ {*files, 'install.inf', 'LICENSE.txt', 'VERSION.txt'})}"
+    if held['LICENSE.txt'].decode() != LICENCE or held['VERSION.txt'].decode() != f"Impossible Cursors 9.9.9\nSet: {said['title']}\n":
+        yield 'papers'
+    folder, paths = f"Impossible-{said['id']}", held['install.inf'].decode()
+    original = (REPO / f'cursors/{theme}/windows/install.inf').read_bytes().decode()
+    if (paths.count(f'\\{folder}\\') != 17 or f'CursorFiles=10,"Cursors\\{folder}"' not in paths or f'"Impossible {said["id"].replace("-", " ")}"' not in paths
+            or paths.replace(folder, f'Impossible-{theme}').replace(f'"Impossible {said["id"].replace("-", " ")}"', f'"Impossible {theme}"') != original):
+        yield 'install.inf'
+    for file, (role, name) in zip(files, ROLES.items(), strict=True):
+        if file not in held:
+            continue
+        sizes = wincursor.held(held[file])
+        steps, ticks = wincursor.read_ani(held[file], sizes) if file.endswith('.ani') else ([wincursor.read_cur(held[file], sizes)], None)
+        if not set(NINE) <= set(sizes) or file.endswith('.cur') and sizes != EVERY:
+            yield f'{file}: the sizes {sizes}'
+        if ticks is not None:
+            if ticks != wincursor.rates(times(theme, name)):
+                yield f'{file}: times'
+            left = [size for size in EVERY if size not in sizes]
+            if left and sizes[-1] == 256 and max(size for size in sizes if size not in NINE) > left[0]:
+                yield f'{file}: not the smallest steps'
+            for icon in held[file].split(b'icon')[1:]:
+                count = struct.unpack_from('<H', icon, 8)[0]
+                if max(struct.unpack_from('<I', icon, 4 + 6 + 16*i + 12)[0] for i in range(count)) > 65535:
+                    yield f'{file}: Windows does not load it'
+        if len(steps) != len(times(theme, name)):
+            yield f'{file}: {len(steps)} pictures'
+            continue
+        for i, step in enumerate(steps):
+            for size, frame in zip(sizes, step, strict=True):
+                if (frame.x, frame.y) != point(theme, name, size, wide):
+                    yield f'{file} at {size}: the point {frame.x}, {frame.y}'
+                if differs(frame.image.convert('RGBa'), drawn(name, i, size)):
+                    yield f'{file} at {size}, picture {i}: another picture'
+
+
+def linux(data, theme, look, wide, drawn):
+    said = called(theme, look, wide)
+    folder = f"Impossible-{said['theme'].replace(' ', '-')}"
+    with tarfile.open(fileobj=io.BytesIO(data)) as pack:
+        held = {entry.name: entry for entry in pack}
+        want = {f'{folder}/cursors/{name}' for name in NAMES} | {f'{folder}/{name}' for name in ('index.theme', 'LICENSE.txt', 'VERSION.txt')}
+        if set(held) != want:
+            yield f'files: {sorted(set(held) ^ want)}'
+        if pack.extractfile(f'{folder}/index.theme').read().decode() != f"[Icon Theme]\nName=Impossible {said['theme']}\nComment=In {look}\n":
+            yield 'index.theme'
+        for alias, name in NAMES.items():
+            entry = held.get(f'{folder}/cursors/{alias}')
+            if entry and entry.issym() != (alias != CSS[name]) or entry and entry.issym() and entry.linkname != CSS[name]:
+                yield f'{alias}: leads elsewhere'
+        for name, css in CSS.items():
+            if f'{folder}/cursors/{css}' not in held:
+                continue
+            images, delays = xcursor.decode(pack.extractfile(f'{folder}/cursors/{css}').read(), css), times(theme, name)
+            if [(i.nominal, i.delay) for i in images] != [(size, delay) for size in NINE for delay in delays]:
+                yield f'{name}: sizes or times'
+                continue
+            for n, image in enumerate(images):
+                b, g, r, a = Image.frombytes('RGBA', (image.width, image.height), image.pixels).split()
+                if (image.x, image.y) != point(theme, name, image.nominal, wide):
+                    yield f'{name} at {image.nominal}: the point {image.x}, {image.y}'
+                if differs(Image.merge('RGBa', (r, g, b, a)), drawn(name, n % len(delays), image.nominal)):
+                    yield f'{name} at {image.nominal}, picture {n % len(delays)}: another picture'
+
+
+def pictures(data, theme, look, wide, drawn):
+    held = unzipped(data)
+    want = {f"{size}/{name}{f'.{i:02}' if len(times(theme, name)) > 1 else ''}.png": (name, i, size) for name in CSS for i in range(len(times(theme, name))) for size in NINE}
+    if set(held) != {*want, 'hotspots.json', 'LICENSE.txt', 'VERSION.txt'}:
+        yield f"files: {sorted(set(held) ^ {*want, 'hotspots.json', 'LICENSE.txt', 'VERSION.txt'})}"
+    if json.loads(held['hotspots.json']) != {name: {str(size): list(point(theme, name, size, wide)) for size in NINE} for name in CSS}:
+        yield 'hotspots.json'
+    for file, key in want.items():
+        if file in held:
+            with Image.open(io.BytesIO(held[file])) as image:
+                if image.mode != 'RGBA' or differs(image.convert('RGBa'), drawn(*key)):
+                    yield f'{file}: another picture'
+
+
+KINDS = {'windows.zip': windows, 'linux.tar.gz': linux, 'png.zip': pictures}
+
+
+@pytest.mark.parametrize('wide', [False, True])
+@pytest.mark.parametrize('theme', SETS)
+def test_each_archive_has_the_drawings_in_its_colour(parts, tmp_path, theme, wide):
+    asked = [(kind, look, wide) for look in LOOKS for kind in KINDS]
+    made = make(parts, tmp_path, theme, asked)
+    for look in LOOKS:
+        drawn = Drawn(theme, look, wide)
+        for kind, read in KINDS.items():
+            assert list(read(made[kind, look, wide], theme, look, wide, drawn)) == [], (kind, look)
+
+
+def test_the_theme_loads_as_linux_loads_it(parts, tmp_path):
+    library = ctypes.CDLL('libXcursor.so.1')
+
+    class Picture(ctypes.Structure):
+        _fields_ = [*((n, ctypes.c_uint) for n in ('version', 'size', 'width', 'height', 'x', 'y', 'delay')), ('pixels', ctypes.POINTER(ctypes.c_uint))]
+
+    class Pictures(ctypes.Structure):
+        _fields_ = [('count', ctypes.c_int), ('list', ctypes.POINTER(ctypes.POINTER(Picture))), ('name', ctypes.c_char_p)]
+    library.XcursorLibraryLoadImages.restype = ctypes.POINTER(Pictures)
+    with tarfile.open(fileobj=io.BytesIO(make(parts, tmp_path, 'mac', [('linux.tar.gz', 'pink', True)])['linux.tar.gz', 'pink', True])) as pack:
+        pack.extractall(tmp_path, filter='data')
+    before = os.environ.get('XCURSOR_PATH')
+    os.environ['XCURSOR_PATH'] = str(tmp_path)
+    try:
+        for alias, name in NAMES.items():
+            for size in NINE:
+                got = library.XcursorLibraryLoadImages(alias.encode(), b'Impossible-Mac-Pink-Bold', size)
+                assert got, alias
+                held = got.contents
+                assert held.count == len(times('mac', name)) and (held.list[0].contents.width, (held.list[0].contents.x, held.list[0].contents.y)) == (size, point('mac', name, size, True)), (alias, size)
+    finally:
+        os.environ.pop('XCURSOR_PATH') if before is None else os.environ.update(XCURSOR_PATH=before)
+
+
+def test_what_is_wrong_in_a_part_is_noticed(parts, tmp_path):
+    """Each fault that could come from the parts, planted in them: another picture, a point, a time, and a pointer that is gone."""
+    theme, look, wide, spot = 'desktop', 'green', False, tmp_path / 'parts'
+    drawn, good = Drawn(theme, look, wide), json.loads((parts / f'{theme}.json').read_bytes())
+
+    def turned(facts):      # two pictures of the same size change places
+        import gzip
+        import hashlib
+        data = bytearray(gzip.decompress((parts / f'{theme}/plain-32.bin').read_bytes()))
+        one, length = sum(len(times(theme, n)) for n in sorted(CSS) if n < 'hand'), 6 * 32 * 32
+        data[one * length:(one + 1) * length], data[:length] = data[:length], data[one * length:(one + 1) * length]
+        (spot / f'{theme}/plain-32.bin').write_bytes(gzip.compress(bytes(data)))
+        facts['sums'][f'{theme}/plain-32.bin'] = hashlib.sha256((spot / f'{theme}/plain-32.bin').read_bytes()).hexdigest()
+
+    def beside(facts):
+        facts['drawings']['hand']['plain'][1][0] += 1
+
+    def late(facts):
+        facts['drawings']['wait']['delays'][3] += 40
+        facts['drawings']['wait']['ticks'][3] += 2
+
+    def gone(facts):
+        facts['roles'] = [role for role in facts['roles'] if role[0] != 'hand.cur']
+        facts['links'].pop('hand1')
+
+    for plant, said in ((turned, 'another picture'), (beside, 'point|hotspots'), (late, 'times'), (gone, 'files')):
+        shutil.rmtree(spot, ignore_errors=True)
+        shutil.copytree(parts, spot, ignore=lambda folder, names: [n for n in names if n.startswith('bold') or n in SETS and n != theme])
+        facts = json.loads(json.dumps(good))
+        plant(facts)
+        (spot / f'{theme}.json').write_text(json.dumps(facts))
+        kinds = [k for k in KINDS if (plant, k) not in ((late, 'png.zip'), (gone, 'png.zip'))]
+        for key, data in make(spot, tmp_path, theme, [(kind, look, wide) for kind in kinds]).items():
+            found = list(KINDS[key[0]](data, theme, look, wide, drawn))
+            assert found and all(re.search(said, fault) for fault in found), (plant.__name__, key[0], found[:3])
+    # A part that did not come whole makes no archive at all.
+    (spot / f'{theme}/plain-32.bin').write_bytes((parts / f'{theme}/plain-32.bin').read_bytes()[:-9])
+    with pytest.raises(subprocess.CalledProcessError):
+        make(spot, tmp_path, theme, [('png.zip', look, wide)])
+
+
+def test_no_drawing_keeps_its_old_colour():
+    """Nothing but a sign, a ring, a wheel or a shadow has a colour of its own: the body and the line of each pointer follow the choice."""
+    own = {'windows-11': {'not-allowed', 'no-drop', 'progress', 'wait'}, 'mac': {'copy', 'progress', 'wait'}, 'desktop': {'alias', 'copy', 'no-drop', 'not-allowed'}}
+    for theme in SETS:
+        folder = REPO / f'cursors/{theme}/src'
+        for path in sorted(folder.rglob('*.svg')):
+            name = path.relative_to(folder).parts[0].removesuffix('.svg')
+            paints = re.findall(r'(?:fill|stroke|stop-color)="([^"]+)"', re.sub(r'<path[^>]*fill-opacity="\.3"[^>]*>', '', path.read_text()))
+            bare = {p for p in paints if not p.startswith('palette:cursor.') and p != 'none'}
+            assert not bare or name in own[theme], (path, bare)
+            assert (theme, name) in (('windows-11', 'wait'), ('desktop', 'not-allowed')) or any(p.startswith('palette:cursor.') for p in paints), path
+
+
+def linear(values):
+    values = np.asarray(values, dtype=np.float32) / 255
+    return np.where(values <= .04045, values / 12.92, ((values + .055) / 1.055) ** 2.4) @ np.array([.2126, .7152, .0722], dtype=np.float32)
+
+
+# At 24 pixels a line is thinner than a pixel and mixes with what is behind it, and the ring of the wheel of Mac is as thin at 32.
+THIN = {24: 2}
+
+
+def seen(image, ground, least=3):
+    """How many pixels of a picture on a GROUND have LEAST to 1 with it, for each pixel along one side."""
+    over = np.asarray(Image.alpha_composite(Image.new('RGBA', image.size, ground), image.convert('RGBA')))[..., :3]
+    light, there = linear(over), float(linear(np.array([[int(ground[i:i + 2], 16) for i in (1, 3, 5)]]))[0])
+    return int(((np.maximum(light, there) + .05) / (np.minimum(light, there) + .05) >= least).sum()) / image.width
+
+
+@pytest.mark.parametrize('theme', SETS)
+def test_each_pointer_is_seen_on_white_black_and_grey(theme):
+    for look in LOOKS:
+        for wide in (False, True):
+            drawn = Drawn(theme, look, wide)
+            for name in CSS:
+                for size in EVERY:
+                    least = 2 if (theme, name, size) == ('mac', 'wait', 32) else THIN.get(size, 3)
+                    for ground in ('#FFFFFF', '#000000', '#808080'):
+                        assert seen(drawn(name, 0, size), ground, least) >= .5, (look, wide, name, size, ground)
+    assert seen(Image.new('RGBA', (32, 32), '#909090'), '#808080') == 0
+
+
+def disc(mask, radius):
+    """MASK, and everything within RADIUS pixels of it."""
+    reach, out = math.ceil(radius), np.zeros_like(mask)
+    wide = np.pad(mask, reach)
+    for dy in range(-reach, reach + 1):
+        for dx in range(-reach, reach + 1):
+            if dx*dx + dy*dy <= radius*radius:
+                out |= wide[reach + dy:reach + dy + mask.shape[0], reach + dx:reach + dx + mask.shape[1]]
+    return out
+
+
+def grown(plain, bold, size):
+    """What part of the ring of one unit around the shape of PLAIN the BOLD one fills, and how much of it lies outside that ring."""
+    a, b = (np.asarray(image.getchannel('A')) >= 128 for image in (plain, bold))
+    unit = size / 34
+    ring, far = disc(a, max(1, unit - .75)) & ~a, b & ~disc(a, unit * 1.45 + 1)
+    return (ring & b).sum() / max(1, ring.sum()), far.sum()
+
+
+@pytest.mark.parametrize('theme', SETS)
+def test_the_bold_edge_is_one_unit_wider_and_nothing_is_cut_off(theme):
+    thin, thick = (colours.drawings(REPO, theme, NAMES, spec(), LOOKS['yellow'], wide=wide) for wide in (False, True))
+    drawings = pack.theme_drawings(REPO, theme, NAMES, spec())
+    for name in CSS:
+        for step in (0, 7) if len(thin[name]) > 1 else (0,):
+            same = thin[name][step].replace(b'viewBox="0 0 32 32"', b'viewBox="-1 -1 34 34"')
+            for size in (48, 96, 256):
+                plain, bold = rsvg.draw(same, size), rsvg.draw(thick[name][step], size)
+                full, far = grown(plain, bold, size)
+                assert full >= .97 and far == 0, (name, size, full, far)
+                assert grown(plain, plain, size)[0] < .1      # an edge that did not grow
+            field = rsvg.draw(thick[name][step].replace(b'viewBox="-1 -1 34 34"', b'viewBox="-3 -3 38 38"'), 38 * 8).getchannel('A')
+            inside = Image.new('L', field.size, 0)
+            inside.paste(field.crop((16, 16, 36 * 8, 36 * 8)), (16, 16))
+            assert ImageChops.difference(field, inside).getextrema()[1] <= 1, (name, 'is cut off')
+        for size in EVERY:
+            for wide in (False, True):
+                assert colours.point(drawings[name], size, wide) == point(theme, name, size, wide), (name, size, wide)
+    # The point of the arrow is on its tip: its own pixel is solid, the ones left of it and above are not all.
+    for size in (48, 96, 256):
+        alpha = rsvg.draw(thick['arrow'][0], size).getchannel('A')
+        x, y = point(theme, 'arrow', size, True)
+        assert alpha.getpixel((x, y)) >= 128, size
+
+
+def test_a_colour_that_is_hard_to_see_is_refused(tmp_path):
+    def said(**changes):
+        listed = json.loads(json.dumps(LISTED))
+        listed['colours']['green'].update(changes)
+        (tmp_path / 'catalogue.json').write_text(json.dumps(listed))
+        return colours.named(tmp_path)
+    assert set(said()) == {'black', 'white', 'yellow', 'green', 'pink', 'orange'}
+    for changes, why in (({'edge': '#40C040'}, 'beside each other'), ({'fill': '#208020', 'edge': '#000000'}, 'beside each other|neither'), ({'fill': '#009000'}, 'neither the fill nor the edge'),
+                         ({'fill': 'green'}, 'not written'), ({'easiest': True}, 'only one')):
+        with pytest.raises(ValueError, match=why):
+            said(**changes)
+
+
+def test_the_check_refuses_it_too(tmp_path):
+    root = pack_inputs(tmp_path / 'brand', shipped=False)
+    listed = json.loads((root / 'catalogue.json').read_bytes())
+    listed['colours']['green']['fill'] = '#009000'
+    (root / 'catalogue.json').write_text(json.dumps(listed))
+    assert b'neither the fill nor the edge of green' in run(root, 'python3', 'tools/check.py', ok=False)

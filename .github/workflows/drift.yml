@@ -48,7 +48,7 @@ jobs:
           git diff --cached --binary > build/drift/repair.patch
           if [ -s build/drift/repair.patch ]; then echo repaired=yes >> "$GITHUB_OUTPUT"; fi
       - name: Build
-        run: python3 tools/website.py --out build/site
+        run: .github/drawn.sh python3 tools/website.py --out build/site
       - id: website
         name: Compare the live website
         if: steps.sources.outputs.repaired != 'yes'     # a repair is published anyway

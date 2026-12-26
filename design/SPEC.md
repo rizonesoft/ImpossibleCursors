@@ -6,11 +6,12 @@
 | --- | --- |
 | Family header | The name, the links of this website, light and dark, the same on all family websites |
 | Choice | Four sets and the sizes that a set has, up to 128, the most that a browser shows. A size that the next set has not becomes the nearest one. The visitor's own pointer becomes the chosen one at once, on the whole page |
+| Colour | Original, and six colours for the three sets that are drawn here, yellow named as the easiest to see. The bold edge is a choice beside them and begins at 48 pixels. One press on Original leads back. The page says in words what is worn now, that the Linux set has no colours, and when a colour did not arrive, with a button to try again |
 | Desktop | A letter to drag, two folders and a bin that refuses, a window that moves and resizes, words, a table and fields: each of the 25 pointers has a reason to appear |
 | The word below | Names the pointer that shows now and says what it means |
 | All pointers | In six groups, at the chosen size, on four grounds; the busy ones move |
-| Take a set | Windows, Linux and pictures for each set, each with its licence |
-| Page of a pointer | All four sets on light and dark, the pixels with the point that clicks, all files (a moving one moves, its drawings come together) with the point of each size, the line of code for the 32, the licence, every name, and the names for which Adwaita has a picture of its own |
+| Take a set | Windows, Linux and pictures for each set, each with its licence. In a colour the buttons make the archive in the browser: they say so, take no second press, and a new choice drops what was asked for. What was made is shown with its name, its size and its SHA-256. The Linux set stays as it is and says so |
+| Page of a pointer | The original look, and it says so. All four sets on light and dark, the pixels with the point that clicks, 192 and 256 at their real size behind one press each and named as pictures, because no browser takes a pointer that large, all files (a moving one moves, its drawings come together) with the point of each size, the line of code for the 32, the licence, every name, and the names for which Adwaita has a picture of its own |
 | Family footer | Every other website of the family |
 
 | Set | Where it comes from | Licence |
@@ -18,12 +19,12 @@
 | Windows 11, Mac, Desktop | Drawn here | MIT |
 | Linux | Adwaita of the GNOME Project, taken as it is | CC BY-SA 3.0 or LGPL 3.0 |
 
-- The address keeps the choice: `/?set=mac&size=48&on=dark`, to the page of a pointer and back.
+- The address keeps the choice: `/?set=mac&size=48&on=dark&colour=yellow&edge=bold`, to the page of a pointer and back. A colour that is not in the list is the original.
 - On a touch screen the pointer is drawn ahead of the finger, so that people see what it does. Its point counts, not the finger, and with the finger it goes.
 - On a screen with two pixels to one, the picture of twice the size is used, as the system does it, in the page too, with the point that clicks of that picture.
 - Widths: 390 and 1280 pixels are drawn on purpose; everything between flows. Light and dark both. Who asks for less movement sees the busy pointers stand still.
 - With the keyboard the letter, the title of the window, its links and its buttons take the focus (the text and the lines of the table do nothing, so they do not), the word below names the pointer, and a screen reader hears what a key or a click did.
-- Without scripts all pointers, their pages and downloads are there.
+- Without scripts all pointers, their pages and downloads are there, in the original look.
 - Colours and type come from the site kit in `tools/common/site/`, which is a copy of the one in Impossible Icons.
 
 ## The pointers

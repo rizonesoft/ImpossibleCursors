@@ -14,7 +14,7 @@
 [![Tests](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml)
 [![Site](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml)
 [![Drift](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml)
-[![Version: 1.2.1](https://img.shields.io/badge/Version-1.2.1-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
+[![Version: 1.3.0](https://img.shields.io/badge/Version-1.3.0-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
 [![Sets: 4](https://img.shields.io/badge/Sets-4-0078D4)](https://cursors.impossibleos.co/)
 [![Pointers: 25 in each set](https://img.shields.io/badge/Pointers-25%20in%20each%20set-0078D4)](https://cursors.impossibleos.co/)
 [![Sizes: 24 to 256 px](https://img.shields.io/badge/Sizes-24%20to%20256%20px-0078D4)](https://cursors.impossibleos.co/)
@@ -35,7 +35,7 @@
 <a href="https://cursors.impossibleos.co/"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/site-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/site-light.png">
-  <img alt="The website: a choice of four sets and seven sizes above a small desktop with folders and a window." src="docs/images/site-light.png" width="100%">
+  <img alt="The website: a choice of four sets, seven sizes and six colours above a small desktop with folders and a window." src="docs/images/site-light.png" width="100%">
 </picture></a>
 
 ## Which sets are there?
@@ -75,6 +75,7 @@
 - **The point that clicks is exact.** It is set for every size and read back from every file. One pixel beside it is a fault.
 - **Seen on every ground.** Each picture is checked on white, black and two greys, at every size.
 - **Drawn, not enlarged.** In the sets that are drawn here 256 pixels are as sharp as 24, for fine screens and for everybody who needs a large pointer.
+- **In six colours.** Windows 11, Mac and Desktop also come in yellow, black, white, green, pink and orange, with a bold edge if you like, for everybody who loses a thin pointer on a bright page. [Try yellow](https://cursors.impossibleos.co/?colour=yellow).
 - **Installed before you do.** GitHub installs each set on a clean Windows machine and checks every file.
 
 ## What is in this repository?

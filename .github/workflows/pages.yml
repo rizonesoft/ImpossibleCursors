@@ -72,7 +72,7 @@ jobs:
           node-version: "24"
       - run: python3 -m pip install --quiet -r requirements.txt
       - name: Build
-        run: python3 tools/website.py --out build/site
+        run: .github/drawn.sh python3 tools/website.py --out build/site
       - name: Browsers
         run: tools/common/browser/install.sh chromium firefox webkit
       - name: The check itself finds what it is for
