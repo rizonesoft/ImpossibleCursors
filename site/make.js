@@ -112,20 +112,15 @@ const makeSet = (() => {
   function swapped(pixels) { const out = pixels.slice(); for (let i = 0; i < out.length; i += 4) { out[i] = pixels[i + 2]; out[i + 2] = pixels[i]; } return out; }
 
   return (facts, read) => {
-    const kept = new Map(), names = Object.keys(facts.drawings);
-    /* A part that did not come, or not whole, is not kept: the next try asks for it again. */
-    function planes(wide, size) {
-      const path = `${facts.set}/${wide && size >= BOLD ? 'bold' : 'plain'}-${size}.bin`;
-      if (!kept.has(path)) {
-        const coming = (async () => {
-          const bytes = await read(path), sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
-          if (sum !== facts.sums[path]) throw new Error(`${path} did not come whole`);
-          return unpack(bytes);
-        })();
-        kept.set(path, coming); coming.catch(() => kept.delete(path));
-      }
-      return kept.get(path);
+    const names = Object.keys(facts.drawings);
+    /* The planes of a size, and nothing of them is kept: a set has 156 MB of them. */
+    async function planes(wide, size) {
+      const path = `${facts.set}/${wide && size >= BOLD ? 'bold' : 'plain'}-${size}.bin`, bytes = await read(path);
+      const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
+      if (sum !== facts.sums[path]) throw new Error(`${path} did not come whole`);
+      return unpack(bytes);
     }
+    const wanted = stop => { if (stop?.()) throw new Error('not wanted any more'); };
     const point = (name, size, wide) => facts.drawings[name][wide && size >= BOLD ? 'bold' : 'plain'][facts.every.indexOf(size)];
     /* Only the pictures of the names in ONLY, when it is given. */
     async function mixed(look, size, only = names) {
@@ -143,7 +138,7 @@ const makeSet = (() => {
     async function files(look, sizes, only, stop) {
       const made = {};
       for (const size of sizes) {
-        if (stop?.()) throw new Error('not wanted any more');
+        wanted(stop);
         const all = Object.entries(await pictures(look, size, only)).flatMap(([name, list]) => list.map((pixels, i) => [name, i, pixels]));
         await Promise.all(all.map(async ([name, i, pixels]) => { ((made[name] ??= [])[i] ??= {})[size] = await png(pixels, size); }));
       }
@@ -164,8 +159,11 @@ const makeSet = (() => {
       }
       if (kind === 'linux.tar.gz') {
         const folder = `Impossible-${names.theme.replaceAll(' ', '-')}`, images = {}, out = {}, links = {};
-        for (const size of facts.sizes) for (const [name, list] of Object.entries(await mixed(look, size)))
-          list.forEach((pixels, i) => (images[name] ??= []).push({size, point: point(name, size, look.wide), delay: facts.drawings[name].delays[i], pixels: swapped(pixels)}));
+        for (const size of facts.sizes) {
+          wanted(stop);
+          for (const [name, list] of Object.entries(await mixed(look, size)))
+            list.forEach((pixels, i) => (images[name] ??= []).push({size, point: point(name, size, look.wide), delay: facts.drawings[name].delays[i], pixels: swapped(pixels)}));
+        }
         for (const [name, list] of Object.entries(images)) out[`${folder}/cursors/${facts.drawings[name].css}`] = xcursor(list);
         for (const [name, target] of Object.entries(facts.links)) links[`${folder}/cursors/${name}`] = target;
         out[`${folder}/index.theme`] = text.encode(`[Icon Theme]\nName=Impossible ${names.theme}\nComment=${names.line}\n`);

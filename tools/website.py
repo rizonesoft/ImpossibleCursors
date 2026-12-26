@@ -94,6 +94,11 @@ def linux(title, licence, files, about, links=()):
     return gzip.compress(plain.getvalue(), 9, mtime=0)
 
 
+def scaled_steps(sizes):
+    """Which steps of the slider of Windows these are, in words."""
+    return f"steps of {', '.join(map(str, sizes[:-1]))} and {sizes[-1]}" if len(sizes) > 1 else f"step of {sizes[0]}"
+
+
 def real(size, at, theme, name, moves, *, theme_title, title):
     """A size that no browser takes as its pointer, as a picture that opens at its real size."""
     still = f"/png/{theme}/{size}/{name}.png"
@@ -227,7 +232,7 @@ def build(site):
                          + "".join(real(s, at, theme, name, moves, theme_title=about["title"], title=c["title"]) for s, at in zip(has[theme], points) if s > WORN)
                          + f'<div class="get"><a class="btn" href="/windows/{theme}/{name}.{suffix}" download>{suffix.upper()}</a>{drawn}'
                          + "".join(f'<a class="btn" href="/{"moving" if moves else "png"}/{theme}/{s}/{name}.png" download="{name}-{s}.png">{s} px<small>{at[0]}, {at[1]}</small></a>' for s, at in zip(has[theme], points))
-                         + f'<p>Beside each size: the point that clicks in it. {f"A browser takes up to {WORN} px, the larger ones are for programs. " if has[theme][-1] > WORN else ""}{f"Windows makes its steps of {', '.join(map(str, scaled[theme, name][:-1]))} and {scaled[theme, name][-1]} px from the nearest one, because it cannot load more in one file. " if scaled[theme, name] else ""}This line is for the picture of {PROOF} px:</p>'
+                         + f'<p>Beside each size: the point that clicks in it. {f"A browser takes up to {WORN} px, the larger ones are for programs. " if has[theme][-1] > WORN else ""}{f"Windows makes its {scaled_steps(scaled[theme, name])} px from the nearest one, because it cannot load more in one file. " if scaled[theme, name] else ""}This line is for the picture of {PROOF} px:</p>'
                          + f'<div class="snip" style="grid-column:1/-1"><pre tabindex="0"><code>{escape(html)}</code></pre><button class="ib" type="button" aria-label="Copy the code for {escape(about["title"])}" data-copy="{escape(html)}">{site.icons["copy"]}</button></div><p>{by}{notice}.</p></div></article>')
         same = sorted(n for n, d in names.items() if d == name)
         own = "".join(f'<li><img src="/names/{n.replace("_", "-")}.png" alt="" width="32" height="32"><code>{escape(n)}</code><span>{others[n][1][0]}, {others[n][1][1]}</span></li>' for n in same if n in others)

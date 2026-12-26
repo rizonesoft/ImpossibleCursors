@@ -229,22 +229,22 @@ stage.addEventListener('pointermove', e => {
 
 /* To take a set in the chosen colour: the ready files stand aside, and a button makes the archive here. */
 const makes = [...document.querySelectorAll('[data-take]')].map(link => {
-  const [set, kind] = link.dataset.take.split('/'), card = link.closest('article');
-  let got = card.querySelector('.got');
-  if (!got) { got = Object.assign(document.createElement('p'), {className: 'got'}); got.setAttribute('role', 'status'); card.append(got); }
-  if (!facts.parts[set]) return {link, got};
+  const [set, kind] = link.dataset.take.split('/'), got = Object.assign(document.createElement('p'), {className: 'got'});
+  got.setAttribute('role', 'status'); link.after(got);
+  if (!facts.parts[set]) return {link, got, last: kind === 'png.zip'};
   const button = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', hidden: true}), one = {link, got, button, set, kind, words: link.firstChild.textContent};
   link.after(button); button.addEventListener('click', () => make(one));
   return one;
 });
-let order = 0, ready = [];     // a new choice of a colour drops what was asked for before
+let order = 0;     // a new choice of a colour drops what was asked for before
 const label = (one, text, small) => { one.button.replaceChildren(text, Object.assign(document.createElement('small'), {textContent: small})); };
 const spoken = c => `${c.title.toLowerCase()}${c.wide ? ', bold' : ''}`;
 function offer() {
   const c = choice();
-  order++; ready.forEach(URL.revokeObjectURL); ready = [];
+  order++;
   for (const one of makes) {
-    one.got.textContent = c && !one.button ? 'This set has no colours. These are its own files.' : '';
+    if (one.made) URL.revokeObjectURL(one.made);
+    one.made = ''; one.got.textContent = c && one.last ? 'This set has no colours. These are its own files.' : '';
     if (!one.button) continue;
     one.link.hidden = !!c; one.button.hidden = !c; one.button.removeAttribute('aria-disabled');
     if (c) label(one, one.words, spoken(c));
@@ -260,7 +260,8 @@ async function make(one) {
     const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
     if (mine !== order) return;
     const link = Object.assign(document.createElement('a'), {href: URL.createObjectURL(new Blob([bytes])), download: facts.file.replace('SET', words.join('-')).replace('KIND', kind)});
-    ready.push(link.href); link.textContent = link.download;
+    if (one.made) URL.revokeObjectURL(one.made);     // the one before, which nothing leads to any more
+    one.made = link.href; link.textContent = link.download;
     got.replaceChildren(link, `, ${(bytes.length / 1e6).toFixed(1)} MB. SHA-256: `, Object.assign(document.createElement('code'), {textContent: sum}));
     reload = false; link.click();
   } catch { if (mine === order) { reload = true; got.textContent = 'It could not be made, because a part did not arrive whole. Press the button to try again.'; } }
