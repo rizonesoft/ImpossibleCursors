@@ -51,6 +51,6 @@ Sections: 1 | Checklist items: 2
 | ------ | ----------- | ---------------------------------- | -------- | ----- |
 | [ ]    | D01 T01 §10 | Picture for shared links on GitHub | operator | 2     |
 
-Progress: 5/10 verified sections, 3 ready to run now.
+Progress: 5/10 verified sections, 2 ready to run now.
 
 Checklist: 36/63 items completed (includes Commit items).
