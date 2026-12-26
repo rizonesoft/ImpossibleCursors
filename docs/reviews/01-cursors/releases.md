@@ -36,3 +36,12 @@
 - GitHub's Windows installed the Desktop archive and found its 17 roles (job `windows / install (desktop)` of run [51837824568](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51837824568)).
 - Impossible OS was asked to adopt it: request 1798228626314185-1aef90 to impossible/main.
 - The set was offered to Impossible OS at d476511 as a possible default: request 1798228636948198-25ca26, answered in 1798228650474989-f2b2e9. It became no section of its own there: it comes with the import of the release, D08 T01 section 13 of that project, and `windows-11` stays the default.
+
+## 1.3.0, on 2026-12-26
+
+[The release](https://github.com/rizonesoft/ImpossibleCursors/releases/tag/v1.3.0) is commit 9648863, made by run [51901352877](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51901352877): twelve archives and `SHA256SUMS`, opened on Windows, Mac and Linux.
+
+- Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
+- Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and the parts of the colours there are those that are built here.
+- GitHub's Windows installed Mac beside Mac in yellow with a bold edge and Mac in white, with 17 roles each, and removed one without the others noticing (job `windows / colours` of run [51898467267](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/51898467267)).
+- Impossible OS was asked to adopt it: request 1798262297693652-5f1587 to impossible/main.
