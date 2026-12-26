@@ -18,6 +18,17 @@ One pixel of a pointer is where the click goes: the tip of the arrow, the end of
 - **It has all its names.** Programs ask for a pointer under 59 names, and each leads to one of the 25 drawings.
 - **It installs.** GitHub installs each set on a clean Windows machine and checks every file and setting.
 
+## Which pointers do drawing programs need?
+
+Nobody has these pointers yet. The list says who needs which, so that no pointer is drawn without a use. Impossible OS answered on 26 December 2026. The other three programs are not built yet, so their lines are read from their plans on the same day, and nobody there has confirmed them.
+
+| Program | Where it is from | What it needs |
+| --- | --- | --- |
+| Impossible OS | Its own answer | Pen, eraser, colour picker, a rotating arrow and a precise dot. No bucket and no hand with a note. |
+| Paint | Its plan, tools and selection | Pencil, brush, eraser, bucket for the fill, colour picker, a rotating arrow, and the crosshair that is here already |
+| Icon Editor | Its plan, canvas and hot spot | Pencil, bucket for the fill and a precise dot for the point that clicks |
+| Imprint | Its plan | Nothing of its own: it writes images to devices and draws nothing |
+
 ## How do I propose a change?
 
 [Open an issue](https://github.com/rizonesoft/ImpossibleCursors/issues) with the name of the pointer, the set, the size and a picture of the fault. The Linux set is the GNOME Project's: a wish for another shape there belongs to them.
