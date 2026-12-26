@@ -78,6 +78,7 @@ def main(root=ROOT, *, required=None):
 
 def verify(root, snapshot, *, weigh=False, required=None):
     dependencies()
+    import colours
     import pack
 
     spec, pin = snapshot
@@ -87,6 +88,10 @@ def verify(root, snapshot, *, weigh=False, required=None):
         aliases = cursor_names(root, spec)
     except ERRORS as error:
         errors.append(f'cursors: {error}')
+    try:
+        colours.named(root)
+    except ERRORS as error:
+        errors.append(f'colours: {error}')
     try:
         registry = root / 'cursors/themes.json'
         if registry.parent.is_symlink() or registry.is_symlink() or not registry.is_file():

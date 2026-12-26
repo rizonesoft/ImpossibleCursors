@@ -6,6 +6,14 @@
   "desktop": {"title": "Desktop", "line": "Black and round with a white edge, black hands and a ring that turns.", "licence": "MIT", "sizes": [24, 32, 40, 48, 64, 96, 128, 192, 256]},
   "linux": {"title": "Linux", "line": "Adwaita, the pointers of the GNOME desktop.", "licence": "CC BY-SA 3.0 or LGPL 3.0, GNOME Project", "sizes": [24, 32, 48, 64, 96]}
  },
+ "colours": {
+  "yellow": {"title": "Yellow", "fill": "#FFE500", "edge": "#000000", "easiest": true},
+  "black": {"title": "Black", "fill": "#000000", "edge": "#FFFFFF"},
+  "white": {"title": "White", "fill": "#FFFFFF", "edge": "#000000"},
+  "green": {"title": "Green", "fill": "#4AE04A", "edge": "#000000"},
+  "pink": {"title": "Pink", "fill": "#FF80C8", "edge": "#000000"},
+  "orange": {"title": "Orange", "fill": "#FF9A00", "edge": "#000000"}
+ },
  "groups": [["point", "Point and choose"], ["drag", "Drag and drop"], ["wait", "Wait and refuse"], ["text", "Text and tables"], ["size", "Move and resize"], ["look", "Look closer"]],
  "cursors": {
   "arrow": {"title": "Arrow", "css": "default", "group": "point", "says": "Choose something here."},

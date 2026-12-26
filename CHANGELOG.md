@@ -2,6 +2,14 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
+## 1.3.0 (2026-12-26)
+
+- Windows 11, Mac and Desktop in six colours: yellow, black, white, green, pink and orange. Yellow is the easiest to see. Each has an edge that stands out from it, so a pointer is found on every ground.
+- A bold edge for each colour, from 48 pixels on. The point that clicks stays on the tip.
+- Choose a colour on the website and the whole page wears it. The website then makes the set in your browser, for Windows, for Linux or as pictures, and it stands beside the original in the list of your system.
+- The files for Windows have eight more sizes, one for each step of the size slider: 80, 112, 144, 160, 176, 208, 224 and 240. The pointers that stand still have all of them. Busy and working have as many as Windows loads.
+- The page of each pointer shows it at 192 and 256 pixels, as large as it will be.
+
 ## 1.2.1 (2026-12-25)
 
 - Desktop is new: a set in the manner of a Linux desktop, drawn here from the first line to the last. Black and round with a white edge, black hands and a ring that turns, 25 pointers in nine sizes from 24 to 256 pixels.

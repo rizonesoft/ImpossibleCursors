@@ -26,7 +26,15 @@ jobs:
         with:
           python-version: "3.13"
       - run: python3 -m pip install --quiet -r requirements.txt
-      - run: python3 tools/website.py --out build/site
+      - run: .github/drawn.sh python3 tools/website.py --out build/site
+      - name: Make two coloured sets as the page of the website makes them
+        run: |
+          sudo chown -R "$(id -u)" build
+          node tests/make.mjs build/site/parts mac build/site/download '[
+            {"kind": "windows.zip", "file": "mac-yellow-bold-windows.zip", "look": {"fill": "#FFE500", "edge": "#000000", "wide": true},
+             "names": {"title": "Mac, yellow with a bold black edge", "id": "mac-yellow-bold", "theme": "Mac Yellow Bold", "line": ""}},
+            {"kind": "windows.zip", "file": "mac-white-windows.zip", "look": {"fill": "#FFFFFF", "edge": "#000000", "wide": false},
+             "names": {"title": "Mac, white with a black edge", "id": "mac-white", "theme": "Mac White", "line": ""}}]'
       - uses: actions/upload-artifact@v7
         with:
           name: windows-archives
@@ -177,3 +185,50 @@ jobs:
             Remove-ItemProperty -LiteralPath $key -Name $control
             Write-Output "Verified mac removal and preserved other schemes from the archive of the website"
           }
+
+  # Two coloured sets stand beside the original, and one of them can go without the others noticing.
+  colours:
+    needs: archives
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-archives
+      - name: Install three looks of one set and remove one
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a disposable hosted VM' }
+          Add-Type -Namespace Cursors -Name Setup -MemberDefinition @'
+          [DllImport("setupapi.dll")]
+          public static extern bool SetupSetNonInteractiveMode(bool enabled);
+          [DllImport("setupapi.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+          public static extern void InstallHinfSectionW(IntPtr owner, IntPtr module, string command, int show);
+          '@
+          [void][Cursors.Setup]::SetupSetNonInteractiveMode($true)
+          $key = 'HKCU:\Control Panel\Cursors\Schemes'
+          $roles = 'arrow.cur','help.cur','working.ani','busy.ani','crosshair.cur','text.cur','pen.cur',
+                   'unavailable.cur','vertical.cur','horizontal.cur','nwse.cur','nesw.cur','move.cur',
+                   'alternate.cur','hand.cur','pin.cur','person.cur'
+          function Confirm-Set($set) {
+            $folder = Join-Path $env:windir "Cursors\Impossible-$set"
+            $value = Get-ItemPropertyValue -LiteralPath $key -Name "Impossible $($set.Replace('-', ' '))"
+            if ($value -cne (($roles | ForEach-Object { Join-Path $folder $_ }) -join ',')) { throw "$set has other paths: $value" }
+            foreach ($name in $roles) {
+              if ((Get-FileHash (Join-Path $folder $name)).Hash -ne (Get-FileHash "extracted\$set\$name").Hash) { throw "$set has another $name" }
+            }
+          }
+          $sets = 'mac','mac-yellow-bold','mac-white'
+          foreach ($set in $sets) {
+            Expand-Archive -LiteralPath "$set-windows.zip" -DestinationPath "extracted\$set"
+            [Cursors.Setup]::InstallHinfSectionW([IntPtr]::Zero, [IntPtr]::Zero, "DefaultInstall 128 $(Resolve-Path "extracted\$set\install.inf")", 0)
+          }
+          foreach ($set in $sets) { Confirm-Set $set }
+          if ((Get-FileHash 'extracted\mac\arrow.cur').Hash -eq (Get-FileHash 'extracted\mac-white\arrow.cur').Hash) { throw 'The white arrow is the original one' }
+          Remove-ItemProperty -LiteralPath $key -Name 'Impossible mac yellow bold'
+          Remove-Item -LiteralPath (Join-Path $env:windir 'Cursors\Impossible-mac-yellow-bold') -Recurse
+          Confirm-Set 'mac'; Confirm-Set 'mac-white'
+          $said = ''; try { Confirm-Set 'mac-yellow-bold' } catch { $said = "$_" }
+          if (!$said) { throw 'The set that was removed is still found' }
+          Write-Output 'Three looks of one set were installed with 17 roles each, one was removed, and the other two are whole'

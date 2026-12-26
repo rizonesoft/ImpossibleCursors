@@ -4,7 +4,6 @@ import io
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tarfile
@@ -33,11 +32,11 @@ HAS = {"windows-11": NINE, "mac": NINE, "desktop": NINE, "linux": FIVE}     # in
 def shipped(theme, css):
     """{size: [(picture, point)]} of a pointer in the files of this repository that have every size of its set."""
     folder = ROOT / f"cursors/{theme}/windows"
-    if (folder / f"{css}.cur").is_file():
-        steps = [wincursor.read_cur((folder / f"{css}.cur").read_bytes(), HAS[theme])]
-    else:
-        steps, _ = wincursor.read_ani((folder / f"{css}.ani").read_bytes(), HAS[theme])
-    return {size: [(step[i].image, (step[i].x, step[i].y)) for step in steps] for i, size in enumerate(HAS[theme])}
+    still = (folder / f"{css}.cur").is_file()
+    data = (folder / f"{css}{'.cur' if still else '.ani'}").read_bytes()
+    held = wincursor.held(data)     # also more steps of the slider of Windows
+    steps = [wincursor.read_cur(data, held)] if still else wincursor.read_ani(data, held)[0]
+    return {size: [(step[held.index(size)].image, (step[held.index(size)].x, step[held.index(size)].y)) for step in steps] for size in HAS[theme]}
 
 
 class Site(Pages):
@@ -111,8 +110,6 @@ class Site(Pages):
                     self.assertEqual(len(given), 24)
                 for at, drawing in given.items():
                     self.assertNotIn(b"palette:", drawing, at)
-                if not shutil.which("rsvg-convert"):     # the job of the website has none; the jobs of the pointers run this file too
-                    continue
                 at = min(given)
                 made = subprocess.check_output(["rsvg-convert", "-w", "32", "-h", "32"], input=given[at])
                 with Image.open(io.BytesIO(made)) as one, Image.open(io.BytesIO(self.files[at])) as two:

@@ -18,6 +18,8 @@ Choose a set on [the website](https://cursors.impossibleos.co/) and try it befor
 
 To go back, choose "Windows Default" in the same place.
 
+For a larger pointer open "Settings", "Accessibility", "Mouse pointer and touch" and move the slider for the size. Each step from 32 to 256 pixels is drawn, except the largest ones of the pointers that move: the page of a pointer names those.
+
 ## How do I install a set in Linux?
 
 This installs Desktop. For another set, put its two names from the table in the place of `desktop` and `Impossible-Desktop`.
@@ -29,6 +31,19 @@ gsettings set org.gnome.desktop.interface cursor-theme Impossible-Desktop
 ```
 
 The last line is for GNOME. In KDE Plasma open "System Settings", "Cursors" and choose the set. Some programs notice it only after you sign in again.
+
+## How do I get a set in another colour?
+
+Choose a colour on [the website](https://cursors.impossibleos.co/?colour=yellow), and a bold edge if you want one. The buttons under "Take a set" then make the set in that colour, in your browser. Nothing is sent anywhere. It takes some seconds.
+
+Windows 11, Mac and Desktop have colours, and the Linux set has none. Install a coloured set like any other. It stands beside the original and can be removed without it, because its names have the colour in them:
+
+| What you took | Scheme in Windows | Theme in Linux |
+| --- | --- | --- |
+| Mac in yellow | Impossible mac yellow | `Impossible-Mac-Yellow` |
+| Mac in yellow, bold | Impossible mac yellow bold | `Impossible-Mac-Yellow-Bold` |
+
+The bold edge begins at 48 pixels. Below that the pointer has no room for it and stays as it is. The page shows the SHA-256 of what it made. It is not in `SHA256SUMS`, because every browser packs a file a little differently.
 
 ## How do I check a download?
 
@@ -76,6 +91,6 @@ For a sharp pointer on every screen give two pictures. The browser counts the po
 
 ## How do I use one in a program?
 
-Windows programs load the CUR or ANI file. One of the Windows 11, the Mac or the Desktop set holds 24, 32, 40, 48, 64, 96, 128, 192 and 256 pixels, one of the Linux set 24, 32, 48, 64 and 96. Windows has a drawn size for 100, 125, 150, 200 and 300 percent. When somebody chooses a pointer between two sizes, Windows scales one of them. In the files of these three sets every picture is a PNG, which Windows reads since Vista. The archive "Pictures" holds PNG files and `hotspots.json` with the point that clicks for every size.
+Windows programs load the CUR or ANI file. One of the Windows 11, the Mac or the Desktop set holds 24, 32, 40, 48, 64, 96, 128, 192 and 256 pixels, one of the Linux set 24, 32, 48, 64 and 96. Windows has a drawn size for 100, 125, 150, 200 and 300 percent. The three sets also hold the steps between, 80, 112, 144, 160, 176, 208, 224 and 240, for everybody who moves the size slider. In busy and working some of the largest are left out, because Windows loads no more in one file, and there it scales the nearest one. In the files of these three sets every picture is a PNG, which Windows reads since Vista. The archive "Pictures" holds PNG files and `hotspots.json` with the point that clicks for every size.
 
 Do not work the point out by scaling: it is chosen for each size.

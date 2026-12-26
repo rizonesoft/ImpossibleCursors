@@ -22,6 +22,7 @@
  "scripts/tests/test_writer_scorecard.py": 1,
  "tests/test_adwaita_quality.py": 5,
  "tests/test_check.py": 352,
+ "tests/test_colours.py": 530,
  "tests/test_contract.py": 32,
  "tests/test_cursor_names.py": 22,
  "tests/test_cursor_render.py": 225,

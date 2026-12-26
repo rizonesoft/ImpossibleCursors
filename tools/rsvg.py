@@ -6,7 +6,19 @@ import ctypes
 import functools
 import io
 import os
-from ctypes import CFUNCTYPE, POINTER, byref, c_char_p, c_double, c_int, c_size_t, c_ubyte, c_uint, c_void_p, string_at
+from ctypes import (
+    CFUNCTYPE,
+    POINTER,
+    byref,
+    c_char_p,
+    c_double,
+    c_int,
+    c_size_t,
+    c_ubyte,
+    c_uint,
+    c_void_p,
+    string_at,
+)
 
 from PIL import Image
 

@@ -1,12 +1,13 @@
 /* The chosen set is the pointer of the page: every part names the pointer it wants, and this file gives it the picture. */
 const choose = (name, value) => { const r = [...document.getElementsByName(name)].find(i => i.value === value); if (r) r.checked = true; return !!r; };
 const $ = id => document.getElementById(id), facts = JSON.parse($('facts').textContent), stage = $('stage');
-const state = {set: facts.sets[0], size: 32}, still = matchMedia('(prefers-reduced-motion: reduce)');
+const state = {set: facts.sets[0], size: 32, colour: '', bold: false}, still = matchMedia('(prefers-reduced-motion: reduce)');
 const ghost = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true});
 let dragged = false, turn = 0, due = 0, over = null, held = null, drawn = null, led = null, ratio = devicePixelRatio;
 const calm = () => still.matches || $('rest').getAttribute('aria-pressed') === 'true';
-const picture = (name, size, frame) => `/png/${state.set}/${size}/${name}${frame === undefined ? '' : '.' + String(frame).padStart(2, '0')}.png`;
-const has = () => facts.sizes[state.set], spot = (name, size) => facts.spots[state.set][name][has().indexOf(size)];
+const picture = (name, size, frame) => tinted ? tinted[size][name].steps[frame ?? 0] : `/png/${state.set}/${size}/${name}${frame === undefined ? '' : '.' + String(frame).padStart(2, '0')}.png`;
+const film = (name, size) => tinted ? tinted[size][name].film : `/moving/${state.set}/${size}/${name}.png`;
+const has = () => facts.sizes[state.set], spot = (name, size) => tinted ? tinted[size][name].point : facts.spots[state.set][name][has().indexOf(size)];
 /* On a screen with two pixels to one the picture of twice the size is used, or the next larger one, so it is as sharp as the
    system's own. The point that clicks belongs to the picture that shows: the larger one has its own, counted in pixels of the page. */
 const larger = () => has().find(s => s >= state.size * 2), fine = () => devicePixelRatio > 1.4 && larger();
@@ -17,7 +18,7 @@ function css(name, frame) {
 }
 /* The same for a picture in the page: address(size) gives its place. */
 function put(image, address) {
-  image.srcset = larger() ? `${address(state.size)} 1x, ${address(larger())} ${larger() / state.size}x` : '';
+  image.srcset = larger() && (!tinted || fine()) ? `${address(state.size)} 1x, ${address(larger())} ${larger() / state.size}x` : '';
   image.src = address(state.size);
 }
 let ahead;     // where the point that clicks is, measured from the corner of the desktop
@@ -51,18 +52,76 @@ function fit() {
   state.size = near; choose('size', String(near));
   for (const i of document.getElementsByName('size')) i.closest('label').hidden = !has().includes(+i.value);
 }
+/* The look that was chosen, in the pictures that site/make.js puts together from the parts of the set. As long as they do not
+   have all arrived, and for the Linux set, which has no colours, the page wears the original. */
+let tinted = null, coming = '', failed = false, reload = false;
+const makers = {}, shades = new Map();
+const choice = () => state.colour && {...facts.colours[state.colour], name: state.colour, wide: state.bold};
+const key = size => [state.set, state.colour, state.bold && size >= 48, size].join(' ');
+async function bring(address) {
+  const answer = await fetch(address, reload ? {cache: 'reload'} : {});
+  if (!answer.ok) throw new Error(`${address} answers ${answer.status}`);
+  return answer;
+}
+function maker(set) {
+  makers[set] ??= bring(facts.parts[set]).then(a => a.json()).then(given => Object.assign(makeSet(given, async path => new Uint8Array(await (await bring(`/parts/${path}?v=${given.sums[path].slice(0, 10)}`)).arrayBuffer())), {given}));
+  makers[set].catch(() => delete makers[set]);
+  return makers[set];
+}
+const data = bytes => { let text = ''; for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192)); return `data:image/png;base64,${btoa(text)}`; };
+async function tint(sizes) {
+  const look = choice(), set = state.set, wanted = sizes.map(size => [size, key(size)]), all = String(wanted);
+  if (coming === all) return;
+  coming = all;
+  try {
+    const m = await maker(set);
+    for (const [size, name] of wanted) {
+      if (shades.has(name)) continue;
+      const made = {};
+      for (const [n, list] of Object.entries(await m.pictures(look, size))) {
+        const files = await Promise.all(list.map(p => m.png(p, size)));
+        made[n] = {steps: files.map(data), film: files.length > 1 ? data(m.apng(files, m.given.drawings[n].delays, size)) : '', point: m.point(n, size, look.wide)};
+        if (coming !== all) return;
+      }
+      shades.set(name, made);
+      if (shades.size > 12) shades.delete(shades.keys().next().value);
+    }
+    reload = false;
+  } catch { if (coming === all) failed = reload = true; }
+  if (coming === all) { coming = ''; wear(); }
+}
+/* What the choice of a colour means here and now, in words. */
+function explain(sizes) {
+  const c = choice(), said = $('tint').firstElementChild, title = c && c.title;
+  const text = !c ? 'With a colour you can have a bold edge too.'
+    : !facts.parts[state.set] ? `The Linux set keeps its own look. ${title} is for Windows 11, Mac and Desktop.`
+    : failed ? 'The colour did not arrive, so these are the original pointers.'
+    : !tinted ? 'The pointers are being coloured.'
+    : c.wide && Math.max(...sizes) < 48 ? `${title}. The bold edge begins at 48 pixels: below that, the pointer has no room for it.`
+    : `${title} with a ${c.wide ? 'bold ' : ''}${edge(c)} edge. Signs in red, green and blue keep their colours.`;
+  if (said.textContent !== text) said.textContent = text;
+  $('again').hidden = !(c && failed && facts.parts[state.set]);
+  $('bold').disabled = !c;
+}
+const edge = c => c.edge === '#FFFFFF' ? 'white' : 'black';
+$('again').addEventListener('click', () => { failed = false; wear(); document.querySelector('[name=colour]:checked').focus(); });
 function wear() {
   fit();
+  const sizes = [state.size, fine()].filter(Boolean), own = choice() && facts.parts[state.set];
+  tinted = own && sizes.every(size => shades.has(key(size))) ? Object.fromEntries(sizes.map(size => [size, shades.get(key(size))])) : null;
+  if (tinted || !own) { coming = ''; failed = false; } else if (!failed) tint(sizes);
+  explain(sizes);
   if (over) over.style.cursor = '';
   dress();
   if (!ghost.hidden) { draw(drawn); lead(); }     // one finger on the desktop, another on the choice
-  document.querySelectorAll('[data-shown]').forEach(i => put(i, s => i.dataset.shown in facts.frames[state.set] && !calm() ? `/moving/${state.set}/${s}/${i.dataset.shown}.png` : picture(i.dataset.shown, s)));
+  document.querySelectorAll('[data-shown]').forEach(i => put(i, s => i.dataset.shown in facts.frames[state.set] && !calm() ? film(i.dataset.shown, s) : picture(i.dataset.shown, s)));
   $('all').style.setProperty('--s', state.size + 'px');
-  $('line').textContent = facts.lines[state.set];
+  $('line').textContent = facts.lines[state.set]; $('line').hidden = !!tinted;     // it tells of the original colours
   const p = new URLSearchParams(), g = document.querySelector('[name=ground]:checked').value;
   if (state.set !== facts.sets[0]) p.set('set', state.set);
   if (state.size !== 32) p.set('size', state.size);
   if (g !== 'page') p.set('on', g);
+  if (state.colour) { p.set('colour', state.colour); if (state.bold) p.set('edge', 'bold'); }
   g === 'page' ? delete $('all').dataset.ground : $('all').dataset.ground = g;
   history.replaceState(null, '', (p.size ? '?' + p : location.pathname) + location.hash);
   document.querySelectorAll('.grid a, .own').forEach(a => { a.search = p; });
@@ -72,7 +131,10 @@ $('rest').addEventListener('click', e => { e.currentTarget.setAttribute('aria-pr
 document.addEventListener('change', e => {
   if (e.target.name === 'set') state.set = e.target.value;
   if (e.target.name === 'size') state.size = +e.target.value;
-  if (['set', 'size', 'ground'].includes(e.target.name)) wear();
+  if (e.target.name === 'colour') state.colour = e.target.value;
+  if (e.target.id === 'bold') state.bold = e.target.checked;
+  if (e.target.name === 'colour' || e.target.id === 'bold') offer();
+  if (['set', 'size', 'ground', 'colour'].includes(e.target.name) || e.target.id === 'bold') { failed = false; wear(); }
 });
 stage.addEventListener('pointerover', e => { const t = e.target.closest('[data-cursor]'); if (over && over !== t) over.style.cursor = ''; over = t; if (!held) say(t?.dataset.cursor ?? 'arrow'); });
 const all = document.querySelector('.all');
@@ -165,7 +227,50 @@ stage.addEventListener('pointermove', e => {
   lead(); say(name);
 });
 
+/* To take a set in the chosen colour: the ready files stand aside, and a button makes the archive here. */
+const makes = [...document.querySelectorAll('[data-take]')].map(link => {
+  const [set, kind] = link.dataset.take.split('/'), card = link.closest('article');
+  let got = card.querySelector('.got');
+  if (!got) { got = Object.assign(document.createElement('p'), {className: 'got'}); got.setAttribute('role', 'status'); card.append(got); }
+  if (!facts.parts[set]) return {link, got};
+  const button = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', hidden: true}), one = {link, got, button, set, kind, words: link.firstChild.textContent};
+  link.after(button); button.addEventListener('click', () => make(one));
+  return one;
+});
+let order = 0, ready = [];     // a new choice of a colour drops what was asked for before
+const label = (one, text, small) => { one.button.replaceChildren(text, Object.assign(document.createElement('small'), {textContent: small})); };
+const spoken = c => `${c.title.toLowerCase()}${c.wide ? ', bold' : ''}`;
+function offer() {
+  const c = choice();
+  order++; ready.forEach(URL.revokeObjectURL); ready = [];
+  for (const one of makes) {
+    one.got.textContent = c && !one.button ? 'This set has no colours. These are its own files.' : '';
+    if (!one.button) continue;
+    one.link.hidden = !!c; one.button.hidden = !c; one.button.removeAttribute('aria-disabled');
+    if (c) label(one, one.words, spoken(c));
+  }
+}
+async function make(one) {
+  const c = choice(), mine = order, {set, kind, got, button} = one, title = facts.titles[set], words = [set, c.name, ...c.wide ? ['bold'] : []];
+  if (button.getAttribute('aria-disabled') === 'true') return;
+  button.setAttribute('aria-disabled', 'true'); label(one, 'Making it', spoken(c)); got.textContent = 'This takes some seconds. It is made here, in your browser.';
+  try {
+    const long = `${c.title.toLowerCase()} with a ${c.wide ? 'bold ' : ''}${edge(c)} edge`, big = text => text.replace(/(^|[ -])[a-z]/g, l => l.toUpperCase()).replaceAll('-', ' ');
+    const bytes = await (await maker(set)).archive(kind, c, {title: `${title}, ${long}`, id: words.join('-'), theme: big([title, ...words.slice(1)].join(' ')), line: `The ${title} set in ${long}`}, () => mine !== order);
+    const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (mine !== order) return;
+    const link = Object.assign(document.createElement('a'), {href: URL.createObjectURL(new Blob([bytes])), download: facts.file.replace('SET', words.join('-')).replace('KIND', kind)});
+    ready.push(link.href); link.textContent = link.download;
+    got.replaceChildren(link, `, ${(bytes.length / 1e6).toFixed(1)} MB. SHA-256: `, Object.assign(document.createElement('code'), {textContent: sum}));
+    reload = false; link.click();
+  } catch { if (mine === order) { reload = true; got.textContent = 'It could not be made, because a part did not arrive whole. Press the button to try again.'; } }
+  if (mine === order) { button.removeAttribute('aria-disabled'); label(one, one.words, spoken(c)); }
+}
+
 const asked = new URLSearchParams(location.search);
 if (choose('set', asked.get('set'))) state.set = asked.get('set');
 if (choose('size', asked.get('size'))) state.size = +asked.get('size');
-choose('ground', asked.get('on')); wear();
+choose('ground', asked.get('on'));
+if (choose('colour', asked.get('colour'))) { state.colour = asked.get('colour'); state.bold = $('bold').checked = !!state.colour && asked.get('edge') === 'bold'; }
+else choose('colour', '');
+offer(); wear();

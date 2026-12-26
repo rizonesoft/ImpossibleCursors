@@ -11,6 +11,10 @@ Every set has the same 25 pointers and answers to the same 59 names, so one can 
 
 The Windows 11 and the Mac set follow what people know from those systems, so that a pointer says the same thing. Every shape was drawn here, and nothing was traced or copied from Microsoft or Apple. This project belongs to neither.
 
+## Which colours are there?
+
+Windows 11, Mac and Desktop also come in yellow, black, white, green, pink and orange, each plain or with a bold edge. Yellow is the easiest to see. White has a black edge and black a white one, so one of the two stands out on every ground. Signs keep their colours: the red bar, the green plus, the blue ring of Windows 11 and the wheel of Mac. [How to take a set in a colour](use.md#how-do-i-get-a-set-in-another-colour).
+
 ## Which one do I take on Linux?
 
 Take Desktop for a pointer that is sharp up to 256 pixels and may go into anything under the MIT licence. Take Linux for the pointers of the GNOME desktop as its project made them. Desktop is a drawing of its own in the manner of such a desktop, and nothing in it was taken from Adwaita.
