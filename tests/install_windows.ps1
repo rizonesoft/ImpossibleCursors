@@ -187,9 +187,13 @@ try {
   $key = $user.CreateSubKey($line); $key.SetValue('DisplayName', 'Another program'); $key.SetValue('InstallLocation', 'C:\another'); $key.Close()
   Is 'It wrote over the line of another program' ((Start-Installer $first) -eq 1 -and $said -like '*Another program*'); [void](Start-Installer $first -Remove)
   $key = $user.OpenSubKey($line); Is 'The line of another program is gone' ($key -and $key.GetValue('DisplayName') -eq 'Another program' -and $key.ValueCount -eq 2); $key.Close(); $user.DeleteSubKeyTree($line); Same 'the line of another program' $before (Read-All)
-  # Remove.cmd in the installed folder, started there as by a double click: it takes the folder that it stands in.
+  # Install.cmd as a person starts it, with Enter as the answer. Then Remove.cmd in the installed folder, started there as by a
+  # double click: it takes the folder that it stands in.
   if ($Real) {
-    [void](Start-Installer $first); $done = Start-Process -FilePath $env:ComSpec -ArgumentList "/d /c `"`"$(Join-Path $installed 'Remove.cmd')`" < nul`"" -WorkingDirectory $installed -NoNewWindow -Wait -PassThru
+    $enter = Join-Path $work 'enter.txt'; [IO.File]::WriteAllText($enter, "`r`n")
+    $done = Start-Process -FilePath $env:ComSpec -ArgumentList "/d /c `"`"$(Join-Path $first 'Install.cmd')`" < `"$enter`"`"" -WorkingDirectory $first -NoNewWindow -Wait -PassThru
+    Is "Install.cmd ends with $($done.ExitCode)" ($done.ExitCode -eq 0); Confirm-Installed $One
+    $done = Start-Process -FilePath $env:ComSpec -ArgumentList "/d /c `"`"$(Join-Path $installed 'Remove.cmd')`" < nul`"" -WorkingDirectory $installed -NoNewWindow -Wait -PassThru
     Is "Remove.cmd ends with $($done.ExitCode)" ($done.ExitCode -eq 0); Same 'Remove.cmd' $before (Read-All); Is 'Remove.cmd left files' (!(Test-Path -LiteralPath $root))
     [void](Start-Installer $first); Set-Content -LiteralPath (Join-Path $installed 'arrow.cur') 'x'; Remove-Item -LiteralPath (Join-Path $installed 'install.inf')
     $done = Start-Process -FilePath $env:ComSpec -ArgumentList "/d /c `"`"$(Join-Path $installed 'Remove.cmd')`" < nul`"" -WorkingDirectory $installed -NoNewWindow -Wait -PassThru
