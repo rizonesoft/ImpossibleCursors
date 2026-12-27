@@ -25,7 +25,7 @@
 <section class="wrap draw" id="draw"><div><h2>Draw with them</h2><p>Seven pointers are for programs that draw. Take a tool, and the sheet shows its pointer. What you draw stays on this page and goes with it.</p>
 <p class="hint" data-lacks="linux" hidden>The set Linux has none of them, because Adwaita is taken as it is, so its crosshair does their work here as it does in a program.</p>
 <fieldset class="take" id="tools"><legend>Tool</legend>{{tools}}</fieldset>
-<fieldset class="inks" id="inks"><legend>Ink</legend>{{inks}}<label hidden><input type="radio" name="ink" id="picked" value=""><i></i>Picked</label></fieldset>
+<fieldset class="inks" id="inks"><legend>Ink</legend>{{inks}}<label hidden><input type="radio" name="ink" autocomplete="off" id="picked" value=""><i></i>Picked</label></fieldset>
 <p class="acts"><button class="btn" id="undo" type="button" aria-disabled="true">Undo</button><button class="btn" id="redo" type="button" aria-disabled="true">Redo</button><button class="btn" id="anew" type="button" aria-disabled="true">Start again</button></p>
 <p class="told" id="told" role="status">Draw a thin line.</p></div>
 <div class="paper"><canvas id="sheet" width="352" height="352" tabindex="0" role="application" data-cursor="pencil" aria-label="Sheet of paper" aria-describedby="how"></canvas><p class="lip" id="lip" aria-hidden="true" hidden>Start here for the lowest lines</p>

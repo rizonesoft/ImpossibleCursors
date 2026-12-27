@@ -187,7 +187,7 @@
     if (hovers && lead.hidden) around(hovers);     // a letter changes the tool under a mouse that stands still
   });
   document.addEventListener('worn', () => { dressed = ''; if (!lead.hidden) follow(seen); });
-  // A browser that kept the choices of the visit before starts anew too.
+  // A browser that kept the choices of the visit before starts anew too. Chromium brings them back only after this, so they say themselves that they are not to be kept.
   for (const i of $('draw').querySelectorAll('input')) i.checked = i.defaultChecked;
   cells.fill(WHITE); show(); ready();
 })();

@@ -8,7 +8,7 @@ const WAYS = ['mouse', 'touch', 'keyboard', 'pen'], WIDTHS = [1280, 390], SCHEME
 const REPO = new URL('../../', import.meta.url), spots = async set => JSON.parse(await readFile(new URL(`cursors/${set}/src/hotspots.json`, REPO))).hotspots;
 
 const DOORS = [['IDBFactory', 'open'], ['CacheStorage', 'open'], ['StorageManager', 'getDirectory'], ['StorageBucketManager', 'open'], ['ServiceWorkerContainer', 'register'], ['CookieStore', 'set'], ['CookieStore', 'delete']];
-/* While the visitor leaves, each way to send something counts as well, and what is counted then stands in the name of the window, which the next page still has. */
+/* While the visitor leaves, each way to send something counts as well, and what is counted then is a word in the storage of the browser, which the next page still has. */
 const SENDS = [['Navigator', 'sendBeacon'], ['XMLHttpRequest', 'send'], ['Window', 'fetch']];
 
 export async function draw({browser, engine, address, say}) {
@@ -19,7 +19,8 @@ export async function draw({browser, engine, address, say}) {
        the page: a database, a cache, files, a bucket, a cookie, and a worker, which could open them unseen. To reach the storage of words at all is such a door too, so something that is written
        and taken away again is seen as well. The header reads the theme there once while the page loads, and that is all that is allowed. */
     await page.addInitScript(([doors, sends]) => {
-      window.opened = []; const note = what => { window.opened.push(what); if (window.leaves) window.name += what + ' '; };
+      window.opened = []; const store = Object.getOwnPropertyDescriptor(window, 'localStorage').get, note = what => { window.opened.push(what); if (!window.leaves) return; const words = store.call(window); words.setItem('left', (words.getItem('left') ?? '') + what + ' '); };
+      window.did = () => { const words = store.call(window), all = words.getItem('left') ?? ''; words.removeItem('left'); return all; };
       for (const [one, name] of sends) { const on = one === 'Window' ? window : window[one].prototype, does = on[name]; on[name] = function (...given) { if (window.leaves) note(name); return does.apply(this, given); }; }
       for (const [one, name] of doors) if (window[one]?.prototype[name]) {
         const does = window[one].prototype[name]; window[one].prototype[name] = function (...given) { note(`${one}.${name}`); return does.apply(this, given); };
@@ -136,7 +137,7 @@ export async function draw({browser, engine, address, say}) {
     if (way === 'mouse' || way === 'keyboard') {
       await sheet.focus(); await page.keyboard.down('i'); await wears('color-picker');
       if (way === 'mouse') await go([[80, 116]]); else await page.keyboard.press('Enter');
-      await page.keyboard.up('i'); await wears('dot'); if (await told() !== `The ink is now #${way === 'mouse' ? '0088FF' : 'FFFFFF'}. Dot again.`) wrong(`after a lent picker it says ${await told()}`);
+      await page.keyboard.up('i'); await wears('dot'); if (await told() !== 'The ink is now #0088FF. Dot again.') wrong(`after a lent picker it says ${await told()}`);
       // The focus goes away while the letter is still down: what was lent comes back all the same, and the next press is one of the dot.
       await sheet.focus(); await page.keyboard.down('i'); if (way === 'mouse') await go([[80, 116]]); else await page.keyboard.press('Enter');
       await page.locator('#undo').focus(); await wears('dot'); await page.keyboard.up('i'); await wears('dot'); await go([[210, 40]]); if (!(await told()).startsWith('One pixel is set')) wrong(`after a lent tool that lost the focus it says ${await told()}`); await press('#undo');
@@ -240,9 +241,9 @@ export async function draw({browser, engine, address, say}) {
       if (!there.pop() || seen.join() !== there.join() || seen.length < 10) wrong(`of the doors ${there} these were counted: ${seen}`);
     }
     // The visitor goes to the page of a pointer, comes back and loads the page again: nothing of the drawing goes with it, or is left.
-    const does = () => page.evaluate(() => window.name), leave = async work => {
+    const does = () => page.evaluate(() => window.did()), leave = async work => {
       await tool('dot'); await choose('ink', '#FFC800'); await go([[10, 200]]); await sees('before the visitor leaves', [10, 200, YELLOW]);
-      await page.evaluate(() => { window.leaves = true; }); leaves = true; await work(); await page.waitForLoadState('load'); if (await does()) wrong(`while the visitor leaves the page does ${await does()}`);
+      await page.evaluate(() => { window.leaves = true; }); leaves = true; await work(); await page.waitForLoadState('load'); const did = await does(); if (did) wrong(`while the visitor leaves the page does ${did}`);
     };
     await leave(async () => { await page.locator('.grid a[data-cursor=hand]').click(); await page.waitForURL(u => u.pathname.includes('/cursors/')); });
     await page.goBack({waitUntil: 'load'}); await page.waitForFunction(() => document.getElementById('sheet'));
@@ -252,7 +253,7 @@ export async function draw({browser, engine, address, say}) {
     if (asked.length || await kept() !== first) wrong(`something of a drawing left with the visitor: ${asked[0] ?? await kept()}`);
     if (way === 'mouse' && width === 1280 && colorScheme === 'light') {     // PLANTED: a page that sends and stores while the visitor leaves
       await page.evaluate(() => { window.leaves = true; addEventListener('pagehide', () => { navigator.sendBeacon('/none', 'x'); localStorage.setItem('there', 'x'); localStorage.removeItem('there'); fetch('/none', {method: 'POST', body: 'x', keepalive: true}).catch(() => {}); }); });
-      await page.reload({waitUntil: 'load'}); const seen = await page.evaluate(() => { const n = window.name; window.name = ''; return n; }); if (seen !== 'sendBeacon localStorage localStorage fetch ') wrong(`of what a page does while it is left this was counted: ${seen}`);
+      await page.reload({waitUntil: 'load'}); const seen = await does(); if (seen !== 'sendBeacon localStorage localStorage fetch ') wrong(`of what a page does while it is left this was counted: ${seen}`);
     }
     leaves = false;
     const heading = () => page.locator('#all h2').textContent();
@@ -274,12 +275,13 @@ export async function draw({browser, engine, address, say}) {
     if (way === 'touch') for (const set of ['windows-11', 'mac', 'desktop']) for (const [size, more] of [[24, ''], [48, ''], [128, ''], [32, '&colour=yellow&edge=bold'], [64, '&colour=yellow&edge=bold']]) {
       await page.goto(`${address}/?set=${set}&size=${size}${more}`, {waitUntil: 'load'}); await page.waitForFunction(own => { const c = getComputedStyle(document.getElementById('sheet')).cursor; return c.includes('url') && c.includes('/png/') !== own; }, !!more);
       // Where the tip of each is comes from its drawing, and not from the page. With the bold edge a drawing has one more unit on each side.
-      const drawn = await spots(set), by = more && size >= 48 ? 1 : 0, tipOf = name => drawn[name].map(v => (v + by + .5) * size / (32 + 2 * by));
-      const stands = tip => madeUp(() => sheet.evaluate((s, tip) => {
+      const drawn = await spots(set), wide = await page.evaluate(() => fine() || state.size);     // the picture that shows, which is larger on a screen with two pixels to one
+      const edge = more && wide >= 48 ? 1 : 0, tipOf = name => [name, drawn[name].map(v => (v + edge + .5) * wide / (32 + 2 * edge)), size / wide];
+      const stands = tip => madeUp(() => sheet.evaluate((s, [name, tip, one]) => {
         const b = s.getBoundingClientRect(), send = (type, x, y) => s.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x, clientY: b.top + y + 54}));
         send('pointerdown', 100.7, 100.3); const g = s.parentElement.querySelector('.ghost').getBoundingClientRect(); send('pointercancel', 100.7, 100.3);
-        const own = getComputedStyle(s).cursor.match(/\) ([\d.]+) ([\d.]+),/).slice(1).map(Number);
-        return [100 - g.left + b.left, 100 - g.top + b.top].flatMap((hot, i) => [hot - own[i], tip[i] - own[i] - .5]);
+        const own = document.getElementById('worn').textContent.split(`:is([data-cursor="${name}"]`)[1].match(/\) ([\d.]+) ([\d.]+),/).slice(1).map(Number);     // as the page asks for it: Chromium itself tells it without the half
+        return [100 - g.left + b.left, 100 - g.top + b.top].flatMap((hot, i) => [hot - own[i], tip[i] - own[i] / one - .5]);
       }, tip)), beside = ([x, far, y, low]) => !([x, y].every(v => Math.abs(v) < .02) && [far, low].every(v => Math.abs(v) < .53));
       for (const name of ['pencil', 'brush', 'eraser', 'fill', 'color-picker', 'rotate', 'dot']) {
         await choose('tool', name);
