@@ -125,6 +125,13 @@ def test_refusals_and_recovery(small):
     cli(small, '--theme', 'extra', error='blank')
     assert tree(target.parent) == before
     last.write_text(drawing('#000000'))
+    for name in ('LICENSE', 'palette.json', 'catalogue.json'):
+        path, there = small / name, small / 'build' / name
+        path.rename(there)
+        path.symlink_to(there)
+        cli(small, '--theme', 'extra', error='unsafe')
+        path.unlink()
+        there.rename(path)
     (target / '24/arrow.png').unlink()
     (target / '24/arrow.png').symlink_to(sibling / 'other')
     cli(small, '--theme', 'extra', error='unsafe')
@@ -163,7 +170,7 @@ def test_native_frames(tmp_path, theme):
                     assert image.convert('RGBA').convert('RGBa').tobytes('raw', 'BGRa') == data[pos+36:pos+36+4*size**2]
                 index += 1
         assert index == count
-    assert set(target.rglob('*.png')) == files and len(files) == 355
+    assert set(target.rglob('*.png')) == files and len(files) == 5 * (71 + 7)     # the frames of the 25, and the seven
 
 
 def test_no_palette_fallback(small):

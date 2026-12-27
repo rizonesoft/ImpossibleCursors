@@ -60,7 +60,7 @@ def cursor_inputs(theme):
     # Refuse links before opening any catalogue, source or palette member.
     checked(safe_files.ROOT / 'build/contract.lock')
     snapshot(checked(safe_files.ROOT / 'cursors'))
-    for name in ('LICENSE', 'palette.json'):
+    for name in ('LICENSE', 'palette.json', 'catalogue.json'):
         checked(safe_files.ROOT / name)
     names, registered = pack.cursor_catalogue(safe_files.ROOT)
     if theme not in registered or registered[theme]['source'] != 'hand-authored':
