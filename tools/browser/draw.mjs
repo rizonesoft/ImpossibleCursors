@@ -11,6 +11,13 @@ export async function draw({browser, engine, address, say}) {
   const looks = WAYS.map((way, i) => WIDTHS.flatMap((width, k) => SCHEMES.map((scheme, n) => [way, width, scheme, (i + k + n) % 2 + 1])));
   const one = async ([way, width, colorScheme, deviceScaleFactor]) => {
     const context = await browser.newContext({viewport: {width, height: 1000}, colorScheme, deviceScaleFactor, hasTouch: way === 'touch'}), page = await context.newPage();
+    // Everything that is written into a store of the browser is counted, also into one that is there already.
+    await page.addInitScript(() => {
+      window.writes = [];
+      for (const [one, ...names] of [[IDBObjectStore, 'put', 'add'], [Cache, 'put', 'add', 'addAll'], [Storage, 'setItem']]) for (const name of names) {
+        const does = one.prototype[name]; one.prototype[name] = function (...given) { window.writes.push(`${one.name}.${name}`); return does.apply(this, given); };
+      }
+    });
     const wrong = text => say(`${engine}: the sheet by ${way} at ${width} ${colorScheme}: ${text}`, context);
     page.on('pageerror', e => wrong(e.message));
     await page.goto(address, {waitUntil: 'load'});
@@ -122,7 +129,12 @@ export async function draw({browser, engine, address, say}) {
       await page.keyboard.up('i'); await wears('dot'); if (await told() !== `The ink is now #${way === 'mouse' ? '0088FF' : 'FFFFFF'}. Dot again.`) wrong(`after a lent picker it says ${await told()}`);
       await page.keyboard.press('i'); await wears('color-picker');
     }
+    if (way === 'mouse') {     // a letter under a mouse that stands still shows the ring at once
+      await sheet.focus(); const b = await sheet.boundingBox(), wide = () => sheet.evaluate(s => s.parentElement.querySelector('.rim').getBoundingClientRect().width); await page.mouse.move(b.x + 150, b.y + 150);
+      for (const [letter, want] of [['b', 12], ['e', 16], ['p', 0], ['b', 12]]) { await page.keyboard.press(letter); if (Math.abs(await wide() - want) > .1) wrong(`under a mouse that stands still the ring of ${letter} is ${await wide()} wide`); }
+    }
     await choose('ink', '#FFC800'); await choose('tool', 'dot');
+    await press('#anew'); await go([[30, 30]]); await press('#undo'); await off(true, false); await press('#anew'); await off(true, true); await forth(true); await go([[30, 30]]);
     await press('#anew'); await off(true, true); await forth(true); await sees('an empty sheet', [80, 116, WHITE], [100, 160, WHITE]);
     if (way !== 'keyboard') {     // twenty steps go back, and not one more
       for (let i = 0; i < 21; i++) await go([[10 + 5 * i, 200]]);
@@ -183,6 +195,16 @@ export async function draw({browser, engine, address, say}) {
       if (!await page.waitForFunction(() => document.getElementById('sheet').getBoundingClientRect().width < 380, null, {timeout: 5000}).catch(() => null)) wrong('the sheet does not get narrower');
       await page.waitForTimeout(200); const slim = await stands(); if (Math.abs(wide) > .6 || Math.abs(slim) > .6) wrong(`the pointer of the keyboard is off by ${wide}, and in a narrower window by ${slim}`);
       await page.setViewportSize({width, height: 1000});
+    }
+    const writes = await page.evaluate(() => window.writes.splice(0)); if (writes.length) wrong(`while somebody draws the page writes: ${writes}`);
+    if (way === 'mouse' && width === 1280 && colorScheme === 'light') {     // the count itself is tried with a drawing in a store that is there already
+      const planted = await page.evaluate(async () => {
+        const drawing = document.getElementById('sheet').toDataURL(), done = r => new Promise((yes, no) => { r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); }), open = indexedDB.open('there');
+        open.onupgradeneeded = () => open.result.createObjectStore('all'); const base = await done(open), store = base.transaction('all', 'readwrite').objectStore('all'); await done(store.put(drawing, 1)); base.close(); await done(indexedDB.deleteDatabase('there'));
+        const cache = await caches.open('there'); await cache.put('/planted', new Response(drawing)); await caches.delete('there');
+        return window.writes.splice(0);
+      });
+      if (planted.join() !== 'IDBObjectStore.put,Cache.put') wrong(`a drawing that is put into a store is counted as ${planted}`);
     }
     if (asked.length || await kept() !== first) wrong(`something of a drawing left the page: ${asked[0] ?? await kept()}`);
     await page.reload({waitUntil: 'load'}); await sees('a new visit', [10, 200, WHITE], [40, 100, WHITE]); await off(true, true);

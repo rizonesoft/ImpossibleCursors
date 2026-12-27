@@ -44,6 +44,7 @@ title: "TODO-01 -- Impossible Cursors"
 | 9 | §9 | Pointers for a pen, a touch pad and drawing | §5, §7 | [ ] |
 | 10 | §10 | Picture for shared links on GitHub | -- | [ ] |
 | 11 | §11 | Install a set in Plasma with the mouse alone | §7 | [ ] |
+| 12 | §12 | Sheet with widths and a precise cross | §9 | [ ] |
 
 ## 1. Outside review of the first version
 
@@ -360,13 +361,13 @@ Programs of the family that draw and edit need more than the 25. Their answers a
 3. The sheet of paper on the website. Done when: a line is drawn with the pencil in three browsers.
 4. A release. Done when: it is read back.
 
-- [ ] Ask Paint, Icon Editor, Imprint and Impossible OS which pointers they draw themselves today. Done when: `docs/drawing.md` has a line for each with its date and whether it is an answer or read from a plan, and each of the seven is needed by one of them. Cheaper substitute: a guess.
-- [ ] Name the group in `catalogue.json` as `more`, and let the tools, the checks, the archives, the preview and the website ask only those sets for it. Done when: the Linux set passes without them and has the same bytes as before; a set of the list that lacks one drawing or one name, a drawing that no list names, and a name that leads to nothing are each a fault in `tests/test_cursor_names.py`, which names the seven, the three sets and the two older names itself, so a tool or a set that is lost from the catalogue is a fault too. Cheaper substitute: a changed Adwaita.
-- [ ] Draw the seven in Windows 11, Mac and Desktop, in all nine sizes and the eight steps of the slider, with their points that click. Done when: `python3 tools/check.py` exits 0; each looks like its set beside the arrow and the hand on white, light grey, dark grey and black in every size; a pencil, a brush and a picker are told apart at 24; the pixel that clicks was looked at in every size on white, grey, black and a photo, is written down and is read back from every file, and one pixel beside it or a dot that covers more than its own of the 32 pixels is a fault; and the 25 have the same bytes as before. Cheaper substitute: one set alone.
-- [ ] Put them into every archive, also into those of `site/make.js`, with `pencil` as `NWPen`. Done when: libXcursor and Windows load each of them in every size, all seven are found by name and content in every archive, plain and coloured; Windows reads `NWPen` and the scheme back as the pencil, Adwaita keeps its crosshair there, and the removal brings back what was there; the cases of §7 pass with the longer list; and in all six colours, plain and bold, the paint keeps its colour and the point its place. Cheaper substitute: single files to download.
-- [ ] Show them on the website as a group of their own, "Draw and edit", with a sheet to draw on: pencil, brush and eraser draw, the bucket fills, the picker takes a colour, the arrow turns the sheet and the dot sets one point. Done when: the browser check does each of the seven by mouse, by touch, by pen and by keyboard alone at 1280 and 390, light and dark, in three browsers, and compares the pointer that is worn and the pixels at known points, also on a turned sheet and with two pixels for one; undo, redo and "Start again" work and are off when they should be; each letter, a held letter, the picked ink and the ring do what is said above; a finger reaches all four corners; the tip stands where it draws in three sets, plain and coloured, small and large; all seven work with the crosshair of the Linux set, and another set keeps the drawing; no request, no address and no store of the browser, IndexedDB and Cache Storage included, has anything of a drawing; a page with the Linux set says in one sentence why the group is not there; and without a script the seven are shown with their downloads. Cheaper substitute: pictures without a use.
-- [ ] Say it in `README.md`, `docs/sets.md`, `docs/use.md`, `docs/cursors.md`, with the pencil as the pen of Windows, and `CHANGELOG.md`, and give it out as the next version. Done when: the tag is on the commit whose checks are green, the release is on GitHub and read back, the live website has the bytes of its commit, and the page "Impossible Cursors progress" shows the seven in each set. Cheaper substitute: files that nobody gets.
-- [ ] Commit: `cursors: pointers for programs that draw`
+- [x] Ask Paint, Icon Editor, Imprint and Impossible OS which pointers they draw themselves today. Done when: `docs/drawing.md` has a line for each with its date and whether it is an answer or read from a plan, and each of the seven is needed by one of them. Cheaper substitute: a guess.
+- [x] Name the group in `catalogue.json` as `more`, and let the tools, the checks, the archives, the preview and the website ask only those sets for it. Done when: the Linux set passes without them and has the same bytes as before; a set of the list that lacks one drawing or one name, a drawing that no list names, and a name that leads to nothing are each a fault in `tests/test_cursor_names.py`, which names the seven, the three sets and the two older names itself, so a tool or a set that is lost from the catalogue is a fault too. Cheaper substitute: a changed Adwaita.
+- [x] Draw the seven in Windows 11, Mac and Desktop, in all nine sizes and the eight steps of the slider, with their points that click. Done when: `python3 tools/check.py` exits 0; each looks like its set beside the arrow and the hand on white, light grey, dark grey and black in every size; a pencil, a brush and a picker are told apart at 24; the pixel that clicks was looked at in every size on white, grey, black and a photo, is written down and is read back from every file, and one pixel beside it or a dot that covers more than its own of the 32 pixels is a fault; and the 25 have the same bytes as before. Cheaper substitute: one set alone.
+- [x] Put them into every archive, also into those of `site/make.js`, with `pencil` as `NWPen`. Done when: libXcursor and Windows load each of them in every size, all seven are found by name and content in every archive, plain and coloured; Windows reads `NWPen` and the scheme back as the pencil, Adwaita keeps its crosshair there, and the removal brings back what was there; the cases of §7 pass with the longer list; and in all six colours, plain and bold, the paint keeps its colour and the point its place. Cheaper substitute: single files to download.
+- [x] Show them on the website as a group of their own, "Draw and edit", with a sheet to draw on: pencil, brush and eraser draw, the bucket fills, the picker takes a colour, the arrow turns the sheet and the dot sets one point. Done when: the browser check does each of the seven by mouse, by touch, by pen and by keyboard alone at 1280 and 390, light and dark, in three browsers, and compares the pointer that is worn and the pixels at known points, also on a turned sheet and with two pixels for one; undo, redo and "Start again" work and are off when they should be; each letter, a held letter, the picked ink and the ring do what is said above; a finger reaches all four corners; the tip stands where it draws in three sets, plain and coloured, small and large; all seven work with the crosshair of the Linux set, and another set keeps the drawing; no request, no address and no store of the browser, IndexedDB and Cache Storage included, has anything of a drawing; a page with the Linux set says in one sentence why the group is not there; and without a script the seven are shown with their downloads. Cheaper substitute: pictures without a use.
+- [x] Say it in `README.md`, `docs/sets.md`, `docs/use.md`, `docs/cursors.md`, with the pencil as the pen of Windows, and `CHANGELOG.md`, and give it out as the next version. Done when: the tag is on the commit whose checks are green, the release is on GitHub and read back, the live website has the bytes of its commit, and the page "Impossible Cursors progress" shows the seven in each set. Cheaper substitute: files that nobody gets.
+- [x] Commit: `cursors: pointers for programs that draw`
 
 **Test checkpoint:** `python3 -m pytest -q tests/test_cursor_names.py` exits 0 and fails when a set lacks the drawing of a pointer it names. On the finished commit the workflows Proof (`tools/browser/draw.mjs` in three browsers), Tests (archives, colours, Windows, GNOME and Plasma) and Site (read back) are green, with no job left out.
 
@@ -408,6 +409,30 @@ The command of §7 needs a terminal. Plasma has "Install from File..." in its se
 - [ ] Commit: `docs: a set in Plasma without a terminal`
 
 **Test checkpoint:** `bash tests/install_linux_all.sh build/site plasma` exits 0.
+
+## 12. Sheet with widths and a precise cross
+
+The sheet shows what the seven pointers are for. Two wishes of the review of §9 make more of a paint program of it: other widths for the brush and the eraser, and a plain cross in the place of the drawn pointer. The operator decides whether the sheet shall grow, because it was planned as a small trial and not as a program.
+
+**Phase:** 99
+**Needs:** operator
+**Surface:** yes
+**Fidelity:** `design/SPEC.md`
+**Job:** try a pointer beside a thin, a middle and a wide stroke, and change to a cross for exact work.
+**Treatment:** three widths beside the inks for the tools that have one, and one switch for the cross
+**Chrome:** the tools, the inks, the widths, the switch, the sheet
+**Threat model:** What a visitor draws stays on the page: it is sent nowhere and kept nowhere. A choice that is made on the sheet leaves the drawing as it is.
+
+**Build order:**
+
+1. The operator says yes or no. Done when: the answer stands here.
+2. Change `design/SPEC.md`, then the sheet. Done when: the ring has the width that is drawn.
+
+- [ ] Ask the operator whether the sheet gets widths and a cross. Done when: the answer stands in this section with its date. Cheaper substitute: a guess.
+- [ ] Give the brush and the eraser three widths with a ring of the same width, and one switch that shows the crosshair of the set in the place of the drawn pointer. Done when: `tools/browser/draw.mjs` draws with each width by mouse, touch, pen and keyboard and compares the ring and the pixels, and the switch changes the pointer with one press and leaves the drawing. Cheaper substitute: one more width.
+- [ ] Commit: `site: widths and a cross for the sheet`
+
+**Test checkpoint:** `ENGINES=chromium node tools/common/browser/check.mjs build/site` exits 0.
 
 ## Verification
 

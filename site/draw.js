@@ -7,14 +7,14 @@
   const cell = rgb => new Uint32Array(Uint8Array.of(...rgb, 255).buffer)[0], WHITE = cell([255, 255, 255]), KEPT = 20;
   const REACH = {pencil: .99, brush: 6, eraser: 8};     // half of how wide each of them draws
   const steps = [], ahead = [], at = {x: side >> 1, y: side >> 1};
-  let tool = 'pencil', ink = [27, 27, 27], line = null, finger = null, lent = null, seen = [0, 0], dressed = '';
+  let tool = 'pencil', ink = [27, 27, 27], line = null, finger = null, lent = null, seen = [0, 0], dressed = '', hovers = null;     // where a mouse stands over the sheet
   const tell = text => { told.textContent = text; };
   const show = () => paper.putImageData(image, 0, 0);
   const hex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
   const inks = () => [...document.getElementsByName('ink')];
   function ready() {
     undo.setAttribute('aria-disabled', !steps.length); redo.setAttribute('aria-disabled', !ahead.length);
-    anew.setAttribute('aria-disabled', !steps.length && cells.every(c => c === WHITE));
+    anew.setAttribute('aria-disabled', !steps.length && !ahead.length && cells.every(c => c === WHITE));
   }
   /* What was on the sheet before is kept when something is different now. */
   function step(before) {
@@ -131,8 +131,8 @@
   lip.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') down(e); });
   /* Heard on what holds the sheet and the strip: Safari tells the strip, where the finger began, and not the sheet that holds it. */
   holder.addEventListener('pointermove', e => {
-    if (e.pointerId !== finger) { if (finger === null && e.target === sheet) { lead.hidden = true; around(place(e)); } return; }
-    if (e.pointerType === 'touch') follow(place(e)); else around(place(e));
+    if (e.pointerId !== finger) { if (finger === null && e.target === sheet) { lead.hidden = true; around(hovers = place(e)); } return; }
+    if (e.pointerType === 'touch') follow(place(e)); else around(hovers = place(e));
     if (line) for (const one of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) mark(middle(place(one)));
   });
   for (const kind of ['pointerup', 'pointercancel']) holder.addEventListener(kind, e => {
@@ -140,7 +140,7 @@
     finger = null; lead.hidden = true; if (e.pointerType === 'touch') rim.hidden = true;
     if (line) end(); else if (e.pointerType === 'touch' && kind === 'pointerup') press(place(e));     // a finger aims first and presses when it goes
   });
-  sheet.addEventListener('pointerleave', () => { if (finger === null && lead.hidden) rim.hidden = true; });
+  sheet.addEventListener('pointerleave', () => { hovers = null; if (finger === null && lead.hidden) rim.hidden = true; });
 
   sheet.addEventListener('keydown', e => {
     const far = e.shiftKey ? 1 : 8, way = {ArrowLeft: [-far, 0], ArrowRight: [far, 0], ArrowUp: [0, -far], ArrowDown: [0, far]}[e.key];
@@ -178,6 +178,7 @@
     loose(); rim.hidden = true;
     if (e.target.name === 'tool') { tool = sheet.dataset.cursor = e.target.value; tell(facts.said[tool].join('. ')); }
     if (e.target.name === 'ink') ink = e.target.value.match(/\w\w/g).map(v => parseInt(v, 16));
+    if (hovers && lead.hidden) around(hovers);     // a letter changes the tool under a mouse that stands still
   });
   document.addEventListener('worn', () => { dressed = ''; if (!lead.hidden) follow(seen); });
   // A browser that kept the choices of the visit before starts anew too.
