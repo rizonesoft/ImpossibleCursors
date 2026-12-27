@@ -1,7 +1,7 @@
 /* The check finds what it is for: node --test tools/common/browser/check.test.mjs; ENGINES=chromium,firefox,webkit for all. */
 import assert from 'node:assert/strict';
-import {execFile, execFileSync} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {execFileSync, spawn} from 'node:child_process';
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {after, test} from 'node:test';
@@ -25,8 +25,22 @@ function repository(inner, product = 'export default async () => {};') {
   for (const [name, text] of Object.entries({'index.html': page(inner), '404.html': page(''), 'a.svg': PICTURE, 'site.json': '{"files": {"index.html": "", "404.html": "", "a.svg": ""}}'})) writeFileSync(join(site, name), text);
   return root;
 }
-const check = (root, env = {}) => new Promise(done => execFile(process.execPath, [join(root, 'tools/common/browser/check.mjs'), join(root, 'build/site')], {timeout: 240000, env: {...process.env, ENGINES: names.join(','), ...env}}, (error, out, err) => done({status: error ? error.code : 0, out, err})));
-const trace = (root, name) => join(root, `build/trace-${name}.zip`);
+/* A check ends with everything it started: at the limit, and when this test ends early. Each browser is a group of its own, so the tree is walked. */
+const running = new Set(), stop = top => {
+  if (process.platform === 'win32') { try { execFileSync('taskkill', ['/pid', String(top), '/t', '/f'], {stdio: 'ignore'}); } catch {} return; }
+  const pairs = execFileSync('ps', ['-Ao', 'pid=,ppid='], {encoding: 'utf8'}).trim().split('\n').map(line => line.trim().split(/ +/).map(Number)), tree = [top];
+  for (const one of tree) tree.push(...pairs.filter(([, parent]) => parent === one).map(([pid]) => pid));
+  for (const pid of tree) try { process.kill(pid, 'SIGKILL'); } catch {}
+};
+process.on('exit', () => running.forEach(stop));
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.on(signal, () => process.exit(code));
+const check = (root, env = {}, over = () => false) => new Promise(done => {
+  const said = {out: '', err: ''}, child = spawn(process.execPath, [join(root, 'tools/common/browser/check.mjs'), join(root, 'build/site')], {stdio: ['ignore', 'pipe', 'pipe'], env: {...process.env, ENGINES: names.join(','), ...env}}), end = Date.now() + 240000, late = setInterval(() => { if (Date.now() > end || over()) { clearInterval(late); stop(child.pid); } }, 200);
+  running.add(child.pid);
+  child.stdout.setEncoding('utf8').on('data', text => said.out += text); child.stderr.setEncoding('utf8').on('data', text => said.err += text);
+  child.on('close', status => { clearInterval(late); running.delete(child.pid); done({status, ...said}); });
+});
+const trace = (root, name, n = 1) => join(root, `build/trace-${name}-${n}.zip`);
 /* The trace is whole, and holds the step that went wrong. */
 const holds = (file, step) => execFileSync('python3', ['-I', '-c', 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; sys.stdout.buffer.write(b"".join(z.read(n) for n in z.namelist() if n.endswith((".trace", ".network"))))', file], {maxBuffer: 1 << 28}).includes(step);
 
@@ -54,6 +68,16 @@ test('a fault is told of the context it is found in, not of the last one', async
   for (const name of names) { assert.match(err, new RegExp(`${name}: of the first on / at 500 dark`)); assert.ok(holds(trace(root, name), 'the first step')); assert.ok(!holds(trace(root, name), 'the second step')); }
 });
 
+test('each context with a fault keeps its own trace, five at most, and those of the run before are gone', async () => {
+  const root = repository('', "export default async ({browser, address, engine, say}) => { for (let n = 1; n < 8; n++) { const c = await browser.newContext(), page = await c.newPage(); await page.goto(address); await page.evaluate(w => w, `step number ${n}`); if (n !== 2) { say(`${engine}: fault ${n}`, c); say(`${engine}: again ${n}`, c); } await c.close(); } };");
+  mkdirSync(join(root, 'build'), {recursive: true}); for (const name of names) writeFileSync(trace(root, name, 9), 'old');
+  const {err} = await check(root);
+  for (const name of names) {
+    for (const [n, step] of [[1, 1], [2, 3], [3, 4], [4, 5], [5, 6]]) { assert.ok(holds(trace(root, name, n), `step number ${step}`)); assert.match(err, new RegExp(` ${name}: fault ${step} on .*\\n +npx playwright show-trace .*trace-${name}-${n}[.]zip`)); }
+    assert.ok(!existsSync(trace(root, name, 6))); assert.ok(!existsSync(trace(root, name, 9))); assert.match(err, /1 more pages with a fault keep no trace/);
+  }
+});
+
 test('a context that cannot be closed keeps its place, and no other page is named for it', async () => {
   const root = repository('', "export default async ({browser, engine, address, say}) => { const [one, two] = [await browser.newContext({viewport: {width: 500, height: 500}, colorScheme: 'dark'}), await browser.newContext()]; for (const c of [one, two]) await (await c.newPage()).goto(address); await two.pages()[0].evaluate(() => 'the second step'); one.tracing.stop = async () => { throw new Error('the disk is full'); }; await one.close(); };"), {status, err} = await check(root);
   assert.equal(status, 1);
@@ -62,7 +86,7 @@ test('a context that cannot be closed keeps its place, and no other page is name
 
 test('ENGINES names the browsers that run, and one that does not start leaves nothing open', async () => {
   const root = repository('', "export default async ({engine, say}) => say('only ' + engine);");
-  for (const name of names) assert.deepEqual((await check(root, {ENGINES: name})).err.match(/only \w+/g), ['only ' + name]);
+  for (const name of names) assert.deepEqual((await check(root, {ENGINES: name})).err.match(/FAIL only \w+/g), ['FAIL only ' + name]);
   const none = await check(root, {ENGINES: 'opera'}); assert.equal(none.status, 1); assert.match(none.err, /names a browser that is none: opera/);
   const lost = await check(root, {ENGINES: 'chromium', CHROMIUM: '/nowhere', BROWSER_CHANNEL: ''}); assert.equal(lost.status, 1, 'it ends by itself'); assert.match(lost.err, /chromium does not start/);
 });
@@ -77,6 +101,20 @@ test('a test that breaks off is a fault, and everything is closed', async () => 
   const root = repository('', "export default async ({browser}) => { await browser.newPage(); throw new Error('broke off here'); };"), {status, out, err} = await check(root);
   assert.equal(status, 1); assert.match(err, /broke off here/); assert.equal(out.trim(), `${names.length} faults`);
   for (const name of names) assert.ok(existsSync(trace(root, name)));
+});
+
+test('a step that never ends is a fault after the limit, and so the run ends', async () => {
+  const root = repository('', "export default async ({browser, address}) => { const context = await browser.newContext(), page = await context.newPage(); context.close = () => new Promise(() => {}); await page.goto(address); await page.evaluate(() => new Promise(() => {})); };"), {status, err} = await check(root, {CHECK_LIMIT: '3'});
+  assert.equal(status, 1);
+  for (const name of names) assert.match(err, new RegExp(`FAIL ${name} on / at 1280 light: Error: tools/browser/product.mjs takes longer than 3 seconds`));
+});
+
+test('a check that is stopped at its limit leaves nothing running, not even what is a group of its own', async () => {
+  const root = repository('', "import {spawn} from 'node:child_process'; import {writeFileSync} from 'node:fs'; export default async ({browser}) => { await browser.newPage(); const one = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], {detached: true, stdio: 'ignore'}); writeFileSync(new URL('../../build/started', import.meta.url), String(one.pid)); await new Promise(() => setInterval(() => {}, 1000)); };"), {status} = await check(root, {ENGINES: names[0]}, () => existsSync(join(root, 'build/started')) && readFileSync(join(root, 'build/started'), 'utf8') !== '');
+  assert.equal(status, process.platform === 'win32' ? 1 : null, 'it was stopped');
+  const pid = Number(readFileSync(join(root, 'build/started'), 'utf8'));
+  for (let n = 0; n < 50; n++) { try { process.kill(pid, 0); } catch { return; } await new Promise(go => setTimeout(go, 100)); }
+  process.kill(pid); assert.fail('what it started is still there');
 });
 
 test('the small screen is one to touch, with two pixels to one', async () => {

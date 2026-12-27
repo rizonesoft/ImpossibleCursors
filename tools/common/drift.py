@@ -460,25 +460,30 @@ def change(new, gone, sure, together=False):
     """Puts the new files in their places and takes away those that are gone, and gives the paths it changed: each one that
     is still as sure wants it, or together all or none. What it breaks off at leaves everything as it was. All new files and
     all old ones are written beside their places first, so that from there on, forward and back, there are only renames,
-    which need no room on a disk that is full."""
+    which need no room on a disk that is full. Nothing is written behind a link. What cannot be taken back is told with the
+    error, for the report."""
     ready, old, done = {}, {}, []
     try:
         for path, made in new.items():
+            if link(path):
+                continue
             path.parent.mkdir(parents=True, exist_ok=True)
             ready[path] = aside(path, *made)
         for path in (*new, *gone):
-            if was := stood(path):
+            if not link(path) and (was := stood(path)):
                 old[path] = aside(path, *was)
         for path in (*new, *gone):
-            if sure(path):
+            if sure(path) and not link(path) and (path in ready or path not in new):
+                done.append(path)     # before it is done: what stops this between the two is taken back as well
                 ready[path].replace(path) if path in ready else path.unlink()
-                done.append(path)
             elif together:
-                back(done, new, old)
+                if stays := back(done, new, old):
+                    raise OSError("\n".join(stays))
                 return []
         return done
-    except BaseException:
-        back(done, new, old)
+    except BaseException as error:
+        for said in back(done, new, old):
+            error.add_note(said)
         raise
     finally:
         for part in (*ready.values(), *old.values()):
@@ -487,14 +492,16 @@ def change(new, gone, sure, together=False):
 
 def back(done, new, old):
     """Half a repair is taken back, but only where what it wrote still stands, or where nothing stands that it took away.
-    One file that cannot be put back keeps none of the others."""
+    One file that cannot be put back keeps none of the others, and is named in what this gives."""
+    stays = []
     for path in done:
         try:
             if now(path) != (blob(new[path][0]) if path in new else None):
                 continue
             old[path].replace(path) if path in old else path.unlink()
         except OSError as error:
-            print(f"{path}: the half of a repair stays here: {error}", file=sys.stderr)
+            stays.append(f"{path.relative_to(ROOT)}: half of a repair stays here, and it could not be put back: {error}. git restore brings back the file as it was committed")
+    return stays
 
 
 def live(row, built, wait=0):
@@ -613,7 +620,7 @@ def find(row, given):
         return dict(name=row["name"], state="unreachable", faults=[str(error)], repaired=[], left=[str(error)])
     except Exception as error:     # one row that breaks off is a fault of its own; the others are still looked at
         traceback.print_exc()
-        said = [f"its look broke off: {type(error).__name__}: {error}"]
+        said = [f"its look broke off: {type(error).__name__}: {error}", *getattr(error, "__notes__", [])]
         return dict(name=row["name"], state="changed", faults=said, repaired=[], left=said)
     return dict(name=row["name"], state="changed" if faults else "in step", faults=faults, repaired=done, left=faults if left is None else left)
 

@@ -1,8 +1,8 @@
 /* The built website in a real browser: node tools/common/browser/check.mjs <folder> [--all] [--every] [--pictures <folder>]
    Every page kind, on a phone and on a wide screen, by day and by night: nothing fails to load, nothing runs out of the
    page and axe finds nothing. --all: in three browsers; ENGINES=chromium,firefox names them. --every: every page, not one of each kind. Then tools/browser/product.mjs proves what only this website can do.
-   Each browser that finds a fault keeps one trace, build/trace-<browser>.zip or in the folder of --pictures: npx playwright show-trace <file> */
-import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
+   Each context in which a browser finds a fault keeps its trace, five at most: build/trace-<browser>-<n>.zip or in the folder of --pictures: npx playwright show-trace <file> */
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
@@ -23,12 +23,16 @@ const pages = [...new Set(['index.html', ...(every ? names : kinds), '404.html']
 const faults = [], notes = mkdtempSync(join(tmpdir(), 'check-')), traces = shots ?? join(here, '../../../build');
 const looks = [[[390, 844, 'light'], [390, 844, 'dark']], [[1280, 800, 'light'], [1280, 800, 'dark']]];     // two pages at a time: other work shares the computer
 
-/* Every context of a browser writes down what happens in it; only the one a fault was found in is kept. */
+/* A step of a page can wait without end, as a promise does in Firefox without scripts, and so can the closing after it. */
+const LIMIT = Number(process.env.CHECK_LIMIT || 1800) * 1000;
+const within = (work, time, what) => { let clock; return Promise.race([work, new Promise((_, stop) => { clock = setTimeout(() => stop(new Error(`${what} takes longer than ${time / 1000} seconds`)), time); })]).finally(() => clearTimeout(clock)); };
+
+/* Every context of a browser writes down what happens in it; only those that a fault was found in are kept. */
 function watched(browser, engine) {
   const make = browser.newContext.bind(browser), open = new Set(), files = new Map(), places = new Map(), sizes = new Map();
   const place = context => ` on ${context.pages().map(p => p.url()).filter(u => u !== 'about:blank').pop()?.replace(/^https?:[/][/][^/]+/, '') ?? 'no page'} at ${sizes.get(context)}`;
   /* A context keeps its place and its file also when it is closed, or cannot be. */
-  const at = context => places.get(context) ?? place(context), kept = [];
+  const at = context => places.get(context) ?? place(context), kept = new Map();     // the first fault of each trace
   let made = 0, last = null, most = 0;
   browser.newContext = async options => {
     const context = await make(options), close = context.close.bind(context), file = join(notes, `${engine}-${++made}.zip`);
@@ -43,17 +47,18 @@ function watched(browser, engine) {
     return context;
   };
   return {
-    say(text, context) { faults.push(text); console.error('FAIL ' + text); kept.push(files.get(files.has(context) ? context : [...open].pop() ?? last)); },
+    say(text, context) { faults.push(text); console.error('FAIL ' + text); const file = files.get(files.has(context) ? context : [...open].pop() ?? last); if (file && !kept.has(file)) kept.set(file, text.split('\n')[0]); },
     /* Where a fault of product.mjs is: in the context it names, or in the last one it opened. */
     where: context => { const one = files.has(context) ? context : [...open].pop() ?? last; return one ? at(one) : ''; },
     most: () => most,
     async end() {
-      for (const context of [...open]) await context.close().catch(() => {});
-      await browser.close();
-      const there = join(traces, `trace-${engine}.zip`);
-      rmSync(there, {force: true});
-      const first = kept.find(file => file && existsSync(file));     // the one of a page that could not be closed is not there
-      if (first) { mkdirSync(traces, {recursive: true}); copyFileSync(first, there); console.error(`     what happened: npx playwright show-trace ${there}`); }
+      for (const context of [...open]) await within(context.close(), Math.min(LIMIT, 30000), 'closing').catch(() => {});
+      await within(browser.close(), Math.min(LIMIT, 30000), 'closing').catch(() => {});     // the end of this process ends a browser that does not answer
+      mkdirSync(traces, {recursive: true});
+      for (const old of readdirSync(traces)) if (old.startsWith(`trace-${engine}`) && old.endsWith('.zip')) rmSync(join(traces, old));
+      const there = [...kept].filter(([file]) => existsSync(file));     // the one of a page that could not be closed is not there
+      for (const [n, [file, text]] of there.slice(0, 5).entries()) { const to = join(traces, `trace-${engine}-${n + 1}.zip`); copyFileSync(file, to); console.error(`     ${text}\n       npx playwright show-trace ${to}`); }
+      if (there.length > 5) console.error(`     ${there.length - 5} more pages with a fault keep no trace`);
     },
   };
 }
@@ -99,7 +104,8 @@ try {
       }
       const most = watch.most();
       if (!existsSync(own)) throw new Error('tools/browser/product.mjs is not there: nothing proves what only this website does');
-      await (await import(pathToFileURL(own))).default({browser, engine, address: site.address, say: (text, context) => watch.say(text + watch.where(context), context), folder, shots, most});
+      const {default: product} = await import(pathToFileURL(own));
+      await within(product({browser, engine, address: site.address, say: (text, context) => watch.say(text + watch.where(context), context), folder, shots, most}), LIMIT, 'tools/browser/product.mjs');
     } catch (error) {
       if (watch) watch.say(`${engine}${watch.where(error.context)}: ${error.stack}`, error.context);
       else { faults.push(engine); console.error(`FAIL ${engine} does not start: ${error.message}\n     tools/common/browser/all.sh runs the check in a container that has all three`); }
