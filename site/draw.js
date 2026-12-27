@@ -42,7 +42,7 @@
   }
   /* 2, 12 and 16 pixels are even, so they lie around the corner that ends the pixel under the tip. */
   const middle = p => p.map(v => Math.floor(v) + 1);
-  function begin(p) { if (lent) lent.used = true; line = {old: cells.slice(), before: bytes.slice(), much: new Float32Array(side * side)}; mark(middle(p)); }
+  function begin(p) { if (lent) lent.used = true; const old = cells.slice(); line = {old, before: new Uint8ClampedArray(old.buffer), much: new Float32Array(side * side)}; mark(middle(p)); }
   function end() {
     if (!line) return;
     const {old} = line; line = null;
@@ -131,7 +131,7 @@
   lip.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') down(e); });
   /* Heard on what holds the sheet and the strip: Safari tells the strip, where the finger began, and not the sheet that holds it. */
   holder.addEventListener('pointermove', e => {
-    if (e.pointerId !== finger) { if (finger === null && e.target === sheet) { lead.hidden = true; around(hovers = place(e)); } return; }
+    if (e.pointerId !== finger) { if (finger === null && e.target === sheet) { hovers = place(e); if (!line) { lead.hidden = true; around(hovers); } } return; }     // a line that the keyboard draws keeps its pointer
     if (e.pointerType === 'touch') follow(place(e)); else around(hovers = place(e));
     if (line) for (const one of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) mark(middle(place(one)));
   });
@@ -140,6 +140,8 @@
     finger = null; lead.hidden = true; if (e.pointerType === 'touch') rim.hidden = true;
     if (line) end(); else if (e.pointerType === 'touch' && kind === 'pointerup') press(place(e));     // a finger aims first and presses when it goes
   });
+  /* A browser may take the hold away without lifting the pointer. What is let go outside is then never heard here, so the line ends now. */
+  sheet.addEventListener('lostpointercapture', e => { if (e.pointerId === finger) { finger = null; end(); gone(); } });
   sheet.addEventListener('pointerleave', () => { hovers = null; if (finger === null && lead.hidden) rim.hidden = true; });
 
   sheet.addEventListener('keydown', e => {
@@ -173,8 +175,9 @@
   sheet.addEventListener('focus', () => { if (sheet.matches(':focus-visible') && finger === null) follow([at.x, at.y]); });
   sheet.addEventListener('blur', () => { if (lent) giveBack(); if (finger === null) { end(); gone(); } });
 
-  function back() { loose(); if (!steps.length) return; ahead.push(cells.slice()); cells.set(steps.pop()); show(); ready(); tell('The last step is taken back.'); }
-  function forth() { loose(); if (!ahead.length) return; steps.push(cells.slice()); cells.set(ahead.pop()); show(); ready(); tell('The step is there again.'); }
+  /* What is off does nothing at all, also not to a line that is being drawn. */
+  function back() { if (!steps.length) return; loose(); ahead.push(cells.slice()); cells.set(steps.pop()); show(); ready(); tell('The last step is taken back.'); }
+  function forth() { if (!ahead.length) return; loose(); if (!ahead.length) return; steps.push(cells.slice()); cells.set(ahead.pop()); show(); ready(); tell('The step is there again.'); }
   undo.addEventListener('click', back); redo.addEventListener('click', forth);
   anew.addEventListener('click', () => { if (anew.getAttribute('aria-disabled') === 'true') return; loose();
     const before = cells.slice(); cells.fill(WHITE); show();
