@@ -7,17 +7,21 @@ const WAYS = ['mouse', 'touch', 'keyboard', 'pen'], WIDTHS = [1280, 390], SCHEME
 
 const REPO = new URL('../../', import.meta.url), spots = async set => JSON.parse(await readFile(new URL(`cursors/${set}/src/hotspots.json`, REPO))).hotspots;
 
+const DOORS = [['IDBFactory', 'open'], ['CacheStorage', 'open'], ['StorageManager', 'getDirectory'], ['StorageBucketManager', 'open'], ['ServiceWorkerContainer', 'register']];
+
 export async function draw({browser, engine, address, say}) {
   const looks = WAYS.map((way, i) => WIDTHS.flatMap((width, k) => SCHEMES.map((scheme, n) => [way, width, scheme, (i + k + n) % 2 + 1])));
   const one = async ([way, width, colorScheme, deviceScaleFactor]) => {
     const context = await browser.newContext({viewport: {width, height: 1000}, colorScheme, deviceScaleFactor, hasTouch: way === 'touch'}), page = await context.newPage();
-    // Everything that is written into a store of the browser is counted, also into one that is there already.
-    await page.addInitScript(() => {
-      window.writes = [];
-      for (const [one, ...names] of [[IDBObjectStore, 'put', 'add'], [Cache, 'put', 'add', 'addAll'], [Storage, 'setItem']]) for (const name of names) {
-        const does = one.prototype[name]; one.prototype[name] = function (...given) { window.writes.push(`${one.name}.${name}`); return does.apply(this, given); };
+    /* Nothing can be written into a store that was never opened, whatever does the writing later. So each door to one is counted from the start of
+       the page: a database, a cache, files, a bucket, and a worker, which could open them unseen. Words that need no door are read by KEPT below. */
+    await page.addInitScript(doors => {
+      window.opened = [];
+      for (const [one, name] of doors) if (window[one]?.prototype[name]) {
+        const does = window[one].prototype[name]; window[one].prototype[name] = function (...given) { window.opened.push(`${one}.${name}`); return does.apply(this, given); };
       }
-    });
+      for (const one of ['Worker', 'SharedWorker']) if (window[one]) window[one] = new Proxy(window[one], {construct(does, given) { window.opened.push(one); return new does(...given); }});
+    }, DOORS);
     const wrong = text => say(`${engine}: the sheet by ${way} at ${width} ${colorScheme}: ${text}`, context);
     page.on('pageerror', e => wrong(e.message));
     await page.goto(address, {waitUntil: 'load'});
@@ -196,15 +200,18 @@ export async function draw({browser, engine, address, say}) {
       await page.waitForTimeout(200); const slim = await stands(); if (Math.abs(wide) > .6 || Math.abs(slim) > .6) wrong(`the pointer of the keyboard is off by ${wide}, and in a narrower window by ${slim}`);
       await page.setViewportSize({width, height: 1000});
     }
-    const writes = await page.evaluate(() => window.writes.splice(0)); if (writes.length) wrong(`while somebody draws the page writes: ${writes}`);
-    if (way === 'mouse' && width === 1280 && colorScheme === 'light') {     // the count itself is tried with a drawing in a store that is there already
-      const planted = await page.evaluate(async () => {
+    const opened = await page.evaluate(() => window.opened); if (opened.length) wrong(`the page opens a store: ${opened}`);
+    if (way === 'mouse' && width === 1280 && colorScheme === 'light') {     // PLANTED: a drawing goes into a record that is there already, and each other door is opened once
+      const [seen, there] = await page.evaluate(async doors => {
         const drawing = document.getElementById('sheet').toDataURL(), done = r => new Promise((yes, no) => { r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); }), open = indexedDB.open('there');
-        open.onupgradeneeded = () => open.result.createObjectStore('all'); const base = await done(open), store = base.transaction('all', 'readwrite').objectStore('all'); await done(store.put(drawing, 1)); base.close(); await done(indexedDB.deleteDatabase('there'));
-        const cache = await caches.open('there'); await cache.put('/planted', new Response(drawing)); await caches.delete('there');
-        return window.writes.splice(0);
-      });
-      if (planted.join() !== 'IDBObjectStore.put,Cache.put') wrong(`a drawing that is put into a store is counted as ${planted}`);
+        open.onupgradeneeded = () => open.result.createObjectStore('all').put('old', 1); const base = await done(open), all = base.transaction('all', 'readwrite').objectStore('all');
+        await done((await done(all.openCursor())).update(drawing)); const held = await done(all.get(1)); base.close(); await done(indexedDB.deleteDatabase('there'));
+        await caches.open('there'); await caches.delete('there');
+        for (const [one, name] of doors.slice(2)) if (window[one]?.prototype[name]) await Promise.resolve().then(() => ({StorageManager: navigator.storage, StorageBucketManager: navigator.storageBuckets, ServiceWorkerContainer: navigator.serviceWorker})[one][name]('/none')).catch(() => {});
+        for (const one of ['Worker', 'SharedWorker']) if (window[one]) try { const made = new window[one]('data:text/javascript,'); made.terminate?.(); } catch {}
+        return [window.opened.splice(0), [...doors.filter(([one, name]) => window[one]?.prototype[name]).map(d => d.join('.')), ...['Worker', 'SharedWorker'].filter(one => window[one]), held === drawing]];
+      }, DOORS);
+      if (!there.pop() || seen.join() !== there.join() || seen.length < 5) wrong(`of the doors ${there} these were counted: ${seen}`);
     }
     if (asked.length || await kept() !== first) wrong(`something of a drawing left the page: ${asked[0] ?? await kept()}`);
     await page.reload({waitUntil: 'load'}); await sees('a new visit', [10, 200, WHITE], [40, 100, WHITE]); await off(true, true);
