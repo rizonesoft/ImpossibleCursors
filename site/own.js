@@ -54,7 +54,7 @@ window.looks = (() => {
   by('invert').addEventListener('change', e => change({invert: e.target.checked}));
   document.addEventListener('change', e => { if (e.target.name === 'width') change({width: +e.target.value}); if (e.target.name === 'set') { show(); offer(); } });
   return {
-    choice, page: 'make', none: 'This is the look of the set itself.', back: () => by('fill').querySelector('input').focus(),
+    choice, page: 'make', none: 'This is the look of the set itself.', back: () => (now.invert ? by('invert') : by('fill').querySelector('input')).focus(),     // the fields are off while the pointer inverts
     read(asked) {
       const ready = Object.hasOwn(facts.colours, asked.get('colour') ?? '') ? facts.colours[asked.get('colour')] : null, width = asked.get('width');      // from the start page
       const six = name => /^[0-9a-f]{6}$/i.test(asked.get(name) ?? '') ? '#' + asked.get(name).toUpperCase() : '';

@@ -6,7 +6,8 @@ import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {gunzipSync, inflateRawSync, inflateSync} from 'node:zlib';
 const makeSet = createRequire(import.meta.url)('../../site/make.js');
-const WAYS = [['mouse', 1280, 'light', 1], ['finger', 390, 'dark', 2], ['keyboard', 1280, 'dark', 2], ['keyboard', 390, 'light', 1]];
+/* Each way at both widths, in light and dark, with one and with two pixels to one. A keyboard is Tab, the arrow keys, Space and Enter, and nothing is focused for it. */
+const WAYS = ['mouse', 'finger', 'keyboard'].map((way, i) => [1280, 390].flatMap((width, k) => ['light', 'dark'].map((scheme, n) => [way, width, scheme, (i + k + n) % 2 + 1])));
 const LOOK = {fill: '#7A2BE2', edge: '#FFFFFF', wide: 2};
 const pixels = async source => { const i = new Image(); i.src = source; await i.decode(); const c = Object.assign(document.createElement('canvas'), {width: i.naturalWidth, height: i.naturalHeight}).getContext('2d'); c.drawImage(i, 0, 0); return [...c.getImageData(0, 0, c.canvas.width, c.canvas.height).data]; };
 
@@ -61,18 +62,31 @@ const others = (here, there) => [...new Set([...Object.keys(here), ...Object.key
 export async function make({browser, engine, address, say, folder}) {
   const inNode = async set => { const given = JSON.parse(await readFile(join(folder, `parts/${set}.json`), 'utf8')); return makeSet(given, async path => new Uint8Array(await readFile(join(folder, 'parts', path)))); };
   const mac = await inNode('mac'), started = `${address}/make/`;
-  for (const [way, width, colorScheme, deviceScaleFactor] of WAYS) {
+  const names = {title: 'Mac, #7A2BE2 with an extra bold edge in #FFFFFF', id: 'mac-7a2be2-ffffff-2', theme: 'Mac 7A2BE2 FFFFFF 2', line: 'The Mac set in #7A2BE2 with an extra bold edge in #FFFFFF'}, tarred = mac.archive('linux.tar.gz', LOOK, names).then(gunzipSync);
+  const one = async ([way, width, colorScheme, deviceScaleFactor]) => {
+    const whole = way === 'mouse' && width === 1280 && colorScheme === 'light';     // this one takes all three archives and plants the faults
     const context = await browser.newContext({viewport: {width, height: 1000}, colorScheme, deviceScaleFactor, hasTouch: way === 'finger', acceptDownloads: true}), page = await context.newPage();
     const wrong = text => say(`${engine}: /make/ by ${way} at ${width} ${colorScheme}: ${text}`);
     page.on('pageerror', e => wrong(e.message));
-    const press = async what => { const n = page.locator(what); if (way === 'keyboard') { await n.focus(); await page.keyboard.press(await n.evaluate(e => e.type === 'radio' || e.type === 'checkbox') ? 'Space' : 'Enter'); } else if (way === 'finger') await n.tap({force: true}); else await n.click({force: true}); };
+    const reach = async n => {
+      for (let i = 0; i < 160; i++) {
+        const key = await n.evaluate(e => {
+          const a = document.activeElement; if (a === e) return '';
+          if (e.type === 'radio' && a?.name === e.name) { const all = [...document.getElementsByName(e.name)]; return all.indexOf(a) < all.indexOf(e) ? 'ArrowRight' : 'ArrowLeft'; }
+          return a && a !== document.body && a.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_PRECEDING ? 'Shift+Tab' : 'Tab';
+        });
+        if (!key) return; await page.keyboard.press(key);
+      }
+      wrong(`the keyboard does not reach ${n}`);
+    };
+    const press = async what => { const n = typeof what === 'string' ? page.locator(what) : what; if (way === 'keyboard') { await reach(n); const kind = await n.evaluate(e => e.type === 'radio' && e.checked ? '' : e.type); if (kind) await page.keyboard.press(kind === 'checkbox' || kind === 'radio' ? 'Space' : 'Enter'); else if (await n.evaluate(e => e.localName === 'a')) await page.keyboard.press('Enter'); } else if (way === 'finger') await n.tap({force: true}); else await n.click({force: true}); };
     const pick = async (name, value) => press(way === 'keyboard' ? `[name=${name}][value="${value}"]` : `label:has([name=${name}][value="${value}"])`);
-    const write = async (kind, text) => { const n = page.locator(`#${kind} [type=text]`); if (way === 'keyboard') await n.focus(); else await press(`#${kind} [type=text]`); await n.press('ControlOrMeta+a'); await n.pressSequentially(text); await n.press('Tab'); };
-    const told = (words, where = '#tint span') => page.waitForFunction(([w, s]) => document.querySelector(s).textContent.includes(w), [words, where], {timeout: 90000}).catch(async () => wrong(`"${words}" does not come, but "${await page.textContent(where)}"`));
+    const write = async (kind, text) => { const n = page.locator(`#${kind} [type=text]`); if (way === 'keyboard') await reach(n); else await press(n); await n.press('ControlOrMeta+a'); await n.pressSequentially(text); await n.press('Tab'); };
+    const say1 = wrong; const told = (words, where = '#tint span') => page.waitForFunction(([w, s]) => document.querySelector(s).textContent.includes(w), [words, where], {timeout: 90000}).catch(async () => wrong(`"${words}" does not come, but "${await page.textContent(where)}"`));
     const worn = () => page.evaluate(() => getComputedStyle(document.body).cursor);
     const asked = () => page.evaluate(() => location.search);
     /* The pointer of the page is the arrow of the look, pixel by pixel, with its own point, and every tile has the look too. */
-    const wears = async (look, size, why) => {
+    const wears = async (look, size, why, wrong = say1) => {
       const cursor = await worn(), pictures = [...cursor.matchAll(/url\("?(data:image\/png;base64,[^")]+)/g)].map(m => m[1]), sizes = deviceScaleFactor > 1 ? [size, size * 2] : [size];
       if (pictures.length !== sizes.length) return wrong(`${why}: it wears ${cursor.slice(0, 120)}`);
       for (const [i, s] of sizes.entries()) {
@@ -93,7 +107,8 @@ export async function make({browser, engine, address, say, folder}) {
     const starts = () => page.evaluate(() => [...document.querySelectorAll('.from [aria-pressed=true]')].map(b => b.textContent).join()); if (await starts() !== 'Original') wrong(`it starts from ${await starts()}`);
     await pick('set', 'mac'); await pick('size', 64); if (await starts() !== 'Original') wrong(`with Mac it starts from ${await starts()}`);
     // The page of a pointer leads back here, also when nothing was chosen.
-    await page.locator('.grid a[data-cursor=hand]').click(); await page.waitForLoadState('load'); await page.locator('.trail a').first().click(); await page.waitForLoadState('load'); await told('the look of the set itself');
+    const there = async () => { await press('.grid a[data-cursor=hand]'); await page.waitForURL('**/cursors/hand/**'); await press(page.locator('.trail a').first()); await page.waitForURL('**/make/**'); };
+    await there(); await told('the look of the set itself');
     await page.waitForTimeout(600); if (new URL(page.url()).pathname !== '/make/' || !(await asked()).startsWith('?set=mac&size=64') || (await asked()).includes('at=')) wrong(`from the page of a pointer it goes back to ${page.url()}`);
     // Black on Mac is a choice: there the hand itself is white.
     await press('.from button[value="#000000,#FFFFFF"]'); await told('Fill #000000'); if (await starts() !== 'Black') wrong(`black on Mac is shown as ${await starts()}`);
@@ -104,6 +119,7 @@ export async function make({browser, engine, address, say, folder}) {
         const field = document.querySelector('#fill [type=color]'); for (const c of ['#101010', '#202020', '#303030']) { field.value = c; field.dispatchEvent(new Event('input')); await new Promise(go => setTimeout(go)); } field.dispatchEvent(new Event('change'));
         while (ends.length < 3) await new Promise(go => setTimeout(go, 50)); m.pictures = real; return ends.join(); });
       if (!ends.includes('not wanted any more') || !ends.includes('made')) wrong(`of three colours in a row were: ${ends}`);
+      await told('Fill #303030'); await wears({fill: '#303030', edge: '#FFFFFF', wide: 0}, 64, 'the last of three colours');
       await press('#undo');
     }
     await press('.from button[value=""]'); await told('the look of the set itself');
@@ -122,16 +138,19 @@ export async function make({browser, engine, address, say, folder}) {
     const cursor = await worn(), fresh = await browser.newContext({viewport: {width, height: 1000}, deviceScaleFactor}), other = await fresh.newPage();
     await other.goto(started + mine, {waitUntil: 'load'}); if (!await other.waitForFunction(c => getComputedStyle(document.body).cursor === c, cursor, {timeout: 60000}).catch(() => null)) wrong('the same address shows another pointer in a fresh browser'); await fresh.close();
     await page.reload({waitUntil: 'load'}); await told('extra bold edge #FFFFFF'); await wears(LOOK, 64, 'after a reload');
-    await page.locator('.grid a[data-cursor=hand]').click(); await page.waitForLoadState('load'); await page.locator('.trail a').first().click(); await page.waitForURL('**/make/?*');
+    await there();
     await told('extra bold edge #FFFFFF'); await wears(LOOK, 64, 'back from the page of a pointer'); await page.goBack({waitUntil: 'load'}); await page.goBack({waitUntil: 'load'}); await told('extra bold edge #FFFFFF');
+    const focus = () => page.evaluate(() => { const a = document.activeElement; return a.disabled ? 'what is off' : a.id || a.closest('fieldset')?.id || a.tagName; });
     // A part that does not come is said and asked for again.
     await page.route('**/mac/extra-96.bin*', r => r.fulfill({status: 404})); await pick('size', 96); await told('did not arrive'); if (!(await worn()).includes('/png/mac/96/')) wrong('without the part it does not wear the original');
-    await page.unroute('**/mac/extra-96.bin*'); await press('#again'); await told('extra bold edge #FFFFFF'); await pick('size', 64); await told('extra bold edge');
+    await page.unroute('**/mac/extra-96.bin*'); await press('#again'); await told('extra bold edge #FFFFFF'); if (await focus() !== 'fill') wrong(`after the second try the focus is on ${await focus()}`); await pick('size', 64); await told('extra bold edge');
     // Inverted: the page keeps the pointer that a browser can draw, the desktop and the tiles show the other one, and only Windows gets it.
     await press(way === 'keyboard' ? '#invert' : 'label:has(#invert)'); await told('inverts what is behind it');
     if (!(await worn()).includes('/png/mac/64/arrow.png')) wrong(`inverted, the page wears ${(await worn()).slice(0, 90)}`);
     const blend = await page.evaluate(() => [getComputedStyle(document.querySelector('.grid img')).mixBlendMode, getComputedStyle(document.getElementById('stage')).cursor, ...[...document.querySelectorAll('.takes article:not([hidden]) > button')].map(b => b.getAttribute('aria-disabled'))].join());
     if (blend !== 'difference,none,,true,true') wrong(`inverted, the tiles, the desktop and the three buttons are ${blend}`);
+    await page.route('**/mac/extra-128.bin*', r => r.fulfill({status: 404})); await pick('size', 128); await told('did not arrive'); await page.unroute('**/mac/extra-128.bin*'); await press('#again'); await told('inverts what is behind it');
+    if (await focus() !== 'invert') wrong(`inverted, after the second try the focus is on ${await focus()}`); await pick('size', 64); await told('inverts what is behind it');
     if (way === 'mouse') {
       await page.locator('#stage').scrollIntoViewIfNeeded(); const s = await page.locator('#stage').boundingBox(); await page.mouse.move(s.x + 60, s.y + 380); await page.mouse.move(s.x + 64, s.y + 384);
       const ghost = await page.evaluate(() => { const g = document.querySelector('.ghost'), b = g.getBoundingClientRect(), t = document.getElementById('stage').getBoundingClientRect(); return [g.hidden, getComputedStyle(g).mixBlendMode, b.left - t.left, b.top - t.top]; }), [x, y] = mac.point('arrow', 64, 2);
@@ -140,16 +159,29 @@ export async function make({browser, engine, address, say, folder}) {
     }
     if (deviceScaleFactor === 1) { await pick('size', 32); await told('its edges are hard'); await told('begins at 48'); await pick('size', 64); }
     await press('#undo'); await told('extra bold edge #FFFFFF'); await wears(LOOK, 64, 'after the inverted one');
-    if (way === 'mouse') await taken();
+    if (whole) await planted();
+    await taken();
     await press('.from button[value=""]'); await told('the look of the set itself'); if (!(await worn()).includes('/png/mac/64/arrow.png')) wrong('Original does not lead back');
     await context.close();
 
+    /* PLANTED: what this check is for, each fault by itself. The same look at the page that found nothing before has to find each. */
+    async function planted() {
+      const again = change => page.evaluate(async change => { const m = await maker('mac'); window.kept ??= {pictures: m.pictures, point: m.point}; Object.assign(m, window.kept); if (change) new Function('m', 'real', change)(m, window.kept); shades.clear(); wear(); while (coming || !tinted) await new Promise(go => setTimeout(go, 20)); }, change);
+      for (const [what, change] of [
+        ['a point beside its tip', 'm.point = (...a) => { const [x, y] = real.point(...a); return [x + 1, y]; };'],
+        ['a width that is not used', 'm.pictures = (look, ...rest) => real.pictures({...look, wide: 0}, ...rest);'],
+        ['a preview that came too late', "m.pictures = (look, ...rest) => real.pictures({...look, fill: '#303030'}, ...rest);"],
+      ]) { const found = []; await again(change); await wears(LOOK, 64, what, text => found.push(text)); if (!found.length) wrong(`${what} is not found`); }
+      await again(''); await wears(LOOK, 64, 'without a fault again');
+      await page.evaluate(() => { window.writes = looks.write; looks.write = () => {}; }); await pick('width', 1); await told(', bold edge'); await page.waitForTimeout(600); if ((await asked()).endsWith('&fill=7a2be2&width=1')) wrong('an address that is lost is not found');
+      await page.evaluate(() => { looks.write = window.writes; }); await press('#undo'); await told('extra bold edge'); await page.waitForTimeout(600); if (await asked() !== mine) wrong(`after the lost address it is ${await asked()}`);
+    }
     /* What a visitor gets is what Node makes, file by file, for one press however often it is given. */
     async function taken() {
       let came = 0; page.on('download', () => came++);
-      const card = page.locator('.takes article:not([hidden])'), get = async (n, end) => { const [file] = await Promise.all([page.waitForEvent('download', {predicate: d => d.suggestedFilename().endsWith(end), timeout: 240000}), card.locator(':scope > button').nth(n).dblclick()]); return [file.suggestedFilename(), await readFile(await file.path())]; };
-      const names = {title: 'Mac, #7A2BE2 with an extra bold edge in #FFFFFF', id: 'mac-7a2be2-ffffff-2', theme: 'Mac 7A2BE2 FFFFFF 2', line: 'The Mac set in #7A2BE2 with an extra bold edge in #FFFFFF'};
-      const [title, tar] = await get(1, 'linux.tar.gz'), want = gunzipSync(await mac.archive('linux.tar.gz', LOOK, names)); if (!title.includes('mac-7a2be2-ffffff-2') || !gunzipSync(tar).equals(want)) wrong(`${title} is not the archive that Node makes`);
+      const card = page.locator('.takes article:not([hidden])'), twice = async n => { if (way === 'mouse') return n.dblclick(); await press(n); await press(n); }, get = async (n, end) => { const [file] = await Promise.all([page.waitForEvent('download', {predicate: d => d.suggestedFilename().endsWith(end), timeout: 240000}), twice(card.locator(':scope > button').nth(n))]); return [file.suggestedFilename(), await readFile(await file.path())]; };
+      const [title, tar] = await get(1, 'linux.tar.gz'), want = await tarred; if (!title.includes('mac-7a2be2-ffffff-2') || !gunzipSync(tar).equals(want)) wrong(`${title} is not the archive that Node makes`);
+      if (!whole) { await page.waitForTimeout(500); if (came !== 1) wrong(`one archive was asked for, and ${came} came`); return; }
       for (const [button, kind, least] of [[0, 'windows.zip', 28], [2, 'png.zip', 300]]) {
         const [, zip] = await get(button, kind), here = opened(zip), there = opened(Buffer.from(await mac.archive(kind, LOOK, names))), off = [...here.wrong, ...there.wrong, ...others(here.files, there.files)];
         if (off.length || Object.keys(here.files).length < least) wrong(`${off.length} of the ${Object.keys(here.files).length} files in ${kind} are others: ${off.slice(0, 5)}`);
@@ -165,7 +197,8 @@ export async function make({browser, engine, address, say, folder}) {
       await card.locator(':scope > button').nth(2).click(); await pick('width', 1); await page.waitForTimeout(300); if (await card.locator('.got').nth(2).textContent()) wrong('another width does not drop the archive that is being made');
       await press('#undo');
     }
-  }
+  };
+  await Promise.all(WAYS.map(async lane => { for (const look of lane) await one(look); }));     // the three ways side by side: a browser has one mouse, and only one of them uses it
   // An address that anybody may have written: what is not a choice is not there, and no word of it is on the page.
   const context = await browser.newContext({viewport: {width: 1280, height: 1000}}), page = await context.newPage(); page.on('pageerror', e => say(`${engine}: /make/ with an odd address: ${e.message}`));
   for (const odd of ['fill=zzzzzz', 'fill=12345', 'fill=%23ffffff00', 'fill=%23ff0000', 'width=9', 'width=-1', 'width=2.0', 'set=linux', 'set=../mac', 'size=33', 'colour=constructor&edge=bold', 'look=turned', 'fill=<img src=x onerror=alert(1)>', `rim=${'9'.repeat(10000)}`, 'fill=__proto__&rim=__proto__']) {
