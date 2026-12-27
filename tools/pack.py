@@ -134,24 +134,25 @@ def outputs(root, cache=None, *, snapshot=None, archive_aliases=None, archive_th
     for theme, entry in sorted(registered.items()):
         drawn = entry['source'] == 'hand-authored'
         folder = entry['folder']
+        own = pack_inputs.own_names(root, theme, names)
         themes.append({'name': theme, 'folder': folder, 'status': status, 'licence': entry['licence']})
         if drawn:
             destination = root / folder
             if destination.exists():
                 for child in destination.iterdir():
-                    if child.name not in names:
+                    if child.name not in own:
                         raise ValueError(f'{child}: extra Xcursor output')
                     if not child.is_file() or child.stat().st_nlink != 1:
                         raise ValueError(f'{child}: hardlink or non-regular Xcursor output')
-            drawings = theme_drawings(root, theme, names, spec)
+            drawings = theme_drawings(root, theme, own, spec)
             if theme in DRAWN_EXPORTS:
-                approval(root, theme, names)
+                approval(root, theme, own)
                 pixels = {key: {} for key in drawings}
                 images = {key: encode(drawing, cache, straight=pixels[key], wanted=rendered(root, theme)) for key, drawing in drawings.items()}
-                verify_drawn(root, theme, names, drawings, images, pixels, archived)
+                verify_drawn(root, theme, own, drawings, images, pixels, archived)
             else:
                 images = {key: encode(drawing, cache) for key, drawing in drawings.items()}
-        for alias, drawing in sorted(names.items()):
+        for alias, drawing in sorted(own.items()):
             path = root / folder / alias
             data = images[drawing] if drawn else path.read_bytes()
             found = validate_os(data, path)

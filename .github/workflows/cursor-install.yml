@@ -196,7 +196,7 @@ jobs:
             }
           }
           $copies = $roles
-          if ($theme -eq 'linux') { $copies += 'COPYING','AUTHORS.txt' }
+          if ($theme -eq 'linux') { $copies += 'COPYING','AUTHORS.txt' } else { $copies += 'pencil.cur','brush.cur','eraser.cur','fill.cur','color-picker.cur','rotate.cur','dot.cur' }
           function Confirm-Scheme {
             $value = Get-ItemPropertyValue -LiteralPath $key -Name $scheme
             $paths = $value.Split(',')

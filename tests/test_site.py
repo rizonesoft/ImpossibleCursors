@@ -26,6 +26,7 @@ from common.test_common import Archive, Container, Drift, Newest, Pages     # no
 
 ROOT = shell.ROOT
 FIVE, NINE = (24, 32, 48, 64, 96), (24, 32, 40, 48, 64, 96, 128, 192, 256)
+DRAW = ("pencil", "brush", "eraser", "fill", "color-picker", "rotate", "dot")     # these the set of Adwaita does not have
 HAS = {"windows-11": NINE, "mac": NINE, "desktop": NINE, "linux": FIVE}     # in the words of this file, not of catalogue.json
 
 
@@ -75,13 +76,17 @@ class Site(Pages):
         listed = json.loads((ROOT / "catalogue.json").read_bytes())
         for name, about in listed["cursors"].items():
             page = self.files[f"cursors/{name}/index.html"].decode()
-            for theme in listed["sets"]:
+            if name in DRAW:
+                self.assertIn('Linux has no such pointer: Adwaita is taken as it is. There, programs use its <a class="keep" href="/cursors/crosshair/">crosshair</a>.', page)
+                self.assertNotRegex(page, "/(?:png|moving|licence)/linux")
+            word = "crosshair" if name in DRAW else about["css"]     # no browser knows the name of a pointer for drawing
+            for theme in (t for t in listed["sets"] if t != "linux" or name not in DRAW):
                 spots = {size: frames[0][1] for size, frames in shipped(theme, about["css"]).items()}
                 self.assertEqual(tuple(int(s) for s in re.findall(rf'href="/(?:png|moving)/{theme}/(\d+)/{name}.png" download', page)), HAS[theme])
                 for size, (x, y) in spots.items():
                     self.assertRegex(page, rf'href="/(?:png|moving)/{theme}/{size}/{name}.png" download="{name}-{size}.png">{size} px<small>{x}, {y}</small>')
                 x, y = spots[32]
-                self.assertIn(f"cursor: url({name}-32.png) {x} {y}, {about['css']};", page)
+                self.assertIn(f"cursor: url({name}-32.png) {x} {y}, {word};", page)
 
     def test_a_name_with_a_picture_of_its_own_shows_it(self):
         page = self.files["cursors/hand/index.html"].decode()
@@ -94,7 +99,7 @@ class Site(Pages):
         self.assertIn("GNOME Project", notice)
         self.assertIn((ROOT / "cursors/COPYING").read_text(), notice)
         for path, content in self.files.items():
-            if path.startswith("cursors/"):
+            if path.startswith("cursors/") and path.split("/")[1] not in DRAW:
                 self.assertIn('By the GNOME Project, <a href="/licence/linux.txt">', content.decode(), path)
 
     def test_a_pointer_that_moves_is_given_whole(self):
@@ -126,6 +131,7 @@ class Site(Pages):
                 inf = pack.read("install.inf").decode("utf-8-sig").replace("\r", "")
                 named = re.findall(r"(?m)^([\w.-]+)=1$", inf.partition("[SourceDisksFiles]")[2].partition("\n[")[0])
                 self.assertGreaterEqual(len(named), 17)
+                self.assertEqual({f"{n}.cur" for n in DRAW} & {*named}, set() if theme == "linux" else {f"{n}.cur" for n in DRAW})
                 for name in named:
                     self.assertEqual(hashlib.sha256(pack.read(name)).digest(), hashlib.sha256((ROOT / f"cursors/{theme}/windows" / name).read_bytes()).digest())
                 self.assertEqual(set(pack.namelist()), {"install.inf", "install.ps1", "Install.cmd", "Remove.cmd", "files.sha256", "VERSION.txt", *named, *self.LICENCES[theme]})     # the one for Linux installs its notices too
@@ -186,8 +192,9 @@ class Site(Pages):
     LICENCES = {"windows-11": {"LICENSE.txt": "LICENSE"}, "mac": {"LICENSE.txt": "LICENSE"}, "desktop": {"LICENSE.txt": "LICENSE"}, "linux": {"COPYING": "cursors/COPYING", "AUTHORS.txt": None}}
 
     def test_the_archive_for_linux_is_a_whole_theme(self):
-        names = json.loads((ROOT / "cursors/names.json").read_bytes())
+        every, more = (json.loads((ROOT / n).read_bytes()) for n in ("cursors/names.json", "catalogue.json"))
         for theme, title in (("windows-11", "Windows-11"), ("mac", "Mac"), ("desktop", "Desktop"), ("linux", "Linux")):
+            names = every if theme == "linux" else every | more["more"]["names"]
             with tarfile.open(fileobj=io.BytesIO(self.files[f"download/{theme}-linux.tar.gz"])) as pack:
                 held = {m.name.removeprefix(f"Impossible-{title}/"): pack.extractfile(m).read() for m in pack}
                 links = {Path(m.name).name: m.linkname for m in pack if m.issym()}
@@ -237,7 +244,7 @@ class Site(Pages):
             for theme, title in (("windows-11", "Windows-11"), ("mac", "Mac"), ("desktop", "Desktop")):
                 with tarfile.open(fileobj=io.BytesIO(self.files[f"download/{theme}-linux.tar.gz"])) as pack:
                     pack.extractall(place, filter="data")
-                for name in json.loads((ROOT / "cursors/names.json").read_bytes()):
+                for name in (*json.loads((ROOT / "cursors/names.json").read_bytes()), *json.loads((ROOT / "catalogue.json").read_bytes())["more"]["names"]):
                     wide = shipped(theme, name)
                     for size in NINE:
                         got = library.XcursorLibraryLoadImages(name.encode(), f"Impossible-{title}".encode(), size)
@@ -267,7 +274,7 @@ class Site(Pages):
             points = json.loads(held.pop("hotspots.json"))
             self.licences(theme, held)
             wanted = set()
-            for name, about in listed["cursors"].items():
+            for name, about in ((n, a) for n, a in listed["cursors"].items() if theme != "linux" or n not in DRAW):
                 self.assertEqual(list(points[name]), [str(size) for size in HAS[theme]])
                 for size, frames in shipped(theme, about["css"]).items():
                     self.assertEqual(points[name][str(size)], list(frames[0][1]))

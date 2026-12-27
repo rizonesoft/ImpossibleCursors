@@ -13,19 +13,101 @@ import pack_inputs
 import pytest
 
 import pack
+import wincursor
+import xcursor
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = pack.read(ROOT / 'contract/os.json')
+# Written here by hand a second time: what is lost from catalogue.json is a fault, and not a smaller set.
+DRAWN = ('windows-11', 'mac', 'desktop')
+SEVEN = {'pencil', 'brush', 'eraser', 'fill', 'color-picker', 'rotate', 'dot'}
+MORE = {**{name: name for name in SEVEN}, 'draft': 'pencil', 'exchange': 'rotate'}
+POINTS = {'pencil': [2, 22], 'brush': [2, 22], 'eraser': [5, 20], 'fill': [4, 23], 'color-picker': [2, 23], 'rotate': [13, 14], 'dot': [16, 16]}
 
 
 def test_approved_map():
     names = check.cursor_names(ROOT, SPEC)
     assert len(names) == 59 and len(set(names.values())) == 25
-    for theme in ('mac', 'windows-11', 'desktop'):
-        base = ROOT / 'cursors' / theme
-        pack.cursor_sources(base / 'src', set(names.values()))
-        assert set(names.values()) == pack.read(base / 'src/hotspots.json')['hotspots'].keys()
-        assert names.keys() == {p.name for p in (base / 'xcursor').iterdir()}
+    assert pack_inputs.more(ROOT) == (MORE, list(DRAWN))
+    assert pack_inputs.own_names(ROOT, 'linux', names) == names and not pack_inputs.loose(ROOT, 'linux')
+    for theme in DRAWN:
+        base, own = ROOT / 'cursors' / theme, pack_inputs.own_names(ROOT, theme, names)
+        assert own == names | MORE and set(pack_inputs.loose(ROOT, theme)) == SEVEN
+        pack.cursor_sources(base / 'src', set(own.values()))
+        assert set(own.values()) == pack.read(base / 'src/hotspots.json')['hotspots'].keys()
+        assert own.keys() == {p.name for p in (base / 'xcursor').iterdir()}
+
+
+def copied(root, theme):
+    shutil.copytree(ROOT / 'cursors' / theme, root / 'cursors' / theme)
+    shutil.copy(ROOT / 'cursors/names.json', root / 'cursors')
+    shutil.copy(ROOT / 'catalogue.json', root)
+    return root / 'cursors' / theme
+
+
+def read_set(root, theme):
+    names = pack_inputs.own_names(root, theme, pack.read(root / 'cursors/names.json'))
+    pack.cursor_sources(root / 'cursors' / theme / 'src', set(names.values()))
+    cursor_quality.inspect(root, theme, None)
+
+
+@pytest.mark.parametrize('theme', DRAWN)
+def test_what_is_lost_from_a_set_is_noticed(tmp_path, theme):
+    folder = copied(tmp_path, theme)
+    (folder / 'src/brush.svg').rename(tmp_path / 'kept')
+    with pytest.raises(ValueError, match='brush.svg'):
+        read_set(tmp_path, theme)
+    (tmp_path / 'kept').rename(folder / 'src/brush.svg')
+    shutil.copy(folder / 'src/dot.svg', folder / 'src/needle.svg')
+    with pytest.raises(ValueError, match='needle.svg'):
+        read_set(tmp_path, theme)
+    (folder / 'src/needle.svg').unlink()
+    (folder / 'xcursor/exchange').rename(tmp_path / 'kept')
+    with pytest.raises((ValueError, FileNotFoundError), match='exchange'):
+        read_set(tmp_path, theme)
+    (tmp_path / 'kept').rename(folder / 'xcursor/exchange')
+    listed = pack.read(tmp_path / 'catalogue.json')
+    listed['more']['sets'].remove(theme)
+    (tmp_path / 'catalogue.json').write_text(json.dumps(listed))
+    with pytest.raises(ValueError, match='pencil.svg'):
+        read_set(tmp_path, theme)
+
+
+@pytest.mark.parametrize(('change', 'why'), [
+    (lambda m: m['names'].update(quill='feather'), 'quill leads to feather'), (lambda m: m['names'].update(draft='exchange'), 'draft leads to exchange'),
+    (lambda m: m['names'].update(arrow='arrow'), 'every set has already'), (lambda m: m['names'].update(default='default'), 'every set has already'),
+    (lambda m: m['sets'].append('linux'), 'drawn here'), (lambda m: m['sets'].append('mac'), 'once each'), (lambda m: m.pop('sets'), 'names its sets')])
+def test_a_wrong_list_of_the_seven(tmp_path, change, why):
+    listed = pack.read(ROOT / 'catalogue.json')
+    change(listed['more'])
+    (tmp_path / 'catalogue.json').write_text(json.dumps(listed))
+    with pytest.raises(ValueError, match=why):
+        pack_inputs.own_names(tmp_path, 'mac', pack.read(ROOT / 'cursors/names.json'))
+
+
+@pytest.mark.parametrize('theme', DRAWN)
+@pytest.mark.parametrize('name', sorted(SEVEN))
+def test_the_point_that_clicks_is_on_the_drawing(theme, name):
+    """In every size of the file for Windows and of the one for Linux: on the tip, and for the rotating arrow the free middle."""
+    info = pack.read(ROOT / f'cursors/{theme}/src/hotspots.json')
+    assert info['hotspots'][name] == POINTS[name] and name in info['pixel_centres']
+    data = (ROOT / f'cursors/{theme}/windows/{name}.cur').read_bytes()
+    held = wincursor.held(data)
+    assert list(held) == list(xcursor.rendered(ROOT, theme)) and len(held) == 17
+    linux = {i.nominal: (i.x, i.y) for i in xcursor.decode((ROOT / f'cursors/{theme}/xcursor/{name}').read_bytes(), name)}
+    assert linux.keys() == {24, 32, 48, 64, 96}
+    for size, frame in zip(held, wincursor.read_cur(data, held), strict=True):
+        at = tuple(int(((v + .5) * size - .5) // 32) for v in POINTS[name])
+        assert (frame.x, frame.y) == at == linux.get(size, at)
+        alpha = frame.image.getchannel('A')
+        assert (alpha.getpixel((frame.x, frame.y)) == 0) if name == 'rotate' else (alpha.getpixel((frame.x, frame.y)) > 90)
+        if name in ('pencil', 'brush', 'color-picker'):     # the tip is the end, but for its edge
+            seen, edge = alpha.point(lambda a: 255 * (a > 90)), 2 if theme == 'desktop' else 1
+            left, _, _, bottom = seen.getbbox()
+            assert frame.x - left <= size * edge / 32 + 2 and bottom - frame.y <= size * (edge + 1) / 32 + 2
+        if name == 'dot':       # small enough to see beside it
+            box = alpha.point(lambda a: 255 * (a > 25)).getbbox()
+            assert box[0] <= frame.x < box[2] and max(box[2] - box[0], box[3] - box[1]) <= size * (6 if theme == 'desktop' else 5) / 32 + 2
 
 
 def test_contract_name():
@@ -46,6 +128,7 @@ def test_every_file_shows_the_drawing_of_its_name(theme, tmp_path):
         shutil.rmtree(tmp_path / 'cursors', ignore_errors=True)
         shutil.copytree(ROOT / 'cursors' / theme, tmp_path / 'cursors' / theme)
         shutil.copy(ROOT / 'cursors/names.json', tmp_path / 'cursors')
+        shutil.copy(ROOT / 'catalogue.json', tmp_path)
         folder = tmp_path / 'cursors' / theme / 'xcursor'
         first, second = ((folder / next(k for k, v in names.items() if v == names[n])).read_bytes() for n in (one, other))
         for alias, drawing in names.items():
@@ -62,9 +145,10 @@ def test_the_command_gives_no_verdict_on_a_set_that_is_half_written(tmp_path):
     for folder in ('tools', 'contract', 'docs/quality', 'docs/reviews', 'cursors/desktop'):
         shutil.copytree(ROOT / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__', 'node_modules'))
     shutil.copy(ROOT / 'cursors/names.json', tmp_path / 'cursors')
+    shutil.copy(ROOT / 'catalogue.json', tmp_path)
     command = [sys.executable, 'tools/cursor_quality.py', 'desktop', '--check']
     code, out, err = run_tree(command, cwd=tmp_path)
-    assert (code, err) == (0, '') and '710 views verified' in out
+    assert (code, err) == (0, '') and '780 views verified' in out
     record = tmp_path / 'cursors/desktop/windows/outputs.json'
     record.write_bytes(record.read_bytes().replace(b'"pending": false', b'"pending": true'))
     code, out, err = run_tree(command, cwd=tmp_path)
@@ -201,7 +285,7 @@ def test_linux_exports(catalogue):
 def test_source_inventory(tmp_path):
     source = tmp_path / 'src'
     shutil.copytree(ROOT / 'cursors/mac/src', source)
-    names = pack.read(ROOT / 'cursors/names.json')
+    names = pack.read(ROOT / 'cursors/names.json') | MORE
     pack.cursor_sources(source, set(names.values()))
     shutil.copy(source / 'arrow.svg', source / 'arrow-old.svg')
     with pytest.raises(ValueError, match='arrow-old.svg'):
@@ -228,14 +312,14 @@ def test_adwaita_with_fourth_theme(tmp_path):
 def test_native_extremes():
     from PIL import Image, ImageChops
 
-    for theme, expected in [('windows-11', 710), ('mac', 710), ('desktop', 710), ('linux', 1520)]:
+    for theme, expected in [('windows-11', 780), ('mac', 780), ('desktop', 780), ('linux', 1520)]:
         base = ROOT / 'cursors' / theme
         if theme == 'linux':
             groups = {names[0]: adwaita_quality.frames(names[0], data)
                       for names, data in adwaita_quality.inventory(ROOT)}
         else:
             info = pack.read(base / 'src/hotspots.json')
-            aliases = {v: k for k, v in pack.read(ROOT / 'cursors/names.json').items()}
+            aliases = {v: k for k, v in (pack.read(ROOT / 'cursors/names.json') | MORE).items()}
             groups = {key: cursor_quality.frames((base / 'xcursor' / aliases[key]).read_bytes(), key,
                                                  point, key in info['pixel_centres'])
                       for key, point in info['hotspots'].items()}

@@ -14,6 +14,34 @@ def unique_json(file, data):
     return json.loads(data, object_pairs_hook=unique)
 
 
+def more(root):
+    """The pointers that only some sets have: ({name: drawing}, [their sets]). An archive of a version before 1.5 has none."""
+    listed = unique_json('catalogue.json', (root / 'catalogue.json').read_bytes()).get('more', {'sets': [], 'names': {}})
+    if not isinstance(listed, dict) or listed.keys() != {'sets', 'names'} or not isinstance(listed['sets'], list) or not isinstance(listed['names'], dict):
+        raise ValueError('catalogue.json: more names its sets and its names')
+    names, sets = listed['names'], listed['sets']
+    for alias, drawing in names.items():
+        if names.get(drawing) != drawing:
+            raise ValueError(f'catalogue.json: {alias} leads to {drawing}, which is no pointer of more')
+    if len(set(sets)) != len(sets) or set(sets) - REVIEWS.keys():
+        raise ValueError(f'catalogue.json: more is for sets that are drawn here, once each, not {sets}')
+    return names, sets
+
+
+def own_names(root, theme, names):
+    """{name: drawing} of one set: NAMES, which every set has, and what `more` in catalogue.json gives it."""
+    extra, sets = more(root)
+    if twice := extra.keys() & {*names, *names.values()}:
+        raise ValueError(f'catalogue.json: more has {sorted(twice)[0]}, which every set has already')
+    return names | extra if theme in sets else names
+
+
+def loose(root, theme):
+    """The pointers of a set for which Windows has no role: a program loads their files itself."""
+    extra, sets = more(root)
+    return list(dict.fromkeys(extra.values())) if theme in sets else []
+
+
 def defaults(root):
     defaults = unique_json('defaults.json', (root / 'defaults.json').read_bytes())
     if not isinstance(defaults, dict) or defaults.keys() != {'cursor_theme'}:

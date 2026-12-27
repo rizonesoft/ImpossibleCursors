@@ -26,6 +26,13 @@ alternate.cur
 hand.cur
 pin.cur
 person.cur
+pencil.cur
+brush.cur
+eraser.cur
+fill.cur
+color-picker.cur
+rotate.cur
+dot.cur
 
 [SourceDisksNames]
 1="Impossible cursors",,,
@@ -48,6 +55,13 @@ alternate.cur=1
 hand.cur=1
 pin.cur=1
 person.cur=1
+pencil.cur=1
+brush.cur=1
+eraser.cur=1
+fill.cur=1
+color-picker.cur=1
+rotate.cur=1
+dot.cur=1
 
 [CursorScheme]
 HKCU,"Control Panel\Cursors\Schemes","Impossible mac",0x00020002,"%%SystemRoot%%\Cursors\Impossible-mac\arrow.cur,%%SystemRoot%%\Cursors\Impossible-mac\help.cur,%%SystemRoot%%\Cursors\Impossible-mac\working.ani,%%SystemRoot%%\Cursors\Impossible-mac\busy.ani,%%SystemRoot%%\Cursors\Impossible-mac\crosshair.cur,%%SystemRoot%%\Cursors\Impossible-mac\text.cur,%%SystemRoot%%\Cursors\Impossible-mac\pen.cur,%%SystemRoot%%\Cursors\Impossible-mac\unavailable.cur,%%SystemRoot%%\Cursors\Impossible-mac\vertical.cur,%%SystemRoot%%\Cursors\Impossible-mac\horizontal.cur,%%SystemRoot%%\Cursors\Impossible-mac\nwse.cur,%%SystemRoot%%\Cursors\Impossible-mac\nesw.cur,%%SystemRoot%%\Cursors\Impossible-mac\move.cur,%%SystemRoot%%\Cursors\Impossible-mac\alternate.cur,%%SystemRoot%%\Cursors\Impossible-mac\hand.cur,%%SystemRoot%%\Cursors\Impossible-mac\pin.cur,%%SystemRoot%%\Cursors\Impossible-mac\person.cur"

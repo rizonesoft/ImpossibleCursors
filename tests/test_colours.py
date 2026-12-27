@@ -33,10 +33,11 @@ NINE = (24, 32, 40, 48, 64, 96, 128, 192, 256)
 EVERY = (24, 32, 40, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256)
 LISTED = json.loads((REPO / 'catalogue.json').read_bytes())
 LOOKS = {name: (row['fill'], row['edge']) for name, row in LISTED['colours'].items()}
-NAMES = json.loads((REPO / 'cursors/names.json').read_bytes())
+NAMES = json.loads((REPO / 'cursors/names.json').read_bytes()) | LISTED['more']['names']     # these three sets have the pointers for drawing too
 CSS = {name: row['css'] for name, row in LISTED['cursors'].items()}
-ROLES = {'arrow': 'arrow', 'help': 'help', 'working': 'progress', 'busy': 'wait', 'crosshair': 'crosshair', 'text': 'text', 'pen': 'crosshair', 'unavailable': 'not-allowed',
-         'vertical': 'ns-resize', 'horizontal': 'ew-resize', 'nwse': 'nwse-resize', 'nesw': 'nesw-resize', 'move': 'move', 'alternate': 'arrow', 'hand': 'hand', 'pin': 'arrow', 'person': 'hand'}
+ROLES = {'arrow': 'arrow', 'help': 'help', 'working': 'progress', 'busy': 'wait', 'crosshair': 'crosshair', 'text': 'text', 'pen': 'pencil', 'unavailable': 'not-allowed',
+         'vertical': 'ns-resize', 'horizontal': 'ew-resize', 'nwse': 'nwse-resize', 'nesw': 'nesw-resize', 'move': 'move', 'alternate': 'arrow', 'hand': 'hand', 'pin': 'arrow', 'person': 'hand',
+         **{name: name for name in ('pencil', 'brush', 'eraser', 'fill', 'color-picker', 'rotate', 'dot')}}     # the last seven have no role: a program loads them
 spec = functools.cache(lambda: contract.load(REPO)[0])
 LICENCE = (REPO / 'LICENSE').read_text()
 
@@ -322,13 +323,14 @@ def test_what_is_wrong_in_a_part_is_noticed(parts, tmp_path):
 def test_no_drawing_keeps_its_old_colour():
     """Nothing but a sign, a ring, a wheel or a shadow has a colour of its own: the body and the line of each pointer follow the choice."""
     own = {'windows-11': {'not-allowed', 'no-drop', 'progress', 'wait'}, 'mac': {'copy', 'progress', 'wait'}, 'desktop': {'alias', 'copy', 'no-drop', 'not-allowed'}}
+    paint = {'fill', 'brush', 'color-picker'}
     for theme in SETS:
         folder = REPO / f'cursors/{theme}/src'
         for path in sorted(folder.rglob('*.svg')):
             name = path.relative_to(folder).parts[0].removesuffix('.svg')
             paints = re.findall(r'(?:fill|stroke|stop-color)="([^"]+)"', re.sub(r'<path[^>]*fill-opacity="\.3"[^>]*>', '', path.read_text()))
             bare = {p for p in paints if not p.startswith('palette:cursor.') and p != 'none'}
-            assert not bare or name in own[theme], (path, bare)
+            assert not bare or name in own[theme] | paint, (path, bare)
             assert (theme, name) in (('windows-11', 'wait'), ('desktop', 'not-allowed')) or any(p.startswith('palette:cursor.') for p in paints), path
 
 

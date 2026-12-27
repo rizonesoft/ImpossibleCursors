@@ -26,6 +26,13 @@ alternate.cur
 hand.cur
 pin.cur
 person.cur
+pencil.cur
+brush.cur
+eraser.cur
+fill.cur
+color-picker.cur
+rotate.cur
+dot.cur
 
 [SourceDisksNames]
 1="Impossible cursors",,,
@@ -48,6 +55,13 @@ alternate.cur=1
 hand.cur=1
 pin.cur=1
 person.cur=1
+pencil.cur=1
+brush.cur=1
+eraser.cur=1
+fill.cur=1
+color-picker.cur=1
+rotate.cur=1
+dot.cur=1
 
 [CursorScheme]
 HKCU,"Control Panel\Cursors\Schemes","Impossible windows-11",0x00020000,"%%SystemRoot%%\Cursors\Impossible-windows-11\arrow.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\help.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\working.ani,%%SystemRoot%%\Cursors\Impossible-windows-11\busy.ani,%%SystemRoot%%\Cursors\Impossible-windows-11\crosshair.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\text.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\pen.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\unavailable.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\vertical.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\horizontal.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\nwse.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\nesw.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\move.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\alternate.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\hand.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\pin.cur,%%SystemRoot%%\Cursors\Impossible-windows-11\person.cur"

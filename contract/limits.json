@@ -17,8 +17,8 @@
   "desktop-png.zip": 1826283
  },
  "renders": {
-  "tools/check.py": 3621,
-  "tools/pack.py": 3621
+  "tools/check.py": 3978,
+  "tools/pack.py": 3978
  },
  "processor": {
   "tools/check.py": [
@@ -49,183 +49,197 @@
    "limit": "renders.tools/check.py",
    "from": 710,
    "to": 1278,
-   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
+   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 §4).",
    "commit": "cursors: nine sizes, sharp up to 256"
   },
   {
    "limit": "renders.tools/pack.py",
    "from": 710,
    "to": 1278,
-   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
+   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 §4).",
    "commit": "cursors: nine sizes, sharp up to 256"
   },
   {
    "limit": "processor.tools/check.py",
    "from": 18506,
    "to": 53846,
-   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
+   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 §4).",
    "commit": "cursors: nine sizes, sharp up to 256"
   },
   {
    "limit": "processor.tools/pack.py",
    "from": 20274,
    "to": 50866,
-   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
+   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 §4).",
    "commit": "cursors: nine sizes, sharp up to 256"
   },
   {
    "limit": "memory.tools/check.py",
    "from": 156544,
    "to": 214360,
-   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
+   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 §4).",
    "commit": "cursors: nine sizes, sharp up to 256"
   },
   {
    "limit": "memory.tools/pack.py",
    "from": 156408,
    "to": 213080,
-   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 \u00a74).",
+   "reason": "Two sets have nine sizes instead of five, and each picture is rendered from its drawing again (D01 T01 §4).",
    "commit": "cursors: nine sizes, sharp up to 256"
   },
   {
    "limit": "renders.tools/check.py",
    "from": 1278,
    "to": 1917,
-   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
+   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 §5).",
    "commit": "cursors: a Linux set of our own"
   },
   {
    "limit": "renders.tools/pack.py",
    "from": 1278,
    "to": 1917,
-   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
+   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 §5).",
    "commit": "cursors: a Linux set of our own"
   },
   {
    "limit": "processor.tools/check.py",
    "from": 53846,
    "to": 65600,
-   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
+   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 §5).",
    "commit": "cursors: a Linux set of our own"
   },
   {
    "limit": "processor.tools/pack.py",
    "from": 50866,
    "to": 64880,
-   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
+   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 §5).",
    "commit": "cursors: a Linux set of our own"
   },
   {
    "limit": "memory.tools/check.py",
    "from": 214360,
    "to": 219440,
-   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
+   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 §5).",
    "commit": "cursors: a Linux set of our own"
   },
   {
    "limit": "memory.tools/pack.py",
    "from": 213080,
    "to": 216624,
-   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 \u00a75).",
+   "reason": "A third set is drawn here, with 25 pointers in nine sizes (D01 T01 §5).",
    "commit": "cursors: a Linux set of our own"
   },
   {
    "limit": "archives.desktop-linux.tar.gz",
    "from": 1375462,
    "to": 1399490,
-   "reason": "The Desktop set has a wider white edge and a larger arrow, so that it is seen on dark (D01 T01 \u00a75).",
+   "reason": "The Desktop set has a wider white edge and a larger arrow, so that it is seen on dark (D01 T01 §5).",
    "commit": "cursors: Desktop is brighter on dark, and no archive is made from half a set"
   },
   {
    "limit": "archives.desktop-png.zip",
    "from": 1943496,
    "to": 2008912,
-   "reason": "The Desktop set has a wider white edge and a larger arrow, so that it is seen on dark (D01 T01 \u00a75).",
+   "reason": "The Desktop set has a wider white edge and a larger arrow, so that it is seen on dark (D01 T01 §5).",
    "commit": "cursors: Desktop is brighter on dark, and no archive is made from half a set"
   },
   {
    "limit": "archives.desktop-windows.zip",
    "from": 1637015,
    "to": 1693922,
-   "reason": "The Desktop set has a wider white edge and a larger arrow, so that it is seen on dark (D01 T01 \u00a75).",
+   "reason": "The Desktop set has a wider white edge and a larger arrow, so that it is seen on dark (D01 T01 §5).",
    "commit": "cursors: Desktop is brighter on dark, and no archive is made from half a set"
   },
   {
    "limit": "shipped.cursors",
    "from": 100121333,
    "to": 116126657,
-   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 §6).",
    "commit": "cursors: Windows gets every step of its size slider as it is drawn"
   },
   {
    "limit": "shipped.all",
    "from": 100834941,
    "to": 116862064,
-   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 §6).",
    "commit": "cursors: Windows gets every step of its size slider as it is drawn"
   },
   {
    "limit": "renders.tools/check.py",
    "from": 1917,
    "to": 3621,
-   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 §6).",
    "commit": "cursors: Windows gets every step of its size slider as it is drawn"
   },
   {
    "limit": "renders.tools/pack.py",
    "from": 1917,
    "to": 3621,
-   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 §6).",
    "commit": "cursors: Windows gets every step of its size slider as it is drawn"
   },
   {
    "limit": "memory.tools/check.py",
    "from": 219440,
    "to": 541632,
-   "reason": "The pictures of an animation are kept until its file is written, so none is packed twice, and there are seventeen sizes for nine (D01 T01 \u00a76).",
+   "reason": "The pictures of an animation are kept until its file is written, so none is packed twice, and there are seventeen sizes for nine (D01 T01 §6).",
    "commit": "cursors: Windows gets every step of its size slider as it is drawn"
   },
   {
    "limit": "memory.tools/pack.py",
    "from": 216624,
    "to": 556424,
-   "reason": "The pictures of an animation are kept until its file is written, so none is packed twice, and there are seventeen sizes for nine (D01 T01 \u00a76).",
+   "reason": "The pictures of an animation are kept until its file is written, so none is packed twice, and there are seventeen sizes for nine (D01 T01 §6).",
    "commit": "cursors: Windows gets every step of its size slider as it is drawn"
   },
   {
    "limit": "processor.tools/check.py",
    "from": 65600,
    "to": 91486,
-   "reason": "The pictures of an animation are kept until its file is written, so none is packed twice, and there are seventeen sizes for nine (D01 T01 \u00a76).",
+   "reason": "The pictures of an animation are kept until its file is written, so none is packed twice, and there are seventeen sizes for nine (D01 T01 §6).",
    "commit": "cursors: Windows gets every step of its size slider as it is drawn"
   },
   {
    "limit": "processor.tools/pack.py",
    "from": 64880,
    "to": 90952,
-   "reason": "The pictures of an animation are kept until its file is written, so none is packed twice, and there are seventeen sizes for nine (D01 T01 \u00a76).",
+   "reason": "The pictures of an animation are kept until its file is written, so none is packed twice, and there are seventeen sizes for nine (D01 T01 §6).",
    "commit": "cursors: Windows gets every step of its size slider as it is drawn"
   },
   {
    "limit": "archives.windows-11-windows.zip",
    "from": 2146493,
    "to": 3906665,
-   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 §6).",
    "commit": "cursors: Windows gets every step of its size slider as it is drawn"
   },
   {
    "limit": "archives.mac-windows.zip",
    "from": 3040410,
    "to": 4494437,
-   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 §6).",
    "commit": "cursors: Windows gets every step of its size slider as it is drawn"
   },
   {
    "limit": "archives.desktop-windows.zip",
    "from": 1693922,
    "to": 4202828,
-   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 \u00a76).",
+   "reason": "Each still pointer of the three sets is drawn for all fifteen steps of the size slider of Windows, and a moving one for as many as Windows loads (D01 T01 §6).",
    "commit": "cursors: Windows gets every step of its size slider as it is drawn"
+  },
+  {
+   "limit": "renders.tools/check.py",
+   "from": 3621,
+   "to": 3978,
+   "reason": "Three sets have seven more pointers, for programs that draw, in the same sizes (D01 T01 §9).",
+   "commit": "cursors: pointers for programs that draw"
+  },
+  {
+   "limit": "renders.tools/pack.py",
+   "from": 3621,
+   "to": 3978,
+   "reason": "Three sets have seven more pointers, for programs that draw, in the same sizes (D01 T01 §9).",
+   "commit": "cursors: pointers for programs that draw"
   }
  ]
 }

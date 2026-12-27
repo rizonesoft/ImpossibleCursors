@@ -1,5 +1,6 @@
 /* What only this website does: the page wears the chosen set, the desktop reacts, and each hot spot is the one of the file. */
 import {join} from 'node:path';
+import {draw} from './draw.mjs';
 import {colours, large} from './colours.mjs';
 /* In the page: what it really wears for each pointer, against the header of the file for Windows. On a screen
    with two pixels to one the file's picture of twice the size counts, or the next larger one, where there is one, in pixels of the page. Of one
@@ -115,7 +116,7 @@ export default async function ({browser, engine, address, say, shots}) {
     if (spots.length) say(`${engine}: other hot spots at ${size} in ${spots.slice(0, 4).join(', ')}`);
   }
   const counts = await page.evaluate(() => { const f = JSON.parse(document.getElementById('facts').textContent); return [...f.sets.map(s => f.sizes[s].length), Object.keys(f.css).length].join(); });
-  if (counts !== '9,9,9,5,25') say(`${engine}: the sizes of each set and the pointers are ${counts}, not 9,9,9,5,25`);
+  if (counts !== '9,9,9,5,32') say(`${engine}: the sizes of each set and the pointers are ${counts}, not 9,9,9,5,32`);
   // Every set is worn at every size, and an address that somebody sends on shows what the sender saw.
   const {sets, sizes, worn: most} = await page.evaluate(() => JSON.parse(document.getElementById('facts').textContent));
   for (const set of sets) for (const size of sizes[set].filter(s => s <= most)) {
@@ -361,16 +362,17 @@ export default async function ({browser, engine, address, say, shots}) {
   for (const a of given) if (!(await a.isVisible()) || !(await bare.request.head(address + await a.getAttribute('href'))).ok()) say(`${engine}: without scripts ${await a.getAttribute('href')} cannot be taken`);
   // The page of a pointer too: its files, its way back, and no button that needs a script.
   const all = [...new Set(await bare.locator('.grid a').evaluateAll(l => l.map(a => a.pathname)))];
-  if (all.length !== 25) say(`${engine}: without scripts the front page leads to ${all.length} pointers`);
+  if (all.length !== 32) say(`${engine}: without scripts the front page leads to ${all.length} pointers`);
   for (const at of all) {
     await bare.goto(address + at, {waitUntil: 'load'});
     if (await bare.locator('main button:visible').count()) say(`${engine}: without scripts ${at} has a button that does nothing`);
-    // Three times CUR or ANI and five sizes, and two drawings: Adwaita gives none.
+    // Three times CUR or ANI and five sizes, and two drawings: Adwaita gives none. The seven for drawing are not in Adwaita.
+    const drawn = /\/(pencil|brush|eraser|fill|color-picker|rotate|dot)\/$/.test(at);
     const files = await bare.locator('.get a[download]:visible').evaluateAll(l => l.map(a => a.getAttribute('href'))), gone = [];
     await Promise.all(files.map(async f => { if (!(await bare.request.head(address + f)).ok()) gone.push(f); }));
-    if (files.length !== 39 || gone.length) say(`${engine}: without scripts ${at} has ${files.length} downloads, and these cannot be taken: ${gone}`);
+    if (files.length !== (drawn ? 33 : 39) || gone.length) say(`${engine}: without scripts ${at} has ${files.length} downloads, and these cannot be taken: ${gone}`);
   }
   await bare.click('.trail a'); if (new URL(bare.url()).pathname !== '/') say(`${engine}: without scripts the way back goes to ${bare.url()}`);
   await plain.close();
-  await colours({browser, engine, address, say}); await large({browser, engine, address, say});
+  await draw({browser, engine, address, say}); await colours({browser, engine, address, say}); await large({browser, engine, address, say});
 }

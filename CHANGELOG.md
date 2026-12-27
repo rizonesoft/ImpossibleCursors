@@ -2,6 +2,13 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
+## 1.5.0 (2026-12-27)
+
+- Seven new pointers for programs that draw: pencil, brush, eraser, fill, color-picker, rotate and dot, in Windows 11, Mac and Desktop. They have the same nine sizes, colours and downloads as the 25. The Linux set keeps the pointers of Adwaita and has none of them.
+- The website has a sheet of paper to try them on, with a mouse, a pen, a finger or the keyboard. What you draw stays on the page.
+- The Windows role for handwriting, NWPen, is the pencil now.
+- `docs/use.md` shows a program how to ask for one of them, with the crosshair as the second choice.
+
 ## 1.4.13 (2026-12-27)
 
 - In GNOME a failed question about the theme of the desktop itself is no longer taken for the answer that none was chosen. The installer says so, and a theme that you chose stays.

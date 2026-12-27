@@ -102,11 +102,46 @@
     "zoom-out": [
       12,
       12
+    ],
+    "pencil": [
+      2,
+      22
+    ],
+    "brush": [
+      2,
+      22
+    ],
+    "eraser": [
+      5,
+      20
+    ],
+    "fill": [
+      4,
+      23
+    ],
+    "color-picker": [
+      2,
+      23
+    ],
+    "rotate": [
+      13,
+      14
+    ],
+    "dot": [
+      16,
+      16
     ]
   },
   "pixel_centres": [
+    "brush",
     "cell",
+    "color-picker",
     "crosshair",
+    "dot",
+    "eraser",
+    "fill",
+    "pencil",
+    "rotate",
     "text",
     "vertical-text",
     "zoom-in",

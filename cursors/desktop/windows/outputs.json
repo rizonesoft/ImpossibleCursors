@@ -24,6 +24,9 @@
     "windows/bottom_side.cur": [
       "4e8b982eb9a3b55fad086076432494ac15a00a6f525d46124a6aeaa80042b93b"
     ],
+    "windows/brush.cur": [
+      "04595a7124998bc2b4968037926b3963cdb6d193d36ebcc1c22905f827499348"
+    ],
     "windows/busy.ani": [
       "88a2a822eb569a5683c74f682f1081879d1fed886bceb2b7915c2151ea442625"
     ],
@@ -32,6 +35,9 @@
     ],
     "windows/col-resize.cur": [
       "bdde218528eb82e649c89417f3d431e6badf10a49e7c798d0d587a86b0459dba"
+    ],
+    "windows/color-picker.cur": [
+      "a71649624de6991960d35b72d0b4321d70659550eb3533a9d485885f17e86de8"
     ],
     "windows/context-menu.cur": [
       "0a7b3afab7b11f2913dd5332dfd6ac874c887c6f6cfc4ca1060aeacbe2cc65fe"
@@ -54,14 +60,29 @@
     "windows/diamond_cross.cur": [
       "47640336d2b6e19b9b9e5a01bc05dec4f4a10e4541b64ddc2cafa913de26888c"
     ],
+    "windows/dot.cur": [
+      "7e2c959a2a8d7125f3dc26dc86a294c819589dc5351e930281078593edcd94fb"
+    ],
+    "windows/draft.cur": [
+      "e93d3c6112abfe21d99ea8a4494954afddd9173435e5904428c9e02cc9e771fe"
+    ],
     "windows/e-resize.cur": [
       "e7af963eccfc3d458110eb3ff2f822c4438d0390d65acb9eedaf52192f7e7b5a"
+    ],
+    "windows/eraser.cur": [
+      "b523b4f715b3e227fe8632cd667be0908a4b4579d55de25a92edf830a2cec167"
     ],
     "windows/ew-resize.cur": [
       "e7af963eccfc3d458110eb3ff2f822c4438d0390d65acb9eedaf52192f7e7b5a"
     ],
+    "windows/exchange.cur": [
+      "995b4ac84bb4b06d2e5bddc7383e8210f3b327b4190509bea86ad3045a16514c"
+    ],
     "windows/fd_double_arrow.cur": [
       "0ec4c80591d2cf1440193fb32fa39b2365517eabc4b4e8a006384b1cfb813096"
+    ],
+    "windows/fill.cur": [
+      "136670ed0cbc2caae28f6976a967a0976c4317238a2d4d60caa2fee9ec53ae70"
     ],
     "windows/fleur.cur": [
       "31bf22eaea1d1a506a6ffe7cc6180e13ac651a66230e5e14a7103757d5bad513"
@@ -88,7 +109,7 @@
       "e7af963eccfc3d458110eb3ff2f822c4438d0390d65acb9eedaf52192f7e7b5a"
     ],
     "windows/install.inf": [
-      "bd60dc991938d55cf278a9ab706e0d55c693ed775b46f6065e2b9e2a00584180"
+      "445b60dd149547e7d4371e74bce022d63e35b4e2b64c460afade729398174ebd"
     ],
     "windows/left_ptr.cur": [
       "d872b4b6a0bebe3254f9a4943f283efa69775edc40ec5583709dd34bd705a03d"
@@ -130,7 +151,10 @@
       "bb3098b14df186ad2f88d4527e2b6d2df94e5a969b61563cbcc659ed0c92738d"
     ],
     "windows/pen.cur": [
-      "47640336d2b6e19b9b9e5a01bc05dec4f4a10e4541b64ddc2cafa913de26888c"
+      "e93d3c6112abfe21d99ea8a4494954afddd9173435e5904428c9e02cc9e771fe"
+    ],
+    "windows/pencil.cur": [
+      "e93d3c6112abfe21d99ea8a4494954afddd9173435e5904428c9e02cc9e771fe"
     ],
     "windows/person.cur": [
       "44748a1d8c525a6aa3581860f6bb76fd4e779415b0e8fe8753fc81726bb65f23"
@@ -149,6 +173,9 @@
     ],
     "windows/right_side.cur": [
       "e7af963eccfc3d458110eb3ff2f822c4438d0390d65acb9eedaf52192f7e7b5a"
+    ],
+    "windows/rotate.cur": [
+      "995b4ac84bb4b06d2e5bddc7383e8210f3b327b4190509bea86ad3045a16514c"
     ],
     "windows/row-resize.cur": [
       "08f51d358e6b099ae1631e53f2a68ff422916c467f21eeb3c45321af729595a9"
@@ -237,11 +264,17 @@
     "xcursor/bottom_side": [
       "e0b05132e2b4e13e7cbd48b021b8503c6b43a267a44e5bff234710cf722147df"
     ],
+    "xcursor/brush": [
+      "5f69e22a11d6391f46432ee8388da14fc6f627b8ee31aac55399d958f90a6864"
+    ],
     "xcursor/cell": [
       "ff0f6511d482e12ebb2bf7763268c19e8b3b075a04ba6bb20edad6abde39d8f5"
     ],
     "xcursor/col-resize": [
       "76ae41bb3921d9ed78826ae8f54e4102b23d4b77821a000db964db23f664732a"
+    ],
+    "xcursor/color-picker": [
+      "b4d5e88a911de77f24031544df9e0571ceb8fdff8cd1337b246c938414a943b7"
     ],
     "xcursor/context-menu": [
       "87e6eb0f1370043563a98b7b31ecaefa56c59f45d42038fa76f93927caad99e0"
@@ -264,14 +297,29 @@
     "xcursor/diamond_cross": [
       "def334dc2d8628a0684484b37285fd1aa9c85d00c994fc437074725dbcd091ef"
     ],
+    "xcursor/dot": [
+      "09b37c0c972acd97e95f7fe5f0fef170e85acc41e5c8ea1b9e57a0e7c94d2fa5"
+    ],
+    "xcursor/draft": [
+      "69360d86158ae6cf8106116127dbb7f31c1101d6bb9f52b801d9f256a43577a7"
+    ],
     "xcursor/e-resize": [
       "680d1a65e6553cdab1e16e9f03bdbac6d456ddebafd12f05cf5f239fac6a97d0"
+    ],
+    "xcursor/eraser": [
+      "bb149ac052e03edf0d2a9b69d37098acb487c2c15a2cbcabd85ef7f51de94703"
     ],
     "xcursor/ew-resize": [
       "680d1a65e6553cdab1e16e9f03bdbac6d456ddebafd12f05cf5f239fac6a97d0"
     ],
+    "xcursor/exchange": [
+      "22253e6e3a6879b9bc2cb3561b8d1c102798ee12344d08c194ee8b70c33def0e"
+    ],
     "xcursor/fd_double_arrow": [
       "6863a98fba0b1edf642034b96e0a357ea2c78300a9dbbc892072b1079aabb31b"
+    ],
+    "xcursor/fill": [
+      "848586357f4e83720f1401e12c35f06df2215ec2705710f2123eb968b68a4651"
     ],
     "xcursor/fleur": [
       "a5871b6b8e28d3ffa70ed99c89cb5fc61e207f42f41b02e87e57f066e2bc1013"
@@ -324,6 +372,9 @@
     "xcursor/nwse-resize": [
       "a55f16f34fd731654a5c1886d1d21774d53a718f29ce4b87d4ecf373e63a4911"
     ],
+    "xcursor/pencil": [
+      "69360d86158ae6cf8106116127dbb7f31c1101d6bb9f52b801d9f256a43577a7"
+    ],
     "xcursor/pointer": [
       "75397df56e3a746e334d995b9f57c12b4668d81e5c67c653106e7cc9b25600ca"
     ],
@@ -335,6 +386,9 @@
     ],
     "xcursor/right_side": [
       "680d1a65e6553cdab1e16e9f03bdbac6d456ddebafd12f05cf5f239fac6a97d0"
+    ],
+    "xcursor/rotate": [
+      "22253e6e3a6879b9bc2cb3561b8d1c102798ee12344d08c194ee8b70c33def0e"
     ],
     "xcursor/row-resize": [
       "9c89155793c12831f3067b83f84444ebb096fc98b1e43168486e01e0e5b87db3"

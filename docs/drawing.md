@@ -15,12 +15,12 @@ One pixel of a pointer is where the click goes: the tip of the arrow, the end of
 - **It can be seen.** Every picture is looked at on white, black, light grey and dark grey, at every size.
 - **It is the same everywhere.** The Windows, Linux and PNG files are read back and compared pixel by pixel.
 - **It stands still.** While a pointer moves, the point that clicks does not.
-- **It has all its names.** Programs ask for a pointer under 59 names, and each leads to one of the 25 drawings.
+- **It has all its names.** Programs ask for a pointer under 59 names, and each leads to one of the 25 drawings. Nine more names lead to the seven pointers for drawing.
 - **It installs.** GitHub installs and removes each set on clean machines with Windows, GNOME and Plasma and checks every file and setting.
 
 ## Which pointers do drawing programs need?
 
-Nobody has these pointers yet. The list says who needs which, so that no pointer is drawn without a use. Impossible OS answered on 26 December 2026. The other three programs are not built yet, so their lines are read from their plans on the same day, and nobody there has confirmed them.
+The Windows 11, the Mac and the Desktop set have seven: a pencil, a brush, an eraser, a bucket, a colour picker, a rotating arrow and a dot. The list says who needs which, so that no pointer is drawn without a use. Impossible OS answered on 26 December 2026. The other three programs are not built yet, so their lines are read from their plans on the same day, and nobody there has confirmed them.
 
 | Program | Where it is from | What it needs |
 | --- | --- | --- |

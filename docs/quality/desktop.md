@@ -6,20 +6,25 @@ Verdicts cover #FFFFFF, #000000, #F3F3F3 and #202020.
 
 ## Views and coverage
 
-The [710 measurements](desktop.csv) cover 25 drawings, 23 stills and two loops of 24 pictures, at 24, 32, 48, 64 and 96 px. Each row below holds for every picture, size and ground of that name in the CSV. The files for Windows and the archives also have 40, 128, 192 and 256 px, which `python3 tools/check.py` renders from the drawing again and compares.
+The [780 measurements](desktop.csv) cover 32 drawings, 30 stills and two loops of 24 pictures, at 24, 32, 48, 64 and 96 px. Each row below holds for every picture, size and ground of that name in the CSV. The files for Windows and the archives also have 40, 128, 192 and 256 px, which `python3 tools/check.py` renders from the drawing again and compares.
 
-CSV SHA-256 `1953f16f7c2468244c8e4600d4fa582b1eb195a42cb2bcde5ca942d866c20d09`
+CSV SHA-256 `befd75963f91b76308cf8a996837eb291f7f1965e93cc3b2ada5600ce979e369`
 
 | Drawing | Verdict | What was seen |
 | --- | --- | --- |
 | alias | Pass | The blue badge with a rising arrow is told from the green plus and the red bar at 24 px by colour and by shape. |
 | arrow | Pass | Round corners and no stem. The tip is the click pixel at every size, and the white edge is closed on black. |
+| brush | Pass | Black handle and blue tuft in one round edge. The end of the tuft is the click pixel. |
 | cell | Pass | Heavy plus with the click pixel in its middle. Its arms are thicker than those of the crosshair. |
 | col-resize | Pass | Bar with a chevron on each side. The gaps stay open at 24 px. |
+| color-picker | Pass | The broad head and the short collar tell it from the brush at 24 px. The tip is the click pixel. |
 | context-menu | Pass | Card with three lines, the last one shorter. At 24 px the lines are still apart from the edge. |
 | copy | Pass | Green badge with a white plus, clear of the arrow at every size. |
 | crosshair | Pass | Thin ring with four lines and a dot. The click pixel is the dot, and the ring keeps the middle free. |
+| dot | Pass | A black dot in a white ring, the smallest pointer of the set. Its middle is the click pixel. |
+| eraser | Pass | A pink and a black half in one white edge. The middle of the lower side is the click pixel. |
 | ew-resize | Pass | Level shaft with chevron ends, the click pixel in its middle. |
+| fill | Pass | The handle stays open at 24 px and the stream of paint ends below the click pixel. |
 | grab | Pass | Five fingers apart. The palm holds the same (13,12) point as the closed hand. |
 | grabbing | Pass | The same palm with the fingers drawn in, told from the open hand at 24 px by its height. |
 | hand | Pass | The click point is the tip of the index finger, on its axis at every size. |
@@ -30,7 +35,9 @@ CSV SHA-256 `1953f16f7c2468244c8e4600d4fa582b1eb195a42cb2bcde5ca942d866c20d09`
 | not-allowed | Pass | Red sign with a white bar, no arrow. Its middle is the click pixel. |
 | ns-resize | Pass | The upright arrow, from which the other three are turned. |
 | nwse-resize | Pass | The same arrow turned to fall, the mirror of the rising one. |
+| pencil | Pass | The white triangle of the wood shows from 32 px on. The tip is the click pixel. |
 | progress | Pass | The arrow stands still while the small ring turns, also from 23 to 00. |
+| rotate | Pass | One round ring with one gap and one head, its free middle is the click pixel. |
 | row-resize | Pass | The column pointer turned by a quarter, both gaps open at 24 px. |
 | text | Pass | Thin bar with two feet and a mark in the middle, which is the click pixel. One pixel wide at 32. |
 | vertical-text | Pass | The text bar turned by a quarter, its mark still in the middle. |
@@ -75,3 +82,7 @@ Looking at both also showed a weakness. On dark the edge of the first drawings w
 | The set is taken out of `cursors/themes.json` | exit 1, unregistered set `desktop` |
 
 Windows loads each of the nine sizes as it is drawn (`python3 tests/windows_sizes.py desktop`), and `libXcursor` loads all 59 names of the archive at each size, with every picture, point and delay of the loops (`tests/test_site.py`).
+
+## The seven for drawing, 2026-12-26
+
+Pencil, brush, eraser, fill, colour picker, rotating arrow and dot were looked at beside the arrow at 24, 32, 48, 64 and 96 px on #F3F3F3, #202020, #FFFFFF and #000000, and the click pixel of each, twelve times enlarged, at 24, 32, 48, 64 and 256 px. The first drawing put the click pixel of the pencil on a corner that it covers by a sixteenth at 24 px and not at all at 256. The seven now click in the middle of their field of the grid, as the crosshair does, so the tip is the same point at every size. `tests/test_cursor_names.py` reads it from every file in all 17 sizes.

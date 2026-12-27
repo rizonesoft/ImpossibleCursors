@@ -5,9 +5,11 @@ const state = {set: facts.sets[0], size: 32, colour: '', bold: false}, still = m
 const ghost = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true});
 let dragged = false, turn = 0, due = 0, over = null, held = null, drawn = null, led = null, ratio = devicePixelRatio;
 const calm = () => still.matches || $('rest').getAttribute('aria-pressed') === 'true';
-const picture = (name, size, frame) => tinted ? tinted[size][name].steps[frame ?? 0] : `/png/${state.set}/${size}/${name}${frame === undefined ? '' : '.' + String(frame).padStart(2, '0')}.png`;
+/* Not every set has the pointers for drawing. As in a program, the crosshair is the second choice. */
+const own = name => name in facts.spots[state.set] ? name : 'crosshair';
+const picture = (name, size, frame) => tinted ? tinted[size][name].steps[frame ?? 0] : `/png/${state.set}/${size}/${own(name)}${frame === undefined ? '' : '.' + String(frame).padStart(2, '0')}.png`;
 const film = (name, size) => tinted ? tinted[size][name].film : `/moving/${state.set}/${size}/${name}.png`;
-const has = () => facts.sizes[state.set], spot = (name, size) => tinted ? tinted[size][name].point : facts.spots[state.set][name][has().indexOf(size)];
+const has = () => facts.sizes[state.set], spot = (name, size) => tinted ? tinted[size][name].point : facts.spots[state.set][own(name)][has().indexOf(size)];
 /* On a screen with two pixels to one the picture of twice the size is used, or the next larger one, so it is as sharp as the
    system's own. The point that clicks belongs to the picture that shows: the larger one has its own, counted in pixels of the page. */
 const larger = () => has().find(s => s >= state.size * 2), fine = () => devicePixelRatio > 1.4 && larger();
@@ -139,7 +141,10 @@ function wear() {
   if (state.colour) { p.set('colour', state.colour); if (state.bold) p.set('edge', 'bold'); }
   g === 'page' ? delete $('all').dataset.ground : $('all').dataset.ground = g;
   address(p.size ? '?' + p : location.pathname);
+  document.querySelectorAll('[data-lacks]').forEach(n => { n.hidden = n.dataset.lacks !== state.set; });
+  document.querySelectorAll('[data-has]').forEach(n => { n.hidden = !n.dataset.has.split(' ').includes(state.set); });
   document.querySelectorAll('.grid a, .own').forEach(a => { a.search = p; });
+  document.dispatchEvent(new Event('worn'));
 }
 still.addEventListener('change', wear);
 $('rest').addEventListener('click', e => { e.currentTarget.setAttribute('aria-pressed', e.currentTarget.getAttribute('aria-pressed') !== 'true'); wear(); });

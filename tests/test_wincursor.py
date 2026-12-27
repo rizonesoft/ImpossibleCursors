@@ -15,7 +15,7 @@ import xcursor
 from gitfixtures import PACK_TIMEOUT, REPO, run_tree
 from plain import plain
 from PIL import Image
-from test_os_pack import pack_inputs
+from test_os_pack import pack_inputs, real_names
 
 import cursors
 
@@ -131,6 +131,7 @@ def example(tmp_path):
     for theme in ('windows-11', 'mac', 'desktop'):
         shutil.copy(REPO / f'design/cursors-{theme}.json', root / 'design')
     shutil.copytree(REPO / 'cursors', root / 'cursors', ignore=shutil.ignore_patterns('windows', 'xcursor', 'linux'))
+    real_names(root)
     return root
 
 
@@ -151,9 +152,12 @@ def built(tmp_path_factory):
     return root / 'cursors'
 
 
-def expected_roles():
+DRAW = ['pencil', 'brush', 'eraser', 'fill', 'color-picker', 'rotate', 'dot']      # no role of Windows: a program loads the file
+
+
+def expected_roles(theme):
     roles = ['arrow', 'help', 'working', 'busy', 'crosshair', 'text', 'pen', 'unavailable', 'vertical', 'horizontal', 'nwse', 'nesw', 'move', 'alternate', 'hand', 'pin', 'person']
-    aliases = ['arrow', 'help', 'progress', 'wait', 'crosshair', 'text', 'crosshair', 'not-allowed', 'ns-resize', 'ew-resize', 'nwse-resize', 'nesw-resize', 'move', 'arrow', 'pointer', 'arrow', 'pointer']
+    aliases = ['arrow', 'help', 'progress', 'wait', 'crosshair', 'text', 'crosshair' if theme == 'linux' else 'pencil', 'not-allowed', 'ns-resize', 'ew-resize', 'nwse-resize', 'nesw-resize', 'move', 'arrow', 'pointer', 'arrow', 'pointer']
     expected = [stem + ('.ani' if alias in ('wait', 'progress') else '.cur')
                 for stem, alias in zip(roles, aliases, strict=True)]
     return expected, aliases
@@ -162,12 +166,12 @@ def expected_roles():
 @pytest.mark.parametrize('theme', ['linux', 'mac', 'windows-11', 'desktop'])
 def test_installer_and_aliases(built, theme):
     dest = built / theme / 'windows'
-    expected, aliases = expected_roles()
+    expected, aliases = expected_roles(theme)
     folder = 'Cursors\\Impossible-' + theme
     lines = (dest / 'install.inf').read_bytes().decode('ascii').splitlines()
     assert lines[:11] == ['[Version]', 'Signature="$Windows NT$"', '', '[DefaultInstall]', 'CopyFiles=CursorFiles',
                           'AddReg=CursorScheme', '', '[DestinationDirs]', f'CursorFiles=10,"{folder}"', '', '[CursorFiles]']
-    copies = expected + (['COPYING', 'AUTHORS.txt'] if theme == 'linux' else [])
+    copies = expected + (['COPYING', 'AUTHORS.txt'] if theme == 'linux' else [f'{name}.cur' for name in DRAW])
     end = 11 + len(copies)
     assert lines[11:end] == copies
     if theme == 'linux':
@@ -185,6 +189,7 @@ def test_installer_and_aliases(built, theme):
     sources = REPO / 'cursors'
     names = json.loads((sources / 'names.json').read_bytes())
     if theme != 'linux':
+        names |= json.loads((REPO / 'catalogue.json').read_bytes())['more']['names']
         sources = sources / theme / 'xcursor'
     for name in names:
         data = (sources / name).read_bytes()
@@ -230,9 +235,8 @@ def test_windows_loader(built, theme, tmp_path):
     folder = (REPO / 'cursors' if theme != 'linux' else built) / theme / 'windows'
     destination = tmp_path / 'Cursors' / ('Impossible-' + theme)
     destination.mkdir(parents=True)
-    names, _ = expected_roles()
-    if theme == 'linux':
-        names.extend(['COPYING', 'AUTHORS.txt'])
+    names, _ = expected_roles(theme)
+    names.extend(['COPYING', 'AUTHORS.txt'] if theme == 'linux' else [f'{name}.cur' for name in DRAW])
     sources = ','.join("'" + name + "'" for name in names)
     probes = ['arrow', 'copy', 'no-drop'] if theme == 'linux' else ['arrow']
     # Extra Adwaita aliases ship beside the scheme but have no Windows role.
@@ -813,7 +817,7 @@ def test_theme_status(theme, tmp_path):
     import pack
 
     manifest = pack.read(REPO / 'pack/manifest.json')
-    names = set(pack.read(REPO / 'cursors/names.json'))
+    names = {*pack.read(REPO / 'cursors/names.json'), *json.loads((REPO / 'catalogue.json').read_bytes())['more']['names']}
 
     configured = pack.read(REPO / 'defaults.json')
 
@@ -821,7 +825,7 @@ def test_theme_status(theme, tmp_path):
         assert data['defaults']['cursor_theme'] == defaults['cursor_theme']
         assert [row['status'] for row in data['themes'] if row['name'] == theme] == ['hand-authored']
         aliases = [item for item in data['assets'] if item.get('theme') == theme and item['kind'] == 'cursor']
-        assert len(aliases) == len(names) == 59 and {item['name'] for item in aliases} == names
+        assert len(aliases) == len(names) == 68 and {item['name'] for item in aliases} == names
         assert all(item['status'] == 'hand-authored' for item in aliases)
 
     check(manifest)

@@ -1,6 +1,6 @@
 # The four sets
 
-Every set has the same 25 pointers and answers to the same 59 names, so one can take the place of another. In the three sets that are drawn here the names of a pointer share one drawing. Adwaita has 34 drawings: for `hand1`, the single sides and the single corners it has a picture of its own, and the page of each pointer shows it.
+Every set has the same 25 pointers and answers to the same 59 names, so one can take the place of another. Windows 11, Mac and Desktop have seven more for programs that draw: a pencil, a brush, an eraser, a bucket to fill with, a colour picker, a rotating arrow and a dot. Linux has none of them, because Adwaita has none. [How to ask for them](use.md#what-about-the-pointers-for-drawing). In the three sets that are drawn here the names of a pointer share one drawing. Adwaita has 34 drawings: for `hand1`, the single sides and the single corners it has a picture of its own, and the page of each pointer shows it.
 
 | Set | Looks like | Sizes | Comes from | Licence |
 | --- | --- | --- | --- | --- |
@@ -13,7 +13,7 @@ The Windows 11 and the Mac set follow what people know from those systems, so th
 
 ## Which colours are there?
 
-Windows 11, Mac and Desktop also come in yellow, black, white, green, pink and orange, each plain or with a bold edge. Yellow is the easiest to see. White has a black edge and black a white one, so one of the two stands out on every ground. Signs keep their colours: the red bar, the green plus, the blue ring of Windows 11 and the wheel of Mac. [How to take a set in a colour](use.md#how-do-i-get-a-set-in-another-colour).
+Windows 11, Mac and Desktop also come in yellow, black, white, green, pink and orange, each plain or with a bold edge. Yellow is the easiest to see. White has a black edge and black a white one, so one of the two stands out on every ground. Signs keep their colours: the red bar, the green plus, the blue ring of Windows 11, the wheel of Mac, and the paint in the bucket, on the brush and in the picker. [How to take a set in a colour](use.md#how-do-i-get-a-set-in-another-colour).
 
 ## Which one do I take on Linux?
 

@@ -14,9 +14,9 @@
 [![Tests](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml)
 [![Site](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml)
 [![Drift](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml)
-[![Version: 1.4.13](https://img.shields.io/badge/Version-1.4.13-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
+[![Version: 1.5.0](https://img.shields.io/badge/Version-1.5.0-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
 [![Sets: 4](https://img.shields.io/badge/Sets-4-0078D4)](https://cursors.impossibleos.co/)
-[![Pointers: 25 in each set](https://img.shields.io/badge/Pointers-25%20in%20each%20set-0078D4)](https://cursors.impossibleos.co/)
+[![Pointers: 32](https://img.shields.io/badge/Pointers-32-0078D4)](https://cursors.impossibleos.co/)
 [![Sizes: 24 to 256 px](https://img.shields.io/badge/Sizes-24%20to%20256%20px-0078D4)](https://cursors.impossibleos.co/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 [![Linux set: CC BY-SA 3.0 or LGPL 3.0](https://img.shields.io/badge/Linux%20set-CC%20BY--SA%203.0%20or%20LGPL%203.0-blue)](cursors/COPYING)
@@ -41,7 +41,7 @@
 ## Which sets are there?
 
 <!-- made:counts -->
-**4 sets, 25 pointers in each.** The three that are drawn here come in 24, 32, 40, 48, 64, 96, 128, 192 and 256 pixels, the Linux set in 24, 32, 48, 64 and 96. Together they answer to 59 names that programs ask for.
+**4 sets, 25 pointers in each, and 7 more for drawing in the three that are drawn here.** Those three come in 24, 32, 40, 48, 64, 96, 128, 192 and 256 pixels, the Linux set in 24, 32, 48, 64 and 96. The 25 answer to 59 names that programs ask for.
 <!-- /made:counts -->
 
 <!-- made:sets -->
@@ -62,6 +62,7 @@
 | **Text and tables** | [Text](https://cursors.impossibleos.co/cursors/text/), [Vertical text](https://cursors.impossibleos.co/cursors/vertical-text/), [Cell](https://cursors.impossibleos.co/cursors/cell/), [Column width](https://cursors.impossibleos.co/cursors/col-resize/), [Row height](https://cursors.impossibleos.co/cursors/row-resize/) |
 | **Move and resize** | [Move](https://cursors.impossibleos.co/cursors/move/), [Height](https://cursors.impossibleos.co/cursors/ns-resize/), [Width](https://cursors.impossibleos.co/cursors/ew-resize/), [Corner, falling](https://cursors.impossibleos.co/cursors/nwse-resize/), [Corner, rising](https://cursors.impossibleos.co/cursors/nesw-resize/) |
 | **Look closer** | [Crosshair](https://cursors.impossibleos.co/cursors/crosshair/), [Larger](https://cursors.impossibleos.co/cursors/zoom-in/), [Smaller](https://cursors.impossibleos.co/cursors/zoom-out/) |
+| **Draw and edit** | [Pencil](https://cursors.impossibleos.co/cursors/pencil/), [Brush](https://cursors.impossibleos.co/cursors/brush/), [Eraser](https://cursors.impossibleos.co/cursors/eraser/), [Fill](https://cursors.impossibleos.co/cursors/fill/), [Colour picker](https://cursors.impossibleos.co/cursors/color-picker/), [Rotate](https://cursors.impossibleos.co/cursors/rotate/), [Dot](https://cursors.impossibleos.co/cursors/dot/) |
 <!-- /made:cursors -->
 
 ## How do I install one?

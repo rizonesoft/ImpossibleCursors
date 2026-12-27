@@ -12,6 +12,7 @@ if __name__ == '__main__':
     sys.dont_write_bytecode = True
 
 import limits
+import pack_inputs
 import palette
 import rsvg
 from pack_inputs import CURSOR_ALIASES
@@ -54,14 +55,15 @@ def cursor_names(root, spec):
     return names
 
 
-def missing(spec, manifest, aliases=(), registered=()):
+def missing(spec, manifest, aliases=(), registered=(), own=lambda theme: ()):
+    """What the manifest lacks. OWN(theme): the names that this set has beyond those of all."""
     cursors = {(a['theme'], a['name']) for a in manifest['assets'] if a['kind'] == 'cursor'}
     themes = {row['name'] for row in manifest['themes']}
     for theme in sorted(set(registered) - themes):
         yield f'missing: cursor theme {theme}'
     names = set(aliases) | {item['name'] for item in spec['cursors']['files']}
     for theme in sorted(themes):
-        for name in sorted(names):
+        for name in sorted(names | set(own(theme))):
             if (theme, name) not in cursors:
                 yield f'missing: cursor {theme}/{name}'
 
@@ -107,7 +109,7 @@ def verify(root, snapshot, *, weigh=False, required=None):
         errors.append(f'palette: {error}')
     try:
         manifest = pack.read(root / 'pack/manifest.json')
-        errors.extend(missing(spec, manifest, aliases, registered))
+        errors.extend(missing(spec, manifest, aliases, registered, lambda theme: pack_inputs.own_names(root, theme, {})))
         if required and not any((a['kind'], a['name']) == tuple(required) for a in manifest['assets']):
             errors.append(f'missing requested {required[0]} {required[1]}')
     except ERRORS as error:

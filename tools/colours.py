@@ -18,6 +18,7 @@ import xcursor
 from PIL import Image, ImageChops
 
 import pack
+import pack_inputs
 
 BOLD = 48           # from this size up a bold edge is wider; a smaller picture has no room for it
 LIBRSVG = "2.61.3"  # another one rounds in another way, and the website would not be the same bytes
@@ -160,7 +161,8 @@ def given(root, theme, names, spec, *, title, css, papers, installer, tools):
     table = {name: {"css": css[name], "delays": [frame.delay for frame in drawn[name].frames],
                     "ticks": wincursor.rates([frame.delay for frame in drawn[name].frames]) if counts[name] > 1 else None,
                     "plain": [point(drawn[name], size, False) for size in every], "bold": [point(drawn[name], size, True) for size in every]} for name in counts}
-    roles = [[f"{role}{'.ani' if counts[names[alias]] > 1 else '.cur'}", names[alias]] for role, alias in wincursor.ROLES]
+    roles = [[f"{role}{'.ani' if counts[names[alias]] > 1 else '.cur'}", names[alias]] for role, alias in wincursor.roles(names)]
+    roles += [[f"{name}.cur", name] for name in pack_inputs.loose(root, theme)]
     facts = dict(set=theme, title=title, sizes=xcursor.sizes(root, theme), every=every, slider=xcursor.SLIDER, drawings=table, roles=roles, installer=installer, tools=tools,
                  links={alias: css[name] for alias, name in names.items() if alias != css[name]}, papers=papers,
                  sums={path: hashlib.sha256(data).hexdigest() for path, data in files.items()})

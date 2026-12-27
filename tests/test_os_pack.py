@@ -121,6 +121,7 @@ def pack_inputs(root, *, shipped=True):
         shutil.copy(ROOT / f, root / f)
     listed = read(ROOT / 'catalogue.json')
     listed['sets']['extra'] = {'sizes': [24, 32, 48, 64, 96, 128]}
+    listed['more'] = {'sets': [], 'names': {}}      # the sets here have the pointers that every set has
     (root / 'catalogue.json').write_text(json.dumps(listed))
     shutil.copy(ROOT / 'cursors/names.json', root / 'cursors')
     names = read(root / 'cursors/names.json')
@@ -142,6 +143,7 @@ def pack_inputs(root, *, shipped=True):
         (src / 'wait/frames.json').write_text('{"delays_ms":[40,70]}')
     for theme in ('windows-11', 'mac', 'desktop'):
         approval = read(ROOT / f'design/cursors-{theme}.json')
+        approval |= {'drawings': len(set(names.values())), 'names': len(names)}
         src = root / 'cursors' / theme / 'src'
         approval['files'] = ['cursors/names.json', *sorted(p.relative_to(root).as_posix() for p in src.rglob('*') if p.is_file())]
         (root / f'design/cursors-{theme}.json').write_text(json.dumps(approval))
@@ -233,6 +235,11 @@ def test_linked_output(small, tmp_path):
     assert (external / 'arrow').read_bytes() == b'untouched'
 
 
+def real_names(root):
+    """For the real sets in place of the small ones: some of them have more pointers than every set has."""
+    (root / 'catalogue.json').write_text(json.dumps(read(root / 'catalogue.json') | {'more': read(ROOT / 'catalogue.json')['more']}))
+
+
 def release_inputs(small):
     import cursor_quality
     from gitfixtures import git
@@ -240,7 +247,8 @@ def release_inputs(small):
     # Make the reviewed revisions available without copying this repository's history.
     objects = git(ROOT, 'rev-parse', '--path-format=absolute', '--git-path', 'objects')
     (small / '.git/objects/info/alternates').write_text(objects)
-    # Release checks replay the native measurements of the reviewed artwork.
+    # Release checks replay the native measurements of the reviewed artwork, with the pointers that only these sets have.
+    real_names(small)
     for theme in ('windows-11', 'mac', 'desktop'):
         (small / f'cursors/{theme}').rename(small.parent / theme)
         shutil.copytree(ROOT / f'cursors/{theme}', small / f'cursors/{theme}')
@@ -395,7 +403,7 @@ def test_review_without_history_and_linked_sheet(tmp_path, monkeypatch):
     from cursor_quality import inspect
     monkeypatch.setenv('GIT_DIR', os.devnull)
     for theme in ('windows-11', 'mac', 'desktop'):
-        assert len(inspect(ROOT, theme, None).splitlines()) == 1 + (23 + 2*24)*5*2
+        assert len(inspect(ROOT, theme, None).splitlines()) == 1 + (30 + 2*24)*5*2
     other = tmp_path / 'outside'
     other.mkdir()
     (tmp_path / 'linked').symlink_to(other)

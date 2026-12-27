@@ -14,7 +14,11 @@
   "pink": {"title": "Pink", "fill": "#FF80C8", "edge": "#000000"},
   "orange": {"title": "Orange", "fill": "#FF9A00", "edge": "#000000"}
  },
- "groups": [["point", "Point and choose"], ["drag", "Drag and drop"], ["wait", "Wait and refuse"], ["text", "Text and tables"], ["size", "Move and resize"], ["look", "Look closer"]],
+ "more": {
+  "sets": ["windows-11", "mac", "desktop"],
+  "names": {"pencil": "pencil", "brush": "brush", "eraser": "eraser", "fill": "fill", "color-picker": "color-picker", "rotate": "rotate", "dot": "dot", "draft": "pencil", "exchange": "rotate"}
+ },
+ "groups": [["point", "Point and choose"], ["drag", "Drag and drop"], ["wait", "Wait and refuse"], ["text", "Text and tables"], ["size", "Move and resize"], ["look", "Look closer"], ["draw", "Draw and edit"]],
  "cursors": {
   "arrow": {"title": "Arrow", "css": "default", "group": "point", "says": "Choose something here."},
   "hand": {"title": "Hand", "css": "pointer", "group": "point", "says": "This opens something."},
@@ -40,6 +44,13 @@
   "nesw-resize": {"title": "Corner, rising", "css": "nesw-resize", "group": "size", "says": "Drag the top right or bottom left corner."},
   "crosshair": {"title": "Crosshair", "css": "crosshair", "group": "look", "says": "Mark an exact point."},
   "zoom-in": {"title": "Larger", "css": "zoom-in", "group": "look", "says": "A click shows it larger."},
-  "zoom-out": {"title": "Smaller", "css": "zoom-out", "group": "look", "says": "A click shows it smaller."}
+  "zoom-out": {"title": "Smaller", "css": "zoom-out", "group": "look", "says": "A click shows it smaller."},
+  "pencil": {"title": "Pencil", "css": "pencil", "group": "draw", "second": "crosshair", "says": "Draw a thin line."},
+  "brush": {"title": "Brush", "css": "brush", "group": "draw", "second": "crosshair", "says": "Paint with a soft line."},
+  "eraser": {"title": "Eraser", "css": "eraser", "group": "draw", "second": "crosshair", "says": "Rub out what is there."},
+  "fill": {"title": "Fill", "css": "fill", "group": "draw", "second": "crosshair", "says": "Fill an area with a colour."},
+  "color-picker": {"title": "Colour picker", "css": "color-picker", "group": "draw", "second": "crosshair", "says": "Take a colour from the picture."},
+  "rotate": {"title": "Rotate", "css": "rotate", "group": "draw", "second": "crosshair", "says": "Turn it."},
+  "dot": {"title": "Dot", "css": "dot", "group": "draw", "second": "crosshair", "says": "Set one exact point."}
  }
 }

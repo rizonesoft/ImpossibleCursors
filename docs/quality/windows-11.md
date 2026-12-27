@@ -10,9 +10,9 @@ I checked each drawing and both loops against `ef05f6f` at all five sizes on bot
 
 From the commit containing this report run `sheets=$(mktemp -d) && python3 tools/cursor_quality.py windows-11 --check --sheets "$sheets"` and open each PNG at 100%. The left and right halves show identical frames on #F3F3F3 and #202020. Use `python3 -m pytest -q tests/test_os_pack.py::test_import` to compare the archived pixels independently with the numbered source frames. Use `git diff ef05f6f HEAD -- cursors/windows-11` to check mappings and other themes at the reviewed revision.
 
-[All 710 views](windows-11.csv) record clearance in pixels, hotspot, delay, count of opaque and partly covered pixels, maximum absolute luminance-channel difference on an 8-bit scale and the RGB digest. The result column records visible output after header, alias, frame and cadence checks. It does not rate artistry. The visual findings below apply to every view unless called out.
+[All 780 views](windows-11.csv) record clearance in pixels, hotspot, delay, count of opaque and partly covered pixels, maximum absolute luminance-channel difference on an 8-bit scale and the RGB digest. The result column records visible output after header, alias, frame and cadence checks. It does not rate artistry. The visual findings below apply to every view unless called out.
 
-CSV SHA-256 `368efddf5513b48bab19fc55759dfafaceb4e5755246146bf52842711d82409c`.
+CSV SHA-256 `e53e24ad9ebc749dfa0a11ea71324349c4856b0e2cf6d457823127279fe3335f`.
 
 ## Findings
 
@@ -101,12 +101,17 @@ At 66fffbe I checked all five sizes on pure white and black as well as the two g
 | --- | --- | --- |
 | alias | Pass | The bent arrow fits inside its badge and points right even at 24 px. |
 | arrow | Pass | The dark contour defines the tip on white and the white tail stays clear on black. |
+| brush | Pass | The blue tuft ends in the click point and the ferrule parts it from the thin handle, also at 24 px. |
 | cell | Pass | The broad arms meet at the click point and read as one cross. |
 | col-resize | Pass | Side arrows stay separate from both upright bars. |
+| color-picker | Pass | The collar and the blue tip tell it from the brush at 24 px. The tip is the click point. |
 | context-menu | Pass | Three lines remain visible inside the menu square. |
 | copy | Pass | The plus has four clear arms and leaves the tip free. |
 | crosshair | Pass | Four fine lines stop short of the open target. |
+| dot | Pass | White with a dark ring on light ground and white alone on black. The click pixel is its middle. |
+| eraser | Pass | The pink half touches the click point with the middle of its lower edge. |
 | ew-resize | Pass | Both horizontal points align with the shaft through the click. |
+| fill | Pass | The bucket tips to the left and the stream of paint ends below the click point. |
 | grab | Pass | Four extended fingers and the thumb form an open palm. |
 | grabbing | Pass | Short knuckles signal a closed grip without moving the palm anchor. |
 | hand | Pass | The long index finger reaches the click point above the other fingers. |
@@ -117,10 +122,16 @@ At 66fffbe I checked all five sizes on pure white and black as well as the two g
 | not-allowed | Pass | The full red ring has a continuous slash and a light edge on black. |
 | ns-resize | Pass | The upper and lower points share a vertical axis. |
 | nwse-resize | Pass | The falling arrow mirrors the rising arrow. Both heads stay whole. |
+| pencil | Pass | The dark lead is the click point. The line before the end stays open at 24 px. |
 | progress | Pass | The tip stays at (1,1) as the blue arc advances 15 degrees from frame 23 to 00. |
+| rotate | Pass | The ring has one gap and one head. The click pixel is its free middle. |
 | row-resize | Pass | Two horizontal lines separate the up and down arrows. |
 | text | Pass | The upright I-beam keeps both caps and a centred stem. |
 | vertical-text | Pass | Both upright caps remain visible on the horizontal stem. |
 | wait | Pass | The ring stays centred at (16,16) through the 15 degree step from frame 23 to 00. |
 | zoom-in | Pass | The plus sits at the lens centre and clears the rim. |
 | zoom-out | Pass | A single horizontal stroke identifies minus at the same lens centre. |
+
+## The seven for drawing, 2026-12-26
+
+Pencil, brush, eraser, fill, colour picker, rotating arrow and dot were looked at beside the arrow at 24, 32, 48, 64 and 96 px on #F3F3F3, #202020, #FFFFFF and #000000, and the click pixel of each, twelve times enlarged, at 24, 32, 48, 64 and 256 px. The first drawing put the click pixel of the pencil on a corner that it covers by a sixteenth at 24 px and not at all at 256. The seven now click in the middle of their field of the grid, as the crosshair does, so the tip is the same point at every size. `tests/test_cursor_names.py` reads it from every file in all 17 sizes.

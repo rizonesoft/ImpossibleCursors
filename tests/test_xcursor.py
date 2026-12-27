@@ -21,6 +21,7 @@ small = pack_fixture
 SIZES = (24, 32, 48, 64, 96)
 BASE = REPO / 'cursors'
 NAMES = json.loads((BASE / 'names.json').read_bytes())
+MORE = json.loads((REPO / 'catalogue.json').read_bytes())['more']['names']
 
 
 def test_the_library_draws_what_the_program_draws():
@@ -93,7 +94,7 @@ def test_bad_image(offset, value):
         xcursor.decode(bytes(data), 'bad.cursor')
 
 
-# SHA-256 over sorted name, NUL and file digest, last approved with the one resize arrow (D06 T03 §10), and for desktop with its first drawings (D01 T01 §5).
+# The names that every set has, so these stay when a set gets more: SHA-256 over sorted name, NUL and file digest, last approved with the one resize arrow (D06 T03 §10), and for desktop with its first drawings (D01 T01 §5).
 APPROVED = {
     'desktop': '6fa59fffa5fcc75820673ff827137fec10c58bb0a8a52fb6b6ac09e63f398cef',
     'mac': 'a6ec9aa09971e3b0d5c6b507b7f5aef4aea01a2cb722d4bbda16b723787d92bb',
@@ -111,6 +112,7 @@ def test_cold_and_warm_publication(tmp_path):
         for theme in APPROVED:
             approval = f'design/cursors-{theme}.json'
             shutil.copyfile(REPO / approval, root / approval)
+        shutil.copyfile(REPO / 'catalogue.json', root / 'catalogue.json')
         shutil.copytree(BASE, base, ignore=shutil.ignore_patterns('xcursor'))
         run(root, sys.executable, 'tools/pack.py', 'build')
         files = []
@@ -118,7 +120,7 @@ def test_cold_and_warm_publication(tmp_path):
             digest = hashlib.sha256()
             folder = base / theme / 'xcursor'
             approved = BASE / theme / 'xcursor'
-            assert {p.name for p in folder.iterdir()} == NAMES.keys()
+            assert {p.name for p in folder.iterdir()} == NAMES.keys() | MORE.keys()
             representatives = {drawing: next(k for k, v in NAMES.items() if v == drawing)
                                for drawing in set(NAMES.values())}
             for name, drawing in sorted(NAMES.items()):

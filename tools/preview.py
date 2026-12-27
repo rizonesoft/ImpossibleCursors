@@ -11,6 +11,7 @@ from pathlib import Path
 
 import safe_files
 import pack
+import pack_inputs
 from safe_files import anchored, checked, digest, render_lock, verify_parent
 from PIL import Image
 from preview_stage import (check_cursor_links, cursor_previous, expire_publication, publish, recover_cursor_links,
@@ -65,7 +66,7 @@ def cursor_inputs(theme):
     if theme not in registered or registered[theme]['source'] != 'hand-authored':
         raise ValueError(f'expected a registered drawn cursor theme, got {theme!r}')
     spec, _ = contract.load(safe_files.ROOT)
-    return pack.theme_drawings(safe_files.ROOT, theme, names, spec)
+    return pack.theme_drawings(safe_files.ROOT, theme, pack_inputs.own_names(safe_files.ROOT, theme, names), spec)
 
 
 def render_cursors(theme, executable):

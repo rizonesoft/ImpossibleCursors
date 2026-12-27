@@ -263,8 +263,13 @@ ROLES = (
 )
 
 
+def roles(names):
+    """ROLES for a set with these names. Windows shows NWPen for handwriting: a set with a pencil has that there."""
+    return [(stem, 'pencil' if stem == 'pen' and 'pencil' in names else alias) for stem, alias in ROLES]
+
+
 def scheme(theme, names, documents=()):
-    """Register a selectable scheme without changing the active scheme."""
+    """Register a selectable scheme without changing the active scheme. DOCUMENTS: files that are copied beside it."""
     folder = 'Cursors\\Impossible-' + theme
     # As "Mouse Properties" writes a scheme itself: with the full path it asks whether to replace the scheme that was chosen.
     paths = ','.join(f'%%SystemRoot%%\\{folder}\\{name}' for name in names)

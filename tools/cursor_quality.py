@@ -9,7 +9,7 @@ import struct
 from pathlib import Path
 from time import perf_counter
 
-from pack_inputs import CURSOR_ALIASES, REVIEWS
+from pack_inputs import CURSOR_ALIASES, REVIEWS, own_names
 from PIL import Image, ImageChops, ImageDraw
 from xcursor import SIZES, scale
 
@@ -17,7 +17,6 @@ from pack import publish
 
 ROOT = Path(__file__).resolve().parents[1]
 LOOP_FRAMES = 24
-FRAMES_PER_SIZE = 23 + 2 * LOOP_FRAMES
 GROUNDS = ('#F3F3F3', '#202020')
 
 
@@ -52,6 +51,7 @@ def inspect(root, theme, destination, *, extremes=False, aliases=CURSOR_ALIASES)
     mapping = hashlib.sha256((base / 'names.json').read_bytes()).hexdigest()
     require(mapping == aliases,
             'cursor alias map changed')
+    names = own_names(root, theme, names)
     folder = base / theme
     info = json.loads((folder / 'src/hotspots.json').read_bytes())
     hotspots = info['hotspots']
@@ -59,8 +59,9 @@ def inspect(root, theme, destination, *, extremes=False, aliases=CURSOR_ALIASES)
     for alias, drawing in sorted(names.items()):
         data = (folder / 'xcursor' / alias).read_bytes()
         require(drawings.setdefault(drawing, data) == data, f'{alias}: alias differs from {drawing}')
-    require(set(drawings) == set(hotspots) and len(drawings) == 25, 'incomplete drawing inventory')
-    rows = (FRAMES_PER_SIZE + 5) // 6
+    require(set(drawings) == set(hotspots) == set(names.values()), 'incomplete drawing inventory')
+    count = len(drawings) + 2*(LOOP_FRAMES - 1)     # two of them move
+    rows = (count + 5) // 6
     sheets = {size: Image.new('RGB', (12*104, rows*120)) for size in SIZES} if destination else {}
     report = io.StringIO()
     writer = csv.writer(report, lineterminator='\n')
@@ -100,7 +101,7 @@ def inspect(root, theme, destination, *, extremes=False, aliases=CURSOR_ALIASES)
                 sheet.paste(flat, (a+(104-size)//2, b+(96-size)//2))
                 ImageDraw.Draw(sheet).text((a+3, b+99), f'{drawing} {i:02}', fill=grounds[1-side])
         row += i + 1
-    require(row == FRAMES_PER_SIZE, f'expected {FRAMES_PER_SIZE} frames per size')
+    require(row == count, f'expected {count} frames per size')
     if destination:
         destination = destination.absolute()
         require(destination.resolve() == destination, 'linked sheet directory')

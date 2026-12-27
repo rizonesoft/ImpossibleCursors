@@ -14,20 +14,25 @@ I checked the same 71 stills and animation frames at all five sizes on white and
 
 ## Views and coverage
 
-The [710 measurements](mac.csv) cover 25 drawings, including 23 stills and two 24-frame loops, at 24, 32, 48, 64 and 96 px. Each row below applies to every frame, size and ground for that name in the CSV. The CSV pass flag covers visibility and structure. The table records the visual decision. The RGB hashes tie the inspection to the decoded exports on #F3F3F3 and #202020.
+The [780 measurements](mac.csv) cover 32 drawings, including 30 stills and two 24-frame loops, at 24, 32, 48, 64 and 96 px. Each row below applies to every frame, size and ground for that name in the CSV. The CSV pass flag covers visibility and structure. The table records the visual decision. The RGB hashes tie the inspection to the decoded exports on #F3F3F3 and #202020.
 
-CSV SHA-256 `f6222754062227f74b0001254f9fb4d4181a12a25fd896400902ed871c1b32fb`.
+CSV SHA-256 `db7e6fc6cccf5702951f21839a3d00b6a6bfd5fc88dae5cc250bbaea2252d265`.
 
 | Drawing | Verdict | Visual evidence on all four backgrounds |
 | --- | --- | --- |
 | alias | Fixed | The bent arrow clears the right rim. |
 | arrow | Pass | White rim separates the black tip from dark. The lower shadow clears the canvas. |
+| brush | Pass | The blue tuft is the click point. The shadow falls down and leaves the tip clear. |
 | cell | Fixed | Arms meet at the click centre after the 96 px correction. |
 | col-resize | Pass | Central bar stands clear of both arrows with the shadow beneath. |
+| color-picker | Pass | The collar stands out on both sides of the black tube, also at 24 px. The tip is the click point. |
 | context-menu | Fixed | Equal margins surround the menu lines. |
 | copy | Pass | White plus reads inside the green badge without touching its edge. |
 | crosshair | Fixed | Three-pixel bars at 96 px now intersect over the target. |
+| dot | Pass | Black with a white ring on dark ground and black alone on white, with no shadow that hides the pixel beside it. |
+| eraser | Pass | The pink half is told from the black one on all four grounds. The middle of its lower edge clicks. |
 | ew-resize | Fixed | Shadow moved from the left edge to below the shaft. |
+| fill | Pass | The black half and the blue paint keep a white line between them. The stream ends below the click point. |
 | grab | Fixed | The palm holds the same (13,15) anchor as the closed hand. |
 | grabbing | Pass | Compact fist differs from the open hand, with a stable palm anchor. |
 | hand | Fixed | The (9,1) click point follows the index finger. |
@@ -38,7 +43,9 @@ CSV SHA-256 `f6222754062227f74b0001254f9fb4d4181a12a25fd896400902ed871c1b32fb`.
 | not-allowed | Fixed | The diagonal meets the ring without seams. |
 | ns-resize | Pass | Tips align with the central shaft and the lower shadow stays clear. |
 | nwse-resize | Fixed | The falling arrow mirrors the rising arrow. Its shadow falls down. |
+| pencil | Pass | A white tip with a black lead on dark ground and the shadow below it on white. The tip clicks. |
 | progress | Fixed | The wheel turns without gaps and the arrow stays still from 23 to 00. |
+| rotate | Pass | The white rim holds the ring and its head together on black. The free middle clicks. |
 | row-resize | Fixed | Bar and both arrows now cast down together without closing the gaps. |
 | text | Fixed | Central notch meets the 96 px hotspot and both ends stay distinct. |
 | vertical-text | Fixed | Rotated notch meets the 96 px hotspot on the horizontal stroke. |
@@ -64,10 +71,14 @@ printf 'Sheets in %s\n' "$sheets" &&
 ls "$sheets"/{greys,extremes}/mac-*.png
 ```
 
-Open all ten PNGs at native scale. Both folders contain `mac-24.png`, `mac-32.png`, `mac-48.png`, `mac-64.png` and `mac-96.png`. Inspect 710 views on light and dark grey in `greys` and the same 710 on white and black in `extremes`. Check frame 23 against frame 00 for each loop. Compare `git diff 11a4576 HEAD -- cursors` with the ten corrections and alias names. The archive test compares pixels to each numbered SVG independently.
+Open all ten PNGs at native scale. Both folders contain `mac-24.png`, `mac-32.png`, `mac-48.png`, `mac-64.png` and `mac-96.png`. Inspect 780 views on light and dark grey in `greys` and the same 780 on white and black in `extremes`. Check frame 23 against frame 00 for each loop. Compare `git diff 11a4576 HEAD -- cursors` with the ten corrections and alias names. The archive test compares pixels to each numbered SVG independently.
 
 With the new tests on the old exports, `python3 -m pytest -q tests/test_os_pack.py -k 'mac_target_centres or mac_shadow_below'` returned 10 failed, 17 deselected in 0.13s. With corrected sources and exports it returned 10 passed, 17 deselected in 0.02s. The six target failures were coordinate mismatches. The other four put the shadow translation inside the rotation.
 
 On WSL, using the encoder at `11a4576` and the corrected art in this report, `/usr/bin/time -f %e` measured 0.47 s for the incremental build with the previous frame cache, 0.29 s for the unchanged build and 0.38 s for native sheets. The independent check always renders from source.
 
 At clean revision `28b49afba3c06a574185f6a80cf1983c1cdcb49c`, `/usr/bin/time -f %e python3 tools/pack.py check` took 5.27 s with no cache reads. The same checkout passed 29 pack tests in 13.89 s and verified the 470 views in 0.080 s.
+
+## The seven for drawing, 2026-12-26
+
+Pencil, brush, eraser, fill, colour picker, rotating arrow and dot were looked at beside the arrow at 24, 32, 48, 64 and 96 px on #F3F3F3, #202020, #FFFFFF and #000000, and the click pixel of each, twelve times enlarged, at 24, 32, 48, 64 and 256 px. The first drawing put the click pixel of the pencil on a corner that it covers by a sixteenth at 24 px and not at all at 256. The seven now click in the middle of their field of the grid, as the crosshair does, so the tip is the same point at every size. `tests/test_cursor_names.py` reads it from every file in all 17 sizes.

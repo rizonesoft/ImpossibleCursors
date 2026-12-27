@@ -139,3 +139,22 @@ For a sharp pointer on every screen give two pictures. The browser counts the po
 Windows programs load the CUR or ANI file. One of the Windows 11, the Mac or the Desktop set holds 24, 32, 40, 48, 64, 96, 128, 192 and 256 pixels, one of the Linux set 24, 32, 48, 64 and 96. Windows has a drawn size for 100, 125, 150, 200 and 300 percent. The three sets also hold the steps between, 80, 112, 144, 160, 176, 208, 224 and 240, for everybody who moves the size slider. In busy and working some of the largest are left out, because Windows loads no more in one file, and there it scales the nearest one. In the files of these three sets every picture is a PNG, which Windows reads since Vista. The archive "Pictures" holds PNG files and `hotspots.json` with the point that clicks for every size.
 
 Do not work the point out by scaling: it is chosen for each size.
+
+## What about the pointers for drawing?
+
+The Windows 11, the Mac and the Desktop set have seven for programs that draw: `pencil`, `brush`, `eraser`, `fill`, `color-picker`, `rotate` and `dot`. No system knows these names, and the Linux set does not have them. So always name the crosshair as the second choice.
+
+On a website it is the word at the end:
+
+```css
+.paper { cursor: url(pencil-32.png) 2 22, crosshair; }
+```
+
+In a Linux program ask the theme for one name and then for the other:
+
+```c
+XcursorImages *images = XcursorLibraryLoadImages("pencil", theme, size);
+if (!images) images = XcursorLibraryLoadImages("crosshair", theme, size);
+```
+
+In Windows the files lie beside the others, for example `pencil.cur`, and the program loads its file itself. When it cannot, it takes `LoadCursor(NULL, IDC_CROSS)`. Windows shows the pencil of these sets for handwriting.
