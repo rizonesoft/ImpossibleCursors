@@ -149,7 +149,8 @@ export async function make({browser, engine, address, say, folder}) {
     if (!(await worn()).includes('/png/mac/64/arrow.png')) wrong(`inverted, the page wears ${(await worn()).slice(0, 90)}`);
     const blend = await page.evaluate(() => [getComputedStyle(document.querySelector('.grid img')).mixBlendMode, getComputedStyle(document.getElementById('stage')).cursor, ...[...document.querySelectorAll('.takes article:not([hidden]) > button')].map(b => b.getAttribute('aria-disabled'))].join());
     if (blend !== 'difference,none,,true,true') wrong(`inverted, the tiles, the desktop and the three buttons are ${blend}`);
-    await page.route('**/mac/extra-128.bin*', r => r.fulfill({status: 404})); await pick('size', 128); await told('did not arrive'); await page.unroute('**/mac/extra-128.bin*'); await press('#again'); await told('inverts what is behind it');
+    const part = `**/mac/extra-${deviceScaleFactor > 1 ? 256 : 128}.bin*`;     // one that no size before has fetched
+    await page.route(part, r => r.fulfill({status: 404})); await pick('size', 128); await told('did not arrive'); await page.unroute(part); await press('#again'); await told('inverts what is behind it');
     if (await focus() !== 'invert') wrong(`inverted, after the second try the focus is on ${await focus()}`); await pick('size', 64); await told('inverts what is behind it');
     if (way === 'mouse') {
       await page.locator('#stage').scrollIntoViewIfNeeded(); const s = await page.locator('#stage').boundingBox(); await page.mouse.move(s.x + 60, s.y + 380); await page.mouse.move(s.x + 64, s.y + 384);
@@ -173,8 +174,8 @@ export async function make({browser, engine, address, say, folder}) {
         ['a preview that came too late', "m.pictures = (look, ...rest) => real.pictures({...look, fill: '#303030'}, ...rest);"],
       ]) { const found = []; await again(change); await wears(LOOK, 64, what, text => found.push(text)); if (!found.length) wrong(`${what} is not found`); }
       await again(''); await wears(LOOK, 64, 'without a fault again');
-      await page.evaluate(() => { window.writes = looks.write; looks.write = () => {}; }); await pick('width', 1); await told(', bold edge'); await page.waitForTimeout(600); if ((await asked()).endsWith('&fill=7a2be2&width=1')) wrong('an address that is lost is not found');
-      await page.evaluate(() => { looks.write = window.writes; }); await press('#undo'); await told('extra bold edge'); await page.waitForTimeout(600); if (await asked() !== mine) wrong(`after the lost address it is ${await asked()}`);
+      const held = await asked(); await page.evaluate(() => { window.writes = looks.write; looks.write = () => {}; }); await pick('width', 1); await told(', bold edge'); await page.waitForTimeout(600); if (await asked() === held.replace('width=2', 'width=1')) wrong('an address that is lost is not found');
+      await page.evaluate(() => { looks.write = window.writes; }); await press('#undo'); await told('extra bold edge'); await page.waitForTimeout(600); if (await asked() !== held) wrong(`after the lost address it is ${await asked()}`);
     }
     /* What a visitor gets is what Node makes, file by file, for one press however often it is given. */
     async function taken() {
