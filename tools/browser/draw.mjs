@@ -7,19 +7,22 @@ const WAYS = ['mouse', 'touch', 'keyboard', 'pen'], WIDTHS = [1280, 390], SCHEME
 
 const REPO = new URL('../../', import.meta.url), spots = async set => JSON.parse(await readFile(new URL(`cursors/${set}/src/hotspots.json`, REPO))).hotspots;
 
-const DOORS = [['IDBFactory', 'open'], ['CacheStorage', 'open'], ['StorageManager', 'getDirectory'], ['StorageBucketManager', 'open'], ['ServiceWorkerContainer', 'register']];
+const DOORS = [['IDBFactory', 'open'], ['CacheStorage', 'open'], ['StorageManager', 'getDirectory'], ['StorageBucketManager', 'open'], ['ServiceWorkerContainer', 'register'], ['CookieStore', 'set'], ['CookieStore', 'delete']];
 
 export async function draw({browser, engine, address, say}) {
   const looks = WAYS.map((way, i) => WIDTHS.flatMap((width, k) => SCHEMES.map((scheme, n) => [way, width, scheme, (i + k + n) % 2 + 1])));
   const one = async ([way, width, colorScheme, deviceScaleFactor]) => {
     const context = await browser.newContext({viewport: {width, height: 1000}, colorScheme, deviceScaleFactor, hasTouch: way === 'touch'}), page = await context.newPage();
     /* Nothing can be written into a store that was never opened, whatever does the writing later. So each door to one is counted from the start of
-       the page: a database, a cache, files, a bucket, and a worker, which could open them unseen. Words that need no door are read by KEPT below. */
+       the page: a database, a cache, files, a bucket, a cookie, and a worker, which could open them unseen. To reach the storage of words at all is such a door too, so something that is written
+       and taken away again is seen as well. The header reads the theme there once while the page loads, and that is all that is allowed. */
     await page.addInitScript(doors => {
       window.opened = [];
       for (const [one, name] of doors) if (window[one]?.prototype[name]) {
         const does = window[one].prototype[name]; window[one].prototype[name] = function (...given) { window.opened.push(`${one}.${name}`); return does.apply(this, given); };
       }
+      for (const one of ['localStorage', 'sessionStorage']) { const own = Object.getOwnPropertyDescriptor(window, one); Object.defineProperty(window, one, {...own, get() { window.opened.push(one); return own.get.call(window); }}); }
+      const cookie = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie'); Object.defineProperty(Document.prototype, 'cookie', {...cookie, set(text) { window.opened.push('cookie'); cookie.set.call(this, text); }});
       for (const one of ['Worker', 'SharedWorker']) if (window[one]) window[one] = new Proxy(window[one], {construct(does, given) { window.opened.push(one); return new does(...given); }});
     }, DOORS);
     const wrong = text => say(`${engine}: the sheet by ${way} at ${width} ${colorScheme}: ${text}`, context);
@@ -29,7 +32,7 @@ export async function draw({browser, engine, address, say}) {
     const pictures = new Set(['windows-11', 'linux'].flatMap(set => [32, 64].flatMap(size => ['pencil', 'brush', 'eraser', 'fill', 'color-picker', 'rotate', 'dot', 'crosshair', 'arrow', 'hand'].map(name => `/png/${set}/${size}/${name}.png`))));
     const real = engine === 'chromium' && (way === 'touch' || way === 'pen') && await context.newCDPSession(page);     // a finger and a pen of the browser itself
     const sheet = page.locator('#sheet'), side = await sheet.evaluate(s => s.width), told = () => page.locator('#told').textContent();
-    const kept = () => page.evaluate(async () => JSON.stringify([location.href, document.cookie, {...localStorage}, {...sessionStorage}, (await indexedDB.databases()).map(d => d.name), await caches.keys()])), first = await kept(), asked = [];
+    const kept = () => page.evaluate(async () => { const before = window.opened.length, all = JSON.stringify([location.href, name, history.state, document.cookie, {...localStorage}, {...sessionStorage}, (await indexedDB.databases()).map(d => d.name), await caches.keys()]); window.opened.length = before; return all; }), first = await kept(), asked = [];
     page.on('request', r => { const u = new URL(r.url()); if (r.method() !== 'GET' || r.postData() || u.origin !== new URL(address).origin || u.search || !pictures.has(u.pathname)) asked.push(`${r.method()} ${r.url()}`); });
     /* A made up pointer cannot be held, so for as long as WORK sends some the sheet holds none. A real one after it is held again. */
     const madeUp = async work => { await sheet.evaluate(s => { s.setPointerCapture = () => {}; }); try { return await work(); } finally { await sheet.evaluate(s => { delete s.setPointerCapture; }); } };
@@ -200,19 +203,22 @@ export async function draw({browser, engine, address, say}) {
       await page.waitForTimeout(200); const slim = await stands(); if (Math.abs(wide) > .6 || Math.abs(slim) > .6) wrong(`the pointer of the keyboard is off by ${wide}, and in a narrower window by ${slim}`);
       await page.setViewportSize({width, height: 1000});
     }
-    const opened = await page.evaluate(() => window.opened); if (opened.length) wrong(`the page opens a store: ${opened}`);
+    const opened = await page.evaluate(() => window.opened); if (opened.join() !== 'localStorage') wrong(`the page opens more than the one word of the theme: ${opened}`);
     if (asked.length || await kept() !== first) wrong(`something of a drawing left the page: ${asked[0] ?? await kept()}`);
     if (way === 'mouse' && width === 1280 && colorScheme === 'light') {     // PLANTED: a drawing goes into a record that is there already, and each other door is opened once
       const [seen, there] = await page.evaluate(async doors => {
-        const drawing = document.getElementById('sheet').toDataURL(), done = r => new Promise((yes, no) => { r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); }), open = indexedDB.open('there');
+        window.opened.length = 0; const drawing = document.getElementById('sheet').toDataURL(), done = r => new Promise((yes, no) => { r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); }), open = indexedDB.open('there');
         open.onupgradeneeded = () => open.result.createObjectStore('all').put('old', 1); const base = await done(open), all = base.transaction('all', 'readwrite').objectStore('all');
         await done((await done(all.openCursor())).update(drawing)); const held = await done(all.get(1)); base.close(); await done(indexedDB.deleteDatabase('there'));
         await caches.open('there'); await caches.delete('there');
-        for (const [one, name] of doors.slice(2)) if (window[one]?.prototype[name]) await Promise.resolve().then(() => ({StorageManager: navigator.storage, StorageBucketManager: navigator.storageBuckets, ServiceWorkerContainer: navigator.serviceWorker})[one][name]('/none')).catch(() => {});
+        for (const one of ['localStorage', 'sessionStorage']) { window[one].setItem('there', drawing); window[one].removeItem('there'); }     // written and gone again
+        document.cookie = 'there=1;max-age=0';
+        for (const [one, name] of doors.slice(2)) if (window[one]?.prototype[name]) await Promise.resolve().then(() => ({StorageManager: navigator.storage, StorageBucketManager: navigator.storageBuckets, ServiceWorkerContainer: navigator.serviceWorker, CookieStore: window.cookieStore})[one][name]('none', 'none')).catch(() => {});
         for (const one of ['Worker', 'SharedWorker']) if (window[one]) try { const made = new window[one]('data:text/javascript,'); made.terminate?.(); } catch {}
-        return [window.opened.splice(0), [...doors.filter(([one, name]) => window[one]?.prototype[name]).map(d => d.join('.')), ...['Worker', 'SharedWorker'].filter(one => window[one]), held === drawing]];
+        const has = doors.filter(([one, name]) => window[one]?.prototype[name]).map(d => d.join('.'));
+        return [window.opened.splice(0), [...has.slice(0, 2), 'localStorage', 'localStorage', 'sessionStorage', 'sessionStorage', 'cookie', ...has.slice(2), ...['Worker', 'SharedWorker'].filter(one => window[one]), held === drawing]];
       }, DOORS);
-      if (!there.pop() || seen.join() !== there.join() || seen.length < 5) wrong(`of the doors ${there} these were counted: ${seen}`);
+      if (!there.pop() || seen.join() !== there.join() || seen.length < 10) wrong(`of the doors ${there} these were counted: ${seen}`);
     }
     await page.reload({waitUntil: 'load'}); await sees('a new visit', [10, 200, WHITE], [40, 100, WHITE]); await off(true, true);
     const heading = () => page.locator('#all h2').textContent();
