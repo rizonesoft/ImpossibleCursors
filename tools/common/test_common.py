@@ -438,6 +438,22 @@ sys.exit(drift.main())"""
                 files.set()
                 self.assertEqual((heard.get(timeout=60), one.wait(60)), ("art: 2 of 2 files\n", 0))
 
+    def test_each_file_is_asked_for_once_at_the_commit_the_list_names(self):
+        for right, places in (("c" * 40, ["c" * 40] * 2), ("main", ["c" * 40, "main"] * 2)):     # main is asked only when the first has no answer
+            asked, there = [], {"art/a.svg": b"newer", "art/b.svg": b"b2"}
+            listed = "c" * 40, {name: (drift.blob(data), False) for name, data in there.items()}
+
+            def get(url, **_):
+                place, name = url.removeprefix("https://raw.githubusercontent.com/x/y/").split("/", 1)
+                asked.append(place)
+                return there[name] if place == right else None
+            for name in ("a.svg", "b.svg"):
+                (self.root / "mine" / name).write_bytes(b"old")
+            subprocess.run(["git", "add", "mine"], cwd=self.root, check=True)
+            with mock.patch.object(drift, "tree", lambda _: listed), mock.patch.object(drift, "get", get):
+                drift.copy(self.row, True)
+            self.assertEqual((asked, (self.root / "mine/a.svg").read_bytes()), (places, b"newer"))
+
     def test_a_large_file_is_counted_while_it_comes(self):
         go, big = threading.Event(), b"x" * 5120
 
@@ -522,7 +538,7 @@ sys.exit(drift.main())"""
             if kept.exists():
                 raise OSError(28, "full")
             return real(*given)
-        for mode in (0o755, 0o000):     # and a folder of another run that may not be read
+        for mode in (0o755, 0o000)[:2 if os.geteuid() else 1]:     # and a folder of another run that may not be read; nothing is closed to root
             (self.root / "mine/a.svg").write_bytes(b"old")
             home = drift.Stock("art", ()).home
             home.mkdir(parents=True)
@@ -773,13 +789,58 @@ sys.exit(drift.main())"""
             (self.root / "mine/gone.svg").write_bytes(b"gone")
             (self.root / "mine/b.svg").unlink(missing_ok=True)
             calls = []
-            with placed(second_breaks, before=2), mock.patch.object(drift, "back", mock.Mock() if killed else drift.back), self.assertRaises(KeyboardInterrupt):
+            with placed(second_breaks, before=2), mock.patch.object(drift, "back", mock.Mock(return_value=[]) if killed else drift.back), self.assertRaises(KeyboardInterrupt):
                 drift.copy(self.row, True)
             self.assertEqual(look(), {"a.svg": b"new" if killed else b"old", half: b"half", "gone.svg": b"gone"})
             with mock.patch.object(drift, "get", side_effect=AssertionError("all of it is here")):     # each file is the old or the new one, whole, and the next repair ends it without the owner
                 self.assertEqual(drift.copy(self.row, True)[1:], (["mine/a.svg"] * (not killed) + ["mine/b.svg", "mine/gone.svg"], []))
             self.assertEqual(look(), {"a.svg": b"new", "b.svg": b"b", half: b"half"})
             self.assertEqual(drift.copy(self.row, True), ([], [], []))
+
+    def test_an_interrupt_right_after_a_file_took_its_place_is_taken_back_too(self):
+        before = {p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}
+        for last in (1, 2):
+            calls = []
+
+            def breaks(path):
+                calls.append(path)
+                if len(calls) == last:
+                    raise KeyboardInterrupt
+            with placed(breaks), self.assertRaises(KeyboardInterrupt):
+                drift.copy(self.row, True)
+            self.assertEqual({p.name: p.read_bytes() for p in (self.root / "mine").iterdir()}, before, last)
+
+    def test_a_folder_that_becomes_a_link_while_the_files_come_gets_none_of_them(self):
+        """Not for a moment: a run that is killed would leave them there."""
+        with tempfile.TemporaryDirectory() as other:
+            place, seen, real = self.root / "mine", [], drift.aside
+            new = {place / "deep/x.svg": (b"new", 0o644), place / "a.svg": (b"new", 0o644)}
+            (place / "deep").symlink_to(other)
+
+            def watched(path, *rest):
+                seen.append(path.name)
+                return real(path, *rest)
+            with mock.patch.object(drift, "aside", watched):
+                self.assertEqual(drift.change(new, [], lambda path: True), [place / "a.svg"])
+            self.assertEqual((os.listdir(other), "x.svg" in seen), ([], False))
+            with mock.patch.object(drift, "aside", watched):
+                self.assertEqual(drift.change({place / "a.svg": (b"more", 0o644), place / "deep/x.svg": (b"new", 0o644)}, [], lambda path: True, together=True), [])
+            self.assertEqual(((place / "a.svg").read_bytes(), os.listdir(other)), (b"new", []))
+
+    def test_what_cannot_be_put_back_is_in_the_report(self):
+        real, calls = Path.replace, []
+
+        def once(part, path):     # the first file goes, the second does not, and the first cannot come back
+            calls.append(path)
+            if len(calls) > 1:
+                raise PermissionError(13, "not yours")
+            return real(part, path)
+        with mock.patch.object(Path, "replace", once), mock.patch.object(drift.traceback, "print_exc"):
+            found = drift.look(self.row | {"name": "art", "kind": "copy"}, mock.Mock(repair=True))
+        self.assertEqual((found["repaired"], len(found["left"])), ([], 2))
+        self.assertIn("not yours", found["left"][0])
+        self.assertRegex(found["left"][1], r"^mine/a\.svg: half of a repair stays here.*git restore")
+        self.assertEqual((self.root / "mine/a.svg").read_bytes(), b"new")
 
     @staticmethod
     def full(good, real=drift.aside):
@@ -841,7 +902,7 @@ sys.exit(drift.main())"""
                     self.assertEqual(list(self.tree("x/y")[1]), [path])
                 else:
                     self.assertRaisesRegex(drift.Unreachable, "could not be listed", self.tree, "x/y")
-        listed = {"sha": "c" * 40, "truncated": False, "tree": [entry("d/" * 2000 + str(n)) for n in range(20)]}
+        listed = {"sha": "c" * 40, "truncated": False, "tree": [entry(f"{n}/" + "d/" * 2000 + "x") for n in range(20)]}     # each has folders of its own
         with mock.patch.object(drift, "get", lambda url, **_: json.dumps(listed).encode()):
             tracemalloc.start()
             self.addCleanup(tracemalloc.stop)
