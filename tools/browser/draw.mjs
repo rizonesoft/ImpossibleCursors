@@ -39,9 +39,10 @@ export async function draw({browser, engine, address, say}) {
     const pictures = new Set(['windows-11', 'linux'].flatMap(set => [32, 64].flatMap(size => ['pencil', 'brush', 'eraser', 'fill', 'color-picker', 'rotate', 'dot', 'crosshair', 'arrow', 'hand'].map(name => `/png/${set}/${size}/${name}.png`))));
     const real = engine === 'chromium' && (way === 'touch' || way === 'pen') && await context.newCDPSession(page);     // a finger and a pen of the browser itself
     const sheet = page.locator('#sheet'), side = await sheet.evaluate(s => s.width), told = () => page.locator('#told').textContent();
-    const kept = () => page.evaluate(async () => { const before = window.opened.length, all = JSON.stringify([location.href, name, history.state, document.cookie, {...localStorage}, {...sessionStorage}, (await indexedDB.databases()).map(d => d.name), await caches.keys()]); window.opened.length = before; return all; }), first = await kept(), asked = []; let leaves = '';
+    const kept = () => page.evaluate(async () => { const before = window.opened.length, all = JSON.stringify([location.href, name, history.state, document.cookie, {...localStorage}, {...sessionStorage}, (await indexedDB.databases()).map(d => d.name), await caches.keys()]); window.opened.length = before; return all; }), first = await kept(), asked = []; let leaves = ''; const late = [];
     page.on('request', r => {     // while the visitor leaves, the one page that is asked for and what belongs to it, and never a word behind it
       const u = new URL(r.url()), meant = leaves && r.isNavigationRequest() ? r.url() === leaves : !u.search && (leaves || pictures.has(u.pathname));
+      if (leaves && u.search && !r.isNavigationRequest() && r.method() === 'GET' && u.origin === new URL(address).origin) { late.push(u); return; }     // the files of a page are asked for with their version: that page has to name each of them
       if (r.method() !== 'GET' || r.postData() || u.origin !== new URL(address).origin || !meant) asked.push(`${r.method()} ${r.url()}`);
     });
     page.on('response', r => { if (leaves && r.status() >= 400) asked.push(`${r.status()} ${r.url()}`); });
@@ -264,10 +265,12 @@ export async function draw({browser, engine, address, say}) {
     // The visitor goes to the page of a pointer, comes back and loads the page again: nothing of the drawing goes with it, or is left.
     const does = () => page.evaluate(() => window.did()), leave = async (to, work) => {
       await tool('dot'); await choose('ink', '#FFC800'); await go([[10, 200]]); await sees('before the visitor leaves', [10, 200, YELLOW]);
-      await page.evaluate(() => { window.leaves = true; }); leaves = to; await work(); await page.waitForLoadState('load'); const did = await does(); if (did) wrong(`while the visitor leaves the page does ${did}`);
+      await page.evaluate(() => { window.leaves = true; }); leaves = to; await work(); await page.waitForLoadState('load'); const read = async url => (await context.request.get(url)).text(), html = await read(page.url().split('#')[0]), sheets = await Promise.all([...html.matchAll(/href="(\/[^"]+\.css[^"]*)"/g)].map(m => read(address + m[1])));
+      for (const u of late.splice(0)) if (![html, ...sheets].some(text => text.includes(u.pathname.split('/').at(-1) + u.search))) asked.push(`GET ${u.href}`);
+      const did = await does(); if (did) wrong(`while the visitor leaves the page does ${did}`);
     };
-    await leave(await page.locator('.grid a[data-cursor=hand]').evaluate(a => a.href), async () => { await page.locator('.grid a[data-cursor=hand]').click(); await page.waitForURL(u => u.pathname.includes('/cursors/')); });
-    await page.goBack({waitUntil: 'load'}); await page.waitForFunction(() => document.getElementById('sheet'));
+    const home = page.url(); await leave(await page.locator('.grid a[data-cursor=hand]').evaluate(a => a.href), async () => { await page.locator('.grid a[data-cursor=hand]').click(); await page.waitForURL(u => u.pathname.includes('/cursors/')); });
+    leaves = home; await page.goBack({waitUntil: 'load'}); await page.waitForFunction(() => document.getElementById('sheet'));
     // A browser may keep the page itself for the way back, and then the drawing is still on it. Else the page is new, and so is the sheet.
     const same = await page.evaluate(() => { const was = window.leaves; window.leaves = false; return !!was; }); await sees('back again', [10, 200, same ? YELLOW : WHITE]); if (!same) await off(true, true);
     await leave(page.url(), () => page.reload({waitUntil: 'load'})); await sees('a new visit', [10, 200, WHITE], [40, 100, WHITE]); await off(true, true); await forth(true);
