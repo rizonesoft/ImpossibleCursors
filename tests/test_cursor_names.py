@@ -11,6 +11,7 @@ import check
 import cursor_quality
 import pack_inputs
 import pytest
+from plain import covered
 
 import pack
 import wincursor
@@ -105,9 +106,8 @@ def test_the_point_that_clicks_is_on_the_drawing(theme, name):
             seen, edge = alpha.point(lambda a: 255 * (a > 90)), 2 if theme == 'desktop' else 1
             left, _, _, bottom = seen.getbbox()
             assert frame.x - left <= size * edge / 32 + 2 and bottom - frame.y <= size * (edge + 1) / 32 + 2
-        if name == 'dot':       # small enough to see beside it
-            box = alpha.point(lambda a: 255 * (a > 25)).getbbox()
-            assert box[0] <= frame.x < box[2] and max(box[2] - box[0], box[3] - box[1]) <= size * (6 if theme == 'desktop' else 5) / 32 + 2
+        if name == 'dot':       # one field of the 32, and nothing at all over what lies beside it: a pixel, or a field where that is more
+            assert covered(alpha, 16 * size / 32, 17 * size / 32, max(1, size / 32)) == []
 
 
 def test_contract_name():

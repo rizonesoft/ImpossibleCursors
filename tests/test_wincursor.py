@@ -418,6 +418,9 @@ def test_a_set_whose_build_stopped_is_refused_until_the_same_command_ends_it(the
     """Killed, on a full disk and with a file that a program holds: no archive is made from it, and nothing else is touched."""
     root = pack_inputs(tmp_path / 'brand', shipped=False)
     shutil.copy(REPO / f'design/cursors-{theme}.json', root / 'design')
+    listed = json.loads((root / 'catalogue.json').read_bytes())
+    listed['more'] = {'sets': [theme], 'names': json.loads((REPO / 'catalogue.json').read_bytes())['more']['names']}
+    (root / 'catalogue.json').write_text(json.dumps(listed))
     shutil.rmtree(root / 'cursors' / theme)
     shutil.copytree(REPO / 'cursors' / theme, root / 'cursors' / theme)
     dest = root / 'cursors' / theme / 'windows'

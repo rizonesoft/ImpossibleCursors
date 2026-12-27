@@ -68,3 +68,25 @@
 
 - Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
 - Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `install.sh` there is that of the repository.
+
+## 1.4.8, on 2026-12-27
+
+[The release](https://github.com/rizonesoft/ImpossibleCursors/releases/tag/v1.4.8) is commit 6c967e8, whose tests are green in run [52043625256](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/52043625256). 1.4.7 was never given out.
+
+- Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
+- `install.sh` and `SHA256SUMS` of <https://cursors.impossibleos.co/> were those of the repository.
+
+## 1.4.12, on 2026-12-27
+
+[The release](https://github.com/rizonesoft/ImpossibleCursors/releases/tag/v1.4.12) is commit 9382f66, whose tests are green in run [52068509281](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/52068509281). 1.4.9, 1.4.10 and 1.4.11 were never given out.
+
+- Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
+- `install.sh` and `SHA256SUMS` of <https://cursors.impossibleos.co/> were those of the repository.
+
+## 1.4.13, on 2026-12-27
+
+[The release](https://github.com/rizonesoft/ImpossibleCursors/releases/tag/v1.4.13) is commit c53c51a, whose tests are green in run [52072391268](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/52072391268).
+
+- Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
+- Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `install.sh` there is that of the repository.
+- GitHub's Windows installed and removed every set as a person without the rights of an administrator, in both PowerShells, in the same run.

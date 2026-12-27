@@ -54,7 +54,8 @@ def test_import(tmp_path):
         assert theme['licence'] == ('cursors/COPYING' if theme['name'] == 'linux' else 'LICENSE')
         assert (tmp_path / theme['licence']).read_bytes() == (ROOT / theme['licence']).read_bytes()
         seen = {}
-        for name, drawing in names.items():
+        own = names if theme['name'] == 'linux' else names | read(ROOT / 'catalogue.json')['more']['names']
+        for name, drawing in own.items():
             sources.add((folder / name).relative_to(tmp_path).as_posix())
             data = (folder / name).read_bytes()
             assert data[:4] == b'Xcur'
@@ -64,7 +65,7 @@ def test_import(tmp_path):
                 assert data == (ROOT / 'cursors' / name).read_bytes()
                 continue
             assert seen.setdefault(drawing, data) == data
-            if name != next(n for n in names if names[n] == drawing):
+            if name != next(n for n in own if own[n] == drawing):
                 continue
             src = folder.parent / 'src'
             info = read(src / 'hotspots.json')

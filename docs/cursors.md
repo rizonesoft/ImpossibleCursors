@@ -68,4 +68,4 @@ An explicit owner decision can accept a failed rule. Give the drawing the verdic
 
 A colour changes what a source paints with `palette:cursor.fill` and `palette:cursor.edge`, and with the two exchanged where the original has them exchanged. Paint a sign that has to keep its colour, such as a red bar, with the colour itself.
 
-The bold edge is drawn and not enlarged: the shape grows by one of its 32 units on a field of 34, from 48 pixels on. A point `p` moves with its tip to `(p + 1) * 32 / 34`.
+The bold edge is drawn and not enlarged: the shape grows by one of its 32 units on a field of 34, from 48 pixels on. A shape with `stroke="none"` does not grow, as the middle of the dot, whose neighbours stay free. A point `p` moves with its tip to `(p + 1) * 32 / 34`.

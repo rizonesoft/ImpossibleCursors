@@ -8,7 +8,7 @@ Verdicts cover #FFFFFF, #000000, #F3F3F3 and #202020.
 
 The [780 measurements](desktop.csv) cover 32 drawings, 30 stills and two loops of 24 pictures, at 24, 32, 48, 64 and 96 px. Each row below holds for every picture, size and ground of that name in the CSV. The files for Windows and the archives also have 40, 128, 192 and 256 px, which `python3 tools/check.py` renders from the drawing again and compares.
 
-CSV SHA-256 `befd75963f91b76308cf8a996837eb291f7f1965e93cc3b2ada5600ce979e369`
+CSV SHA-256 `a598cca33b1829f5127e144f50b7b98456e9cfb398500bd68dd359995033af61`
 
 | Drawing | Verdict | What was seen |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ CSV SHA-256 `befd75963f91b76308cf8a996837eb291f7f1965e93cc3b2ada5600ce979e369`
 | context-menu | Pass | Card with three lines, the last one shorter. At 24 px the lines are still apart from the edge. |
 | copy | Pass | Green badge with a white plus, clear of the arrow at every size. |
 | crosshair | Pass | Thin ring with four lines and a dot. The click pixel is the dot, and the ring keeps the middle free. |
-| dot | Pass | A black dot in a white ring, the smallest pointer of the set. Its middle is the click pixel. |
+| dot | Pass | One pixel in the middle, and everything beside it free. The ring around it is dark with a light edge on both sides, so it is seen on every ground. The middle is the click pixel. |
 | eraser | Pass | A pink and a black half in one white edge. The middle of the lower side is the click pixel. |
 | ew-resize | Pass | Level shaft with chevron ends, the click pixel in its middle. |
 | fill | Pass | The handle stays open at 24 px and the stream of paint ends below the click pixel. |
@@ -86,3 +86,5 @@ Windows loads each of the nine sizes as it is drawn (`python3 tests/windows_size
 ## The seven for drawing, 2026-12-26
 
 Pencil, brush, eraser, fill, colour picker, rotating arrow and dot were looked at beside the arrow at 24, 32, 48, 64 and 96 px on #F3F3F3, #202020, #FFFFFF and #000000, and the click pixel of each, twelve times enlarged, at 24, 32, 48, 64 and 256 px. The first drawing put the click pixel of the pencil on a corner that it covers by a sixteenth at 24 px and not at all at 256. The seven now click in the middle of their field of the grid, as the crosshair does, so the tip is the same point at every size. `tests/test_cursor_names.py` reads it from every file in all 17 sizes.
+
+On 2026-12-27 the dot was drawn again, because its edge covered the pixels beside the click pixel. Now they are free in all 17 sizes, and with a bold edge too. It was looked at on the four grounds and on #808080 at 24, 32, 48 and 96 px, plain and in yellow with a bold edge.

@@ -20,7 +20,7 @@ async function hotspots([density, size]) {
   for (const set of facts.sets.filter(s => facts.sizes[s].includes(size))) {
     document.querySelector(`[name=set][value="${set}"]`).click();
     document.querySelector(`[name=size][value="${size}"]`).click();
-    for (const name of Object.keys(facts.css)) {
+    for (const name of Object.keys(facts.css).filter(n => n in facts.spots[set])) {
       const file = kept[`${set}/${name}`] ??= await head(set, name);
       if (facts.sizes[set].some((s, n) => String(file[s]) !== String(facts.spots[set][name][n]))) wrong.push(`${set}/${name}: the page and the file differ`);
       probe.dataset.cursor = name;
@@ -122,7 +122,7 @@ export default async function ({browser, engine, address, say, shots}) {
   for (const set of sets) for (const size of sizes[set].filter(s => s <= most)) {
     await page.click(`#set label:has([value="${set}"])`); await page.click(`#size label:has([value="${size}"])`);
     await wants('body', `/png/${set}/${size}/arrow.png`, 'this set is not worn at this size');
-    const tiles = await page.evaluate(s => [...document.querySelectorAll('[data-shown]')].filter(i => { const b = i.getBoundingClientRect(), t = i.closest('a').getBoundingClientRect(); return b.width !== s || b.height !== s || b.left < t.left || b.right > t.right; }).map(i => i.dataset.shown), size);
+    const tiles = await page.evaluate(s => [...document.querySelectorAll('.grid:not([hidden]) [data-shown]')].filter(i => { const b = i.getBoundingClientRect(), t = i.closest('a').getBoundingClientRect(); return b.width !== s || b.height !== s || b.left < t.left || b.right > t.right; }).map(i => i.dataset.shown), size);
     if (tiles.length) say(`${engine}: the tiles of ${set} do not show ${size} pixels as ${size}: ${tiles.slice(0, 4)}`);
   }
   // An arrow key that is held: no browser is asked for more new addresses than it takes, and the last one is right.
@@ -221,7 +221,7 @@ export default async function ({browser, engine, address, say, shots}) {
   if (await page.evaluate(() => document.querySelector('.grid a[data-cursor=wait]').style.cursor)) say(`${engine}: a tile goes on moving after the mouse has left`);
   await page.goto(address + '/?set=desktop&size=96&on=dark', {waitUntil: 'load'});
   await wants('body', '/png/desktop/96/arrow.png', 'an address opened again');
-  const chosen = await page.evaluate(() => [...document.querySelectorAll('.cursors input:checked')].map(i => i.value).concat(document.getElementById('all').dataset.ground).join());
+  const chosen = await page.evaluate(() => [...document.querySelectorAll('.cursors input:checked')].filter(i => !i.closest('#draw')).map(i => i.value).concat(document.getElementById('all').dataset.ground).join());
   if (chosen !== 'desktop,96,,dark,dark') say(`${engine}: an address opened again shows ${chosen}`);
   // On the page of every pointer nothing is cut off at the side of its card, and every picture is there.
   const inner = await context.newPage();

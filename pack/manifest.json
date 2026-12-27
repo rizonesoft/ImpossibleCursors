@@ -1124,7 +1124,7 @@
       "kind": "cursor",
       "name": "dot",
       "requested_by": [],
-      "sha256": "09b37c0c972acd97e95f7fe5f0fef170e85acc41e5c8ea1b9e57a0e7c94d2fa5",
+      "sha256": "4e1a0df2fb08b0b988f67c587ecba128c993d038711fbd01e726ba3799aadc40",
       "sizes": [
         24,
         32,
@@ -1140,7 +1140,7 @@
       "kind": "cursor",
       "name": "dot",
       "requested_by": [],
-      "sha256": "0e66534f0bfed658f02b34cc35306c22cfff3fde823bb035667d7027d9a86c54",
+      "sha256": "2948eee3ab00bb04c419889a73db3158c6cc2930f330b6844b31ea28e1198acf",
       "sizes": [
         24,
         32,
@@ -1156,7 +1156,7 @@
       "kind": "cursor",
       "name": "dot",
       "requested_by": [],
-      "sha256": "276acccf1760f05e7d87cfaab750fed151d143e34a35a0ee7c3326c774051606",
+      "sha256": "2948eee3ab00bb04c419889a73db3158c6cc2930f330b6844b31ea28e1198acf",
       "sizes": [
         24,
         32,
@@ -1412,7 +1412,7 @@
       "kind": "cursor",
       "name": "exchange",
       "requested_by": [],
-      "sha256": "c3d1ef1396f0a3d0c3775660d583670265d9ee47a5c8aba0ea50fc356d5b5a19",
+      "sha256": "7d4e3af3b7e799451a166904da0bce7f165dad85eecba705d43d48b9c853b985",
       "sizes": [
         24,
         32,
@@ -2964,7 +2964,7 @@
       "kind": "cursor",
       "name": "rotate",
       "requested_by": [],
-      "sha256": "c3d1ef1396f0a3d0c3775660d583670265d9ee47a5c8aba0ea50fc356d5b5a19",
+      "sha256": "7d4e3af3b7e799451a166904da0bce7f165dad85eecba705d43d48b9c853b985",
       "sizes": [
         24,
         32,

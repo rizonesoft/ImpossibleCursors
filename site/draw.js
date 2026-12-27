@@ -36,15 +36,23 @@
       [r, g, b].forEach((v, n) => { bytes[i * 4 + n] = Math.round(before[i * 4 + n] * (1 - share) + v * share); });
     }
     line.last = to;
-    show();
+    const [left, top] = [from(Math.min(px, to[0])), from(Math.min(py, to[1]))];
+    paper.putImageData(image, 0, 0, left, top, until(Math.max(px, to[0])) - left, until(Math.max(py, to[1])) - top);     // only what can be different
   }
-  /* The pencil's 2 pixels lie around the nearest corner, the wider tools around the middle of the pixel under the tip. */
-  const middle = ([x, y]) => tool === 'pencil' ? [Math.round(x), Math.round(y)] : [Math.floor(x) + .5, Math.floor(y) + .5];
+  /* 2, 12 and 16 pixels are even, so they lie around the corner that ends the pixel under the tip. */
+  const middle = p => p.map(v => Math.floor(v) + 1);
   function begin(p) { line = {old: cells.slice(), before: bytes.slice(), much: new Float32Array(side * side)}; mark(middle(p)); }
   function end() {
     if (!line) return;
     const {old} = line; line = null;
     if (step(old)) tell(tool === 'eraser' ? 'Rubbed out.' : 'A line is drawn.');
+  }
+  /* The hand that holds the sheet has it no more: what it does until it is lifted counts for nothing. */
+  function loose() {
+    end();
+    if (finger === null) return;     // the keyboard goes on where it is
+    if (sheet.hasPointerCapture(finger)) sheet.releasePointerCapture(finger);
+    finger = null; lead.hidden = true;
   }
   function fill(first) {
     const old = cells[first], now = cell(ink), open = [first];
@@ -87,6 +95,14 @@
     lead.hidden = false; lead.width = lead.height = state.size; put(lead, s => picture(tool, s));
     lead.style.left = x * scale - hx + 'px'; lead.style.top = y * scale - hy + 'px';
   }
+  /* The sheet stands on a whole pixel of the page wherever the text above it ends: Firefox and Safari give a mouse in whole pixels,
+     and between two of them a line would come beside its tip. */
+  const holder = sheet.parentElement, straight = () => {
+    holder.style.translate = '';
+    const b = sheet.getBoundingClientRect(), [x, y] = [b.left + scrollX, b.top + scrollY];
+    holder.style.translate = `${Math.round(x) - x}px ${Math.round(y) - y}px`;
+  };
+  new ResizeObserver(straight).observe(document.body);
   const place = e => { const b = sheet.getBoundingClientRect(), [x, y] = tip(e); return [(x - b.left) * side / b.width, (y - b.top) * side / b.height]; };
   sheet.addEventListener('pointerdown', e => {
     if (finger !== null || e.button || !e.isPrimary) return;
@@ -125,11 +141,12 @@
   sheet.addEventListener('focus', () => { if (sheet.matches(':focus-visible') && finger === null) follow([at.x, at.y]); });
   sheet.addEventListener('blur', () => { if (finger === null) { end(); lead.hidden = true; } });
 
-  function back() { end(); if (!steps.length) return; cells.set(steps.pop()); show(); ready(); tell('The last step is taken back.'); }
+  function back() { loose(); if (!steps.length) return; cells.set(steps.pop()); show(); ready(); tell('The last step is taken back.'); }
   undo.addEventListener('click', back);
-  anew.addEventListener('click', () => { if (anew.getAttribute('aria-disabled') === 'true') return; end(); steps.length = 0; cells.fill(WHITE); show(); ready(); tell('The sheet is empty.'); });
+  anew.addEventListener('click', () => { if (anew.getAttribute('aria-disabled') === 'true') return; loose(); steps.length = 0; cells.fill(WHITE); show(); ready(); tell('The sheet is empty.'); });
   $('draw').addEventListener('change', e => {
-    if (e.target.name === 'tool') { end(); tool = sheet.dataset.cursor = e.target.value; tell(facts.said[tool].join('. ')); }
+    loose();
+    if (e.target.name === 'tool') { tool = sheet.dataset.cursor = e.target.value; tell(facts.said[tool].join('. ')); }
     if (e.target.name === 'ink') ink = e.target.value.match(/\w\w/g).map(v => parseInt(v, 16));
   });
   document.addEventListener('worn', () => { if (!lead.hidden) follow([at.x, at.y]); });

@@ -135,11 +135,11 @@ def test_refusals_and_recovery(small):
 def test_native_frames(tmp_path, theme):
     for folder in ('contract', 'tools', 'cursors'):
         shutil.copytree(REPO / folder, tmp_path / folder, ignore=shutil.ignore_patterns('__pycache__'))
-    for path in ('palette.json', 'LICENSE'):
+    for path in ('palette.json', 'LICENSE', 'catalogue.json'):
         shutil.copy(REPO / path, tmp_path)
     cli(tmp_path, '--theme', theme)
     target = tmp_path / 'build/cursors' / theme
-    aliases = {v: k for k, v in read(tmp_path / 'cursors/names.json').items()}
+    aliases = {v: k for k, v in {**read(tmp_path / 'cursors/names.json'), **read(REPO / 'catalogue.json')['more']['names']}.items()}
     tables = {size: read(target / str(size) / 'frames.json') for size in SIZES}
     for table in tables.values():
         assert table.keys() == aliases.keys()

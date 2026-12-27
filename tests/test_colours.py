@@ -23,6 +23,7 @@ import wincursor
 import xcursor
 from gitfixtures import REPO
 from PIL import Image, ImageChops
+from plain import covered
 from test_os_pack import pack_inputs, run
 
 import contract
@@ -323,7 +324,7 @@ def test_what_is_wrong_in_a_part_is_noticed(parts, tmp_path):
 def test_no_drawing_keeps_its_old_colour():
     """Nothing but a sign, a ring, a wheel or a shadow has a colour of its own: the body and the line of each pointer follow the choice."""
     own = {'windows-11': {'not-allowed', 'no-drop', 'progress', 'wait'}, 'mac': {'copy', 'progress', 'wait'}, 'desktop': {'alias', 'copy', 'no-drop', 'not-allowed'}}
-    paint = {'fill', 'brush', 'color-picker'}
+    paint = {'fill', 'brush', 'color-picker', 'eraser'}      # what is painted with, and the rubber
     for theme in SETS:
         folder = REPO / f'cursors/{theme}/src'
         for path in sorted(folder.rglob('*.svg')):
@@ -391,6 +392,11 @@ def test_the_bold_edge_is_one_unit_wider_and_nothing_is_cut_off(theme):
             same = thin[name][step].replace(b'viewBox="0 0 32 32"', b'viewBox="-1 -1 34 34"')
             for size in (48, 96, 256):
                 plain, bold = rsvg.draw(same, size), rsvg.draw(thick[name][step], size)
+                if name == 'dot':       # its middle gets no edge, and what lies beside it stays free: only the ring is wider
+                    unit = size / 34
+                    assert covered(bold.getchannel('A'), 17 * unit, 18 * unit, max(1, unit / 2)) == [], size
+                    for image in (plain, bold):
+                        image.paste((0, 0, 0, 0), (int(16.5 * unit), int(16.5 * unit), math.ceil(18.5 * unit), math.ceil(18.5 * unit)))
                 full, far = grown(plain, bold, size)
                 assert full >= .97 and far == 0, (name, size, full, far)
                 assert grown(plain, plain, size)[0] < .1      # an edge that did not grow

@@ -61,7 +61,7 @@
       "34a04b77ef5abd0b5c278489516e39e555767e7884ef430f62faaa2779b2bdf8"
     ],
     "windows/dot.cur": [
-      "f40499fce306b0126760014f4a090d8a3728686dff40b2ea12f63783e6e9b4c9"
+      "4a2f675a3a0fbe8728aeb352cbaee1fa7a92e5d59d2e3eb0a99292ce7cad3925"
     ],
     "windows/draft.cur": [
       "ea8c8a4bd883ef6b4dca1bf0b4782a57a350c0364cd92c88d9397122c5d2d21e"
@@ -76,7 +76,7 @@
       "7717bbb7215cd01edf429efbff304ff2ed51c6010a63806c2ab0adc1e0068b05"
     ],
     "windows/exchange.cur": [
-      "33fa78449ca3b6ea821c7e78b4b88519818538f242d5078d31e4d9c1846264a0"
+      "de1d3a2488a108b793562eafecd310ff336bed7e385f8ea3f4ee787bb6123d25"
     ],
     "windows/fd_double_arrow.cur": [
       "30f4c1aac3d35325d4b440f9b431bd046b2439977095bf06bda3431c620c8e37"
@@ -175,7 +175,7 @@
       "7717bbb7215cd01edf429efbff304ff2ed51c6010a63806c2ab0adc1e0068b05"
     ],
     "windows/rotate.cur": [
-      "33fa78449ca3b6ea821c7e78b4b88519818538f242d5078d31e4d9c1846264a0"
+      "de1d3a2488a108b793562eafecd310ff336bed7e385f8ea3f4ee787bb6123d25"
     ],
     "windows/row-resize.cur": [
       "a2925adc9824dda8a81adb24ea4914a1134e4541ed04df8cfa3c6b5f5734d095"
@@ -298,7 +298,7 @@
       "ed00b38c01741309c5484ec9435562e2564404ddcf70f2e8433ff2c048a6a3d5"
     ],
     "xcursor/dot": [
-      "0e66534f0bfed658f02b34cc35306c22cfff3fde823bb035667d7027d9a86c54"
+      "2948eee3ab00bb04c419889a73db3158c6cc2930f330b6844b31ea28e1198acf"
     ],
     "xcursor/draft": [
       "f4b69f53c66a463399839c42e87940b54df18d526aa9b2656a3f535e95ebd5a1"
@@ -313,7 +313,7 @@
       "9c6b9eef025a7e036bb5539a674cc768902ac6f2999a573a7805f5f4ca71252d"
     ],
     "xcursor/exchange": [
-      "c3d1ef1396f0a3d0c3775660d583670265d9ee47a5c8aba0ea50fc356d5b5a19"
+      "7d4e3af3b7e799451a166904da0bce7f165dad85eecba705d43d48b9c853b985"
     ],
     "xcursor/fd_double_arrow": [
       "c582da4b688f0346d45435230efa7e86c8bfb8212d6f9c0a1a42c56cdd5a821e"
@@ -388,7 +388,7 @@
       "9c6b9eef025a7e036bb5539a674cc768902ac6f2999a573a7805f5f4ca71252d"
     ],
     "xcursor/rotate": [
-      "c3d1ef1396f0a3d0c3775660d583670265d9ee47a5c8aba0ea50fc356d5b5a19"
+      "7d4e3af3b7e799451a166904da0bce7f165dad85eecba705d43d48b9c853b985"
     ],
     "xcursor/row-resize": [
       "67ab5a6f4d115f2f018ccd14015232481c3a2c7ae48f39b6a01d99a98a731a60"

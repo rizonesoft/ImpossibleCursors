@@ -143,6 +143,7 @@ function wear() {
   address(p.size ? '?' + p : location.pathname);
   document.querySelectorAll('[data-lacks]').forEach(n => { n.hidden = n.dataset.lacks !== state.set; });
   document.querySelectorAll('[data-has]').forEach(n => { n.hidden = !n.dataset.has.split(' ').includes(state.set); });
+  $('many').textContent = document.querySelectorAll('.grid:not([hidden]) a').length;
   document.querySelectorAll('.grid a, .own').forEach(a => { a.search = p; });
   document.dispatchEvent(new Event('worn'));
 }

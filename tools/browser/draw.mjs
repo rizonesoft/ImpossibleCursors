@@ -10,9 +10,12 @@ export async function draw({browser, engine, address, say}) {
     const wrong = text => say(`${engine}: the sheet by ${way} at ${width} ${colorScheme}: ${text}`);
     page.on('pageerror', e => wrong(e.message));
     await page.goto(address, {waitUntil: 'load'});
+    // The pictures of the seven at the size that is worn are all that the sheet may ask for, each by its own name.
+    const pictures = new Set(['windows-11', 'linux'].flatMap(set => [32, 64].flatMap(size => ['pencil', 'brush', 'eraser', 'fill', 'color-picker', 'rotate', 'dot', 'crosshair', 'arrow', 'hand'].map(name => `/png/${set}/${size}/${name}.png`))));
+    const real = engine === 'chromium' && (way === 'touch' || way === 'pen') && await context.newCDPSession(page);     // a finger and a pen of the browser itself
     const sheet = page.locator('#sheet'), side = await sheet.evaluate(s => s.width), told = () => page.locator('#told').textContent();
-    const kept = () => page.evaluate(() => JSON.stringify([location.href, {...localStorage}, {...sessionStorage}])), first = await kept(), asked = [];
-    page.on('request', r => { if (r.method() !== 'GET' || r.postData() || !/^\/(png|draw|cursors|parts)/.test(new URL(r.url()).pathname) || new URL(r.url()).search) asked.push(`${r.method()} ${r.url()}`); });
+    const kept = () => page.evaluate(() => JSON.stringify([location.href, document.cookie, {...localStorage}, {...sessionStorage}])), first = await kept(), asked = [];
+    page.on('request', r => { const u = new URL(r.url()); if (r.method() !== 'GET' || r.postData() || u.origin !== new URL(address).origin || u.search || !pictures.has(u.pathname)) asked.push(`${r.method()} ${r.url()}`); });
     const at = (x, y) => sheet.evaluate((s, [x, y]) => [...s.getContext('2d').getImageData(x, y, 1, 1).data.slice(0, 3)], [x, y]);
     const sees = async (what, ...points) => { for (const [x, y, want] of points) { const got = await at(x, y); if (got.join() !== want.join()) wrong(`${what}: at ${x}, ${y} is ${got}, not ${want}`); } };
     const choose = async (name, value) => { const input = page.locator(`#draw [name=${name}][value="${value}"]`); if (way === 'keyboard') await input.focus(), await page.keyboard.press('Space'); else await page.locator(`#draw label:has([name=${name}][value="${value}"])`).click(); };
@@ -33,6 +36,12 @@ export async function draw({browser, engine, address, say}) {
           if (want.join() !== here.join() || (await told()) !== want.join(', ') && points[0] !== want) wrong(`the keys lead to ${await told()}, not ${want}`);
         };
         await to(points[0]); await page.keyboard.press('Enter'); for (const p of points.slice(1)) await to(p); if (points.length > 1) await page.keyboard.press('Enter');
+      } else if (real) {
+        const b = await sheet.boundingBox(), to = ([x, y]) => ({x: b.x + x + .5, y: b.y + y + .5 + (way === 'touch' ? 54 : 0)});
+        const all = [points[0], ...points.slice(1).flatMap((p, i) => [.5, 1].map(t => [points[i][0] + (p[0] - points[i][0]) * t, points[i][1] + (p[1] - points[i][1]) * t]))];
+        const send = (type, p) => way === 'touch' ? real.send('Input.dispatchTouchEvent', {type: {down: 'touchStart', move: 'touchMove', up: 'touchEnd'}[type], touchPoints: type === 'up' ? [] : [to(p)]})
+          : real.send('Input.dispatchMouseEvent', {type: {down: 'mousePressed', move: 'mouseMoved', up: 'mouseReleased'}[type], ...to(p), button: 'left', buttons: type === 'up' ? 0 : 1, clickCount: 1, pointerType: 'pen'});
+        await send('down', points[0]); for (const p of all.slice(1)) await send('move', p); await send('up', points.at(-1));
       } else await sheet.evaluate((s, [points, kind]) => {
         s.setPointerCapture = () => {}; const b = s.getBoundingClientRect(), send = (type, [x, y], id = 5) => s.dispatchEvent(new PointerEvent(type, {pointerType: kind, pointerId: id, isPrimary: id === 5, button: 0, bubbles: true, cancelable: true, clientX: b.left + x + .5, clientY: b.top + y + .5 + (kind === 'touch' ? 54 : 0)}));
         send('pointerdown', points[0]); send('pointerdown', [5, 5], 6); send('pointermove', [30, 30], 6); send('pointerup', [30, 30], 6);     // a second finger changes nothing
@@ -45,10 +54,10 @@ export async function draw({browser, engine, address, say}) {
     const press = id => way === 'keyboard' ? page.locator(id).press('Enter') : page.locator(id).click({force: true});
     const tool = async name => { await choose('tool', name); await wears(name); };
 
+    if (!await page.waitForFunction(() => { const b = document.getElementById('sheet').getBoundingClientRect(); return [b.left + scrollX, b.top + scrollY].every(v => Math.abs(v - Math.round(v)) < .02); }, null, {timeout: 5000}).catch(() => null)) wrong('the sheet stands between two pixels');
     await off(true, true); await wears('pencil');
     await go([[40, 40], [120, 40], [120, 120], [40, 120], [40, 40]]);
-    // By mouse and pen the tip is in the middle of a pixel, which counts to the corner after it: the line is that corner's two pixels.
-    const line = way === 'keyboard' ? 40 : 41;
+    const line = 41;     // the pixel under the tip and the one after it
     await sees('the pencil', [80, line - 2, WHITE], [80, line - 1, DARK], [80, line, DARK], [80, line + 1, WHITE], [80, 80, WHITE]);
     await off(false, false);
     await tool('fill'); await choose('ink', '#0088FF'); await go([[80, 80]]);
@@ -58,12 +67,12 @@ export async function draw({browser, engine, address, say}) {
     if (await told() !== 'The ink is now #0088FF.' || !await page.locator('#draw [value="#0088FF"]').isChecked()) wrong(`after the picker it says ${await told()}`);
     await choose('ink', '#FF5C8A'); await tool('brush'); await go([[60, 160], [140, 160]]);
     const soft = await at(100, 165);
-    await sees('the brush', [100, 160, PINK], [100, 157, PINK], [100, 168, WHITE], [100, 151, WHITE]);
+    await sees('the brush', [100, 160, PINK], [100, 158, PINK], [100, 168, WHITE], [100, 151, WHITE]);
     if (soft.join() === PINK.join() || soft.join() === WHITE.join()) wrong(`the edge of the brush is hard: ${soft}`);
     await tool('color-picker'); await go([[100, 165]]);
     if (!await page.locator('#picked').isChecked() || !(await page.locator('label:has(#picked)').isVisible())) wrong('a colour that was mixed is not shown as the ink');
     await tool('eraser'); await go([[80, 60], [80, 100]]);
-    await sees('the eraser', [80, 80, WHITE], [87, 80, WHITE], [73, 80, WHITE], [89, 80, BLUE], [70, 80, BLUE]);
+    await sees('the eraser, 16 pixels wide', [line + 32, 80, WHITE], [line + 47, 80, WHITE], [line + 31, 80, BLUE], [line + 48, 80, BLUE]);
     await tool('dot'); await choose('ink', '#FFC800'); await go([[150, 60]]);
     await sees('the dot', [150, 60, YELLOW], [149, 60, WHITE], [151, 60, WHITE], [150, 59, WHITE], [150, 61, WHITE]);
     await tool('rotate'); await go([[100, 100]]);
@@ -78,11 +87,28 @@ export async function draw({browser, engine, address, say}) {
       for (let i = 0; i < 22; i++) await press('#undo');
       await sees('after 21 dots and all steps back', [10, 200, YELLOW], [15, 200, WHITE]); await off(true, false);
     }
-    if (way === 'touch' || way === 'pen') {     // a line that the browser takes away is ended, and the next one does not begin at it
-      await tool('pencil'); await sheet.evaluate(s => { const b = s.getBoundingClientRect(), send = (type, x, y) => s.dispatchEvent(new PointerEvent(type, {pointerType: 'pen', pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x, clientY: b.top + y})); send('pointerdown', 20, 100); send('pointermove', 60, 100); send('pointercancel', 60, 100); send('pointermove', 60, 180); });
+    if (way === 'mouse' || way === 'pen' && real) {     // let go beside the sheet: the line ends there, and what comes back over the sheet draws nothing
+      await tool('pencil'); await go([[40, 100], [-10, 100]]);
+      const b = await sheet.boundingBox(), over = {x: b.x + 60, y: b.y + 180};
+      if (real) await real.send('Input.dispatchMouseEvent', {type: 'mouseMoved', ...over, buttons: 0, pointerType: 'pen'}); else await page.mouse.move(over.x, over.y, {steps: 4});
+      await sees('a line that ends beside the sheet', [3, line + 60, YELLOW], [60, 150, WHITE], [60, 180, WHITE]); await press('#undo');
+    }
+    if (way !== 'keyboard') {
+      const kind = way, by = way === 'touch' ? 54 : 0, hand = moves => sheet.evaluate((s, [moves, kind, by]) => {
+        s.setPointerCapture = () => {}; const b = s.getBoundingClientRect();
+        for (const [type, x, y] of moves) if (type === 'press') document.querySelector(x).click(); else s.dispatchEvent(new PointerEvent(type, {pointerType: kind, pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x + .5, clientY: b.top + y + .5 + by}));
+      }, [moves, kind, by]);
+      // A line that the browser takes away is ended, and the next one does not begin at it.
+      await tool('pencil'); await hand([['pointerdown', 20, 100], ['pointermove', 60, 100], ['pointercancel', 60, 100], ['pointermove', 60, 180]]);
       await sees('a line that was taken away', [40, 100, YELLOW], [60, 150, WHITE]); await off(false, false);
+      // Undo and another tool, pressed while a line is held: what is held then does nothing more, also when it is let go.
+      await hand([['pointerdown', 20, 130], ['pointermove', 60, 130], ['press', '#undo'], ['pointermove', 60, 180], ['pointerup', 60, 180]]);
+      await sees('Undo while a line is held', [40, 100, YELLOW], [40, 130, WHITE], [60, 160, WHITE]);
+      await hand([['pointerdown', 20, 130], ['pointermove', 60, 130], ['press', '#draw [name=tool][value=fill]'], ['pointerup', 60, 180]]);
+      await sees('another tool while a line is held', [40, 130, YELLOW], [60, 180, WHITE], [side - 5, side - 5, WHITE]); await wears('fill');
     }
     if (way === 'touch') {     // the tip stands above the finger, where it draws
+      await tool('pencil');
       const gap = await sheet.evaluate(s => {
         const b = s.getBoundingClientRect(), facts = JSON.parse(document.getElementById('facts').textContent), send = (type, x, y) => s.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x, clientY: b.top + y + 54}));
         send('pointerdown', 100, 100); send('pointermove', 130, 110); const g = s.parentElement.querySelector('.ghost').getBoundingClientRect(), [hx, hy] = facts.spots['windows-11'].pencil[facts.sizes['windows-11'].indexOf(32)]; send('pointerup', 130, 110);
@@ -92,8 +118,11 @@ export async function draw({browser, engine, address, say}) {
     }
     if (asked.length || await kept() !== first) wrong(`something of a drawing left the page: ${asked[0] ?? await kept()}`);
     await page.reload({waitUntil: 'load'}); await sees('a new visit', [10, 200, WHITE], [40, 100, WHITE]); await off(true, true);
+    const heading = () => page.locator('#all h2').textContent();
+    if (await heading() !== 'All 32 pointers') wrong(`the heading says ${await heading()}`);
     // The Linux set has none of the seven: it says so, and its crosshair draws.
     await page.goto(address + '/?set=linux', {waitUntil: 'load'}); await wears('crosshair', 'linux');
+    if (await heading() !== 'All 25 pointers') wrong(`with the Linux set the heading says ${await heading()}`);
     if (!await page.locator('#draw [data-lacks=linux]').isVisible() || !await page.locator('#all [data-lacks=linux]').isVisible() || await page.locator('.grid [data-cursor=pencil]').isVisible()) wrong('with the Linux set it does not say why the group is not there');
     await go([[40, 40], [120, 40]]); await sees('the crosshair of Linux', [80, line, DARK]);
     await context.close();

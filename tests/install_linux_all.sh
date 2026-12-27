@@ -7,7 +7,8 @@ trap 'rm -rf "${work:?}"' EXIT
 mkdir "$work/sets"; for pack in "$site"/download/*-linux.tar.gz; do tar -xzf "$pack" -C "$work/sets"; done
 if [ "$what" = rules ]; then run() { bash "$here/install_linux.sh" "$1" "$site"; }
 else
-  docker build --quiet --tag "cursors-$what" --file "$here/desktops/$what.Dockerfile" "$here/desktops"
+  build() { docker build --quiet --tag "cursors-$what" --file "$here/desktops/$what.Dockerfile" "$here/desktops"; }
+  build || { sleep 30; build; }     # a mirror of Fedora that does not answer once is no fault of a set
   run() { timeout 900 docker run --rm --init --volume "$here:/tests:ro" --volume "$here/../docs/use.md:/docs/use.md:ro" --volume "$1:/sets:ro" --volume "$site:/site:ro" "cursors-$what" bash /tests/install_desktop.sh "$what" /sets /site; }
 fi
 run "$work/sets"

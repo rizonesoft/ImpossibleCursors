@@ -65,6 +65,8 @@ def bold(source, edge):
         """ELEMENT again in TARGET, in one colour and wider by a unit on each side. HELD is what its groups say of it."""
         if element.tag == SVG + "defs":
             return
+        if element.get("stroke") == "none":      # the middle of the dot, whose neighbours stay free
+            return
         held = {**held, **{k: v for k, v in element.attrib.items() if k in ("fill", "stroke", "stroke-width", "stroke-linecap")}}
         for found in re.findall(r"scale\(([-.\d]+)\)", element.get("transform", "")):
             times *= float(found)
