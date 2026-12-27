@@ -97,7 +97,7 @@ async function tint(sizes) {
     for (const [size, name] of wanted) {
       if (shades.has(name)) continue;
       const made = {};
-      for (const [n, list] of Object.entries(await m.pictures(look, size))) {
+      for (const [n, list] of Object.entries(await m.pictures(look, size, undefined, () => coming !== all))) {
         const files = await Promise.all(list.map(p => m.png(p, size)));
         made[n] = {steps: files.map(data), film: files.length > 1 ? data(m.apng(files, m.given.drawings[n].delays, size)) : '', point: m.point(n, size, look.wide)};
         if (coming !== all) return;
@@ -116,6 +116,7 @@ function explain(sizes) {
     : !facts.parts[state.set] ? `The Linux set keeps its own look. ${c.title} is for Windows 11, Mac and Desktop.`
     : failed ? 'The colour did not arrive, so these are the original pointers.'
     : !tinted ? 'The pointers are being coloured.'
+    : c.invert ? c.said + (c.wide && Math.max(...sizes) < 48 ? ' Its wider gap begins at 48 pixels.' : '')
     : c.wide && Math.max(...sizes) < 48 ? `${c.title}. The ${c.wide > 1 ? 'extra ' : ''}bold edge begins at 48 pixels: below that, the pointer has no room for it.`
     : c.said;
   if (said.textContent !== text) said.textContent = text;
@@ -162,6 +163,7 @@ function wear() {
   document.querySelectorAll('[data-lacks]').forEach(n => { n.hidden = n.dataset.lacks !== state.set; });
   document.querySelectorAll('[data-has]').forEach(n => { n.hidden = !n.dataset.has.split(' ').includes(state.set); });
   $('many').textContent = document.querySelectorAll('.grid:not([hidden]) a').length;
+  if (looks.page) p.set('at', looks.page);     // so that the page of a pointer leads back here
   document.querySelectorAll('.grid a, .own').forEach(a => { a.search = p; });
   document.dispatchEvent(new Event('worn'));
 }
