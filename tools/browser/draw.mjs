@@ -269,8 +269,8 @@ export async function draw({browser, engine, address, say}) {
       for (const u of late.splice(0)) if (![html, ...sheets].some(text => text.includes(u.pathname.split('/').at(-1) + u.search))) asked.push(`GET ${u.href}`);
       const did = await does(); if (did) wrong(`while the visitor leaves the page does ${did}`);
     };
-    await leave(await page.locator('.grid a[data-cursor=hand]').evaluate(a => a.href), async () => { await page.locator('.grid a[data-cursor=hand]').click(); await page.waitForURL(u => u.pathname.includes('/cursors/')); });
-    await page.goBack({waitUntil: 'load'}); await page.waitForFunction(() => document.getElementById('sheet'));
+    const home = page.url(); await leave(await page.locator('.grid a[data-cursor=hand]').evaluate(a => a.href), async () => { await page.locator('.grid a[data-cursor=hand]').click(); await page.waitForURL(u => u.pathname.includes('/cursors/')); });
+    leaves = home; await page.goBack({waitUntil: 'load'}); await page.waitForFunction(() => document.getElementById('sheet'));
     // A browser may keep the page itself for the way back, and then the drawing is still on it. Else the page is new, and so is the sheet.
     const same = await page.evaluate(() => { const was = window.leaves; window.leaves = false; return !!was; }); await sees('back again', [10, 200, same ? YELLOW : WHITE]); if (!same) await off(true, true);
     await leave(page.url(), () => page.reload({waitUntil: 'load'})); await sees('a new visit', [10, 200, WHITE], [40, 100, WHITE]); await off(true, true); await forth(true);
