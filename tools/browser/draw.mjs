@@ -129,5 +129,6 @@ export async function draw({browser, engine, address, say}) {
     await go([[40, 40], [120, 40]]); await sees('the crosshair of Linux', [80, line, DARK]);
     await context.close();
   };
-  await Promise.all(looks.map(async lane => { for (const look of lane) await one(look); }));     // the windows of Firefox share one mouse, so a way is never there twice
+  /* The windows of Firefox share one mouse, so there one look comes after the other. In the other two the ways go side by side. */
+  await Promise.all((engine === 'firefox' ? [looks.flat()] : looks).map(async lane => { for (const look of lane) await one(look); }));
 }
