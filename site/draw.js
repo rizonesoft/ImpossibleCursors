@@ -125,12 +125,13 @@
   /* The tip stands above a finger, so for the lowest lines the finger starts below the sheet. */
   lip.hidden = !('ontouchstart' in window || navigator.maxTouchPoints);
   lip.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') down(e); });
-  sheet.addEventListener('pointermove', e => {
-    if (e.pointerId !== finger) { if (finger === null) { lead.hidden = true; around(place(e)); } return; }
+  /* Heard on what holds the sheet and the strip: Safari tells the strip, where the finger began, and not the sheet that holds it. */
+  holder.addEventListener('pointermove', e => {
+    if (e.pointerId !== finger) { if (finger === null && e.target === sheet) { lead.hidden = true; around(place(e)); } return; }
     if (e.pointerType === 'touch') follow(place(e)); else around(place(e));
     if (line) for (const one of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) mark(middle(place(one)));
   });
-  for (const kind of ['pointerup', 'pointercancel']) sheet.addEventListener(kind, e => {
+  for (const kind of ['pointerup', 'pointercancel']) holder.addEventListener(kind, e => {
     if (e.pointerId !== finger) return;
     finger = null; lead.hidden = true; if (e.pointerType === 'touch') rim.hidden = true;
     if (line) end(); else if (e.pointerType === 'touch' && kind === 'pointerup') press(place(e));     // a finger aims first and presses when it goes
