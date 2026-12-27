@@ -39,9 +39,9 @@ esac
 F
   printf '#!/bin/sh\nsed -n s/^cursorTheme=//p "$XDG_CONFIG_HOME/kcminputrc" 2> /dev/null || true\n' > "$work/bin/kreadconfig6"
   printf '#!/bin/sh\nfor last; do :; done; if [ "$last" = --delete ]; then rm -f "$XDG_CONFIG_HOME/kcminputrc"; else echo "cursorTheme=$last" > "$XDG_CONFIG_HOME/kcminputrc"; fi\n' > "$work/bin/kwriteconfig6"
-  printf '#!/bin/sh\ncat "$XDG_CONFIG_HOME/dconf/user" 2> /dev/null | tr "\\\\0" "\\\\n" | sed -n 2p\n' > "$work/bin/dconf"
+  printf '#!/bin/sh\n[ ! -e "$XDG_CONFIG_HOME/deep" ] || exit 1\ncat "$XDG_CONFIG_HOME/dconf/user" 2> /dev/null | tr "\\\\0" "\\\\n" | sed -n 2p\n' > "$work/bin/dconf"
   printf '#!/bin/sh\n[ "$XDG_CURRENT_DESKTOP" = KDE ] || exit 1\necho "cursorTheme=$1" > "$XDG_CONFIG_HOME/kcminputrc"\n' > "$work/bin/plasma-apply-cursortheme"
-  printf '#!/bin/sh\nif [ -s "$XDG_CONFIG_HOME/dconf/user" ]; then echo chosen; else echo none; fi\n' > "$work/bin/gjs"
+  printf '#!/bin/sh\n[ ! -e "$XDG_CONFIG_HOME/deep" ] || exit 1\nif [ -s "$XDG_CONFIG_HOME/dconf/user" ]; then echo chosen; else echo none; fi\n' > "$work/bin/gjs"
   chmod +x "$work/bin/"*
 fi
 now() { case $1 in gnome) gsettings get org.gnome.desktop.interface cursor-theme | tr -d "'" ;; plasma) kreadconfig6 --file kcminputrc --group Mouse --key cursorTheme ;; esac; }
@@ -311,7 +311,21 @@ for start in none other; do
   rm "$XDG_CONFIG_HOME/mute"; is "it removed without an answer, $start" [ "$(now gnome)" = Impossible-Mac ]
   late="gsettings $(if [ $start = none ]; then echo reset; else echo set; fi) *"; late 1 sh "$mac/install.sh" --remove; rm "$XDG_CONFIG_HOME/mute"; is "files went without an answer, $start" whole Impossible-Mac
   choose gnome Impossible-Mac; run 0 sh "$mac/install.sh" --remove; is "it did not go back, $start" [ "$(now gnome)" = "$held" ]
-done; choose gnome "$other"; kept 'a desktop without an answer'; ready
+done
+# The same for the program that tells the theme of the desktop itself, when it was chosen, from none: dconf, and gjs where that is not.
+dconf_file() { if [ -e "$XDG_CONFIG_HOME/dconf/user" ]; then tr '\0' ' ' < "$XDG_CONFIG_HOME/dconf/user"; fi; }
+deep() { [ "$(dconf_file)" = "$held" ]; }
+for tool in dconf gjs; do
+  if [ $tool = gjs ]; then mv "$work/bin/dconf" "$work/dconf"; if command -v dconf > /dev/null; then break; fi; fi
+  for start in none Adwaita; do
+    if [ $start = none ]; then unset_ gnome; else choose gnome Adwaita; fi; held=$(dconf_file); act=": > '$XDG_CONFIG_HOME/deep'"
+    sh -c "$act"; run 1 sh "$mac/install.sh"; rm "$XDG_CONFIG_HOME/deep"; is "$tool gives no answer, $start: it is not told" says 'cannot be read'; is "$tool gives no answer, $start: it chose" deep; run 0 sh "$mac/install.sh" --remove
+    late='cp *.before.*/before'; late 1 sh "$mac/install.sh"; rm "$XDG_CONFIG_HOME/deep"; is "$tool stops to answer, $start: it is not told" says 'does not say any more'; is "$tool stops to answer, $start: it chose" deep; run 0 sh "$mac/install.sh" --remove
+    run 0 sh "$mac/install.sh"; late="gsettings $(if [ $start = none ]; then echo reset; else echo set; fi) *"; late 1 sh "$mac/install.sh" --remove; rm "$XDG_CONFIG_HOME/deep"; is "$tool stops to answer in a removal, $start" whole Impossible-Mac
+    choose gnome Impossible-Mac; run 0 sh "$mac/install.sh" --remove; is "$tool stops to answer in a removal, $start: it did not go back" deep
+  done
+done; [ -e "$work/bin/dconf" ] || mv "$work/dconf" "$work/bin/dconf"
+choose gnome "$other"; kept 'a desktop without an answer'; ready
 fi
 if part install; then
 for ((at = 0; at < 400; at += (at < 12 || at > 125 ? 1 : 17))); do

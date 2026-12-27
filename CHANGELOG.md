@@ -2,7 +2,7 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
-## 1.4.12 (2026-12-27)
+## 1.4.13 (2026-12-27)
 
 - The installers look again just before each thing that they write or delete, a file or a setting. What you or another program changed there in the meantime stays, and they name it.
 - In Windows a scheme with the name of ours that comes while the installer waits for your answer stops it, and nothing is written over.

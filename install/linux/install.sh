@@ -79,7 +79,8 @@ kde() { for n in 6 5; do if command -v "k$1config$n" > /dev/null; then echo "k$1
 gnome_key='org.gnome.desktop.interface cursor-theme' gnome_path=/org/gnome/desktop/interface/cursor-theme
 gnome_asks='print(new imports.gi.Gio.Settings({schema_id: "org.gnome.desktop.interface"}).get_user_value("cursor-theme") === null ? "none" : "chosen")'
 
-# The theme that was chosen in a desktop, or nothing when none was: then the desktop shows its own.
+# The theme that was chosen in a desktop, or nothing when none was: then the desktop shows its own. A program that gives no answer
+# is a failure of this, never the answer that none was.
 # The programs of a desktop do not get the lock (9>&-), because they can leave a service that stays.
 chosen() {
   case $1 in
@@ -87,8 +88,13 @@ chosen() {
       now=$(gsettings get $gnome_key) && own=$(GSETTINGS_BACKEND=memory gsettings get $gnome_key) || return 1
       # The theme of the desktop itself can be chosen too. dconf tells that from none, or gjs, which GNOME brings. Without both the
       # one that is seen counts as chosen, so it is the one that comes back.
-      if [ "$now" != "$own" ] || if command -v dconf > /dev/null; then [ -n "$(dconf read $gnome_path 2> /dev/null)" ]
-        elif command -v gjs > /dev/null; then [ "$(gjs -c "$gnome_asks" 2> /dev/null)" != none ]; fi; then now=${now#\'}; say "${now%\'}"; fi ;;
+      if [ "$now" = "$own" ]; then
+        if command -v dconf > /dev/null; then asked=$(dconf read $gnome_path) || return 1; if [ -z "$asked" ]; then return 0; fi
+        elif command -v gjs > /dev/null; then
+          case $(gjs -c "$gnome_asks" || echo failed) in none) return 0 ;; chosen) ;; *) return 1 ;; esac
+        fi 2> /dev/null
+      fi
+      now=${now#\'}; say "${now%\'}" ;;
     plasma) "$(kde read)" --file kcminputrc --group Mouse --key cursorTheme ;;
   esac
 } 9>&-
