@@ -31,7 +31,7 @@ if [ -z "$real" ]; then
 held=$XDG_CONFIG_HOME/dconf/user     # as dconf: the key, and after a zero the theme
 mkdir -p "$XDG_CONFIG_HOME/dconf"
 case $1 in
-  get) if [ "${GSETTINGS_BACKEND:-}" != memory ] && [ -f "$held" ]; then echo "'$(tr '\0' '\n' < "$held" | sed -n 2p)'"; else echo "'Adwaita'"; fi ;;
+  get) [ ! -e "$XDG_CONFIG_HOME/mute" ] || exit 1; if [ "${GSETTINGS_BACKEND:-}" != memory ] && [ -f "$held" ]; then echo "'$(tr '\0' '\n' < "$held" | sed -n 2p)'"; else echo "'Adwaita'"; fi ;;
   set) [ ! -e "$XDG_CONFIG_HOME/deaf" ] || exit 0; printf 'cursor-theme\0%s\0s' "$4" > "$held" ;;
   reset) rm -f "$held" ;;
   writable) if [ -e "$XDG_CONFIG_HOME/locked" ]; then echo false; else echo true; fi ;;
@@ -300,7 +300,18 @@ for name in before default files.sha256 theme; do
 done
 # The desktop takes another theme than the one it was told: the way back does not write over it.
 late="gsettings set * Impossible-Mac" act="$pick Late; : > '$XDG_CONFIG_HOME/deaf'"; late 1 sh "$mac/install.sh"; is 'the way back wrote over a theme of a person' [ "$(now gnome)" = Late ]
-rm "$XDG_CONFIG_HOME/deaf"; choose gnome "$other"; run 0 sh "$mac/install.sh" --remove; kept 'the way back'; ready
+rm "$XDG_CONFIG_HOME/deaf"; choose gnome "$other"; run 0 sh "$mac/install.sh" --remove; kept 'the way back'
+# The desktop stops to answer: before the choice, right after it, and in a removal. That is not the answer that nothing was chosen.
+for start in none other; do
+  if [ $start = none ]; then unset_ gnome; else choose gnome "$other"; fi; held=$(now gnome); act=": > '$XDG_CONFIG_HOME/mute'"
+  late='cp *.before.*/before'; late 1 sh "$mac/install.sh"; is 'no answer before the choice is not told' says 'does not say any more'
+  rm "$XDG_CONFIG_HOME/mute"; is "it chose without an answer, $start" [ "$(now gnome)" = "$held" ]; run 0 sh "$mac/install.sh" --remove
+  late='gsettings set * Impossible-Mac'; late 1 sh "$mac/install.sh"; rm "$XDG_CONFIG_HOME/mute"; is "it did not go back without an answer, $start" [ "$(now gnome)" = "$held" ]; run 0 sh "$mac/install.sh" --remove
+  run 0 sh "$mac/install.sh"; late='gsettings writable *'; late 1 sh "$mac/install.sh" --remove; is 'no answer in a removal is not told' says 'does not say any more'
+  rm "$XDG_CONFIG_HOME/mute"; is "it removed without an answer, $start" [ "$(now gnome)" = Impossible-Mac ]
+  late="gsettings $(if [ $start = none ]; then echo reset; else echo set; fi) *"; late 1 sh "$mac/install.sh" --remove; rm "$XDG_CONFIG_HOME/mute"; is "files went without an answer, $start" whole Impossible-Mac
+  choose gnome Impossible-Mac; run 0 sh "$mac/install.sh" --remove; is "it did not go back, $start" [ "$(now gnome)" = "$held" ]
+done; choose gnome "$other"; kept 'a desktop without an answer'; ready
 fi
 if part install; then
 for ((at = 0; at < 400; at += (at < 12 || at > 125 ? 1 : 17))); do

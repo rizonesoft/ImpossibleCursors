@@ -2,17 +2,15 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
-## 1.4.11 (2026-12-27)
+## 1.4.12 (2026-12-27)
 
 - The installers look again just before each thing that they write or delete, a file or a setting. What you or another program changed there in the meantime stays, and they name it.
 - In Windows a scheme with the name of ours that comes while the installer waits for your answer stops it, and nothing is written over.
 - When a list of files changed while the Windows installer was copying, it could take its own pointers for yours. It knows them from before the copying now, so yours always come back.
-
-## 1.4.10 (2026-12-27)
-
 - The installers write over or delete a file with one of their own names only when all of it is theirs. An empty file, one with a line of yours in it, a link and a folder stay as they are, in Windows and in Linux.
 - The Linux installer names an empty folder that lies in the place of one of its files, and changes nothing.
 - A file of yours that comes while the installer waits for your answer, or while it writes, stays as well. In Windows the pointers that come back later are those that you have at the moment of your answer.
+- When a Linux desktop stops to answer while the installer works, that is not taken for the answer that nothing was chosen. It says so, and your pointers stay or come back.
 
 ## 1.4.8 (2026-12-27)
 

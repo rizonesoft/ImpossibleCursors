@@ -118,7 +118,7 @@ choose() {
       elif [ -n "$2" ]; then "$(kde write)" --file kcminputrc --group Mouse --key cursorTheme "$2"; fi
       if [ -z "$2" ]; then "$(kde write)" --file kcminputrc --group Mouse --key cursorTheme --delete; fi ;;
   esac || return 1
-  [ "$(chosen "$1")" = "$2" ]
+  seen=$(chosen "$1") && [ "$seen" = "$2" ]     # no answer is not the answer that nothing is chosen
 } 9>&-
 
 # Says why a desktop cannot be told, or nothing.
@@ -325,9 +325,11 @@ install_set() {
   # step: what was there before, unless that is one of ours already
   if ! ours "$old"; then remember "$where" "$old" || fail "$state cannot be written. The pointers are as they were."; fi
   # step: select it
-  if [ "$(chosen "$where")" != "$old" ]; then fail "Other pointers than ${old:-its own} were chosen in $(title "$where") just now, so they are left as they are. Start this again."; fi
+  seen=$(chosen "$where") || fail "$(title "$where") does not say any more which pointers it uses, so they are left as they are. Start this again."
+  if [ "$seen" != "$old" ]; then fail "Other pointers than ${old:-its own} were chosen in $(title "$where") just now, so they are left as they are. Start this again."; fi
   if ! choose "$where" "$theme"; then
-    if [ "$(chosen "$where")" = "$theme" ]; then choose "$where" "$old" || true; fi     # what else is there now is not from here
+    # Back, also when it gives no answer: then ours is what was written last. Anything else that is there now is not from here.
+    if ! seen=$(chosen "$where") || [ "$seen" = "$theme" ]; then choose "$where" "$old" || true; fi
     say 'It is not selected: the desktop did not take the setting.'; by_hand "$where" "$theme"; return 1
   fi
   say "Your desktop uses it now, in place of ${old:-its own pointers}. Some programs notice it after you sign in again."
@@ -353,7 +355,8 @@ remove_set() {
     fi
     why=$(hindrance "$desk"); if [ -n "$why" ]; then fail "$(title "$desk") uses $theme, and it cannot be told otherwise: $why. Nothing was removed."; fi
     old=; if remembered "$desk"; then old=$(before "$desk"); fi
-    if [ "$(chosen "$desk")" != "$theme" ]; then fail "Other pointers were chosen in $(title "$desk") just now, so they are left as they are. Start this again. Nothing was removed."; fi
+    seen=$(chosen "$desk") || fail "$(title "$desk") does not say any more which pointers it uses. Start this again. Nothing was removed."
+    if [ "$seen" != "$theme" ]; then fail "Other pointers were chosen in $(title "$desk") just now, so they are left as they are. Start this again. Nothing was removed."; fi
     choose "$desk" "$old" || fail "$(title "$desk") did not take back ${old:-its own pointers}. Choose others in its settings and start this again. Nothing was removed."
     say "$(title "$desk") uses ${old:-its own pointers} again."
   done

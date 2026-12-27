@@ -20,8 +20,11 @@ wrong() {
   [[ $out == *"$said"* ]] || { echo "$case: it said $out"; exit 1; }
   echo "refused: $case"
 }
+# Each change has to find its line: one that finds none leaves a fault out, and the rest of the case would hide that.
+plant() { local one; for one; do cp install.sh ../was; sed -i "$one" install.sh; if cmp -s ../was install.sh; then echo "not planted: $one" >&2; exit 1; fi; rm ../was; done; }
 if [ "$what" = rules ]; then export PART=gnome; fi
-wrong 'a set that is not selected' 'is not chosen' sed -i 's/^  if ! choose "\$where" "\$theme"; then/  if false; then/' install.sh
-wrong 'a record that is not brought back' 'did not go back' sed -i 's/^    choose "\$desk" "\$old" || fail/    true || fail/' install.sh
-wrong 'a file that is not copied' 'is not whole' sed -i -e 's|^    while read -r name; do mv -f "\$made/\$name" "\$to/\$name"|    while read -r name; do [ "$name" = cursors/wait ] \|\| mv -f "$made/$name" "$to/$name"|' -e 's/^  whole "\$to" && /  true || /' install.sh
-if [ "$what" != rules ]; then wrong 'a pointer that is missing' 'does not open the files' sh -c 'rm cursors/default cursors/left_ptr; for n in cursors/*; do [ -e "$n" ] || rm "$n"; done; sed -i "s/^lacks() { for one in .needed; do/lacks() { for one in pointer; do/" install.sh'; fi
+wrong 'a set that is not selected' 'is not chosen' plant 's/^  if ! choose "\$where" "\$theme"; then/  if false; then/'
+wrong 'a record that is not brought back' 'did not go back' plant 's/^    choose "\$desk" "\$old" || fail/    true || fail/'
+wrong 'a file that is not copied' 'is not whole' plant 's|^      mv -f "\$made/\$name" "\$to/\$name"|      [ "$name" = cursors/wait ] \|\| mv -f "$made/$name" "$to/$name"|' 's/^  whole "\$to" && /  true || /'
+missing() { rm cursors/default cursors/left_ptr; for n in cursors/*; do [ -e "$n" ] || rm "$n"; done; plant 's/^lacks() { for one in .needed; do/lacks() { for one in pointer; do/'; }
+if [ "$what" != rules ]; then wrong 'a pointer that is missing' 'does not open the files' missing; fi
