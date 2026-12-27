@@ -201,6 +201,7 @@ export async function draw({browser, engine, address, say}) {
       await page.setViewportSize({width, height: 1000});
     }
     const opened = await page.evaluate(() => window.opened); if (opened.length) wrong(`the page opens a store: ${opened}`);
+    if (asked.length || await kept() !== first) wrong(`something of a drawing left the page: ${asked[0] ?? await kept()}`);
     if (way === 'mouse' && width === 1280 && colorScheme === 'light') {     // PLANTED: a drawing goes into a record that is there already, and each other door is opened once
       const [seen, there] = await page.evaluate(async doors => {
         const drawing = document.getElementById('sheet').toDataURL(), done = r => new Promise((yes, no) => { r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); }), open = indexedDB.open('there');
@@ -213,7 +214,6 @@ export async function draw({browser, engine, address, say}) {
       }, DOORS);
       if (!there.pop() || seen.join() !== there.join() || seen.length < 5) wrong(`of the doors ${there} these were counted: ${seen}`);
     }
-    if (asked.length || await kept() !== first) wrong(`something of a drawing left the page: ${asked[0] ?? await kept()}`);
     await page.reload({waitUntil: 'load'}); await sees('a new visit', [10, 200, WHITE], [40, 100, WHITE]); await off(true, true);
     const heading = () => page.locator('#all h2').textContent();
     if (await heading() !== 'All 32 pointers') wrong(`the heading says ${await heading()}`);
