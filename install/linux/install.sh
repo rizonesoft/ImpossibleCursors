@@ -41,8 +41,6 @@ is_our() {
   [ "$(wc -l < "$2")" -le $most ] || return 1
   LC_ALL=C grep -qvxE "$form" "$2" 2> /dev/null; [ $? = 1 ]     # 1: no other line. 2: it cannot be read
 }
-# Whether the place $2 is free for our file, or has it already.
-is_free() { { [ ! -e "$2" ] && [ ! -L "$2" ]; } || is_our "$1" "$2"; }
 
 # --- one at a time ---
 
@@ -147,11 +145,10 @@ by_hand() {
 
 remembered() { [ -f "$state/before" ] && grep -q "^$1$tab" "$state/before"; }
 before() { sed -n "s/^$1$tab//p" "$state/before"; }
-# Whether the record is still as remember read it. Another one that came since then is not ours to write over.
+# Whether the record is still as it was when this run began. Another one that came since then is not ours to write over or to delete.
 as_it_was() { if [ -s "$tmp/was" ]; then is_our before "$state/before" && cmp -s "$tmp/was" "$state/before"; else [ ! -e "$state/before" ] && [ ! -L "$state/before" ]; fi; }
 remember() {
-  is_free before "$state/before" && : > "$tmp/before" && : > "$tmp/was" || return 1
-  if [ -f "$state/before" ]; then cp "$state/before" "$tmp/was" && grep -v "^$1$tab" "$tmp/was" > "$tmp/before"; [ $? -le 1 ] || return 1; fi     # 1: no other line
+  grep -v "^$1$tab" "$tmp/was" > "$tmp/before"; [ $? -le 1 ] || return 1     # 1: no other line
   { printf '%s\t%s\n' "$1" "$2" >> "$tmp/before" && say "$(sha256sum < "$tmp/before" | cut -c1-64)  before" > "$tmp/one"; } || return 1
   own_folder "$state" before "$tmp/one" && write "$tmp/before" "$made/before" && as_it_was && mv "$made/before" "$state/before" && clear_folders "$state" before
 }
@@ -239,6 +236,18 @@ foreign() {
     { print }' "$tmp/lists" "$tmp/sums" "$tmp/links" "$tmp/all"
 }
 
+# What is at $1: the sum of a file, where a link leads, or that there is nothing or something else.
+is_at() {
+  if [ -L "$1" ]; then say "-> $(readlink "$1")"; elif [ -f "$1" ]; then sum=$(sha256sum < "$1"); say "${sum%% *}"; elif [ -e "$1" ]; then say other; else say nothing; fi
+}
+# Behind each name that comes in, what others found there. Each write and each removal compares with that just before it.
+as_found() {
+  awk '
+    FILENAME == ARGV[1] { was[substr($0, 67)] = substr($0, 1, 64); next }
+    FILENAME == ARGV[2] { split($0, part, "\t"); was[part[1]] = "-> " part[2]; next }
+    { print $0, ($0 in was) ? was[$0] : "nothing" }' "$tmp/sums" "$tmp/links" -
+}
+
 # Writes the names in the list of folder $1 into $tmp/files, a link after every file it could lead to.
 in_order() {
   cut -c67- "$1/$list" | while read -r name; do if [ -L "$1/$name" ]; then say "2 $name"; else say "1 $name"; fi; done | sort | cut -c3- > "$tmp/files"
@@ -283,7 +292,6 @@ install_set() {
     if [ -n "$foreign" ]; then fail "In $to there is something that this script did not put there: $(say "$foreign" | tr '\n' ' '). Move it away and start again. Nothing was changed."; fi
   fi
   why=$(hindrance "$where")
-  if [ "$where" != other ] && [ -z "$why" ]; then old=$(chosen "$where") || why='the setting for the pointer cannot be read'; fi
 
   # step: the files, first all of them in a folder of their own
   if [ "$(cd "$from" && pwd -P)" != "$(cd "$to" 2> /dev/null && pwd -P)" ]; then
@@ -294,13 +302,20 @@ install_set() {
     # step: they take their places, when nothing of somebody else came there in the meantime
     foreign=$(others "$to") || fail "$to cannot be read. The pointers are as they were."
     if [ -n "$foreign" ]; then clear_folders "$icons" "$theme"; fail "In $to something changed while the files were written: $(say "$foreign" | tr '\n' ' '). Move it away and start again. The pointers are as they were."; fi
-    while read -r name; do mv -f "$made/$name" "$to/$name" || fail "$name was not written. Start this again."; done < "$tmp/files"
-    cut -c67- "$tmp/lists" | sort -u | grep -vxF -f "$tmp/files" > "$tmp/gone"
-    while read -r name; do rm -f "${to:?}/${name:?}"; done < "$tmp/gone"
-    { mv -f "$made/$list" "$to/$list" && clear_folders "$icons" "$theme"; } || fail "$to cannot be written. Start this again."
+    { cat "$tmp/files" && say "$list"; } | as_found > "$tmp/places"
+    cut -c67- "$tmp/lists" | sort -u | grep -vxF -f "$tmp/files" | as_found > "$tmp/gone"
+    while read -r name was; do
+      if [ "$(is_at "$to/$name")" != "$was" ]; then fail "$to/$name changed while this wrote, so it is left as it is. Move it away and start again. The pointers are as they were."; fi
+      if [ "$name" = "$list" ]; then     # it is the last one, after what no set of now has
+        while read -r old_name old_was; do if [ "$(is_at "$to/$old_name")" = "$old_was" ]; then rm -f "${to:?}/${old_name:?}"; fi; done < "$tmp/gone"
+      fi
+      mv -f "$made/$name" "$to/$name" || fail "$name was not written. Start this again."
+    done < "$tmp/places"
+    { clear_folders "$icons" "$theme"; } || fail "$to cannot be written. Start this again."
   fi
   whole "$to" && cmp -s "$from/$list" "$to/$list" || fail "$to is not as it should be. Is the disk full? Start this again. The pointers are as they were."
   say "$theme is installed in $icons."
+  if [ "$where" != other ] && [ -z "$why" ]; then old=$(chosen "$where") || why='the setting for the pointer cannot be read'; fi
 
   if [ "$where" = other ] || [ -n "$why" ]; then
     if [ -n "$why" ]; then say "It is not selected: $why."; fi
@@ -310,8 +325,9 @@ install_set() {
   # step: what was there before, unless that is one of ours already
   if ! ours "$old"; then remember "$where" "$old" || fail "$state cannot be written. The pointers are as they were."; fi
   # step: select it
+  if [ "$(chosen "$where")" != "$old" ]; then fail "Other pointers than ${old:-its own} were chosen in $(title "$where") just now, so they are left as they are. Start this again."; fi
   if ! choose "$where" "$theme"; then
-    choose "$where" "$old" || true
+    if [ "$(chosen "$where")" = "$theme" ]; then choose "$where" "$old" || true; fi     # what else is there now is not from here
     say 'It is not selected: the desktop did not take the setting.'; by_hand "$where" "$theme"; return 1
   fi
   say "Your desktop uses it now, in place of ${old:-its own pointers}. Some programs notice it after you sign in again."
@@ -337,15 +353,21 @@ remove_set() {
     fi
     why=$(hindrance "$desk"); if [ -n "$why" ]; then fail "$(title "$desk") uses $theme, and it cannot be told otherwise: $why. Nothing was removed."; fi
     old=; if remembered "$desk"; then old=$(before "$desk"); fi
+    if [ "$(chosen "$desk")" != "$theme" ]; then fail "Other pointers were chosen in $(title "$desk") just now, so they are left as they are. Start this again. Nothing was removed."; fi
     choose "$desk" "$old" || fail "$(title "$desk") did not take back ${old:-its own pointers}. Choose others in its settings and start this again. Nothing was removed."
     say "$(title "$desk") uses ${old:-its own pointers} again."
   done
 
   # step: its files, the list of them last
   { others "$to" > "$tmp/foreign" && cut -c67- "$tmp/lists" > "$tmp/raw" && sort -u "$tmp/raw" > "$tmp/files"; } || fail "$to cannot be read. No file was removed."
-  grep -vxF -f "$tmp/foreign" "$tmp/files" > "$tmp/mine"; [ $? -le 1 ] || fail "$to cannot be read. No file was removed."
-  while read -r name; do rm -f "${to:?}/${name:?}" || fail "$to/$name cannot be removed. Start this again."; done < "$tmp/mine"
-  clear_folders "$icons" "$theme"; if is_list "$to/$list" 2> /dev/null; then rm -f "${to:?}/$list"; fi; rmdir "$to/cursors" "$to" 2> /dev/null || true
+  if is_list "$to/$list" 2> /dev/null; then say "$list" >> "$tmp/files"; fi
+  { grep -vxF -f "$tmp/foreign" "$tmp/files" > "$tmp/mine"; [ $? -le 1 ]; } && as_found < "$tmp/mine" > "$tmp/places" || fail "$to cannot be read. No file was removed."
+  while read -r name was; do
+    if [ "$was" = nothing ]; then continue; fi
+    if [ "$(is_at "$to/$name")" != "$was" ]; then say "$name" >> "$tmp/foreign"; continue; fi
+    rm -f "${to:?}/${name:?}" || fail "$to/$name cannot be removed. Start this again."
+  done < "$tmp/places"
+  clear_folders "$icons" "$theme"; rmdir "$to/cursors" "$to" 2> /dev/null || true
   say "$theme is removed."
   if [ -s "$tmp/foreign" ]; then say "In $to these files stay, because this script did not put them there or they were changed: $(tr '\n' ' ' < "$tmp/foreign")"; fi
   # step: the record, after the last set
@@ -355,7 +377,7 @@ remove_set() {
 # What was there before is needed as long as one of ours is installed.
 forget() {
   for folder in "$icons"/Impossible-*; do if [ -f "$folder/$list" ]; then return; fi; done
-  if is_our before "$state/before"; then rm -f "${state:?}/before"; fi
+  if ! as_it_was; then say "$state/before stays, because it is not as it was when this began."; elif [ -s "$tmp/was" ]; then rm -f "${state:?}/before"; fi
 }
 
 main() {
@@ -380,6 +402,7 @@ main() {
     if [ -e "$state/before" ] && [ ! -r "$state/before" ]; then fail "$state/before cannot be read, and it says which pointers you had. Nothing was changed."; fi
     if ! is_our before "$state/before"; then fail "$state/before is not a file of this script. Move it away and start again. Nothing was changed."; fi
   fi
+  { : > "$tmp/was" && if [ -e "$state/before" ]; then cp "$state/before" "$tmp/was"; fi; } || fail "$tmp cannot be written. Nothing was changed."
   clear_folders "$state" before || fail "$state cannot be written. Nothing was changed."
   from=$(cd "$(dirname "$0")" && pwd -P)
   if [ -n "$remove" ]; then

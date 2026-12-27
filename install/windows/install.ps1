@@ -33,8 +33,11 @@ function Read-Value($path, $name) {
   } finally { $key.Close() }
 }
 
-function Write-Value($path, $name, $what) {
-  # Writes what Read-Value gave; nothing takes the value away.
+function Write-Value($path, $name, $what, $was) {
+  # Writes what Read-Value gave; nothing takes the value away. WAS: what this program saw there when it decided on that. Something
+  # else that came since then is not ours to write over or to take away.
+  $is = Read-Value $path $name
+  if (!(Test-Same $is $was)) { throw "The setting '$name' in HKEY_CURRENT_USER\$path is not as it was when this looked at it, so it is left as it is. Start this again." }
   $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($path)
   try {
     if (!$what) { $key.DeleteValue($name, $false) }
@@ -227,13 +230,21 @@ function Get-Own($folder) {
   $own = @(); $other = @(); $sums = @{}
   foreach ($file in @(Get-ChildItem -LiteralPath $folder -Force)) {
     $name = $file.Name
-    if ($file.PSIsContainer -or (Test-Link $file.FullName)) { $other += $name }
-    elseif ($name -eq $List -and (Test-List $file.FullName)) { $own += $name }
-    elseif ($known.ContainsKey($name) -and $known[$name] -contains (Get-Sum $file.FullName)) { $own += $name }
-    else { $other += $name }
+    if ($file.PSIsContainer -or (Test-Link $file.FullName)) { $other += $name; continue }
+    # The sum that is judged is the one that is kept: a file that changes after this is not the one that was found to be ours.
+    $sum = Get-Sum $file.FullName
+    $ours = if ($name -eq $List) { (Test-List $file.FullName) -and (Get-Sum $file.FullName) -eq $sum } else { $known.ContainsKey($name) -and $known[$name] -contains $sum }
+    if (!$ours) { $other += $name; continue }
+    $own += $name; $sums[$name] = $sum
   }
-  foreach ($name in $own) { $sums[$name] = Get-Sum (Join-Path $folder $name) }
   @{ own = $own; other = $other; sums = $sums }
+}
+
+function Remove-Own($folder, $there, $names) {
+  # Deletes files that Get-Own found to be ours, and gives the names of those that are not as they were then: they stay.
+  foreach ($name in $names) {
+    $file = Join-Path $folder $name; if ((Test-Plain $file) -and (Get-Sum $file) -eq $there.sums[$name]) { Remove-Item -LiteralPath $file -Force } elseif (Test-Path -LiteralPath $file) { $name }
+  }
 }
 
 # --- what was there before ---
@@ -283,28 +294,52 @@ function Get-Title($used) {
   if ($name) { "'$name'" } elseif (@($Roles.Keys | Where-Object { $used[$_] -and "$($used[$_].value)" })) { 'pointers of your own choice' } else { 'the pointers of Windows' }
 }
 
-function Set-Used($wanted) {
-  # Writes these pointers and lets Windows read them. When one is not taken, all are as they were.
-  $before = Get-Used
+function Set-Used($wanted, $before) {
+  # Writes these pointers over the ones of BEFORE and lets Windows read them. When one is not taken, the others go back.
+  $done = @()
   try {
-    foreach ($name in $wanted.Keys) { if (!(Test-Same $before[$name] $wanted[$name])) { Write-Value $Pointers $name $wanted[$name] } }
+    foreach ($name in $wanted.Keys | Sort-Object) { if (Test-Same $before[$name] $wanted[$name]) { continue }; $done += $name; Write-Value $Pointers $name $wanted[$name] $before[$name] }
     Update-Pointers
   } catch {
-    $why = $_
-    foreach ($name in $wanted.Keys) { try { Write-Value $Pointers $name $before[$name] } catch { } }
+    $why = "$_"
+    foreach ($name in $done) {
+      try { Write-Value $Pointers $name $before[$name] $wanted[$name] } catch { if (!(Test-Same (Read-Value $Pointers $name) $before[$name])) { $why += " The pointer '$name' was not set back." } }
+    }
     try { Update-Pointers } catch { }
     throw $why
   }
 }
 
+# The values of a line in Installed apps, in the order in which they are written. They go the other way round: the first says whose it is.
+$LineNames = 'InstallLocation', 'DisplayName', 'DisplayVersion', 'DisplayIcon', 'Publisher', 'URLInfoAbout', 'UninstallString', 'QuietUninstallString', 'EstimatedSize', 'NoModify', 'NoRepair'
+
 function Get-Line($set) {
-  # The line of a set in Installed apps: ours, none, or that of another program with the same name.
-  $app = "$Apps\Impossible Cursors $($set.id)"
+  # The line of a set in Installed apps: ours, none, or that of another program with the same name, and what is in it.
+  $app = "$Apps\Impossible Cursors $($set.id)"; $was = @{}
   $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($app)
-  if (!$key) { return @{ path = $app; is = 'none' } }
-  try { $empty = !$key.ValueCount -and !$key.SubKeyCount } finally { $key.Close() }
-  $place = Read-Value $app 'InstallLocation'     # the first value that is written
-  @{ path = $app; is = if ($empty -or ($place -and "$($place.value)" -eq $set.folder)) { 'ours' } else { 'foreign' } }
+  if (!$key) { return @{ path = $app; is = 'none'; was = $was } }
+  try { $more = $key.SubKeyCount; $all = @($key.GetValueNames()) } finally { $key.Close() }
+  foreach ($name in $all) { $was[$name] = Read-Value $app $name }
+  @{ path = $app; is = if (!($more + $all.Count) -or ($was['InstallLocation'] -and "$($was['InstallLocation'].value)" -eq $set.folder)) { 'ours' } else { 'foreign' }; was = $was }
+}
+
+function Confirm-Line($set, $app) {
+  # The line is still as it was.
+  $is = Get-Line $set
+  foreach ($name in @($is.was.Keys) + @($app.was.Keys)) {
+    if (!(Test-Same $is.was[$name] $app.was[$name])) { throw "The line of this name in Installed apps changed while this waited or wrote ('$name' in HKEY_CURRENT_USER\$($app.path)). It is left as it is. Start this again." }
+  }
+}
+
+function Remove-Line($app) {
+  # Takes away the values that this program writes, as they were, and the line when nothing else is in it.
+  $left = @()
+  foreach ($name in $LineNames[($LineNames.Count - 1)..0]) { if ($app.was[$name]) { try { Write-Value $app.path $name $null $app.was[$name] } catch { $left += "$_" } } }
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($app.path)
+  if (!$key) { return }
+  try { $more = @($key.GetValueNames()) + @($key.GetSubKeyNames()) } finally { $key.Close() }
+  if ($more) { Write-Host "The line in Installed apps stays, because this in it is not from this program or was changed: $($more -join ', ') in HKEY_CURRENT_USER\$($app.path). $left" }
+  else { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey($app.path, $false) }
 }
 
 # --- the two ways ---
@@ -321,7 +356,10 @@ function Get-State($set) {
   }
   $app = Get-Line $set
   if ($app.is -eq 'foreign') { throw "Another program has a line of this name in Installed apps: HKEY_CURRENT_USER\$($app.path). Nothing was changed." }
-  @{ there = $there; app = $app; old = Read-Value $Schemes $set.scheme; used = Get-Used; held = Read-Record }
+  $used = Get-Used; $ours = @{}
+  foreach ($role in $Roles.Keys) { $ours[$role] = Test-Ours $used[$role] }
+  foreach ($name in $Named) { $ours[$name] = $used[''] -and (Test-Ours (Read-Value $Schemes $used[''].value)) }
+  @{ there = $there; app = $app; old = Read-Value $Schemes $set.scheme; used = $used; ours = $ours; held = Read-Record }
 }
 
 function Install-Set($from) {
@@ -344,7 +382,8 @@ function Install-Set($from) {
   if (!$Yes) {
     $answer = Read-Host 'Go on? [Y/n]'
     if ($answer -and $answer -notmatch '^\s*(y|yes)?\s*$') { Write-Host 'Nothing was changed.'; return }
-    $now = Get-State $set
+    $asked = $now; Confirm-Line $set $asked.app; $now = Get-State $set
+    if (!(Test-Same $now.old $asked.old)) { throw "A scheme '$($set.scheme)' came or changed while this waited for the answer. It is left as it is. Start this again, and it is kept. Nothing was changed." }
   }
   $there = $now.there; $app = $now.app; $old = $now.old; $used = $now.used; $held = $now.held
 
@@ -361,35 +400,33 @@ function Install-Set($from) {
   }
 
   # step: what was there before, for every pointer that is not one of ours already
-  $names = @($Named)
-  $ours = $used[''] -and (Test-Ours (Read-Value $Schemes $used[''].value))
-  foreach ($role in $Roles.Keys) { if (!(Test-Ours $used[$role])) { $names += $role } }
-  foreach ($name in $names) { if ($name -in $Named -and $ours) { continue }; $held.pointers[$name] = $used[$name] }
+  foreach ($name in $used.Keys) { if (!$now.ours[$name]) { $held.pointers[$name] = $used[$name] } }
   if (!(Test-Inside $old $to)) { $held.schemes[$set.scheme] = $old }
   Save-Record $held
 
   # step: the files take their places
   if ($from.TrimEnd('\') -ne $to) {
     foreach ($name in $files.Keys) { Move-Over (Join-Path $work $name) (Join-Path $to $name) $(if ($there) { $there.sums[$name] }) }
-    if ($there) { foreach ($name in $there.own) { if (!$files.ContainsKey($name) -and $name -ne $List -and (Get-Sum (Join-Path $to $name)) -eq $there.sums[$name]) { Remove-Item -LiteralPath (Join-Path $to $name) -Force -ErrorAction SilentlyContinue } } }
+    if ($there) { [void](Remove-Own $to $there @($there.own | Where-Object { !$files.ContainsKey($_) -and $_ -ne $List })) }
     Move-Over (Join-Path $work $List) (Join-Path $to $List) $(if ($there) { $there.sums[$List] })
     Clear-Work $set.id
   }
 
   # step: the scheme, and a line in Installed apps
-  Write-Value $Schemes $set.scheme $scheme
+  Write-Value $Schemes $set.scheme $scheme $old
+  Confirm-Line $set $app
   $run = "`"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $to 'install.ps1')`" -Remove"
   $size = [int]((Get-ChildItem -LiteralPath $to | Measure-Object -Property Length -Sum).Sum / 1KB)
   foreach ($row in @(@('InstallLocation', $to), @('DisplayName', "$($set.title) pointers, Impossible Cursors"), @('DisplayVersion', $set.version), @('DisplayIcon', (Join-Path $to 'arrow.cur')), @('Publisher', 'Impossible Cursors'),
       @('URLInfoAbout', 'https://cursors.impossibleos.co/'), @('UninstallString', "$run -Wait"), @('QuietUninstallString', $run))) {
-    Write-Value $app.path $row[0] @{ kind = 'String'; value = $row[1] }
+    Write-Value $app.path $row[0] @{ kind = 'String'; value = $row[1] } $app.was[$row[0]]
   }
-  foreach ($row in @(@('EstimatedSize', $size), @('NoModify', 1), @('NoRepair', 1))) { Write-Value $app.path $row[0] @{ kind = 'DWord'; value = $row[1] } }
+  foreach ($row in @(@('EstimatedSize', $size), @('NoModify', 1), @('NoRepair', 1))) { Write-Value $app.path $row[0] @{ kind = 'DWord'; value = $row[1] } $app.was[$row[0]] }
 
   # step: use it
   $wanted = @{ '' = @{ kind = 'String'; value = $set.scheme }; 'Scheme Source' = @{ kind = 'DWord'; value = 1 } }
   foreach ($role in $Roles.Keys) { $wanted[$role] = $paths[$role] }
-  Set-Used $wanted
+  Set-Used $wanted $used
   Write-Host "$($set.title) is installed, and Windows uses it now."
   Write-Host "To go back, remove '$($set.title) pointers, Impossible Cursors' in Settings, Apps, Installed apps, or start Remove.cmd."
 }
@@ -413,10 +450,10 @@ function Remove-Set($from) {
   $app = Get-Line $set
   $was = (Test-Path -LiteralPath $to) -or @(Get-Work $set.id).Count -or (Test-Inside $mine $to) -or $wanted.Count -or $app.is -eq 'ours'
   if (!$was) { Write-Host "$($set.title) is not installed. Nothing was changed."; return }
-  if ($wanted.Count) { Set-Used $wanted }
+  if ($wanted.Count) { Set-Used $wanted $used }
 
   # step: the scheme of its name
-  if (Test-Inside $mine $to) { Write-Value $Schemes $set.scheme $held.schemes[$set.scheme] }
+  if (Test-Inside $mine $to) { Write-Value $Schemes $set.scheme $held.schemes[$set.scheme] $mine }
 
   # step: its files, without those that a removal needs which was cut off
   $kept = @(); $last = @()
@@ -424,21 +461,21 @@ function Remove-Set($from) {
     $there = Get-Own $to
     $kept = @($there.other)
     $last = @('Remove.cmd', 'install.inf', 'VERSION.txt', 'install.ps1', $List | Where-Object { $_ -in $there.own })
-    foreach ($name in $there.own) { if ($name -notin $last) { Remove-Item -LiteralPath (Join-Path $to $name) -Force } }
+    $kept += @(Remove-Own $to $there @($there.own | Where-Object { $_ -notin $last }))
   }
 
   # step: the record, after the last set
   if (Test-Path -LiteralPath $Root) {
     $left = @(Get-ChildItem -LiteralPath $Root -Directory -Force | Where-Object { $_.FullName -ne $to -and !$_.Name.StartsWith('.') -and (Test-Path -LiteralPath (Join-Path $_.FullName $List)) })
-    if (!$left) { if ($Seen -and (Test-Plain $Record) -and (Get-Sum $Record) -eq $Seen) { Remove-Item -LiteralPath $Record -Force } }
+    if (!$left) { if (Remove-Own $Root @{ sums = @{ 'before.json' = $Seen } } 'before.json') { Write-Host "$Record stays, because it is not as it was when this began." } }
     elseif ($held.schemes.ContainsKey($set.scheme)) { $held.schemes.Remove($set.scheme); Save-Record $held }
   }
 
   # step: the line in Installed apps, as long as the program that it starts is whole
-  if ($app.is -eq 'ours') { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($app.path, $false) }
+  if ($app.is -eq 'ours') { Remove-Line $app }
 
   # step: the last files, and the folders
-  foreach ($name in $last) { Remove-Item -LiteralPath (Join-Path $to $name) -Force }
+  if ($last) { $kept += @(Remove-Own $to $there $last) }
   Clear-Work $set.id; Clear-Work 'record'
   foreach ($folder in $to, $Root) {
     if ((Test-Path -LiteralPath $folder) -and !@(Get-ChildItem -LiteralPath $folder -Force)) { [IO.Directory]::Delete($folder) }

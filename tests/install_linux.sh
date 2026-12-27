@@ -6,7 +6,7 @@ set -Eeuo pipefail
 trap 'echo "WRONG: stopped at line $LINENO: $BASH_COMMAND. It said: ${said:-}" >&2' ERR
 sets=$(realpath "$1") site=$(realpath "$2") real=${3:-}
 if [ -z "$real" ] && [ -z "${PART:-}" ]; then     # each part has a home of its own, and they run side by side
-  for part in gnome plasma faults install removal web; do (PART=$part; export PART; exec bash "$0" "$@") & jobs="${jobs:-} $!"; done
+  for part in gnome plasma faults late install removal web; do (PART=$part; export PART; exec bash "$0" "$@") & jobs="${jobs:-} $!"; done
   bad=0; for job in $jobs; do wait "$job" || bad=1; done; exit $bad
 fi
 guide=$(dirname "$(realpath "$0")")/../docs/use.md
@@ -180,20 +180,6 @@ for name in lock before list owner staged; do
     case $name in lock | before) rm -r "${own:?}" ;; list) rm -r "${to:?}" ;; *) rm -r "$(dirname "$at")" ;; esac; kept "$name, $kind"
   done
 done
-# A file of a person that comes while the script writes, on a free place and in the place of one of ours, stays as well.
-mkdir -p "$work/late"; printf '#!/bin/sh\n%s "$@" || exit 1\ncase "$*" in *"$LATE") echo mine > "$MINE"; echo yes > "%s/came" ;; esac\n' "$(command -v cp)" "$work" > "$work/late/cp"; chmod +x "$work/late/cp"
-for name in before default; do
-  case $name in before) at=$own/before late=/before ;; *) at=$to/cursors/default late=/cursors/zoom-in ;; esac
-  for there in no yes; do
-    if [ $there = yes ]; then run 0 sh "$mac/install.sh"; else rm -f "$work/whole"; fi
-    if [ $there$name = yesbefore ]; then choose gnome "$other"; fi     # so that it is written again
-    if [ $there = yes ]; then cp "$at" "$work/whole"; fi
-    rm -f "$work/came"; LATE=$late MINE=$at PATH=$work/late:$PATH run 1 sh "$mac/install.sh"; is "nothing came late, $name $there" [ -s "$work/came" ]
-    is "$name that came late was written over, ours there before: $there" [ "$(cat "$at")" = mine ]; rm "$at"
-    if [ $there = yes ]; then cp "$work/whole" "$at"; fi
-    run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; kept "$name that came late, $there"
-  done
-done
 mkdir -p "$icons/.Impossible-Mac.abcdef" "$XDG_STATE_HOME/impossible-cursors/.before.abcdef"; for mine in "$icons/.Impossible-Mac.abcdef" "$XDG_STATE_HOME/impossible-cursors/.before.abcdef"; do echo mine > "$mine/before"; echo mine > "$mine/owner"; done; echo mine > "$XDG_STATE_HOME/impossible-cursors/lock"; held=$(tree)
 run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is 'a folder or a file of a person beside ours was changed' [ "$(tree)" = "$held" ]; is 'the file lock of a person was changed' [ "$(cat "$XDG_STATE_HOME/impossible-cursors/lock")" = mine ]
 rm -r "${icons:?}/.Impossible-Mac.abcdef" "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'names of ours beside the sets'
@@ -273,6 +259,49 @@ mkdir "$work/cut"
 for tool in cp mv rm rmdir mkdir gsettings; do printf '#!/bin/sh\necho >> "$CUT"; n=$(wc -l < "$CUT")\nif [ $n -gt "$AT" ]; then kill -9 $(cat "$CUT.pid"); exit 1; fi\nexec "%s" "$@"\n' "$(command -v $tool)" > "$work/cut/$tool"; done; chmod +x "$work/cut/"*
 cut_at() { { AT=$1; shift; : > "$work/n"; CUT=$work/n AT=$AT PATH=$work/cut:$PATH sh -c 'echo $$ > "$CUT.pid"; exec sh "$@"' sh "$@" 9>&- || true; [ "$(wc -l < "$work/n")" -gt "$AT" ]; } > /dev/null 2>&1; }
 steady() { local t; t=$(now gnome); case $t in Impossible-*) is "$1: the chosen theme has no files" [ -s "$icons/$t/cursors/default" ] ;; esac; }
+if part late; then
+own=$XDG_STATE_HOME/impossible-cursors
+# Each thing that is written, changed by a person while files are copied and just before its own write, through an install, a removal and
+# the way back. What they put there stays, the script names it, and the next run goes on. $LATE: the end of the words of a program
+# that the script starts. Just before it starts, $DO happens once.
+mkdir -p "$work/late"
+for tool in cp mv rm sha256sum gsettings; do
+  printf '#!/bin/sh\ncase "%s $*" in $LATE) if [ ! -e "%s/came" ]; then : > "%s/came"; sh -c "$DO" 9>&-; fi ;; esac\nexec %s "$@"\n' $tool "$work" "$work" "$(command -v $tool)" > "$work/late/$tool"
+done; chmod +x "$work/late/"*
+late() { rm -f "$work/came"; ends=$1; shift; LATE=$late DO=$act PATH=$work/late:$PATH run "$ends" "$@"; is "nothing came late: $late" [ -e "$work/came" ]; }
+pick="gsettings set org.gnome.desktop.interface cursor-theme"
+for name in before default files.sha256 theme; do
+  case $name in before) at=$own/before ;; default) at=$to/cursors/default ;; *) at=$to/$name ;; esac
+  for when in copying write; do
+    for there in no yes; do
+      what="$name, changed while $when, one there before: $there"; : > "$work/whole"
+      if [ $there = yes ]; then run 0 sh "$mac/install.sh"; choose gnome "$other"; if [ $name != theme ]; then cp "$at" "$work/whole"; fi; fi
+      act="echo mine > '$at'"; if [ $name = theme ]; then act="$pick Late"; fi
+      case $name$when in *copying) late='cp *.Impossible-Mac.*/cursors/zoom-in' ;; beforewrite) late='cp *.before.*/before' ;; themewrite) late='cp *.before.*/before' ;; *) late='mv *.Impossible-Mac.*/cursors/cell *' ;; esac
+      if [ $name$when = themecopying ]; then     # they chose it before it was looked at: it is the one that comes back
+        late 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is "$what" [ "$(now gnome)" = Late ]; choose gnome "$other"; kept "$what"; continue
+      fi
+      late 1 sh "$mac/install.sh"
+      if [ $name = theme ]; then is "$what" [ "$(now gnome)" = Late ]; is "$what: it is not told" says 'just now'; choose gnome "$other"
+      else
+        is "$what" [ "$(cat "$at")" = mine ]; is "$what: it is not named" says "$(if [ $name = before ]; then echo "$own"; else echo $name; fi)"
+        if [ $there = yes ]; then cp "$work/whole" "$at"; else rm "$at"; fi
+      fi
+      run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; kept "$what"
+    done
+  done
+  what="$name, changed just before a removal of it"; run 0 sh "$mac/install.sh"
+  if [ $name = theme ]; then
+    late='gsettings writable *' act="$pick Late"; late 1 sh "$mac/install.sh" --remove; is "$what" [ "$(now gnome)" = Late ]; choose gnome Impossible-Mac
+  else
+    late='rm *Impossible-Mac/cursors/cell' act="echo mine > '$at'"; late 0 sh "$mac/install.sh" --remove; is "$what" [ "$(cat "$at")" = mine ]; is "$what: it is not named" says "$name"; rm "$at"
+  fi
+  run 0 sh "$mac/install.sh" --remove; rm -rf "${own:?}"; rmdir "$to/cursors" "$to" 2> /dev/null || true; kept "$what"
+done
+# The desktop takes another theme than the one it was told: the way back does not write over it.
+late="gsettings set * Impossible-Mac" act="$pick Late; : > '$XDG_CONFIG_HOME/deaf'"; late 1 sh "$mac/install.sh"; is 'the way back wrote over a theme of a person' [ "$(now gnome)" = Late ]
+rm "$XDG_CONFIG_HOME/deaf"; choose gnome "$other"; run 0 sh "$mac/install.sh" --remove; kept 'the way back'; ready
+fi
 if part install; then
 for ((at = 0; at < 400; at += (at < 12 || at > 125 ? 1 : 17))); do
   cut_at $at "$mac/install.sh" || break

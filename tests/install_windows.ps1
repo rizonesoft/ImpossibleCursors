@@ -16,11 +16,12 @@ $root = Join-Path $local 'Impossible Cursors'
 $names = 'Arrow', 'Help', 'AppStarting', 'Wait', 'Crosshair', 'IBeam', 'NWPen', 'No', 'SizeNS', 'SizeWE', 'SizeNWSE', 'SizeNESW', 'SizeAll', 'UpArrow', 'Hand', 'Pin', 'Person'
 $files = 'arrow.cur', 'help.cur', 'working.ani', 'busy.ani', 'crosshair.cur', 'text.cur', 'pen.cur', 'unavailable.cur', 'vertical.cur', 'horizontal.cur', 'nwse.cur', 'nesw.cur', 'move.cur', 'alternate.cur', 'hand.cur', 'pin.cur', 'person.cur'
 
-# Starts the installer in a process of its own. LINE: the process ends there, as by a power cut. MINE: it goes on, and a person has
-# written this file just before.
+# Starts the installer in a process of its own. LINE: the process ends there, as by a power cut. LATE: rows of
+# line>name>thing. It goes on there, and a person has changed the thing just before: a file, or reg:path|value. With a name only when
+# the installer is at that value or file.
 $starter = Join-Path $work 'start.ps1'
 @'
-param([string]$Script, [string]$Part, [int]$Line, [string]$Mine, [switch]$Remove, [switch]$Yes)
+param([string]$Script, [string]$Part, [int]$Line, [string]$Late, [switch]$Remove, [switch]$Yes)
 if ($Part) {
   Add-Type -Namespace Test -Name Part -MemberDefinition '[DllImport("advapi32.dll")] public static extern int RegOverridePredefKey(IntPtr key, IntPtr other); [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] public static extern int RegOpenKeyExW(IntPtr key, string name, int options, int access, out IntPtr result);'
   $opened = [IntPtr]::Zero; $me = [IntPtr]::new(-2147483647)
@@ -29,18 +30,29 @@ if ($Part) {
   if (!$sign) { Write-Output 'NOT THE PART'; exit 99 }
   $sign.Close()
 }
-$global:late = $Mine; $global:put = $false
-if ($Line) { [void](Set-PSBreakpoint -Script $Script -Line $Line -Action { if (!$global:late) { [Environment]::Exit(77) }; if (!$global:put) { $global:put = $true; [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($global:late)); [IO.File]::WriteAllText($global:late, 'mine') } }) }
+if ($Line) { [void](Set-PSBreakpoint -Script $Script -Line $Line -Action { [Environment]::Exit(77) }) }
+$global:rows = @{}
+foreach ($row in @($Late -split ';;' | Where-Object { $_ })) {
+  $at, $name, $thing = $row -split '>'; $global:rows[[int]$at] = @{ name = $name; thing = $thing; put = $false }
+  [void](Set-PSBreakpoint -Script $Script -Line $at -Action {
+    $row = $global:rows[[int]$_.Line]
+    $is = @((Get-Variable name -ValueOnly -ErrorAction SilentlyContinue), (Split-Path "0$(Get-Variable to -ValueOnly -ErrorAction SilentlyContinue)" -Leaf))
+    if ($row.put -or ($row.name -and $row.name -notin $is)) { return }
+    $row.put = $true
+    if ($row.thing -like 'reg:*') { $path, $value = $row.thing.Substring(4) -split '\|'; $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($path); $key.SetValue($value, 'mine'); $key.Close() }
+    else { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($row.thing)); [IO.File]::WriteAllText($row.thing, 'mine') }
+  })
+}
 & $Script -Remove:$Remove -Yes:$Yes
 exit $LASTEXITCODE
 '@ | Set-Content -LiteralPath $starter -Encoding ascii
 if (!$Real) { $user.CreateSubKey("${base}This is a test").Close() }
 
-function Start-Installer($folder, [switch]$Remove, [int]$Line, [string]$Mine, [string]$Answer) {
+function Start-Installer($folder, [switch]$Remove, [int]$Line, [string]$Late, [string]$Answer) {
   $words = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $starter, '-Script', (Join-Path $folder 'install.ps1'))
   if (!$Real) { $words += '-Part', $place }
   if ($Line) { $words += '-Line', $Line }
-  if ($Mine) { $words += '-Mine', $Mine }
+  if ($Late) { $words += '-Late', $Late }
   if ($Remove) { $words += '-Remove' }
   if (!$Answer) { $words += '-Yes' }
   $before = $env:LOCALAPPDATA; $env:LOCALAPPDATA = $local
@@ -240,22 +252,69 @@ try {
       Remove-Item -LiteralPath $root -Recurse -Force; Same "$name, $kind" $before (Read-All)
     }
   }
-  # A file of a person that comes while the installer waits for the answer, or just before it writes: on a free place, and in the place
-  # of one of ours.
+  # Each thing that is written, changed by a person at the question, while files are copied and just before its own write, through an
+  # install, a removal and the way back of both. What they put there stays, the installer names it, and the next run goes on.
   function Get-LineOf($text) { $at = @(0..($lines.Count - 1) | Where-Object { $lines[$_].Contains($text) }); Is "One line with $text" ($at.Count -eq 1); $at[0] + 1 }
-  foreach ($name in 'before.json', 'arrow.cur') {
-    $at = if ($name -eq 'arrow.cur') { Join-Path $installed $name } else { Join-Path $root $name }
-    foreach ($when in 'question', 'write') {
-      $line = Get-LineOf $(if ($when -eq 'question') { '$answer = Read-Host' } elseif ($name -eq 'arrow.cur') { 'foreach ($name in $files.Keys) { Move-Over' } else { 'Move-Over $new $Record' })
+  $cursors = 'Control Panel\Cursors'; $app = "Software\Microsoft\Windows\CurrentVersion\Uninstall\Impossible Cursors $One"
+  $things = [ordered]@{ 'before.json' = (Join-Path $root 'before.json'); 'arrow.cur' = (Join-Path $installed 'arrow.cur'); 'files.sha256' = (Join-Path $installed 'files.sha256')
+    'Arrow' = "reg:$cursors|Arrow"; "Impossible $One" = "reg:$cursors\Schemes|Impossible $One"; 'InstallLocation' = "reg:$app|InstallLocation"; 'NoRepair' = "reg:$app|NoRepair" }
+  function Get-Thing($thing) {
+    if ($thing -notlike 'reg:*') { if (Test-Path -LiteralPath $thing) { return @{ kind = 'file'; value = [IO.File]::ReadAllBytes($thing) } }; return $null }
+    $path, $name = $thing.Substring(4) -split '\|'; $key = $user.OpenSubKey("$base$path"); if (!$key) { return $null }
+    try { if ($key.GetValueNames() -contains $name) { @{ kind = $key.GetValueKind($name); value = $key.GetValue($name, $null, 'DoNotExpandEnvironmentNames') } } } finally { $key.Close() }
+  }
+  function Set-Thing($thing, $what) {
+    if ($thing -notlike 'reg:*') { if ($what) { [IO.File]::WriteAllBytes($thing, $what.value) } else { [IO.File]::Delete($thing) }; return }
+    $path, $name = $thing.Substring(4) -split '\|'; $key = $user.CreateSubKey("$base$path")
+    if ($what) { $key.SetValue($name, $what.value, $what.kind) } else { $key.DeleteValue($name, $false) }; $key.Close()
+  }
+  function Test-Mine($thing) { $what = Get-Thing $thing; $what -and $(if ($what.kind -eq 'file') { [Text.Encoding]::ASCII.GetString($what.value) } else { $what.value }) -ceq 'mine' }
+  $value = '$is = Read-Value $path $name'; $file = '$is = if (Test-Path -LiteralPath $to)'; $deleted = '$file = Join-Path $folder $name; if ((Test-Plain'
+  $start = Get-Thing $things['Arrow']
+  foreach ($name in $things.Keys) {
+    $thing = $things[$name]; $setting = $thing -like 'reg:*'
+    foreach ($when in 'question', 'copying', 'write') {
       foreach ($there in $false, $true) {
-        if ($there) { [void](Start-Installer $first); [IO.File]::Copy($at, $whole, $true) }
-        $ends = Start-Installer $first -Line $line -Mine $at -Answer 'y'
-        Is "$name of a person that came at the $when was written over, ours there before: $there" ($ends -eq 1 -and $said -like "*$name*" -and [IO.File]::ReadAllText($at) -ceq 'mine')
-        if ($there) { [IO.File]::Copy($whole, $at, $true) } else { [IO.File]::Delete($at) }
-        Is "It does not go on after $name at the $when" ((Start-Installer $first) -eq 0 -and (Start-Installer $first -Remove) -eq 0); Same "$name at the $when, $there" $before (Read-All)
+        if ($there) { [void](Start-Installer $first) } ; $held = Get-Thing $thing
+        # Without a set before it a pointer is one of a person all the same: it is always there.
+        $text = if ($when -eq 'question') { '$answer = Read-Host' } elseif ($when -eq 'copying') { 'if ((Get-Sum $new) -ne $files[$name])' } elseif ($setting) { $value } else { $file }
+        if ($name -eq 'Arrow' -and $there -and $when -ne 'question') { [void](Start-Installer $first -Remove); [void](Start-Installer $second); $held = Get-Thing $thing }     # so that it is written
+        $ends = Start-Installer $first -Late "$(Get-LineOf $text)>$(if ($when -eq 'write') { $name })>$thing" -Answer 'y'
+        $what = "$name, changed at the $when of an install, one there before: $there"
+        if ($name -eq 'Arrow' -and $when -eq 'question') {
+          # They chose it before their answer: it is the one that comes back.
+          Is $what ($ends -eq 0 -and (Start-Installer $first -Remove) -eq 0 -and (Test-Mine $thing)); Set-Thing $thing $start; Same $what $before (Read-All); continue
+        }
+        Is $what ($ends -eq 1 -and $said -like "*$name*" -and (Test-Mine $thing)); Set-Thing $thing $held
+        Is "It does not go on: $what" ((Start-Installer $first) -eq 0); [void](Start-Installer $second -Remove); Is "It does not go back: $what" ((Start-Installer $first -Remove) -eq 0); Same $what $before (Read-All)
       }
     }
+    foreach ($when in 'start', 'write') {
+      [void](Start-Installer $first); $held = Get-Thing $thing; $what = "$name, changed at the $when of a removal"
+      $text = if ($when -eq 'start') { 'if ($wanted.Count) { Set-Used $wanted $used }' } elseif ($setting) { $value } else { $deleted }
+      $ends = Start-Installer $first -Remove -Late "$(Get-LineOf $text)>$(if ($when -eq 'write') { $name })>$thing"
+      $stops = $name -in 'Arrow', "Impossible $One"     # a pointer or a scheme that cannot go back stops it; the rest goes on beside it
+      Is $what ($ends -eq [int]$stops -and $said -like "*$name*" -and (Test-Mine $thing)); Set-Thing $thing $(if ($stops -or ($name -eq 'files.sha256' -and $when -eq 'start')) { $held })     # without its list the rest is nobody's
+      Is "It does not go on: $what" ((Start-Installer $first -Remove) -eq 0); Same $what $before (Read-All); Is "Files are left: $what" (!(Test-Path -LiteralPath $root) -or !@(Get-ChildItem -LiteralPath $root -Recurse -File -Force))
+    }
   }
+  # The way back: the last pointer is changed just before it is written, and the first one just before it is set back.
+  foreach ($remove in $false, $true) {
+    if ($remove) { [void](Start-Installer $first) }; $was = Read-All; $what = "The way back, removal: $remove"
+    $ends = Start-Installer $first -Remove:$remove -Late "$(Get-LineOf $value)>Wait>reg:$cursors|Wait;;$(Get-LineOf 'try { Write-Value $Pointers $name $before[$name] $wanted[$name] }')>Arrow>reg:$cursors|Arrow"
+    Is $what ($ends -eq 1 -and $said -like "*'Wait'*" -and $said -like "*'Arrow' was not set back*" -and (Test-Mine "reg:$cursors|Wait") -and (Test-Mine "reg:$cursors|Arrow"))
+    $now = Read-All; foreach ($name in $names) { if ($name -notin 'Wait', 'Arrow') { Is "$what, $name" ($now["$cursors|$name"] -ceq $was["$cursors|$name"]) } }
+    foreach ($name in 'Wait', 'Arrow') { $kind, $text = "$($was["$cursors|$name"])" -split ' ', 2; Set-Role $name $(if ($was.Contains("$cursors|$name")) { $text }) $(if ($kind) { $kind } else { 'String' }) }
+    if (!$remove) { Is "It does not go on: $what" ((Start-Installer $first) -eq 0) }; Is "It does not go back: $what" ((Start-Installer $first -Remove) -eq 0); Same $what $before (Read-All)
+  }
+  # A pointer of ours that a person changes right after it was found to be ours: the sum that was judged is the one that counts.
+  [void](Start-Installer $first); $at = Join-Path $installed 'arrow.cur'; $held = Get-Thing $at
+  foreach ($remove in $false, $true) {
+    $ends = Start-Installer $first -Remove:$remove -Late "$(Get-LineOf '$own += $name; $sums[$name] = $sum')>arrow.cur>$at"
+    Is "A file that changed while the files were looked at is gone, removal: $remove" ($ends -eq [int]!$remove -and $said -like '*arrow.cur*' -and (Test-Mine $at))
+    if ($remove) { Remove-Item -LiteralPath $root -Recurse } else { Set-Thing $at $held; Is 'It does not go on after a file that changed' ((Start-Installer $first) -eq 0) }
+  }
+  Same 'a file that changed while the files were looked at' $before (Read-All)
   # Pointers of a person in a folder beside ours come back.
   $personal = Join-Path $root 'Personal\arrow.cur'; [void][IO.Directory]::CreateDirectory((Split-Path $personal)); Copy-Item -LiteralPath (Join-Path $first 'arrow.cur') -Destination $personal
   $held = Get-Role 'Arrow'; Set-Role 'Arrow' $personal; $own = Read-All; [void](Start-Installer $first); Confirm-Installed $One; [void](Start-Installer $first -Remove); Same 'pointers of a person beside ours' $own (Read-All)
