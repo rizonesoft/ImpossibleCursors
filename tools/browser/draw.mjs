@@ -83,6 +83,21 @@ export async function draw({browser, engine, address, say}) {
     await press('#undo'); await press('#undo'); await sees('after two steps back', [150, 60, YELLOW], [80, 116, BLUE]);
     if (way === 'keyboard') { await sheet.focus(); await page.keyboard.press('Control+z'); } else await press('#undo');
     await sees('after a third', [150, 60, WHITE]);
+    if (way === 'keyboard') { await sheet.focus(); await page.keyboard.press('Control+y'); } else await press('#redo');
+    await sees('one step forward', [150, 60, YELLOW], [80, 116, BLUE]); await press('#undo'); await sees('and back again', [150, 60, WHITE]);
+    await go([[200, 20]]); if (await page.locator('#redo').getAttribute('aria-disabled') !== 'true') wrong('after a new step there is still one to go forward to');
+    await press('#undo');
+    // Each letter takes its tool while the sheet has the focus, and the ring is as wide as what the tool covers.
+    await sheet.focus(); const letters = await page.locator('#tools label').evaluateAll(l => l.map(n => [n.querySelector('kbd').textContent, n.querySelector('input').value]));
+    if (letters.length !== 7 || new Set(letters.map(l => l[0])).size !== 7) wrong(`the letters of the tools are ${letters}`);
+    for (const [letter, name] of letters) { await page.keyboard.press(letter.toLowerCase()); await wears(name); }
+    if (way === 'mouse' || way === 'keyboard') for (const [letter, wide] of [['b', 12], ['e', 16], ['p', 0]]) {
+      await sheet.focus(); await page.keyboard.press(letter); let x = 100, y = 180;
+      if (way === 'mouse') { const b = await sheet.boundingBox(); await page.mouse.move(b.x + x + .5, b.y + y + .5); } else { await page.keyboard.press('ArrowLeft'); [x, y] = (await told()).split(', ').map(Number); }
+      const ring = await sheet.evaluate(s => { const r = s.parentElement.querySelector('.rim'), b = s.getBoundingClientRect(), c = r?.getBoundingClientRect(); return !r || r.hidden ? [0] : [c.width, c.left + c.width / 2 - b.left, c.top + c.height / 2 - b.top]; });
+      if (Math.abs(ring[0] - wide) > .1 || wide && (Math.abs(ring[1] - x - 1) > .6 || Math.abs(ring[2] - y - 1) > .6)) wrong(`the ring of ${letter} is ${ring}, not ${wide} around ${x}, ${y}`);
+    }
+    await choose('tool', 'dot');
     await press('#anew'); await off(true, true); await sees('an empty sheet', [80, 116, WHITE], [100, 160, WHITE]);
     if (way !== 'keyboard') {     // twenty steps go back, and not one more
       for (let i = 0; i < 21; i++) await go([[10 + 5 * i, 200]]);

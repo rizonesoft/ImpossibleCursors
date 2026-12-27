@@ -1,25 +1,26 @@
 /* The sheet of paper, on which each pointer for drawing does its work. What is drawn stands in this page alone: it is never sent,
    never stored and never written into the address. Everything counts in pixels of the sheet, whose corner is 0, 0. */
 (() => {
-  const sheet = $('sheet'), told = $('told'), undo = $('undo'), anew = $('anew'), lead = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true});
+  const sheet = $('sheet'), told = $('told'), undo = $('undo'), redo = $('redo'), anew = $('anew'), lead = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true}), rim = Object.assign(document.createElement('div'), {className: 'rim', hidden: true});
   const side = sheet.width = sheet.height = Math.max(240, Math.min(480, Math.floor(sheet.parentElement.clientWidth)));
   const paper = sheet.getContext('2d'), image = paper.createImageData(side, side), bytes = image.data, cells = new Uint32Array(bytes.buffer);
   const cell = rgb => new Uint32Array(Uint8Array.of(...rgb, 255).buffer)[0], WHITE = cell([255, 255, 255]), KEPT = 20;
   const REACH = {pencil: .99, brush: 6, eraser: 8};     // half of how wide each of them draws
-  const steps = [], at = {x: side >> 1, y: side >> 1};
+  const steps = [], ahead = [], at = {x: side >> 1, y: side >> 1};
   let tool = 'pencil', ink = [27, 27, 27], line = null, finger = null;
   const tell = text => { told.textContent = text; };
   const show = () => paper.putImageData(image, 0, 0);
   const hex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
   const inks = () => [...document.getElementsByName('ink')];
   function ready() {
-    undo.setAttribute('aria-disabled', !steps.length);
+    undo.setAttribute('aria-disabled', !steps.length); redo.setAttribute('aria-disabled', !ahead.length);
     anew.setAttribute('aria-disabled', !steps.length && cells.every(c => c === WHITE));
   }
   /* What was on the sheet before is kept when something is different now. */
   function step(before) {
     if (cells.every((c, i) => c === before[i])) return false;
     if (steps.push(before) > KEPT) steps.shift();
+    ahead.length = 0;
     ready();
     return true;
   }
@@ -52,7 +53,7 @@
     end();
     if (finger === null) return;     // the keyboard goes on where it is
     if (sheet.hasPointerCapture(finger)) sheet.releasePointerCapture(finger);
-    finger = null; lead.hidden = true;
+    finger = null; gone();
   }
   function fill(first) {
     const old = cells[first], now = cell(ink), open = [first];
@@ -88,12 +89,20 @@
     same.checked = true;
   }
 
+  /* How wide the brush and the eraser are, as a thin ring around what they would cover. */
+  function around(p) {
+    const reach = REACH[tool], scale = sheet.clientWidth / side; rim.hidden = !(reach > 1); if (rim.hidden) return;
+    if (!rim.isConnected) sheet.after(rim);
+    const [x, y] = middle(p).map(v => (v - reach) * scale + 'px'); rim.style.width = rim.style.height = reach * 2 * scale + 'px'; rim.style.left = x; rim.style.top = y;
+  }
+  const gone = () => { lead.hidden = rim.hidden = true; };
   /* The pointer as a picture, for a finger and for the keyboard: [x, y] is the point that clicks. */
   function follow([x, y]) {
     if (!lead.isConnected) sheet.after(lead);
     const scale = sheet.clientWidth / side, [hx, hy] = point(tool);
     lead.hidden = false; lead.width = lead.height = state.size; put(lead, s => picture(tool, s));
     lead.style.left = x * scale - hx + 'px'; lead.style.top = y * scale - hy + 'px';
+    around([x, y]);
   }
   /* The sheet stands on a whole pixel of the page wherever the text above it ends: Firefox and Safari give a mouse in whole pixels,
      and between two of them a line would come beside its tip. */
@@ -106,25 +115,28 @@
   const place = e => { const b = sheet.getBoundingClientRect(), [x, y] = tip(e); return [(x - b.left) * side / b.width, (y - b.top) * side / b.height]; };
   sheet.addEventListener('pointerdown', e => {
     if (finger !== null || e.button || !e.isPrimary) return;
-    end(); lead.hidden = true;
+    end(); lead.hidden = true; around(place(e));
     finger = e.pointerId; sheet.setPointerCapture(finger);
     if (e.pointerType === 'touch') follow(place(e));
     if (tool in REACH) begin(place(e)); else if (e.pointerType !== 'touch') press(place(e));
   });
   sheet.addEventListener('pointermove', e => {
-    if (e.pointerId !== finger) { if (finger === null) lead.hidden = true; return; }
-    if (e.pointerType === 'touch') follow(place(e));
+    if (e.pointerId !== finger) { if (finger === null) { lead.hidden = true; around(place(e)); } return; }
+    if (e.pointerType === 'touch') follow(place(e)); else around(place(e));
     if (line) for (const one of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) mark(middle(place(one)));
   });
   for (const kind of ['pointerup', 'pointercancel']) sheet.addEventListener(kind, e => {
     if (e.pointerId !== finger) return;
-    finger = null; lead.hidden = true;
+    finger = null; lead.hidden = true; if (e.pointerType === 'touch') rim.hidden = true;
     if (line) end(); else if (e.pointerType === 'touch' && kind === 'pointerup') press(place(e));     // a finger aims first and presses when it goes
   });
+  sheet.addEventListener('pointerleave', () => { if (finger === null && lead.hidden) rim.hidden = true; });
 
   sheet.addEventListener('keydown', e => {
     const far = e.shiftKey ? 1 : 8, way = {ArrowLeft: [-far, 0], ArrowRight: [far, 0], ArrowUp: [0, -far], ArrowDown: [0, far]}[e.key];
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); back(); return; }
+    const key = e.key.toLowerCase(), held = e.ctrlKey || e.metaKey, one = !held && !e.altKey && document.querySelector(`#tools [data-key="${CSS.escape(key)}"]`);
+    if (held && (key === 'z' || key === 'y')) { e.preventDefault(); key === 'y' || e.shiftKey ? forth() : back(); return; }
+    if (one) { e.preventDefault(); const shown = !lead.hidden; one.checked = true; one.dispatchEvent(new Event('change', {bubbles: true})); if (shown) follow([at.x, at.y]); return; }
     if (e.ctrlKey || e.metaKey || e.altKey || !way && e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
     if (finger !== null) return;
@@ -139,13 +151,14 @@
   });
   const name = () => facts.said[tool][0].toLowerCase();
   sheet.addEventListener('focus', () => { if (sheet.matches(':focus-visible') && finger === null) follow([at.x, at.y]); });
-  sheet.addEventListener('blur', () => { if (finger === null) { end(); lead.hidden = true; } });
+  sheet.addEventListener('blur', () => { if (finger === null) { end(); gone(); } });
 
-  function back() { loose(); if (!steps.length) return; cells.set(steps.pop()); show(); ready(); tell('The last step is taken back.'); }
-  undo.addEventListener('click', back);
-  anew.addEventListener('click', () => { if (anew.getAttribute('aria-disabled') === 'true') return; loose(); steps.length = 0; cells.fill(WHITE); show(); ready(); tell('The sheet is empty.'); });
+  function back() { loose(); if (!steps.length) return; ahead.push(cells.slice()); cells.set(steps.pop()); show(); ready(); tell('The last step is taken back.'); }
+  function forth() { loose(); if (!ahead.length) return; steps.push(cells.slice()); cells.set(ahead.pop()); show(); ready(); tell('The step is there again.'); }
+  undo.addEventListener('click', back); redo.addEventListener('click', forth);
+  anew.addEventListener('click', () => { if (anew.getAttribute('aria-disabled') === 'true') return; loose(); steps.length = ahead.length = 0; cells.fill(WHITE); show(); ready(); tell('The sheet is empty.'); });
   $('draw').addEventListener('change', e => {
-    loose();
+    loose(); rim.hidden = true;
     if (e.target.name === 'tool') { tool = sheet.dataset.cursor = e.target.value; tell(facts.said[tool].join('. ')); }
     if (e.target.name === 'ink') ink = e.target.value.match(/\w\w/g).map(v => parseInt(v, 16));
   });

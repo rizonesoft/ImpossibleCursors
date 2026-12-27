@@ -21,6 +21,7 @@ import xcursor
 from common.shell import Refused, archive, embed, main, slug
 
 START, PROOF, WORN = "windows-11", 32, 128     # a browser takes no pointer that is larger than 128
+KEYS = {"pencil": "p", "brush": "b", "eraser": "e", "fill": "f", "color-picker": "i", "rotate": "r", "dot": "d"}     # the letter that takes a tool on the sheet
 INKS = [("Dark", "#1B1B1B"), ("Blue", "#0088FF"), ("Pink", "#FF5C8A"), ("Green", "#2DB84D"), ("Yellow", "#FFC800")]
 FOLDERS = {**{theme: f"cursors/{theme}/xcursor" for theme in pack_inputs.REVIEWS}, "linux": "cursors"}
 
@@ -234,7 +235,7 @@ def build(site):
     command = """sh -c 's=$(curl -fL https://cursors.impossibleos.co/install.sh) && sh -c "$s$(printf "\\nexit 1")" - $0 || exit 1' """ + START
     values = dict(command=escape(command), start=escape(sets[START]["title"]), copy=site.icons["copy"], version=version.name, day=version.day, notes=markdown.markdown(version.notes), releases=f"{site.repository}/releases", sets="".join(first("set", t, s["title"], t == START) for t, s in sets.items()), sizes="".join(first("size", s, f"{s} px", s == 32) for s in sorted({s for sizes in has.values() for s in sizes if s <= WORN})), line=escape(sets[START]["line"]), count=len(cursors),
                   colours=first("colour", "", "Original", True) + "".join(tint(n, c) for n, c in listed["colours"].items()),
-                  groups="".join(group(g, t) for g, t in listed["groups"]), tools="".join(f'<label><input type="radio" name="tool" value="{n}"{" checked" if n == some[0] else ""}><span>{shown(n, f' data-shown="{n}"')}</span>{escape(cursors[n]["title"])}</label>' for n in some),
+                  groups="".join(group(g, t) for g, t in listed["groups"]), tools="".join(f'<label><input type="radio" name="tool" value="{n}" data-key="{KEYS[n]}"{" checked" if n == some[0] else ""}><span>{shown(n, f' data-shown="{n}"')}</span>{escape(cursors[n]["title"])}<kbd aria-hidden="true">{KEYS[n].upper()}</kbd></label>' for n in some),
                   inks="".join(f'<label><input type="radio" name="ink" value="{value}"{" checked" if i == 0 else ""}><i style="--f:{value}"></i>{title}</label>' for i, (title, value) in enumerate(INKS)),
                   takes="".join(f'<article><h3>{escape(s["title"])}</h3><p>{escape(s["line"])} {escape(s["licence"])}.</p>{take(t, "windows.zip", "For Windows")}{take(t, "linux.tar.gz", "For Linux")}{take(t, "png.zip", "Pictures, all sizes")}</article>' for t, s in sets.items()))
     text = (root / "site/index.html").read_text()
