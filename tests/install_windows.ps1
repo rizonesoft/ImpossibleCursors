@@ -101,7 +101,7 @@ function Set-Start($kind) {
 function Confirm-Installed($set) {
   $from = Join-Path $Sets $set; $to = Join-Path $root $set
   for ($i = 0; $i -lt 17; $i++) { if ((Get-Role $names[$i]) -cne (Join-Path $to $files[$i])) { throw "$set`: $($names[$i]) is $(Get-Role $names[$i])" } }
-  if ((Get-Role '') -cne "Impossible $($set -replace '(?<=mac|desktop)-', ' ' -replace '(?<=yellow)-', ' ')") { throw "$set`: the scheme is $(Get-Role '')" }
+  if ((Get-Role '') -cne "Impossible $($set -replace '(?<!^windows)-', ' ')") { throw "$set`: the scheme is $(Get-Role '')" }
   $key = $user.OpenSubKey("${base}Control Panel\Cursors\Schemes"); $scheme = $key.GetValue((Get-Role ''), $null, 'DoNotExpandEnvironmentNames'); $key.Close()
   if ($scheme -cne (($files | ForEach-Object { Join-Path $to $_ }) -join ',')) { throw "$set`: the scheme has other files: $scheme" }
   $here = @(Get-ChildItem -LiteralPath $to -Force | ForEach-Object Name | Sort-Object); $there = @(Get-ChildItem -LiteralPath $from -Force | ForEach-Object Name | Sort-Object)

@@ -154,7 +154,8 @@ class Site(Pages):
         self.assertIn(f"Version {now.name}, {now.day}.", page)
         self.assertIn('href="/download/SHA256SUMS"', page)
         self.assertIn('href="https://github.com/rizonesoft/ImpossibleCursors/releases"', page)
-        self.assertIn(re.search(r"(?m)^- (.*)$", now.notes)[1], page)
+        note = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", re.search(r"(?m)^- (.*)$", now.notes)[1])       # a link is read as its words
+        self.assertIn(note, re.sub(r"</?a\b[^>]*>", "", page))
         for line in self.files["download/SHA256SUMS"].decode().splitlines():
             digest, name = line.split("  ")
             at = re.search(rf'href="/(download/[^"]+)" download="{re.escape(name)}"', page)[1]
@@ -195,6 +196,8 @@ class Site(Pages):
         every, more = (json.loads((ROOT / n).read_bytes()) for n in ("cursors/names.json", "catalogue.json"))
         for theme, title in (("windows-11", "Windows-11"), ("mac", "Mac"), ("desktop", "Desktop"), ("linux", "Linux")):
             names = every if theme == "linux" else every | more["more"]["names"]
+            older = more["plasma"]       # each is a link to a pointer of the set, and Plasma draws two of them where a set is chosen
+            self.assertLessEqual({"left_ptr_watch", "size_fdiag"}, set(older))
             with tarfile.open(fileobj=io.BytesIO(self.files[f"download/{theme}-linux.tar.gz"])) as pack:
                 held = {m.name.removeprefix(f"Impossible-{title}/"): pack.extractfile(m).read() for m in pack}
                 links = {Path(m.name).name: m.linkname for m in pack if m.issym()}
@@ -202,14 +205,15 @@ class Site(Pages):
             self.assertEqual(held.pop("install.sh"), (ROOT / "install/linux/install.sh").read_bytes())
             held.pop("files.sha256")
             self.licences(theme, held)
-            self.assertEqual(set(held), {f"cursors/{n}" for n in names})
+            self.assertEqual(set(held), {f"cursors/{n}" for n in (*names, *older)})
+            self.assertTrue(all(held[f"cursors/{n}"] == held[f"cursors/{of}"] for n, of in older.items()))
             if theme == "linux":
-                self.assertEqual(links, {})
+                self.assertEqual(links, older)
                 for name in names:
                     self.assertEqual(held[f"cursors/{name}"], (ROOT / website.FOLDERS[theme] / name).read_bytes(), name)
                 continue
             cursors = json.loads((ROOT / "catalogue.json").read_bytes())["cursors"]
-            self.assertEqual(links, {n: cursors[d]["css"] for n, d in names.items() if n != cursors[d]["css"]})
+            self.assertEqual(links, {n: cursors[d]["css"] for n, d in names.items() if n != cursors[d]["css"]} | older)
             for name in names:
                 # The five sizes byte by byte as they are committed, with their delays, and all nine as in the file for Windows.
                 path = ROOT / website.FOLDERS[theme] / name

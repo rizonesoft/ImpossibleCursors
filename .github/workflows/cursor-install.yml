@@ -28,16 +28,18 @@ jobs:
           python-version: "3.13"
       - run: python3 -m pip install --quiet -r requirements.txt
       - run: .github/drawn.sh python3 tools/website.py --out build/site
-      - name: Make two coloured sets as the page of the website makes them
+      - name: Make a ready colour, one of nobody's list and an inverted set as the pages of the website make them
         run: |
           sudo chown -R "$(id -u)" build
+          own='"look": {"fill": "#7A2BE2", "edge": "#FFFFFF", "wide": 2}, "names": {"title": "Mac, #7A2BE2 with an extra bold edge in #FFFFFF", "id": "mac-7a2be2-ffffff-2", "theme": "Mac 7A2BE2 FFFFFF 2", "line": ""}'
           node tests/make.mjs build/site/parts mac build/site/download '[
-            {"kind": "windows.zip", "file": "mac-yellow-bold-windows.zip", "look": {"fill": "#FFE500", "edge": "#000000", "wide": true},
-             "names": {"title": "Mac, yellow with a bold black edge", "id": "mac-yellow-bold", "theme": "Mac Yellow Bold", "line": ""}},
+            {"kind": "windows.zip", "file": "mac-7a2be2-ffffff-2-windows.zip", '"$own"'},
+            {"kind": "linux.tar.gz", "file": "mac-7a2be2-ffffff-2-linux.tar.gz", '"$own"'},
             {"kind": "windows.zip", "file": "mac-white-windows.zip", "look": {"fill": "#FFFFFF", "edge": "#000000", "wide": false},
-             "names": {"title": "Mac, white with a black edge", "id": "mac-white", "theme": "Mac White", "line": ""}},
-            {"kind": "linux.tar.gz", "file": "mac-yellow-bold-linux.tar.gz", "look": {"fill": "#FFE500", "edge": "#000000", "wide": true},
-             "names": {"title": "Mac, yellow with a bold black edge", "id": "mac-yellow-bold", "theme": "Mac Yellow Bold", "line": ""}}]'
+             "names": {"title": "Mac, white with a black edge", "id": "mac-white", "theme": "Mac White", "line": ""}}]'
+          node tests/make.mjs build/site/parts desktop build/site/download '[
+            {"kind": "windows.zip", "file": "desktop-inverted-0-windows.zip", "look": {"invert": true, "wide": 0},
+             "names": {"title": "Desktop, inverted", "id": "desktop-inverted-0", "theme": "Desktop Inverted 0", "line": ""}}]'
       - uses: actions/upload-artifact@v7
         with:
           name: windows-archives
@@ -264,6 +266,26 @@ jobs:
             Write-Output "Verified mac removal and preserved other schemes from the archive of the website"
           }
 
+  # Windows turns round what is behind each inverted pointer, and nothing else, on four grounds. The jobs "person" install it.
+  inverted:
+    needs: archives
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-archives
+          path: archives
+      - run: python -m pip install --quiet -r requirements.txt numpy==2.3.5
+      - run: python tests/windows_inverted.py archives/desktop-inverted-0-windows.zip
+
   # Two coloured sets stand beside the original, and one of them can go without the others noticing.
   colours:
     needs: archives
@@ -297,16 +319,16 @@ jobs:
               if ((Get-FileHash (Join-Path $folder $name)).Hash -ne (Get-FileHash "extracted\$set\$name").Hash) { throw "$set has another $name" }
             }
           }
-          $sets = 'mac','mac-yellow-bold','mac-white'
+          $sets = 'mac','mac-7a2be2-ffffff-2','mac-white'
           foreach ($set in $sets) {
             Expand-Archive -LiteralPath "$set-windows.zip" -DestinationPath "extracted\$set"
             [Cursors.Setup]::InstallHinfSectionW([IntPtr]::Zero, [IntPtr]::Zero, "DefaultInstall 128 $(Resolve-Path "extracted\$set\install.inf")", 0)
           }
           foreach ($set in $sets) { Confirm-Set $set }
           if ((Get-FileHash 'extracted\mac\arrow.cur').Hash -eq (Get-FileHash 'extracted\mac-white\arrow.cur').Hash) { throw 'The white arrow is the original one' }
-          Remove-ItemProperty -LiteralPath $key -Name 'Impossible mac yellow bold'
-          Remove-Item -LiteralPath (Join-Path $env:windir 'Cursors\Impossible-mac-yellow-bold') -Recurse
+          Remove-ItemProperty -LiteralPath $key -Name 'Impossible mac 7a2be2 ffffff 2'
+          Remove-Item -LiteralPath (Join-Path $env:windir 'Cursors\Impossible-mac-7a2be2-ffffff-2') -Recurse
           Confirm-Set 'mac'; Confirm-Set 'mac-white'
-          $said = ''; try { Confirm-Set 'mac-yellow-bold' } catch { $said = "$_" }
+          $said = ''; try { Confirm-Set 'mac-7a2be2-ffffff-2' } catch { $said = "$_" }
           if (!$said) { throw 'The set that was removed is still found' }
           Write-Output 'Three looks of one set were installed with 17 roles each, one was removed, and the other two are whole'

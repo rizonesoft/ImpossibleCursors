@@ -1,0 +1,24 @@
+<main id="main" tabindex="-1" class="cursors">
+<section class="hero"><div class="wrap"><h1>Make a pointer in your own colour</h1><p class="lead">Choose two colours and an edge. Your own pointer becomes it on this page, and you take the whole set for Windows or Linux.</p>
+<noscript><p class="lead">The pointers are coloured in your browser, and that needs a script. <a href="/#take">The ready sets</a> are there without one.</p></noscript>
+<div class="tool"><fieldset class="seg" id="set"><legend class="sr">Set</legend>{{sets}}</fieldset>
+<fieldset class="seg" id="size"><legend class="sr">Size</legend>{{sizes}}</fieldset></div>
+<div class="own-look" id="own">
+<div class="begin"><fieldset class="from"><legend>Start from</legend>{{starts}}</fieldset>
+<button class="btn" id="undo" type="button" aria-disabled="true">Undo</button></div>
+<div class="mix"><fieldset id="fill"><legend>Fill</legend><input type="color" aria-label="Fill, colour field" value="#000000"><input type="text" aria-label="Fill, six digits" spellcheck="false" autocomplete="off" maxlength="7" size="8"></fieldset>
+<fieldset id="rim"><legend>Edge</legend><input type="color" aria-label="Edge, colour field" value="#FFFFFF"><input type="text" aria-label="Edge, six digits" spellcheck="false" autocomplete="off" maxlength="7" size="8"></fieldset>
+<button class="btn" id="swap" type="button">Exchange the two</button>
+<fieldset><legend>Width of the edge</legend><div class="seg" id="width"><label><input type="radio" name="width" value="0" checked>As drawn</label><label><input type="radio" name="width" value="1">Bold</label><label><input type="radio" name="width" value="2">Extra bold</label></div></fieldset>
+<label class="bold"><input type="checkbox" id="invert">Invert what is behind it<small>Windows only</small></label></div>
+<div class="grounds" aria-hidden="true">{{grounds}}</div>
+<p class="advice" id="advice"><span role="status"></span> <button class="btn" id="better" type="button" hidden></button></p>
+<p class="line" id="tint"><span role="status"></span> <button class="btn" id="again" type="button" hidden>Try again</button></p></div>
+</div></section>
+{{desktop}}
+<section class="band" id="take"><div class="wrap"><h2>Take your set</h2><p class="version">It is made here, in your browser, from version {{version}}. Nothing is sent.</p><div class="takes">{{takes}}</div>
+<div class="ways"><section><h3>How do I install it in Windows?</h3><ol><li>Extract the whole folder.</li><li>Double-click <b>Install</b> in it and press Enter.</li></ol><p>To go back, remove the set in Settings, Apps, Installed apps.</p></section>
+<section><h3>How do I install it in Linux?</h3><p>Extract the archive and run <code>sh install.sh</code> in its folder, in GNOME or Plasma. To go back, run the line that it says at the end.</p></section></div>
+<p>The Linux set of the GNOME Project keeps its own look, so it is not here. <a class="back" href="/">Back to the four ready sets</a>.</p></div></section>
+{{all}}
+</main>

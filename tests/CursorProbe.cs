@@ -92,6 +92,47 @@ public static class CursorProbe {
         } finally { SelectObject(dc,old); DeleteObject(bmp); DeleteDC(dc); }
     }
 
+    [DllImport("gdi32")] static extern int SetBitmapBits(IntPtr bmp, int length, byte[] pixels);
+
+    // A screen to draw on: white, black, orange, and a pattern in which no two neighbours are the same.
+    static byte[] Ground(int kind, int size) {
+        byte[] all = new byte[size*size*4];
+        for (int i = 0; i < size*size; i++) {
+            int x = i % size, y = i / size;
+            byte[] c = kind == 0 ? new byte[] {255,255,255} : kind == 1 ? new byte[] {0,0,0} : kind == 2 ? new byte[] {20,100,200}
+                : new byte[] {(byte)(x*7+y*13), (byte)(x*29+y*3), (byte)(x*5+y*31)};
+            Array.Copy(c,0,all,i*4,3);
+        }
+        return all;
+    }
+
+    // Picture STEP of a pointer of one bit on each of the four grounds, and its width and point.
+    public static string[] Turned(string path, int size, int step) {
+        IntPtr handle = LoadImageW(IntPtr.Zero,path,2,size,size,16);
+        if (handle == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        try {
+            var said = new string[5];
+            Info info; Bitmap bitmap;
+            if (!GetIconInfo(handle,out info) || info.color != IntPtr.Zero || GetObjectW(info.mask,Marshal.SizeOf(typeof(Bitmap)),out bitmap) == 0)
+                throw new Exception("not a pointer of one bit");
+            said[0] = bitmap.width + " " + bitmap.height + " " + info.x + " " + info.y;
+            DeleteObject(info.mask);
+            for (int kind = 0; kind < 4; kind++) {
+                IntPtr dc = CreateCompatibleDC(IntPtr.Zero), bmp = CreateBitmap(size,size,1,32,IntPtr.Zero);
+                byte[] pixels = Ground(kind,size);
+                SetBitmapBits(bmp,pixels.Length,pixels);
+                IntPtr old = SelectObject(dc,bmp);
+                bool drawn = DrawIconEx(dc,0,0,handle,size,size,step,IntPtr.Zero,3);
+                SelectObject(dc,old);
+                int read = GetBitmapBits(bmp,pixels.Length,pixels);
+                DeleteObject(bmp); DeleteDC(dc);
+                if (!drawn || read != pixels.Length) throw new Exception("DrawIconEx failed");
+                said[kind+1] = Convert.ToBase64String(pixels);
+            }
+            return said;
+        } finally { DestroyCursor(handle); }
+    }
+
     // Test-only USER32 query. Fail explicitly on hosts without frame metadata.
     [DllImport("user32", ExactSpelling=true)]
     static extern IntPtr GetCursorFrameInfo(IntPtr cursor, int reserved, int step, out int rate, out int count);

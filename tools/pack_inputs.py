@@ -36,6 +36,16 @@ def own_names(root, theme, names):
     return names | extra if theme in sets else names
 
 
+def plasma(root, names):
+    """{name: drawing} of the older names that Plasma and programs made with Qt ask for. Every archive for Linux has them as links,
+    so that Plasma shows a whole set where one is chosen. They are not among the names that Impossible OS agreed on. NAMES: those of names.json."""
+    listed = unique_json('catalogue.json', (root / 'catalogue.json').read_bytes()).get('plasma', {})
+    for alias, name in listed.items():
+        if alias in names or name not in names:
+            raise ValueError(f'catalogue.json: plasma has {alias} for {name}, and it has to be a new name for one that every set has')
+    return {alias: names[name] for alias, name in listed.items()}
+
+
 def loose(root, theme):
     """The pointers of a set for which Windows has no role: a program loads their files itself."""
     extra, sets = more(root)

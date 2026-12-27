@@ -36,11 +36,11 @@ Sections: 3 | Checklist items: 25
 
 ### Phase 3: Made by the visitor and for programs
 
-Sections: 3 | Checklist items: 16
+Sections: 3 | Checklist items: 18
 
 | Status | Reference   | Deliverable                                  | Needs | Items |
 | ------ | ----------- | -------------------------------------------- | ----- | ----- |
-| [ ]    | D01 T01 §8  | Pointer of your own colour, made on the page | none  | 5     |
+| [ ]    | D01 T01 §8  | Pointer of your own colour, made on the page | none  | 7     |
 | [ ]    | D01 T01 §9  | Pointers for a pen, a touch pad and drawing  | none  | 7     |
 | [ ]    | D01 T01 §11 | Install a set in Plasma with the mouse alone | none  | 4     |
 
@@ -55,4 +55,4 @@ Sections: 2 | Checklist items: 5
 
 Progress: 6/12 verified sections, 3 ready to run now.
 
-Checklist: 51/70 items completed (includes Commit items).
+Checklist: 51/72 items completed (includes Commit items).

@@ -90,6 +90,19 @@ Windows 11, Mac and Desktop have colours, and the Linux set has none. Install a 
 
 The bold edge begins at 48 pixels. Below that the pointer has no room for it and stays as it is. The page shows the SHA-256 of what it made. It is not in `SHA256SUMS`, because every browser packs a file a little differently.
 
+## How do I get a pointer in my own colour?
+
+Open [the maker](https://cursors.impossibleos.co/make/). Choose the fill, the edge and one of three widths, or type the six digits of a colour. Your own pointer becomes it at once, and the page tells you when a choice is hard to see on some grounds and offers the nearest one that is not. Then take the set for Windows, for Linux or as pictures. The address of the page keeps your choice, so you can send it to somebody.
+
+Such a set has its colours and its width in its names, so two of them can stand beside each other:
+
+| What you took | Scheme in Windows | Theme in Linux |
+| --- | --- | --- |
+| Mac, fill #7A2BE2, extra bold edge #FFFFFF | Impossible mac 7a2be2 ffffff 2 | `Impossible-Mac-7A2BE2-FFFFFF-2` |
+| Mac, inverted | Impossible mac inverted 0 | none |
+
+"Invert what is behind it" is for Windows. The pointer has no colour of its own: it is dark on light and light on dark. Its edges are hard, because Windows draws it with one bit for each pixel, and on a middle grey it nearly disappears. Linux has no such pointer.
+
 ## How do I check a download?
 
 `SHA256SUMS`, beside the downloads and in every release, holds the checksum of each archive. Put it into the folder of your download. On Linux:

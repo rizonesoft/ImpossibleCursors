@@ -13,6 +13,8 @@ The Windows 11 and the Mac set follow what people know from those systems, so th
 
 ## Which colours are there?
 
+Any two that you like: [the maker](https://cursors.impossibleos.co/make/) puts a set in your own fill and edge, with an edge as drawn, bold or extra bold, and for Windows also as a pointer that inverts what is behind it. Six are ready:
+
 Windows 11, Mac and Desktop also come in yellow, black, white, green, pink and orange, each plain or with a bold edge. Yellow is the easiest to see. White has a black edge and black a white one, so one of the two stands out on every ground. Signs keep their colours: the red bar, the green plus, the blue ring of Windows 11, the wheel of Mac, and the paint in the bucket, on the brush and in the picker. [How to take a set in a colour](use.md#how-do-i-get-a-set-in-another-colour).
 
 ## Which one do I take on Linux?

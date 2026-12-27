@@ -1,14 +1,20 @@
 /* Makes a set in another colour, with or without the bold edge, from the parts that tools/colours.py cut its pictures into.
    The same file runs on the page and in Node, where the tests compare what it makes with the drawings.
      const maker = makeSet(facts, read)       facts: /parts/<set>.json; read(path) gives the bytes of a file below /parts/
-     await maker.pictures(look, size)         look: {fill, edge, wide}; {name: [RGBA pixels of each picture]}
+     await maker.pictures(look, size)         look: {fill, edge, wide}, wide: 0, 1 or 2 units, or {invert: true, wide}; {name: [RGBA pixels of each picture]}
      await maker.png(pixels, size), maker.apng([PNGs], delays, size)
-     await maker.archive('windows.zip', look, names)   the bytes of an archive */
+     await maker.archive('windows.zip', look, names)   the bytes of an archive
+     makeSet.weak(fill, edge), makeSet.nearest(fill, edge)     why a pair of colours is hard to see, and the nearest one that is not */
 'use strict';
 const makeSet = (() => {
-  const text = new TextEncoder(), BOLD = 48, FAR = 0xffff;
+  const text = new TextEncoder(), BOLD = 48, FAR = 0xffff, WIDTHS = ['plain', 'bold', 'extra'];
   const join = parts => { const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; } return all; };
-  const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  /* The bytes go in by hand and not as the stream of a Blob: WebKit fetches that by an address, and calls it an error when somebody leaves the page meanwhile. */
+  async function through(bytes, stream) {
+    const all = new Response(stream.readable).arrayBuffer(), into = stream.writable.getWriter(), told = () => {};     // what goes wrong is told by ALL
+    into.write(bytes).catch(told); into.close().catch(told);
+    return new Uint8Array(await all);
+  }
   const sum = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
   const pack = (bytes, format) => through(bytes, new CompressionStream(format)), unpack = bytes => through(bytes, new DecompressionStream('gzip'));
   /* Numbers as a file has them: little('HI', 1, 2) is a short and a long one, the low byte first. */
@@ -50,6 +56,13 @@ const makeSet = (() => {
     let at = 6 + 16 * pictures.length;
     const table = pictures.map(({size, point, file}) => { const row = little('BBBBHHII', size % 256, size % 256, 0, 0, ...point, file.length, at); at += file.length; return row; });
     return join([little('HHH', 0, 2, pictures.length), ...table, ...pictures.map(p => p.file)]);
+  }
+  /* A picture of one bit, as Windows has it from its first days: where the first plane is 1 the second one turns the colour of the
+     screen round, and where the second one is 0 the screen stays as it is. Both stand on their heads, in rows of whole longs. */
+  function mono(pixels, size) {
+    const row = Math.ceil(size / 32) * 4, turned = new Uint8Array(row * size), kept = new Uint8Array(row * size).fill(255);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (pixels[(y * size + x) * 4 + 3]) turned[(size - 1 - y) * row + (x >> 3)] |= 128 >> (x & 7);
+    return join([little('IIIHHIIIIII', 40, size, size * 2, 1, 1, 0, row * size * 2, 0, 0, 2, 0), longs([0, 0xffffff]), turned, kept]);
   }
   /* Windows loads no animation in which a picture of a step begins behind byte 65535 of the step (docs/cursors.md), so the
      largest steps of its slider are left out until every one does. */
@@ -105,6 +118,16 @@ const makeSet = (() => {
     }
     return out;
   }
+  /* What turns round: more fill, sign or paint than edge and shadow. The light parts of a sign, as the bar in a red disc, stay
+     see-through with the edge, so it still says what it means. White where it turns, and nothing elsewhere. */
+  function mask(planes, at, size) {
+    const n = size * size, out = new Uint8Array(n * 4), [f, g, , ...rest] = [0, 1, 2, 3, 4, 5].map(i => planes.subarray(at + i * n, at + (i + 1) * n));
+    for (let i = 0; i < n; i++) {
+      const own = rest.map(c => c[i]), sign = Math.max(...own), pale = .3 * own[0] + .59 * own[1] + .11 * own[2] > .78 * sign && sign > f[i];
+      if (Math.max(f[i], sign) > g[i] && Math.max(f[i], sign) >= 96 && !pale) out.fill(255, i * 4, i * 4 + 4);
+    }
+    return out;
+  }
   function straight(pixels) {
     const out = new Uint8Array(pixels.length);
     for (let i = 0; i < pixels.length; i += 4) { const a = pixels[i + 3]; if (a) { for (let c = 0; c < 3; c++) out[i + c] = Math.round(pixels[i + c] * 255 / a); out[i + 3] = a; } }
@@ -112,25 +135,44 @@ const makeSet = (() => {
   }
   function swapped(pixels) { const out = pixels.slice(); for (let i = 0; i < out.length; i += 4) { out[i] = pixels[i + 2]; out[i + 2] = pixels[i]; } return out; }
 
-  return (facts, read) => {
+  /* The rule for the colours, the same as named() in tools/colours.py: 3 to 1 beside each other, and on every grey one of the two. */
+  const LEAST = 3, light = c => { const [r, g, b] = c.map(v => v / 255 <= .04045 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b + .05; };
+  const GREYS = Array.from({length: 256}, (_, i) => light([i, i, i])), ratio = (a, b) => a > b ? a / b : b / a;
+  const fails = (a, b) => ratio(a, b) < LEAST ? 'edge' : GREYS.some(g => ratio(a, g) < LEAST && ratio(b, g) < LEAST) ? 'ground' : '';
+  /* The grey from 0 to 255 on which a pair is hardest to see. */
+  const hardest = (fill, edge) => { const f = light(rgb(fill)), e = light(rgb(edge)), seen = GREYS.map(g => Math.max(ratio(f, g), ratio(e, g))); return seen.indexOf(Math.min(...seen)); };
+  const weak = (fill, edge) => fails(light(rgb(fill)), light(rgb(edge)));
+  /* Both colours may go toward black or white in 64 steps. The smallest change of the two together wins, and in a tie the one that keeps the fill. */
+  function nearest(fill, edge) {
+    const ways = colour => { const from = rgb(colour); return [0, 255].flatMap(end => Array.from({length: 65}, (_, i) => { const to = from.map(v => Math.round(v + (end - v) * i / 64)); return {to, light: light(to), far: to.reduce((n, v, c) => n + (v - from[c]) ** 2, 0)}; })); };
+    const edges = ways(edge).sort((a, b) => a.far - b.far); let best = null;
+    for (const f of ways(fill).sort((a, b) => a.far - b.far)) for (const e of edges) {
+      if (best && f.far + e.far >= best.far) break;
+      if (!fails(f.light, e.light)) best = {far: f.far + e.far, fill: f.to, edge: e.to};
+    }
+    const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+    return {fill: hex(best.fill), edge: hex(best.edge)};
+  }
+
+  return Object.assign((facts, read) => {
     const names = Object.keys(facts.drawings);
     /* The planes of a size, and nothing of them is kept: a set has 156 MB of them. */
     async function planes(wide, size) {
-      const path = `${facts.set}/${wide && size >= BOLD ? 'bold' : 'plain'}-${size}.bin`, bytes = await read(path);
+      const path = `${facts.set}/${WIDTHS[size >= BOLD ? +wide : 0]}-${size}.bin`, bytes = await read(path);
       if (await sum(bytes) !== facts.sums[path]) throw new Error(`${path} did not come whole`);
       return unpack(bytes);
     }
     const wanted = stop => { if (stop?.()) throw new Error('not wanted any more'); };
-    const point = (name, size, wide) => facts.drawings[name][wide && size >= BOLD ? 'bold' : 'plain'][facts.every.indexOf(size)];
+    const point = (name, size, wide) => facts.drawings[name][WIDTHS[size >= BOLD ? +wide : 0]][facts.every.indexOf(size)];
     /* The page answers while a set is made: whoever works for longer lets it have a turn. */
     let turn = 0;
     const rest = async stop => { if (Date.now() - turn > 40) { await new Promise(go => setTimeout(go)); turn = Date.now(); } wanted(stop); };
     /* Only the pictures of the names in ONLY, when it is given. STEP(size, share) hears of each drawing. */
     async function mixed(look, size, only = names, stop, step) {
-      const all = await planes(look.wide, size), colours = [rgb(look.fill), rgb(look.edge)], made = {}; let at = 0;
+      const all = await planes(look.wide, size), colours = look.invert ? null : [rgb(look.fill), rgb(look.edge)], made = {}; let at = 0;
       for (const name of names) {
         const count = facts.drawings[name].delays.length;
-        if (only.includes(name)) made[name] = Array.from({length: count}, (_, i) => mix(all, at + i * 6 * size * size, size, colours));
+        if (only.includes(name)) made[name] = Array.from({length: count}, (_, i) => colours ? mix(all, at + i * 6 * size * size, size, colours) : mask(all, at + i * 6 * size * size, size));
         at += count * 6 * size * size;
         step?.(size, 1 / names.length); await rest(stop);
       }
@@ -151,7 +193,7 @@ const makeSet = (() => {
         wanted(stop);
         const all = Object.entries(await pictures(look, size, only, stop, step)).flatMap(([name, list]) => list.map((pixels, i) => [name, i, pixels]));
         const under = [];
-        for (const [name, i, pixels] of all) { under.push(png(pixels, size).then(file => { ((made[name] ??= [])[i] ??= {})[size] = file; step(size, 1 / all.length); })); await rest(stop); }
+        for (const [name, i, pixels] of all) { under.push(Promise.resolve(look.invert ? mono(pixels, size) : png(pixels, size)).then(file => { ((made[name] ??= [])[i] ??= {})[size] = file; step(size, 1 / all.length); })); await rest(stop); }
         await Promise.all(under);
       }
       return made;
@@ -166,6 +208,7 @@ const makeSet = (() => {
     }
     /* NAMES: {title: 'Mac, yellow with a bold edge', id: 'mac-yellow-bold', theme: 'Mac Yellow Bold', line}. STOP() is true when nobody waits for it any more, and TELL(share) hears how much is done. */
     async function archive(kind, look, names, stop, tell) {
+      if (look.invert && kind !== 'windows.zip') throw new Error('only Windows turns round what is behind a pointer');
       const papers = {};
       for (const [name, words] of Object.entries(facts.papers)) papers[name] = text.encode(words.replace(`Set: ${facts.title}\n`, `Set: ${names.title}\n`));
       for (const [name, words] of Object.entries(facts.tools[kind] || {})) papers[name] = text.encode(words);
@@ -199,6 +242,6 @@ const makeSet = (() => {
       return zip({...out, 'hotspots.json': text.encode(JSON.stringify(points, null, 1))});
     }
     return {pictures, png, apng, point, archive};
-  };
+  }, {weak, nearest, hardest});
 })();
 if (typeof module !== 'undefined') module.exports = makeSet;

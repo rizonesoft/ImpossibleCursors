@@ -1,6 +1,9 @@
 /* The copy buttons, and on the page of a pointer the way back to the set, the size and the ground that were chosen. */
 {
-  if (!document.getElementById('stage')) document.querySelectorAll('.keep,.top a[href="/"]').forEach(a => { a.search = location.search; });
+  if (!document.getElementById('stage')) {
+    const asked = new URLSearchParams(location.search), made = ['fill', 'rim', 'width', 'look'].some(n => asked.has(n));     // whoever came from /make/ goes back to it
+    document.querySelectorAll('.keep,.top a[href="/"]').forEach(a => { if (made && a.pathname === '/') a.pathname = '/make/'; a.search = location.search; });
+  }
   const told = Object.assign(document.createElement('p'), {className: 'sr'}); told.setAttribute('role', 'status'); document.body.append(told);
   const tell = (button, text) => { button.dataset.said = told.textContent = text; };
   async function file(address) {

@@ -14,7 +14,7 @@
 [![Tests](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml)
 [![Site](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml)
 [![Drift](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml)
-[![Version: 1.5.1](https://img.shields.io/badge/Version-1.5.1-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
+[![Version: 1.6.0](https://img.shields.io/badge/Version-1.6.0-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
 [![Sets: 4](https://img.shields.io/badge/Sets-4-0078D4)](https://cursors.impossibleos.co/)
 [![Pointers: 32](https://img.shields.io/badge/Pointers-32-0078D4)](https://cursors.impossibleos.co/)
 [![Sizes: 24 to 256 px](https://img.shields.io/badge/Sizes-24%20to%20256%20px-0078D4)](https://cursors.impossibleos.co/)
@@ -77,6 +77,7 @@
 - **Seen on every ground.** Each picture is checked on white, black and two greys, at every size.
 - **Drawn, not enlarged.** In the sets that are drawn here 256 pixels are as sharp as 24, for fine screens and for everybody who needs a large pointer.
 - **In six colours.** Windows 11, Mac and Desktop also come in yellow, black, white, green, pink and orange, with a bold edge if you like, for everybody who loses a thin pointer on a bright page. [Try yellow](https://cursors.impossibleos.co/?colour=yellow).
+- **Or in your own.** [The maker](https://cursors.impossibleos.co/make/) puts a set in any fill and edge, says when a choice is hard to see, and has a pointer for Windows that inverts what is behind it.
 - **Installed before you do.** GitHub installs and removes each set on clean machines with Windows, GNOME and Plasma and checks every file and setting.
 
 ## What is in this repository?

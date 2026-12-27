@@ -2,6 +2,13 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
+## 1.6.0 (2026-12-27)
+
+- [Make a pointer in your own colour](https://cursors.impossibleos.co/make/): choose the fill, the edge and one of three widths, see your own pointer change, and take the whole set for Windows, for Linux or as pictures. It is made in your browser.
+- The page says when a choice is hard to see on some grounds, and one press takes the nearest one that is not.
+- For Windows there is a pointer that inverts what is behind it: dark on light and light on dark.
+- Plasma shows all eight pointers of a set where you choose one. Two places were empty, because Plasma asks for them by older names: every archive for Linux answers to 15 of these now.
+
 ## 1.5.1 (2026-12-27)
 
 - Seven new pointers for programs that draw: pencil, brush, eraser, fill, color-picker, rotate and dot, in Windows 11, Mac and Desktop. They have the same nine sizes, colours and downloads as the 25. The Linux set keeps the pointers of Adwaita and has none of them.

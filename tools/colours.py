@@ -20,8 +20,10 @@ from PIL import Image, ImageChops
 import pack
 import pack_inputs
 
-BOLD = 48           # from this size up a bold edge is wider; a smaller picture has no room for it
+BOLD = 48           # from this size up a wider edge is drawn; a smaller picture has no room for it
+WIDTHS = ("plain", "bold", "extra")      # how many of the 32 units of a drawing its edge is wider all round: 0, 1 and 2
 LIBRSVG = "2.61.3"  # another one rounds in another way, and the website would not be the same bytes
+HOLE = 2.5          # units around a middle that has no edge, as that of the dot, which every ring leaves free
 SVG = "{http://www.w3.org/2000/svg}"
 LEAST = 3           # to one, as WCAG asks of a thing that has to be seen
 
@@ -39,13 +41,14 @@ def contrast(one, other):
 def named(root):
     """{name: {title, fill, edge}} of catalogue.json, each of them easy to see on every ground from black to white."""
     listed = json.loads((root / "catalogue.json").read_bytes())["colours"]
+    greys = [f"#{i:02X}{i:02X}{i:02X}" for i in range(256)]
     for name, row in listed.items():
         fill, edge = row["fill"], row["edge"]
         if not re.fullmatch("[a-z]+", name) or not all(palette.HEX.fullmatch(c) for c in (fill, edge)):
             raise ValueError(f"catalogue.json: the colour {name} is not written as the others")
         if contrast(fill, edge) < LEAST:
             raise ValueError(f"catalogue.json: the fill and the edge of {name} are only {contrast(fill, edge):.2f} to 1 beside each other, not {LEAST}")
-        for grey in (f"#{i:02X}{i:02X}{i:02X}" for i in range(256)):
+        for grey in greys:
             if max(contrast(fill, grey), contrast(edge, grey)) < LEAST:
                 raise ValueError(f"catalogue.json: on {grey} neither the fill nor the edge of {name} has {LEAST} to 1")
     if [bool(row.get("easiest")) for row in listed.values()].count(True) != 1:
@@ -53,16 +56,16 @@ def named(root):
     return listed
 
 
-def bold(source, edge):
-    """The drawing with an EDGE that is one of its 32 units wider all round. It stands on a field of 34 units, so the whole
-    is drawn smaller by as much and nothing is cut off."""
+def bold(source, edge, by=1):
+    """The drawing with an EDGE that is BY of its 32 units wider all round. It stands on a field that is as much larger, so the
+    whole is drawn smaller and nothing is cut off."""
     root = ET.fromstring(source)
-    root.set("viewBox", "-1 -1 34 34")
+    root.set("viewBox", f"-{by} -{by} {32 + 2 * by} {32 + 2 * by}")
     under = ET.Element(SVG + "g", {"stroke-linejoin": "round"})
     shadows = ET.Element(SVG + "g")
 
     def grow(element, target, held, times, *, colour):
-        """ELEMENT again in TARGET, in one colour and wider by a unit on each side. HELD is what its groups say of it."""
+        """ELEMENT again in TARGET, in one colour and wider by BY units on each side. HELD is what its groups say of it."""
         if element.tag == SVG + "defs":
             return
         if element.get("stroke") == "none":      # the middle of the dot, whose neighbours stay free
@@ -78,11 +81,17 @@ def bold(source, edge):
                     grow(child, made, held, times, colour=colour)
             return
         line = float(held.get("stroke-width", 1)) if held.get("stroke", "none") != "none" else 0
-        made.attrib.update({"fill": "none" if held.get("fill") == "none" else colour, "stroke": colour, "stroke-width": f"{line + 2 / times:.4f}"})
+        made.attrib.update({"fill": "none" if held.get("fill") == "none" else colour, "stroke": colour, "stroke-width": f"{line + 2 * by / times:.4f}"})
+        if held.get("fill") == "none" and element.tag == SVG + "circle" and middle:
+            # The ring around a point grows to both sides, but what lies beside the point stays free.
+            r = float(element.get("r"))
+            inner, outer = r - line / 2, r + line / 2 + by / times
+            inner = max(inner - by / times, min(inner, HOLE))
+            made.attrib.update({"r": f"{(inner + outer) / 2:.4f}", "stroke-width": f"{outer - inner:.4f}"})
         if held.get("fill") == "none" and element.tag == SVG + "path" and held.get("stroke-linecap", "butt") == "butt":
-            # A wider line that ends flat is no longer, so its end is drawn again all around, a unit away.
+            # A wider line that ends flat is no longer, so its end is drawn again all around, as far away.
             for step in range(16):
-                x, y = (turn(step * math.pi / 8) / times for turn in (math.cos, math.sin))
+                x, y = (by * turn(step * math.pi / 8) / times for turn in (math.cos, math.sin))
                 again = ET.SubElement(ET.SubElement(target, SVG + "g", {"transform": f"translate({x:.4f} {y:.4f})"}), element.tag, made.attrib)
                 again.set("stroke-width", f"{line:.4f}")
 
@@ -91,11 +100,12 @@ def bold(source, edge):
         for child in list(element):
             if child.get("fill-opacity") is not None:
                 made = ET.SubElement(target, child.tag, {k: v for k, v in child.attrib.items() if k != "fill-opacity"})
-                made.attrib.update({"stroke": child.get("fill"), "stroke-width": "2", "stroke-linejoin": "round", "opacity": child.get("fill-opacity")})
+                made.attrib.update({"stroke": child.get("fill"), "stroke-width": str(2 * by), "stroke-linejoin": "round", "opacity": child.get("fill-opacity")})
                 element.remove(child)
             elif child.tag == SVG + "g":
                 shade(child, ET.SubElement(target, child.tag, {k: v for k, v in child.attrib.items() if k == "transform"}))
 
+    middle = any(element.get("stroke") == "none" for element in root.iter())
     drawing = copy.deepcopy(root)
     shade(root, shadows)
     for child in drawing:
@@ -106,22 +116,23 @@ def bold(source, edge):
 
 
 def point(drawing, size, wide):
-    """The point that clicks in a picture of SIZE. On the field of 34 units it has moved with its tip."""
+    """The point that clicks in a picture of SIZE. On a larger field it has moved with its tip."""
     if not wide or size < BOLD:
         return drawing.position(size)
-    return tuple(place(value, size, drawing.centre) for value in drawing.hotspot)
+    return tuple(place(value, size, drawing.centre, int(wide)) for value in drawing.hotspot)
 
 
-def place(value, size, centre):
+def place(value, size, centre, by=1):
+    field = 32 + 2 * by
     if centre:
-        return -(-(2 * value + 3) * size // 68) - 1
-    return ((value + 1) * size + 17) // 34
+        return -(-(2 * (value + by) + 1) * size // (2 * field)) - 1
+    return ((value + by) * size + field // 2) // field
 
 
 def drawings(root, theme, names, spec, colours, *, wide):
-    """{drawing: [the SVG of each of its pictures]} in COLOURS, which are (fill, edge)."""
+    """{drawing: [the SVG of each of its pictures]} in COLOURS, which are (fill, edge), with an edge that is WIDE units wider."""
     made = pack.theme_drawings(root, theme, names, spec, colours)
-    return {name: [bold(frame.source, colours[1]) if wide else frame.source for frame in drawing.frames] for name, drawing in made.items()}
+    return {name: [bold(frame.source, colours[1], int(wide)) if wide else frame.source for frame in drawing.frames] for name, drawing in made.items()}
 
 
 def render(source, size, cache):
@@ -157,12 +168,12 @@ def given(root, theme, names, spec, *, title, css, papers, installer, tools):
     """The files of a set that site/make.js reads, below /parts/: {path: bytes}."""
     drawn, every = pack.theme_drawings(root, theme, names, spec), xcursor.rendered(root, theme)
     files, counts = {}, {}
-    for wide in (False, True):
+    for wide, called in enumerate(WIDTHS):
         made, counts = parts(root, theme, names, spec, wide=wide)
-        files |= {f"{theme}/{'bold' if wide else 'plain'}-{size}.bin": gzip.compress(data, 9, mtime=0) for size, data in made.items()}
+        files |= {f"{theme}/{called}-{size}.bin": gzip.compress(data, 9, mtime=0) for size, data in made.items()}
     table = {name: {"css": css[name], "delays": [frame.delay for frame in drawn[name].frames],
                     "ticks": wincursor.rates([frame.delay for frame in drawn[name].frames]) if counts[name] > 1 else None,
-                    "plain": [point(drawn[name], size, False) for size in every], "bold": [point(drawn[name], size, True) for size in every]} for name in counts}
+                    **{called: [point(drawn[name], size, wide) for size in every] for wide, called in enumerate(WIDTHS)}} for name in counts}
     roles = [[f"{role}{'.ani' if counts[names[alias]] > 1 else '.cur'}", names[alias]] for role, alias in wincursor.roles(names)]
     roles += [[f"{name}.cur", name] for name in pack_inputs.loose(root, theme)]
     facts = dict(set=theme, title=title, sizes=xcursor.sizes(root, theme), every=every, slider=xcursor.SLIDER, drawings=table, roles=roles, installer=installer, tools=tools,

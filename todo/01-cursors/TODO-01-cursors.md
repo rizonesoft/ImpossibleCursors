@@ -297,6 +297,8 @@ Extracting a folder, finding Install and choosing a scheme are four steps too ma
 
 ## 8. Pointer of your own colour, made on the page
 
+> **Started:** 2026-12-27T10:15Z
+
 With the colour in the drawing, a visitor can have any colour, not only the ready ones.
 
 **Phase:** 3
@@ -308,18 +310,30 @@ With the colour in the drawing, a visitor can have any colour, not only the read
 **Chrome:** family header, choice, desktop, all pointers, take a set
 **Threat model:** Everything runs in the visitor's browser; nothing is sent. The files are built from this website's own drawings only.
 
+**Corrected 2026-12-27 (plan review), the thickness:** the edge has three widths, as drawn (0), bold (1) and extra bold (2), each one of the 32 units of the drawing wider all round. A width between two of them is less than a pixel at the sizes that people use. The drawing stands on a field of 32, 34 or 36 units, so nothing is cut off, and its point that clicks moves with its tip. Widths 1 and 2 begin at 48 pixels, because a smaller pointer has no room, and the page says so. `tools/colours.py` draws them, and the builder and the tests know each width by its number.
+
+**What an address may ask for:** an address is written by anybody. `/make/` takes a set, a size and a ground from its own lists, a fill and an edge of exactly six hexadecimal digits, a width of 0, 1 or 2 and the word `invert`. Anything else counts as not said, and nothing of an address reaches the page, a file name or an installer as text. The name of a made set is built from the checked values, as `mac-ffe500-000000-1` or `mac-inverted-0`, so two different choices never share a folder, a theme or a scheme, and none has the name of a ready colour.
+
+**The rule for a colour that is hard to see** is the one of §6: fill and edge have 3 to 1 beside each other, and on each of the 256 greys one of the two has 3 to 1. When the choice fails it, the page says which of the two is the reason and offers the nearest pair that passes: both colours may move toward black or white in 64 steps, the pair with the smallest sum of the squared changes of red, green and blue wins, and in a tie the one that keeps the fill. One press takes it, and Undo brings back what was there. The visitor may keep the choice all the same.
+
+**The inverted look** is for Windows alone. All 17 roles and the seven for drawing come in all 17 sizes as pictures of one bit: what is fill, sign or paint turns round what is behind it, the edge and the shadow are see-through, so the parts of a drawing stay apart. The colours have no meaning in it and are off, the width stays. The buttons for Linux and for pictures are off and say why. A browser cannot turn its own pointer round, so the page keeps the original one, and the small desktop and the tiles draw the inverted one over what is behind it.
+
+**The way there and back:** the start page has "Your own colour" beside its colours, which takes the set, the size, the ground and the colour along. `/make/` stands in the header of no other website. It has the three sets that are drawn here and says in one sentence that the Linux set keeps its look. The way back takes the set, the size and the ground along, and the way forward again finds the choice in the address. Without a script the page says that it needs one and leads to the ready colours.
+
 **Build order:**
 
 1. Draw the page in `design/SPEC.md`. Done when: both widths and lights are there.
 2. Build it. Done when: a set made there installs in Windows.
 
-- [ ] Build `/make/` in `site/make.js`: set, fill, edge, thickness, tried on the desktop at once. Done when: the page says when a colour is hard to see and offers the nearest that is not. Cheaper substitute: a colour picker without a warning.
-- [ ] Let `site/make.js` of §6, which writes the CUR, ANI and Xcursor files in the browser, take any fill, edge and thickness. Done when: an archive in a colour that is not on the list installs in the workflow of clean machines. Cheaper substitute: pictures alone.
-- [ ] Keep the choice in the address. Done when: the same address shows the same pointers. Cheaper substitute: a page that forgets.
-- [ ] Give Windows a pointer that inverts what is behind it, in `site/make.js`: a CUR of one bit whose mask turns the pixels round, as the inverted pointers of Windows are made. Done when: the workflow of clean machines draws it dark on light and light on dark, and the page says that it is for Windows alone and has hard edges. (Found by the completion review of §6.) Cheaper substitute: a sentence that Windows has one in its settings.
+- [ ] Draw the edge in widths 0, 1 and 2 in `tools/colours.py`, and let `site/make.js` take any fill, any edge and each width. Done when: in `tests/test_colours.py` each width of each pointer is a unit wider all round and not cut off, its point is on its tip in every size, and archives for Windows, for Linux and as pictures in two colours that are on no list equal the drawings rendered in them, picture by picture, with points, steps and times. Cheaper substitute: the two widths of §6.
+- [ ] Build `/make/` with the set, the size, fill and edge as a colour field and as six digits, the width, the six ready colours as a start, Undo and Original, on the small desktop and the 32 pointers at once. Done when: `tools/browser/make.mjs` does it by mouse, finger and keyboard alone at 1280 and 390, light and dark, in three browsers, and compares the pixels and the points of the pointer that is worn, also with two pixels for one; a choice that fails the rule for colours is named, and one press takes the nearest one that passes; Python and the page agree on that rule for 500 pairs; a choice that was changed while it was made is dropped, a part that did not come is said and can be tried again, and a second press makes no second file. Cheaper substitute: a colour picker without a warning.
+- [ ] Keep the choice in the address and lead there and back. Done when: the same address in a fresh browser shows the same pixels, reload and Back keep them; an address with a wrong colour, a width of 9, a set that is not there, markup or 10,000 characters shows the plain page and no such text; two choices never have the same name; and the addresses of the start page mean what they meant. Cheaper substitute: a page that forgets.
+- [ ] Give Windows the pointer that inverts what is behind it, a CUR of one bit made in `site/make.js`. Done when: the workflow of clean machines draws all roles at 32, 48 and 96 on white, black, a colour and a pattern, and each pixel is either turned round or as it was, by the mask that Python reads from the file; the points are those of the drawing; it is installed, chosen and removed as the others; another look chosen after it draws as before; and the page says that it is for Windows alone and has hard edges. (Found by the completion review of §6.) Cheaper substitute: a sentence that Windows has one in its settings.
+- [ ] Prove what a visitor gets. Done when: the archives that a browser downloads from `/make/` hold the same files as those that Node makes; one for each system, in a colour that is on no list and extra bold, is installed beside another, chosen and removed on the clean Windows and in GNOME and Plasma by its own installer; and a displaced point, a width that is not used, a preview that is late, a lost address and a wrong archive each make a check red. Cheaper substitute: the page without its files.
+- [ ] Give it out as the next version, with `README.md`, `docs/use.md`, `docs/cursors.md`, `design/SPEC.md` and `CHANGELOG.md`. Done when: the live page makes a set whose files equal those of the tag, and "Impossible Cursors progress" shows it in light and dark. Cheaper substitute: a page that nobody finds.
 - [ ] Commit: `site: pointers in your own colour`
 
-**Test checkpoint:** `node tools/common/browser/check.mjs build/site --all` exits 0 and fails when a made CUR loses its point that clicks.
+**Test checkpoint:** `node tools/common/browser/check.mjs build/site --all` exits 0 and runs `tools/browser/make.mjs`, which fails when a made CUR loses its point that clicks.
 
 ## 9. Pointers for a pen, a touch pad and drawing
 

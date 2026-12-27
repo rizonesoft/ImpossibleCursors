@@ -18,6 +18,10 @@
   "sets": ["windows-11", "mac", "desktop"],
   "names": {"pencil": "pencil", "brush": "brush", "eraser": "eraser", "fill": "fill", "color-picker": "color-picker", "rotate": "rotate", "dot": "dot", "draft": "pencil", "exchange": "rotate"}
  },
+ "plasma": {
+  "left_ptr_watch": "progress", "half-busy": "progress", "ibeam": "text", "pointing_hand": "pointer", "openhand": "grab", "closedhand": "grabbing", "whats_this": "help", "forbidden": "not-allowed",
+  "size_all": "move", "size_hor": "ew-resize", "size_ver": "ns-resize", "size_fdiag": "nwse-resize", "size_bdiag": "nesw-resize", "split_h": "col-resize", "split_v": "row-resize"
+ },
  "groups": [["point", "Point and choose"], ["drag", "Drag and drop"], ["wait", "Wait and refuse"], ["text", "Text and tables"], ["size", "Move and resize"], ["look", "Look closer"], ["draw", "Draw and edit"]],
  "cursors": {
   "arrow": {"title": "Arrow", "css": "default", "group": "point", "says": "Choose something here."},

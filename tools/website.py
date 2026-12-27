@@ -137,6 +137,7 @@ def build(site):
     # Every set has the pointers of names.json, and some have those of `more` too: OWN and HELD say what one set has.
     own = {theme: pack_inputs.own_names(root, theme, names) for theme in sets}
     listed_names = {n: d for each in own.values() for n, d in each.items()}
+    older = pack_inputs.plasma(root, names)
     if set(listed_names.values()) != cursors.keys():
         raise Refused(f"catalogue.json and cursors/names.json differ: {', '.join(sorted(set(listed_names.values()) ^ cursors.keys()))}")
     held = {theme: {n: c for n, c in cursors.items() if n in own[theme].values()} for theme in sets}
@@ -191,13 +192,13 @@ def build(site):
         # The scheme needs the files that install.inf names; the other names are for programs and stand in the repository.
         scheme = {p.name: p.read_bytes() for p in sorted(folder.iterdir()) if p.name == "install.inf" or f"\n{p.name}=1" in (folder / "install.inf").read_text(encoding="utf-8-sig").replace("\r", "")}
         if theme == "linux":
-            theme_files = {n: (root / FOLDERS[theme] / n).read_bytes() for n in names}, about["line"]
+            theme_files = {n: (root / FOLDERS[theme] / n).read_bytes() for n in names}, about["line"], {n: cursors[d]["css"] for n, d in older.items()}
         else:                       # one file for each drawing, with every size, and a link for each other name
             files = pointers(made)
-            theme_files = {cursors[n]["css"]: data for n, data in files.items()}, about["line"], {n: cursors[d]["css"] for n, d in own[theme].items() if n != cursors[d]["css"]}
+            theme_files = {cursors[n]["css"]: data for n, data in files.items()}, about["line"], {n: cursors[d]["css"] for n, d in (own[theme] | older).items() if n != cursors[d]["css"]}
         packed = licence | {"VERSION.txt": f"Impossible Cursors {version.name}, {version.day}\nSet: {about['title']}\n{site.repository}/releases\n".encode()}
         if theme != "linux":        # what site/make.js puts together in another colour
-            for path, data in colours.given(root, theme, own[theme], contract.load(root)[0], title=about["title"], css={n: c["css"] for n, c in held[theme].items()},
+            for path, data in colours.given(root, theme, own[theme] | older, contract.load(root)[0], title=about["title"], css={n: c["css"] for n, c in held[theme].items()},
                                             papers={n: d.decode() for n, d in packed.items()}, installer=scheme["install.inf"].decode(), tools=tools).items():
                 site.add(f"parts/{path}", data)
         given = {"windows.zip": archive(with_list(scheme | packed | {n: w.encode() for n, w in tools["windows.zip"].items()})),
@@ -211,7 +212,7 @@ def build(site):
     others = adwaita(root, cursors, names)
     for name, (_, _, data) in others.items():
         site.add(f"names/{slug(name.replace('_', '-'))}.png", data)
-    for name in ("cursors.css", "cursors.js", "draw.js", "make.js", "copy.js", "silk-light.jpg", "silk-dark.jpg"):
+    for name in ("cursors.css", "cursors.js", "draw.js", "make.js", "own.js", "copy.js", "silk-light.jpg", "silk-dark.jpg"):
         site.add(name, (root / "site" / name).read_bytes())
     for picture in sorted((root / "site/icons").glob("*.png")):
         site.add(f"icons/{picture.name}", picture.read_bytes())
@@ -238,15 +239,32 @@ def build(site):
                   groups="".join(group(g, t) for g, t in listed["groups"]), tools="".join(f'<label><input type="radio" name="tool" value="{n}" data-key="{KEYS[n]}" aria-keyshortcuts="{KEYS[n].upper()}"{" checked" if n == some[0] else ""}><span>{shown(n, f' data-shown="{n}"')}</span>{escape(cursors[n]["title"])}<kbd aria-hidden="true">{KEYS[n].upper()}</kbd></label>' for n in some),
                   inks="".join(f'<label><input type="radio" name="ink" value="{value}"{" checked" if i == 0 else ""}><i style="--f:{value}"></i>{title}</label>' for i, (title, value) in enumerate(INKS)),
                   takes="".join(f'<article><h3>{escape(s["title"])}</h3><p>{escape(s["line"])} {escape(s["licence"])}.</p>{take(t, "windows.zip", "For Windows")}{take(t, "linux.tar.gz", "For Linux")}{take(t, "png.zip", "Pictures, all sizes")}</article>' for t, s in sets.items()))
-    text = (root / "site/index.html").read_text()
-    for name, value in values.items():
-        text = text.replace("{{" + name + "}}", str(value))
-    if "{{" in text:
-        raise Refused("site/index.html asks for something that is not made")
+    def filled(file, values):
+        text = (root / "site" / file).read_text()
+        for part in ("desktop", "all"):         # what two pages have
+            text = text.replace("{{" + part + "}}\n", (root / f"site/{part}.html").read_text())
+        for name, value in values.items():
+            text = text.replace("{{" + name + "}}", str(value))
+        if "{{" in text:
+            raise Refused(f"site/{file} asks for something that is not made")
+        return text
+    text = filled("index.html", values)
     facts = dict(sets=[START, *(t for t in sets if t != START)], sizes=has, worn=WORN, spots=spots, frames=frames, css={n: word(n) for n in cursors}, said={n: [c["title"], c["says"]] for n, c in cursors.items()}, lines={t: s["line"] for t, s in sets.items()},
                  colours=colours.named(root), titles={t: s["title"] for t, s in sets.items()}, parts={t: site.stamp(f"parts/{t}.json") for t in sets if t != "linux"}, file=changes.file_name(version.name, "SET", "KIND"))
     site.page("", "Impossible Cursors: pointers for Windows, Mac and Linux to try live", f"Four complete sets of mouse pointers, {len(set(names.values()))} in each and {len(cursors) - len(set(names.values()))} more for drawing in three of them, sharp from 24 to {max(map(max, has.values()))} pixels. Try them on the page and download them for Windows, Linux and your own programs.",
               f'{text}<script type="application/json" id="facts">{embed(facts)}</script><script src="{site.stamp("make.js")}"></script><script src="{site.stamp("cursors.js")}"></script><script src="{site.stamp("draw.js")}"></script><script src="{site.stamp("copy.js")}"></script>\n', head=head + '<style id="worn"></style>\n', here="/")
+
+    # The page for a look of one's own has the sets that are drawn here, and the colours of each to begin with.
+    ours = {t: s for t, s in sets.items() if t != "linux"}
+    base = {t: [json.loads((root / f"cursors/{t}/src/hotspots.json").read_bytes())[k].upper() for k in ("fill", "edge")] for t in ours}
+    begin = lambda title, value, look: f'<button type="button" value="{value}">{look}{escape(title)}</button>'
+    own = dict(values, sets="".join(first("set", t, s["title"], t == START) for t, s in ours.items()), sizes="".join(first("size", s, f"{s} px", s == 32) for s in sorted({s for t in ours for s in has[t] if s <= WORN})),
+               starts=begin("Original", "", "") + "".join(begin(c["title"], f'{c["fill"]},{c["edge"]}', f'<i style="--f:{c["fill"]};--e:{c["edge"]}"></i>') for c in listed["colours"].values()),
+               grounds="".join(f'<span{more} style="background:{g}">{shown("arrow", """ data-shown="arrow" """)}{shown("hand", """ data-shown="hand" """)}</span>' for g, more in (("#FFFFFF", ""), ("#C0C0C0", ""), ("#808080", ' class="hard"'), ("#000000", ""))),
+               takes="".join(f'<article data-has="{t}"{"" if t == START else " hidden"}><h3>{escape(s["title"])}</h3><p>{escape(s["licence"])}.</p>{take(t, "windows.zip", "For Windows")}{take(t, "linux.tar.gz", "For Linux")}{take(t, "png.zip", "Pictures, all sizes")}</article>' for t, s in ours.items()))
+    mine = facts | dict(sets=[START, *(t for t in ours if t != START)], base=base)
+    site.page("make/", "Make a mouse pointer in your own colour, for Windows and Linux", "Choose the fill, the edge and its width, see your own pointer change on the page, and take the whole set of pointers for Windows or Linux. It is made in your browser.",
+              f'{filled("make.html", own)}<script type="application/json" id="facts">{embed(mine)}</script>' + "".join(f'<script src="{site.stamp(f)}"></script>' for f in ("make.js", "own.js", "cursors.js", "copy.js")) + "\n", head=head + '<style id="worn"></style>\n', here="/")
 
     for i, name in enumerate(order):
         c, parts, having = cursors[name], [], {t: s for t, s in sets.items() if name in held[t]}
@@ -270,7 +288,7 @@ def build(site):
                          + "".join(f'<a class="btn" href="/{"moving" if moves else "png"}/{theme}/{s}/{name}.png" download="{name}-{s}.png">{s} px<small>{at[0]}, {at[1]}</small></a>' for s, at in zip(has[theme], points))
                          + f'<p>Beside each size: the point that clicks in it. {f"A browser takes up to {WORN} px, the larger ones are for programs. " if has[theme][-1] > WORN else ""}{f"Windows makes its {scaled_steps(scaled[theme, name])} px from the nearest one, because it cannot load more in one file. " if scaled[theme, name] else ""}This line is for the picture of {PROOF} px:</p>'
                          + f'<div class="snip" style="grid-column:1/-1"><pre tabindex="0"><code>{escape(html)}</code></pre><button class="ib" type="button" aria-label="Copy the code for {escape(about["title"])}" data-copy="{escape(html)}">{site.icons["copy"]}</button></div><p>{by}{notice}.</p></div></article>')
-        same = sorted(n for n, d in listed_names.items() if d == name)
+        same = sorted(n for n, d in (listed_names | older).items() if d == name)
         apart = "".join(f'<li><img src="/names/{n.replace("_", "-")}.png" alt="" width="32" height="32"><code>{escape(n)}</code><span>{others[n][1][0]}, {others[n][1][1]}</span></li>' for n in same if n in others)
         apart = apart and f'<h3>Drawn otherwise in the Linux set</h3><p>Adwaita has a picture of its own for these names, here at {PROOF} pixels with its point that clicks:</p><ul class="own-names">{apart}</ul>'
         near = "".join(f'<a class="keep" href="/cursors/{n}/">{shown(n)}{escape(cursors[n]["title"])}</a>' for n in order if cursors[n]["group"] == c["group"] and n != name)

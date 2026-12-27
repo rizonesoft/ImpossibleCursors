@@ -2,6 +2,7 @@
 import {join} from 'node:path';
 import {draw} from './draw.mjs';
 import {colours, large} from './colours.mjs';
+import {make} from './make.mjs';
 /* In the page: what it really wears for each pointer, against the header of the file for Windows. On a screen
    with two pixels to one the file's picture of twice the size counts, or the next larger one, where there is one, in pixels of the page. Of one
    that moves the first picture of its ANI counts: that all have the same point is proven by the build. Chromium cuts half a pixel off a point: what a browser
@@ -34,7 +35,7 @@ async function hotspots([density, size]) {
   return wrong;
 }
 
-export default async function ({browser, engine, address, say, shots}) {
+export default async function ({browser, engine, address, say, folder, shots}) {
   const context = await browser.newContext({viewport: {width: 1280, height: 1000}}), page = await context.newPage();
   page.on('pageerror', e => say(`${engine}: ${e.message}`));
   await page.goto(address, {waitUntil: 'load'});
@@ -374,5 +375,5 @@ export default async function ({browser, engine, address, say, shots}) {
   }
   await bare.click('.trail a'); if (new URL(bare.url()).pathname !== '/') say(`${engine}: without scripts the way back goes to ${bare.url()}`);
   await plain.close();
-  await draw({browser, engine, address, say}); await colours({browser, engine, address, say}); await large({browser, engine, address, say});
+  await draw({browser, engine, address, say}); await make({browser, engine, address, say, folder}); await colours({browser, engine, address, say}); await large({browser, engine, address, say});
 }

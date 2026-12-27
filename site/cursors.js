@@ -3,20 +3,37 @@ const choose = (name, value) => { const r = [...document.getElementsByName(name)
 const $ = id => document.getElementById(id), facts = JSON.parse($('facts').textContent), stage = $('stage');
 const state = {set: facts.sets[0], size: 32, colour: '', bold: false}, still = matchMedia('(prefers-reduced-motion: reduce)');
 const ghost = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true});
-let dragged = false, turn = 0, due = 0, over = null, held = null, drawn = null, led = null, ratio = devicePixelRatio;
+let mice = false, dragged = false, turn = 0, due = 0, over = null, held = null, drawn = null, led = null, ratio = devicePixelRatio;
 const calm = () => still.matches || $('rest').getAttribute('aria-pressed') === 'true';
+/* Which look is worn, from the choices of this page. site/own.js has another answer for /make/. A look: {fill, edge, wide, invert,
+   id: for a file, theme: for Linux, long and short: in words}. */
+const looks = window.looks ?? {
+  choice() {
+    const c = facts.colours[state.colour]; if (!c) return null;
+    const bold = state.bold ? ' bold' : '', edge = c.edge === '#FFFFFF' ? 'white' : 'black', low = c.title.toLowerCase();
+    return {fill: c.fill, edge: c.edge, wide: +state.bold, id: [state.colour, ...bold ? ['bold'] : []].join('-'), title: c.title, short: low + (bold && ',' + bold), long: `${low} with a${bold} ${edge} edge`,
+      said: `${c.title} with a${bold} ${edge} edge. Signs in red, green and blue keep their colours.`};
+  },
+  none: 'With a colour you can have a bold edge too.',
+  read(asked) {
+    if (choose('colour', asked.get('colour'))) { state.colour = asked.get('colour'); state.bold = $('bold').checked = !!state.colour && asked.get('edge') === 'bold'; } else choose('colour', '');
+  },
+  write(p) { if (state.colour) { p.set('colour', state.colour); if (state.bold) p.set('edge', 'bold'); } },
+  back: () => document.querySelector('[name=colour]:checked').focus(),
+};
+const choice = () => looks.choice(), turns = () => !!(tinted && choice()?.invert);     // turns: what is behind the pointer, which a browser cannot do with its own
 /* Not every set has the pointers for drawing. As in a program, the crosshair is the second choice. */
 const own = name => name in facts.spots[state.set] ? name : 'crosshair';
-const picture = (name, size, frame) => tinted ? tinted[size][name].steps[frame ?? 0] : `/png/${state.set}/${size}/${own(name)}${frame === undefined ? '' : '.' + String(frame).padStart(2, '0')}.png`;
+const picture = (name, size, frame, plain) => tinted && !plain ? tinted[size][name].steps[frame ?? 0] : `/png/${state.set}/${size}/${own(name)}${frame === undefined ? '' : '.' + String(frame).padStart(2, '0')}.png`;
 const film = (name, size) => tinted ? tinted[size][name].film : `/moving/${state.set}/${size}/${name}.png`;
-const has = () => facts.sizes[state.set], spot = (name, size) => tinted ? tinted[size][name].point : facts.spots[state.set][own(name)][has().indexOf(size)];
+const has = () => facts.sizes[state.set], spot = (name, size, plain) => tinted && !plain ? tinted[size][name].point : facts.spots[state.set][own(name)][has().indexOf(size)];
 /* On a screen with two pixels to one the picture of twice the size is used, or the next larger one, so it is as sharp as the
    system's own. The point that clicks belongs to the picture that shows: the larger one has its own, counted in pixels of the page. */
 const larger = () => has().find(s => s >= state.size * 2), fine = () => devicePixelRatio > 1.4 && larger();
-const point = name => fine() ? spot(name, fine()).map(n => n * state.size / fine()) : spot(name, state.size);
+const point = (name, plain) => fine() ? spot(name, fine(), plain).map(n => n * state.size / fine()) : spot(name, state.size, plain);
 function css(name, frame) {
-  const s = state.size, [x, y] = point(name), moves = name in facts.frames[state.set] ? frame ?? 0 : undefined;
-  return `${fine() ? `image-set(url(${picture(name, s, moves)}) 1x, url(${picture(name, fine(), moves)}) ${fine() / s}x)` : `url(${picture(name, s, moves)})`} ${x} ${y}, ${facts.css[name]}`;
+  const plain = turns(), s = state.size, [x, y] = point(name, plain), moves = name in facts.frames[state.set] ? frame ?? 0 : undefined;
+  return `${fine() ? `image-set(url(${picture(name, s, moves, plain)}) 1x, url(${picture(name, fine(), moves, plain)}) ${fine() / s}x)` : `url(${picture(name, s, moves, plain)})`} ${x} ${y}, ${facts.css[name]}`;
 }
 /* The same for a picture in the page: address(size) gives its place. */
 function put(image, address) {
@@ -29,7 +46,8 @@ const draw = name => { drawn = name; put(ghost, s => picture(name, s, name in fa
 function dress() {
   const sheet = $('worn');
   sheet.textContent = `:root{cursor:${css('arrow')}}:root:root :is(a,button,label,summary){cursor:${css('hand')}}:root:root :is(p,h1,h2,h3,li,pre){cursor:${css('text')}}`
-    + Object.keys(facts.css).map(n => `:root:root:root :is([data-cursor="${n}"],[data-cursor="${n}"] :not([data-cursor],[data-cursor] *)){cursor:${css(n)}}`).join('') + `.holding,.holding *{cursor:${css('grabbing')}!important}`;
+    + Object.keys(facts.css).map(n => `:root:root:root :is([data-cursor="${n}"],[data-cursor="${n}"] :not([data-cursor],[data-cursor] *)){cursor:${css(n)}}`).join('') + `.holding,.holding *{cursor:${css('grabbing')}!important}` + (turns() ? '#stage#stage,#stage#stage *{cursor:none!important}' : '');
+  document.body.classList.toggle('turns', turns());
 }
 /* A pointer that moves is drawn picture by picture, only while the pointer is on it. */
 function move(time) {
@@ -58,8 +76,7 @@ function fit() {
    have all arrived, and for the Linux set, which has no colours, the page wears the original. */
 let tinted = null, coming = '', failed = false, reload = false;
 const makers = {}, shades = new Map();
-const choice = () => state.colour && {...facts.colours[state.colour], name: state.colour, wide: state.bold};
-const key = size => [state.set, state.colour, state.bold && size >= 48, size].join(' ');
+const key = size => { const c = choice(); return [state.set, c.invert ? 'invert' : c.fill + c.edge, size >= 48 ? c.wide : 0, size].join(' '); };
 async function bring(address) {
   const answer = await fetch(address, reload ? {cache: 'reload'} : {});
   if (!answer.ok) throw new Error(`${address} answers ${answer.status}`);
@@ -94,19 +111,18 @@ async function tint(sizes) {
 }
 /* What the choice of a colour means here and now, in words. */
 function explain(sizes) {
-  const c = choice(), said = $('tint').firstElementChild, title = c && c.title;
-  const text = !c ? 'With a colour you can have a bold edge too.'
-    : !facts.parts[state.set] ? `The Linux set keeps its own look. ${title} is for Windows 11, Mac and Desktop.`
+  const c = choice(), said = $('tint').firstElementChild;
+  const text = !c ? looks.none
+    : !facts.parts[state.set] ? `The Linux set keeps its own look. ${c.title} is for Windows 11, Mac and Desktop.`
     : failed ? 'The colour did not arrive, so these are the original pointers.'
     : !tinted ? 'The pointers are being coloured.'
-    : c.wide && Math.max(...sizes) < 48 ? `${title}. The bold edge begins at 48 pixels: below that, the pointer has no room for it.`
-    : `${title} with a ${c.wide ? 'bold ' : ''}${edge(c)} edge. Signs in red, green and blue keep their colours.`;
+    : c.wide && Math.max(...sizes) < 48 ? `${c.title}. The ${c.wide > 1 ? 'extra ' : ''}bold edge begins at 48 pixels: below that, the pointer has no room for it.`
+    : c.said;
   if (said.textContent !== text) said.textContent = text;
   $('again').hidden = !(c && failed && facts.parts[state.set]);
-  $('bold').disabled = !c;
+  if ($('bold')) $('bold').disabled = !c;
 }
-const edge = c => c.edge === '#FFFFFF' ? 'white' : 'black';
-$('again').addEventListener('click', () => { failed = false; wear(); document.querySelector('[name=colour]:checked').focus(); });
+$('again').addEventListener('click', () => { failed = false; wear(); looks.back(); });
 /* The address keeps the choice. Safari refuses more than 100 new addresses in 10 seconds and Chrome more than 200 in 30, and
    an arrow key that is held asks for more, so after a first change the next ones are written once the key rests. */
 let asks = null, rest = 0, wrote = 0;
@@ -122,23 +138,25 @@ function address(to) {
 addEventListener('pagehide', write);
 function wear() {
   fit();
-  const sizes = [state.size, fine()].filter(Boolean), own = choice() && facts.parts[state.set];
+  const sizes = [state.size, fine()].filter(Boolean), own = !!choice() && !!facts.parts[state.set];
   tinted = own && sizes.every(size => shades.has(key(size))) ? Object.fromEntries(sizes.map(size => [size, shades.get(key(size))])) : null;
   if (tinted || !own) { coming = ''; failed = false; } else if (!failed) tint(sizes);
   explain(sizes);
   if (over) over.style.cursor = '';
   dress();
+  if (!turns() && mice) ghost.hidden = true;
   if (!ghost.hidden) { draw(drawn); lead(); }     // one finger on the desktop, another on the choice
   document.querySelectorAll('[data-shown]').forEach(i => put(i, s => i.dataset.shown in facts.frames[state.set] && !calm() ? film(i.dataset.shown, s) : picture(i.dataset.shown, s)));
-  $('all').style.setProperty('--s', state.size + 'px');
-  $('way').textContent = document.querySelector('#install [data-copy]').dataset.copy = $('way').textContent.replace(/[\w-]+$/, state.set);
-  $('way-set').textContent = facts.titles[state.set]; $('way-colour').hidden = !own;
-  $('line').textContent = facts.lines[state.set]; $('line').hidden = !!tinted;     // it tells of the original colours
+  document.documentElement.style.setProperty('--s', state.size + 'px');
+  if ($('way')) $('way').textContent = document.querySelector('#install [data-copy]').dataset.copy = $('way').textContent.replace(/[\w-]+$/, state.set);
+  if ($('way')) { $('way-set').textContent = facts.titles[state.set]; $('way-colour').hidden = !own; }
+  if ($('line')) { $('line').textContent = facts.lines[state.set]; $('line').hidden = !!tinted; }     // it tells of the original colours
   const p = new URLSearchParams(), g = document.querySelector('[name=ground]:checked').value;
   if (state.set !== facts.sets[0]) p.set('set', state.set);
   if (state.size !== 32) p.set('size', state.size);
   if (g !== 'page') p.set('on', g);
-  if (state.colour) { p.set('colour', state.colour); if (state.bold) p.set('edge', 'bold'); }
+  document.querySelectorAll('.back').forEach(a => { a.search = p; });     // the ready sets do not have this look
+  looks.write(p);
   g === 'page' ? delete $('all').dataset.ground : $('all').dataset.ground = g;
   address(p.size ? '?' + p : location.pathname);
   document.querySelectorAll('[data-lacks]').forEach(n => { n.hidden = n.dataset.lacks !== state.set; });
@@ -159,7 +177,7 @@ document.addEventListener('change', e => {
 });
 stage.addEventListener('pointerover', e => { const t = e.target.closest('[data-cursor]'); if (over && over !== t) over.style.cursor = ''; over = t; if (!held) say(t?.dataset.cursor ?? 'arrow'); });
 const all = document.querySelector('.all');
-for (const part of [stage, all]) part.addEventListener('pointerleave', () => { if (over) over.style.cursor = ''; over = null; });
+for (const part of [stage, all]) part.addEventListener('pointerleave', e => { if (over) over.style.cursor = ''; over = null; if (mice) { ghost.hidden = true; drawn = null; } });
 all.addEventListener('pointerover', e => { const t = e.target.closest('[data-cursor]'); if (over && over !== t) over.style.cursor = ''; over = t; });
 
 /* Things that can be taken: the letter, the window, and its edges. */
@@ -240,8 +258,8 @@ $('title').addEventListener('keydown', e => {
 });
 $('zoom').addEventListener('click', e => { const big = e.currentTarget.classList.toggle('big'); e.currentTarget.setAttribute('aria-pressed', big); e.currentTarget.dataset.cursor = big ? 'zoom-out' : 'zoom-in'; say(e.currentTarget.dataset.cursor); });
 stage.addEventListener('pointermove', e => {
-  if (e.pointerType !== 'touch' || other(e)) return;
-  led = e.pointerId;
+  if (e.pointerType !== 'touch' && !turns() || other(e)) return;     // a mouse has a pointer of its own, as long as a browser can draw it
+  mice = e.pointerType !== 'touch'; led = mice ? null : e.pointerId;
   if (!ghost.isConnected) stage.prepend(ghost);
   const s = stage.getBoundingClientRect(), [x, y] = tip(e), top = document.elementFromPoint(x, y), at = stage.contains(top) ? top.closest('[data-cursor]') : null, name = held?.letter ? (stage.classList.contains('holding') ? 'grabbing' : file.dataset.cursor) : held ? held.side === 'move' ? 'move' : e.target.closest('[data-cursor]')?.dataset.cursor ?? 'arrow' : at?.dataset.cursor ?? 'arrow';
   ghost.hidden = false; ahead = [x - s.left, y - s.top]; if (name !== drawn || !ghost.src) draw(name);
@@ -260,7 +278,6 @@ const makes = [...document.querySelectorAll('[data-take]')].map(link => {
 });
 // The name of the set stands above the button for the eye, and at the end of its name for a list of all buttons.
 const label = (one, text, small) => { one.button.replaceChildren(text, Object.assign(document.createElement('small'), {textContent: small})); one.button.setAttribute('aria-label', `${text} ${small}: ${facts.titles[one.set]}`); };
-const spoken = c => `${c.title.toLowerCase()}${c.wide ? ', bold' : ''}`;
 function offer() {
   const c = choice();
   for (const one of makes) {
@@ -269,26 +286,27 @@ function offer() {
     one.made = ''; one.got.textContent = c && one.last ? 'This set has no colours. These are its own files.' : '';
     if (!one.button) continue;
     one.link.hidden = !!c; one.button.hidden = !c; one.button.removeAttribute('aria-disabled');
-    if (c) label(one, one.words, spoken(c));
+    if (c) label(one, one.words, c.short);
+    if (c?.invert && one.kind !== 'windows.zip') { one.button.setAttribute('aria-disabled', 'true'); one.got.textContent = 'Only Windows can invert what is behind a pointer.'; }
   }
 }
 async function make(one) {
-  const c = choice(), run = {}, {set, kind, got, button} = one, title = facts.titles[set], words = [set, c.name, ...c.wide ? ['bold'] : []];
+  const c = choice(), run = {}, {set, kind, got, button} = one, title = facts.titles[set], id = `${set}-${c.id}`;
   if (button.getAttribute('aria-disabled') === 'true') return;
-  const ready = () => { one.run = null; button.removeAttribute('aria-disabled'); label(one, one.words, spoken(c)); };
+  const ready = () => { one.run = null; button.removeAttribute('aria-disabled'); label(one, one.words, c.short); };
   const done = Object.assign(document.createElement('progress'), {max: 1, value: 0}), cancel = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: 'Cancel'}), so = document.createElement('span'), much = document.createElement('b'), row = Object.assign(document.createElement('span'), {className: 'made'});
   // The bar and its number move with each picture, and a screen reader says them as often as its user has set. The page itself speaks at each quarter.
   much.setAttribute('aria-hidden', 'true');
   const tell = share => { done.value = share; const now = `${Math.floor(share * 100)} %`; if (much.textContent !== now) { much.textContent = now; done.setAttribute('aria-valuetext', now); } const words = ['', ' A quarter is made.', ' Half is made.', ' Three quarters are made.', ' It is being packed.'][Math.floor(share * 4 + 1e-6)]; if (so.textContent !== words) so.textContent = words; };
   done.setAttribute('aria-label', `How much of ${title}, ${one.words.toLowerCase()}, is made`); cancel.setAttribute('aria-label', `Cancel ${title}, ${one.words.toLowerCase()}`);
   cancel.addEventListener('click', () => { ready(); got.textContent = 'Cancelled. Your colour is still chosen.'; button.focus(); });
-  one.run = run; button.setAttribute('aria-disabled', 'true'); label(one, 'Making it', spoken(c)); got.replaceChildren('This takes some seconds. It is made here, in your browser.', so, row, cancel); row.append(done, much); tell(0);
+  one.run = run; button.setAttribute('aria-disabled', 'true'); label(one, 'Making it', c.short); got.replaceChildren('This takes some seconds. It is made here, in your browser.', so, row, cancel); row.append(done, much); tell(0);
   try {
-    const long = `${c.title.toLowerCase()} with a ${c.wide ? 'bold ' : ''}${edge(c)} edge`, big = text => text.replace(/(^|[ -])[a-z]/g, l => l.toUpperCase()).replaceAll('-', ' ');
-    const bytes = await (await maker(set)).archive(kind, c, {title: `${title}, ${long}`, id: words.join('-'), theme: big([title, ...words.slice(1)].join(' ')), line: `The ${title} set in ${long}`}, () => one.run !== run, tell);
+    const big = text => text.replace(/(^|[ -])[a-z]/g, l => l.toUpperCase()).replaceAll('-', ' ');
+    const bytes = await (await maker(set)).archive(kind, c, {title: `${title}, ${c.long}`, id, theme: big(`${title} ${c.theme ?? c.id}`), line: `The ${title} set in ${c.long}`}, () => one.run !== run, tell);
     const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
     if (one.run !== run) return;
-    const link = Object.assign(document.createElement('a'), {href: URL.createObjectURL(new Blob([bytes])), download: facts.file.replace('SET', words.join('-')).replace('KIND', kind)});
+    const link = Object.assign(document.createElement('a'), {href: URL.createObjectURL(new Blob([bytes])), download: facts.file.replace('SET', id).replace('KIND', kind)});
     if (one.made) URL.revokeObjectURL(one.made);     // the one before, which nothing leads to any more
     one.made = link.href; link.textContent = link.download;
     got.replaceChildren(link, `, ${(bytes.length / 1e6).toFixed(1)} MB. SHA-256: `, Object.assign(document.createElement('code'), {textContent: sum}));
@@ -301,6 +319,5 @@ const asked = new URLSearchParams(location.search);
 if (choose('set', asked.get('set'))) state.set = asked.get('set');
 if (choose('size', asked.get('size'))) state.size = +asked.get('size');
 choose('ground', asked.get('on'));
-if (choose('colour', asked.get('colour'))) { state.colour = asked.get('colour'); state.bold = $('bold').checked = !!state.colour && asked.get('edge') === 'bold'; }
-else choose('colour', '');
+looks.read(asked);
 offer(); wear();
