@@ -153,9 +153,11 @@ export async function make({browser, engine, address, say, folder}) {
     await page.route(part, r => r.fulfill({status: 404})); await pick('size', 128); await told('did not arrive'); await page.unroute(part); await press('#again'); await told('inverts what is behind it');
     if (await focus() !== 'invert') wrong(`inverted, after the second try the focus is on ${await focus()}`); await pick('size', 64); await told('inverts what is behind it');
     if (way === 'mouse') {
-      await page.locator('#stage').scrollIntoViewIfNeeded(); const s = await page.locator('#stage').boundingBox(); await page.mouse.move(s.x + 60, s.y + 380); await page.mouse.move(s.x + 64, s.y + 384);
-      const ghost = await page.evaluate(() => { const g = document.querySelector('.ghost'), b = g.getBoundingClientRect(), t = document.getElementById('stage').getBoundingClientRect(); return [g.hidden, getComputedStyle(g).mixBlendMode, b.left - t.left, b.top - t.top]; }), [x, y] = mac.point('arrow', 64, 2);
-      if (ghost[0] || ghost[1] !== 'difference' || Math.abs(ghost[2] - 64 + x) > 1 || Math.abs(ghost[3] - 384 + y) > 1) wrong(`on the desktop the inverted arrow is ${ghost}`);
+      await page.locator('#stage').scrollIntoViewIfNeeded(); // bare desktop, where the arrow is, and on whole pixels, as WebKit gives no others
+      const [tx, ty] = await page.evaluate(() => { const s = document.getElementById('stage'), b = s.getBoundingClientRect(), bare = (x, y) => document.elementFromPoint(x, y) === s; for (let y = Math.ceil(b.top) + 16; y < b.bottom - 16; y += 8) for (let x = Math.ceil(b.left) + 16; x < b.right - 16; x += 8) if (bare(x, y) && bare(x - 4, y)) return [x, y]; return []; });
+      if (!tx) wrong('there is no bare place on the desktop'); await page.mouse.move(tx - 4, ty); await page.mouse.move(tx, ty);
+      const ghost = await page.evaluate(() => { const g = document.querySelector('.ghost'), b = g.getBoundingClientRect(); return [g.hidden, getComputedStyle(g).mixBlendMode, b.left, b.top]; }), fine = deviceScaleFactor > 1 ? 2 : 1, [x, y] = mac.point('arrow', 64 * fine, 2).map(n => n / fine);
+      if (ghost[0] || ghost[1] !== 'difference' || Math.abs(ghost[2] - tx + x) > .51 || Math.abs(ghost[3] - ty + y) > .51) wrong(`on the desktop the inverted arrow is ${ghost}, and the mouse at ${[tx, ty]}`);
       await page.mouse.move(5, 5); await page.waitForTimeout(100); if (!await page.evaluate(() => document.querySelector('.ghost').hidden)) wrong('the inverted arrow stays on the desktop when the mouse has left');
     }
     if (deviceScaleFactor === 1) { await pick('size', 32); await told('its edges are hard'); await told('begins at 48'); await pick('size', 64); }
