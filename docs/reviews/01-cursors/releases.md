@@ -98,3 +98,12 @@
 - Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
 - Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `install.sh` there is that of the repository.
 - Clean Windows, macOS and Ubuntu downloaded, checked and opened all twelve in run [52094993612](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/52094993612). Ubuntu could not reach github.com for two minutes at first, and its second try is green. The step tries five times since then.
+
+## 1.6.0, on 2026-12-27
+
+[The release](https://github.com/rizonesoft/ImpossibleCursors/releases/tag/v1.6.0) is commit 003c723, whose tests are green in run [52156471040](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/52156471040).
+
+- Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
+- Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `install.sh` there is that of the repository.
+- Clean Windows, macOS and Ubuntu downloaded, checked and opened all twelve in run [52158534532](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/52158534532).
+- The live page `/make/` made the Mac set in `#7A2BE2` with an extra bold edge in `#FFFFFF`, for Windows, for Linux and as pictures. Node made the same three from the tag. All 88 files of the one for Linux are the same bytes. In the other two each picture, point and time is the same, and every other file is the same byte by byte, but for the list of sums: a browser and Node pack a PNG differently, and the list follows from that.
