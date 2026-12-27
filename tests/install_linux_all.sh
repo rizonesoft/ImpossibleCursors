@@ -4,7 +4,6 @@
 set -euo pipefail
 here=$(dirname "$(realpath "$0")") site=$(realpath "$1") what=$2 work=$(mktemp -d)
 trap 'rm -rf "${work:?}"' EXIT
-mkdir "$work/sets"; for pack in "$site"/download/*-linux.tar.gz; do tar -xzf "$pack" -C "$work/sets"; done
 # The way of docs/use.md that needs no terminal: System Settings of a running Plasma, a mouse, a plain set and one in a colour that the website made.
 if [ "$what" = mouse ]; then
   for pack in "$site/download/desktop-linux.tar.gz" "$site/download/mac-7a2be2-ffffff-2-linux.tar.gz"; do [ -f "$pack" ] || { echo "$pack is not there: tests/make_own.sh $1 makes it" >&2; exit 1; }; done
@@ -26,6 +25,7 @@ if [ "$what" = mouse ]; then
   done
   exit "$bad"
 fi
+mkdir "$work/sets"; for pack in "$site"/download/*-linux.tar.gz; do tar -xzf "$pack" -C "$work/sets"; done
 if [ "$what" = rules ]; then run() { bash "$here/install_linux.sh" "$1" "$site"; }
 else
   build() { docker build --quiet --tag "cursors-$what" --file "$here/desktops/$what.Dockerfile" "$here/desktops"; }

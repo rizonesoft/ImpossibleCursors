@@ -149,6 +149,13 @@ def wears(folder, wait=5):
     return False
 
 
+def look():
+    """What the screen shows over the same empty place, once it stands still."""
+    run('xdotool', 'mousemove', '640', '600')
+    time.sleep(.6)
+    return shown()
+
+
 def theme():
     return run('kreadconfig6', '--file', 'kcminputrc', '--group', 'Mouse', '--key', 'cursorTheme')
 
@@ -223,9 +230,12 @@ def way(kind, before, apply=True):
     """There and back: BEFORE is the title and the name of the theme that the person had chosen, or None."""
     file, folder, title = fetched(kind)
     start(); page()
-    if before:
-        click(before[0], 'list item'); click(APPLY); time.sleep(1)
-        check(f'{before[0]} is chosen first', theme() == before[1])
+    old = before or (STANDARD, 'breeze_cursors')
+    click(old[0], 'list item'); click(APPLY); time.sleep(1)
+    check(f'{old[0]} is chosen first', theme() == old[1])
+    first = look()
+    if not before:       # whoever never chose one has no setting, and a container without the settings of a distribution then shows another arrow
+        stop(); (HOME / '.config/kcminputrc').unlink(); start(); page()
     others = files(ICONS)
     choose(file)
     check('Plasma says that it is installed', says('Theme installed successfully.'))
@@ -240,14 +250,15 @@ def way(kind, before, apply=True):
     stop(); start()
     check('a new session shows it too', wears(folder) and theme() == folder.name)
     page()
-    whole = files(folder)
+    with (folder / 'index.theme').open('a') as own:       # what lies there is not what comes, so the two answers can be told apart
+        own.write('# changed by hand\n')
+    changed = files(folder)
     choose(file); click('Cancel', 'button')
-    check('a second time and Cancel leaves it as it is', files(folder) == whole and wears(folder))
+    check('a second time and Cancel leaves it as it is', files(folder) == changed and wears(folder))
     choose(file); click('Overwrite', 'button'); time.sleep(2)
-    check('a second time and Overwrite makes it whole again', files(folder) == whole)
-    old = before or (STANDARD, 'breeze_cursors')
+    check('a second time and Overwrite puts the files of the archive there', files(folder) == packed(LOADS / file))
     click(old[0], 'list item'); click(APPLY); time.sleep(1)
-    check(f'{old[0]} is chosen again', theme() == old[1] and not wears(folder, 1))
+    check(f'{old[0]} is chosen again, and the screen shows what it showed before', theme() == old[1] and look() == first)
     x, y, width, height = place(find(title, 'list item'))
     run('xdotool', 'mousemove', str(x + width // 2), str(y + height // 2)); time.sleep(.5)
     bins = [n for n in seen(BIN, 'button') if x <= place(n)[0] < x + width and y <= place(n)[1] < y + height]
@@ -257,7 +268,7 @@ def way(kind, before, apply=True):
     click(APPLY); time.sleep(2)
     check('the set is gone and the others are as before', not folder.exists() and files(ICONS) == others)
     stop(); start()
-    check(f'a new session has {old[0]}', theme() == old[1])
+    check(f'a new session has {old[0]}, on the screen too', theme() == old[1] and look() == first)
 
 
 def failure(kind):
@@ -267,7 +278,7 @@ def failure(kind):
         data = (LOADS / file).read_bytes()
         (LOADS / file).write_bytes(data[:len(data) // 2])
     start(); page()
-    old = shown()
+    old = look()
     if CASE == 'cancel':
         choose(file, 'Cancel')
         check('nothing is installed', not folder.exists())
@@ -289,8 +300,7 @@ def failure(kind):
         check('Apply could not write, and the setting is as before', theme() == '' and not wears(folder, 1))
         config.chmod(0o700); (config / 'kcminputrc').chmod(0o600)
     check('the pointer is the one from before', theme() == '')
-    run('xdotool', 'mousemove', '640', '600'); time.sleep(.5)
-    check('and the screen shows it', shown() == old or CASE == 'locked')
+    check('and the screen shows it', look() == old)
 
 
 def clock():

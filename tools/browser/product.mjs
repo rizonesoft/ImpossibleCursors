@@ -257,6 +257,12 @@ export default async function ({browser, engine, address, say, folder, shots}) {
     const mouse = way.locator('#plasma'), named = () => at.textContent('#plasma-set');
     if (await named() !== 'Impossible Desktop' || !await mouse.getByText('Install from File…').isVisible() || /terminal|sh |\.sh/.test(await mouse.innerText())) say(`${engine}: at ${width} the way with the mouse says ${await mouse.innerText()}`);
     await at.goto(address + '/?set=mac&colour=yellow', {waitUntil: 'load'}); if (await named() !== 'Impossible Mac Yellow') say(`${engine}: in yellow the set for Plasma is called ${await named()}`);
+    // Whoever takes another set than the one that is worn is told the name of what was taken, ready or made here.
+    const other = at.locator('button:visible[aria-label*="For Linux"]', {has: at.locator('small')}).and(at.locator('[aria-label$=": Desktop"]')); await other.click(); if (await named() !== 'Impossible Desktop Yellow') say(`${engine}: after Desktop in yellow Plasma calls it ${await named()}`);
+    await at.goto(address + '/?set=mac', {waitUntil: 'load'}); await at.evaluate(() => document.addEventListener('click', e => { if (e.target.closest('[data-take]')) e.preventDefault(); }));
+    for (const [set, title] of [['desktop', 'Desktop'], ['linux', 'Linux']]) { await at.locator(`[data-take="${set}/linux.tar.gz"]`).click(); if (await named() !== `Impossible ${title}`) say(`${engine}: after the download of ${title} Plasma calls it ${await named()}`); }
+    await at.goto(address + '/make/?set=mac&fill=7A2BE2&rim=FFFFFF&width=2', {waitUntil: 'load'}); if (await named() !== 'Impossible Mac 7A2BE2 FFFFFF 2') say(`${engine}: a set in an own colour is called ${await named()} for Plasma`);
+    await at.goto(address + '/?set=mac&colour=yellow', {waitUntil: 'load'});
     if (shots && engine === 'chromium') await way.screenshot({path: join(shots, `install-${width}-${light}.png`)});
     await mouse.locator('a').click(); await at.waitForURL('**/docs/use/#**'); if (!await at.evaluate(() => document.querySelector(':target')?.textContent.includes('Plasma'))) say(`${engine}: at ${width} the help for Plasma leads to ${at.url()}`);
     await own.close();

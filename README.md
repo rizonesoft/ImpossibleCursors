@@ -78,7 +78,7 @@
 - **Drawn, not enlarged.** In the sets that are drawn here 256 pixels are as sharp as 24, for fine screens and for everybody who needs a large pointer.
 - **In six colours.** Windows 11, Mac and Desktop also come in yellow, black, white, green, pink and orange, with a bold edge if you like, for everybody who loses a thin pointer on a bright page. [Try yellow](https://cursors.impossibleos.co/?colour=yellow).
 - **Or in your own.** [The maker](https://cursors.impossibleos.co/make/) puts a set in any fill and edge, says when a choice is hard to see, and has a pointer for Windows that inverts what is behind it.
-- **Installed before you do.** GitHub installs and removes each set on clean machines with Windows, GNOME and Plasma, there with the command and with the mouse, and checks every file and setting.
+- **Installed before you do.** GitHub installs and removes each set on clean machines with Windows, GNOME and Plasma, and in Plasma a plain and a coloured one with the mouse as well, and checks every file and setting.
 
 ## What is in this repository?
 

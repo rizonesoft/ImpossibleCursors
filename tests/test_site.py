@@ -199,7 +199,7 @@ class Site(Pages):
             way = self.files[page].decode().split('<section id="plasma">')[1].split("</section>")[0]
             to, fro = way.split("<p>To go back, ")
             self.assertEqual([w.replace("&amp;", "&") for w in words(to, r"<b>(.+?)</b>")], words(there, r"\*\*(.+?)\*\*"))
-            self.assertEqual(set(words(fro, r"<b>(.+?)</b>")), set(words(back, r"\*\*(.+?)\*\*")))
+            self.assertEqual(words(fro, r"<b>(.+?)</b>"), words(back, r"\*\*(.+?)\*\*"))
         self.assertIn(' id="how-do-i-install-a-set-in-plasma-with-the-mouse"', self.files["docs/use/index.html"].decode())
 
     LICENCES = {"windows-11": {"LICENSE.txt": "LICENSE"}, "mac": {"LICENSE.txt": "LICENSE"}, "desktop": {"LICENSE.txt": "LICENSE"}, "linux": {"COPYING": "cursors/COPYING", "AUTHORS.txt": None}}

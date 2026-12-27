@@ -138,6 +138,8 @@ function address(to) {
 }
 addEventListener('pagehide', write);
 /* The name of a set in Linux, without the word that each begins with: Mac, Mac Yellow, Mac 7A2BE2 FFFFFF 2. */
+/* The name that Plasma gives a set: the one that is worn, and from a download on the one that was taken. */
+const forPlasma = set => { const c = facts.parts[set] ? choice() : null; if ($('plasma-set')) $('plasma-set').textContent = `Impossible ${themed(facts.titles[set], c?.invert ? null : c)}`; };
 const themed = (title, c) => c ? `${title} ${c.theme ?? c.id}`.replace(/(^|[ -])[a-z]/g, l => l.toUpperCase()).replaceAll('-', ' ') : title;
 function wear() {
   fit();
@@ -153,7 +155,7 @@ function wear() {
   document.documentElement.style.setProperty('--s', state.size + 'px');
   if ($('way')) $('way').textContent = document.querySelector('#install [data-copy]').dataset.copy = $('way').textContent.replace(/[\w-]+$/, state.set);
   if ($('way')) { $('way-set').textContent = facts.titles[state.set]; $('way-colour').hidden = !own; }
-  if ($('plasma-set')) $('plasma-set').textContent = `Impossible ${themed(facts.titles[state.set], own && !choice().invert ? choice() : null)}`;
+  forPlasma(state.set);
   if ($('line')) { $('line').textContent = facts.lines[state.set]; $('line').hidden = !!tinted; }     // it tells of the original colours
   const p = new URLSearchParams(), g = document.querySelector('[name=ground]:checked').value;
   if (state.set !== facts.sets[0]) p.set('set', state.set);
@@ -275,7 +277,7 @@ stage.addEventListener('pointermove', e => {
 const makes = [...document.querySelectorAll('[data-take]')].map(link => {
   const [set, kind] = link.dataset.take.split('/'), got = Object.assign(document.createElement('p'), {className: 'got'});
   got.setAttribute('role', 'status'); got.setAttribute('aria-atomic', 'false');     // only what is new is read out
-  link.after(got);
+  link.after(got); if (kind === 'linux.tar.gz') link.addEventListener('click', () => forPlasma(set));
   if (!facts.parts[set]) return {link, got, last: kind === 'png.zip'};
   const button = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', hidden: true}), one = {link, got, button, set, kind, words: link.firstChild.textContent};
   link.after(button); button.addEventListener('click', () => make(one));
@@ -298,6 +300,7 @@ function offer() {
 async function make(one) {
   const c = choice(), run = {}, {set, kind, got, button} = one, title = facts.titles[set], id = `${set}-${c.id}`;
   if (button.getAttribute('aria-disabled') === 'true') return;
+  if (kind === 'linux.tar.gz') forPlasma(set);
   const ready = () => { one.run = null; button.removeAttribute('aria-disabled'); label(one, one.words, c.short); };
   const done = Object.assign(document.createElement('progress'), {max: 1, value: 0}), cancel = Object.assign(document.createElement('button'), {type: 'button', className: 'btn', textContent: 'Cancel'}), so = document.createElement('span'), much = document.createElement('b'), row = Object.assign(document.createElement('span'), {className: 'made'});
   // The bar and its number move with each picture, and a screen reader says them as often as its user has set. The page itself speaks at each quarter.
