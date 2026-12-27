@@ -55,4 +55,4 @@ Sections: 2 | Checklist items: 5
 
 Progress: 6/12 verified sections, 3 ready to run now.
 
-Checklist: 51/72 items completed (includes Commit items).
+Checklist: 44/72 items completed (includes Commit items).
