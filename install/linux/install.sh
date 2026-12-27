@@ -21,26 +21,28 @@ say() { printf '%s\n' "$*"; }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 tidy() {
   if [ -n "$tmp" ]; then rm -rf "${tmp:?}"; fi
-  if [ -n "$held" ] && [ -n "$(holder)" ]; then : > "$state/lock"; fi
-  if [ -n "$held" ] && [ ! -f "$state/before" ] && [ ! -s "$state/lock" ]; then rm -f "${state:?}/lock"; fi
+  if [ -n "$held" ] && [ -n "$(holder)" ]; then rm -f "${state:?}/lock"; fi
   rmdir "$state" 2>/dev/null || true
 }
 
 # --- one at a time ---
 
-# The number of the run that wrote its line into the lock.
-holder() { sed -n 's/^install\.sh \([0-9][0-9]*\)$/\1/p' "$state/lock" 2> /dev/null; }
+# The number of the run that wrote its line into the lock. A file there without such a line, also an empty one, is not ours: it is
+# held as well as any other, and nothing is written into it or taken away.
+holder() { if [ ! -L "$state/lock" ]; then sed -n 's/^install\.sh 0*\([1-9][0-9]*\)$/\1/p' "$state/lock" 2> /dev/null; fi; }
+line() { printf 'install.sh %010d\n' $$; }     # always as long, so the next run writes over it and the file is never empty
 # Each program that this script starts for a file holds the lock with it. So after a kill the lock is held until the last of them
 # has ended its work, and that is waited for. A run that is still there is never waited for: then this one ends.
 lock() {
   last=$(($(date +%s) + 5))
-  until mkdir -p "$state" && exec 9>> "$state/lock" && flock -n 9 && [ /proc/self/fd/9 -ef "$state/lock" ]; do
+  until mkdir -p "$state" && { (set -C; line > "$state/lock") 2> /dev/null || [ -f "$state/lock" ]; } &&
+        exec 9>> "$state/lock" && flock -n 9 && [ /proc/self/fd/9 -ef "$state/lock" ]; do
     run=$(holder)
-    if [ "$(date +%s)" -gt $last ] || { [ -n "$run" ] && kill -0 "$run" 2> /dev/null; }; then return 1; fi
+    if [ "$(date +%s)" -gt $last ] || { [ -n "$run" ] && [ "$run" != $$ ] && kill -0 "$run" 2> /dev/null; }; then return 1; fi
     sleep .1
   done
   held=yes
-  if [ ! -s "$state/lock" ] || [ -n "$(holder)" ]; then say "install.sh $$" > "$state/lock"; fi     # a file of somebody else stays as it is
+  if [ -n "$(holder)" ]; then line 1<> "$state/lock"; fi
 }
 
 # --- the desktops ---
@@ -366,4 +368,4 @@ main() {
   fi
 }
 
-main "$@"
+{ main "$@"; exit; }     # the last sign of the script: without it nothing here runs

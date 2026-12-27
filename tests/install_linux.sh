@@ -158,6 +158,12 @@ for one in files.sha256 owner shut; do
   held=$(cd "$left" && find . -type f -printf '%p %s %i %m\n' | sort)
   rm -r "${to:?}"; run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is "a file was taken by a changed $one" [ "$(cd "$left" && find . -type f -printf '%p %s %i %m\n' | sort)" = "$held" ]; rm -rf "${left:?}"; kept "a changed $one"
 done
+# A file called lock is ours only with our line in it: an empty one stays, and one behind a link is not written to.
+mkdir -p "$XDG_STATE_HOME/impossible-cursors"; : > "$XDG_STATE_HOME/impossible-cursors/lock"; held=$(tree); run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is 'an empty lock of a person is gone' [ "$(tree)" = "$held" ]
+for mine in '' 'install.sh 1'; do
+  printf '%s' "$mine" > "$work/mine"; ln -sf "$work/mine" "$XDG_STATE_HOME/impossible-cursors/lock"; run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove
+  is 'a file behind a link called lock was changed' [ "$(cat "$work/mine"; readlink "$XDG_STATE_HOME/impossible-cursors/lock")" = "$mine$work/mine" ]
+done; rm -r "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'a lock of a person'
 mkdir -p "$icons/.Impossible-Mac.abcdef" "$XDG_STATE_HOME/impossible-cursors/.before.abcdef"; for mine in "$icons/.Impossible-Mac.abcdef" "$XDG_STATE_HOME/impossible-cursors/.before.abcdef"; do echo mine > "$mine/before"; echo mine > "$mine/owner"; done; echo mine > "$XDG_STATE_HOME/impossible-cursors/lock"; held=$(tree)
 run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is 'a folder or a file of a person beside ours was changed' [ "$(tree)" = "$held" ]; is 'the file lock of a person was changed' [ "$(cat "$XDG_STATE_HOME/impossible-cursors/lock")" = mine ]
 echo mine > "$XDG_STATE_HOME/impossible-cursors/before"; run 1 sh "$mac/install.sh"; run 1 sh "$mac/install.sh" --remove; is 'a file before of a person was changed' [ "$(cat "$XDG_STATE_HOME/impossible-cursors/before")" = mine ]
@@ -213,7 +219,7 @@ run 1 env PATH="$work/few" sh "$mac/install.sh"; is 'a missing program is not to
 mkdir -p "$XDG_STATE_HOME/impossible-cursors"; (flock 9; sleep 9) 9> "$XDG_STATE_HOME/impossible-cursors/lock" & sleep .5; run 1 sh "$mac/install.sh"; is 'two at once' says 'another window'; wait $!; rm -r "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'two at once'
 # A first run that is still at work, and is done within the time that a killed one is waited for: the second one ends at once.
 mkdir -p "$work/late"; printf '#!/bin/sh\ncase "$*" in *cursors/zoom-in*) sleep 3 ;; esac\nexec %s "$@"\n' "$(command -v cp)" > "$work/late/cp"; chmod +x "$work/late/cp"
-(PATH=$work/late:$PATH exec sh "$mac/install.sh" > /dev/null 2>&1) & first=$!; until grep -q "^install.sh $first\$" "$XDG_STATE_HOME/impossible-cursors/lock" 2> /dev/null; do sleep .05; done
+(PATH=$work/late:$PATH exec sh "$mac/install.sh" > /dev/null 2>&1) & first=$!; until grep -q "^install.sh 0*$first\$" "$XDG_STATE_HOME/impossible-cursors/lock" 2> /dev/null; do sleep .05; done
 for way in '' --remove; do began=$(date +%s%N); run 1 sh "$mac/install.sh" $way; is 'a second run is not told' says 'another window'; is 'a second run waited for the first' [ $(($(date +%s%N) - began)) -lt 2000000000 ]; done
 wait $first; is 'the first run did not end well beside the second' whole Impossible-Mac; run 0 sh "$mac/install.sh" --remove; kept 'a second run beside the first'
 # The script is killed while a program of it still works on a file: the next run waits for that program and is not refused.
@@ -281,14 +287,21 @@ done
 grep -v mac "$work/sums" > "$sums"; run 1 get mac; kept 'no checksum'; cp "$work/sums" "$sums"; cp "$work/good" "$pack"
 # Cut anywhere after its first line, it changes nothing and does not end as if all were well: alone, and in a pipe.
 lines=$(wc -l < "$site/install.sh"); size=$(wc -c < "$site/install.sh")
-# The command of the website starts nothing and ends with 1 when curl did not bring all of its script, also when only its last byte
-# is missing or only curl's word: the line itself runs, with a curl that brings a part and fails.
-mkdir "$work/part"; printf '#!/bin/sh\ncat "%s"; exit 18\n' "$work/half.sh" > "$work/part/curl"; chmod +x "$work/part/curl"
-command_ends() { local code=0; PATH=$work/part:$PATH get mac > /dev/null 2>&1 || code=$?; [ $code = 1 ] || wrong "the command with a script cut at $1 ends with $code, not 1"; count=$((count + 1)); }
+# The command of the website starts nothing and ends with 1 when its script is empty or cut anywhere, whether curl fails with it or
+# says that all is well, and also when curl fails after the last byte: the line itself runs, with such a curl.
+mkdir "$work/part"; printf '#!/bin/sh\ncat "%s"; exit $ENDS\n' "$work/half.sh" > "$work/part/curl"; chmod +x "$work/part/curl"
+command_ends() {
+  for ends in 18 0; do
+    if [ $ends = 0 ] && [ "$(($(wc -c < half.sh) + 1))" -ge "$size" ]; then continue; fi     # with or without its last line end it is whole
+    local code=0; ENDS=$ends PATH=$work/part:$PATH get mac > /dev/null 2>&1 || code=$?
+    [ $code = 1 ] || wrong "the command with a script cut at $1 and a curl that ends with $ends ends with $code, not 1"; count=$((count + 1))
+  done
+}
 half() { command_ends "$1"; if sh half.sh mac > /dev/null 2>&1 || sh -s mac < half.sh > /dev/null 2>&1; then wrong "a script cut at $1 ends with 0"; fi; count=$((count + 1)); }
 for ((n = 2; n < lines; n += 5)); do head -n $n "$site/install.sh" > half.sh; half "line $n"; done; kept 'half a script'
 for ((n = 200; n < size - 12; n += 611)); do head -c $n "$site/install.sh" > half.sh; half "byte $n"; done
-for ((n = 0; n <= size; n += (n < 20 || n > size - 40 ? 1 : 211))); do head -c $n "$site/install.sh" > half.sh; command_ends "byte $n"; done; kept 'a script cut anywhere'
+seen=0; for n in $(seq 0 200) $(seq 201 211 $((size - 60))) $(seq $((size - 59)) "$size"); do head -c "$n" "$site/install.sh" > half.sh; command_ends "byte $n"; seen=$((seen + 1)); done; kept 'a script cut anywhere'
+is 'the cuts at both ends were left out' [ $seen -gt 260 ]; is 'the last cut is not the whole script' cmp -s half.sh "$site/install.sh"
 # The guide, line by line as it is written: with the command, with a download, and by hand.
 unset XDG_DATA_HOME; icons=$HOME/.local/share/icons; before=$(tree); written "$IMPOSSIBLE_CURSORS_SITE"
 steps() { is "$1: Desktop is not chosen" [ "$(now gnome)" = Impossible-Desktop ]; is "$1: not whole" whole Impossible-Desktop; run 0 sh step1.sh; kept "$1"; }

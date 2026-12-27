@@ -177,7 +177,7 @@ class Site(Pages):
         self.assertEqual(theme, "desktop")
         # The one command of the guide and of the front page fetches the script of this website, which knows every set by the name of its download.
         script = self.files["install.sh"].decode()
-        command = 'sh -c \'s=$(curl -fL https://cursors.impossibleos.co/install.sh) && sh -c "$s" - $0 || exit 1\' '
+        command = 'sh -c \'s=$(curl -fL https://cursors.impossibleos.co/install.sh) && sh -c "$s$(printf "\\nexit 1")" - $0 || exit 1\' '
         self.assertIn("\n" + command + "desktop\n", guide)
         self.assertIn(website.escape(command + "windows-11") + "</code>", self.files["index.html"].decode())
         for name, folder in held.items():

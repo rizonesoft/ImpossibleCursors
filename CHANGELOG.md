@@ -5,7 +5,8 @@ Every version has all its sets, for Windows, for Linux and as pictures. [All rel
 ## 1.4.7 (2026-12-27)
 
 - In a folder that a cut-off run left, the installers delete only a file that has the checksum of their list. Every other file there stays, also an empty one and one behind a link.
-- The command for Linux starts its script only when all of it has arrived.
+- The command for Linux starts its script only when all of it has arrived, and an empty or cut answer is a failure that it tells.
+- A file called `lock` in the folder for the record is changed or deleted only when the script wrote it.
 
 ## 1.4.6 (2026-12-26)
 
