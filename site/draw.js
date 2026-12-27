@@ -2,12 +2,12 @@
    never stored and never written into the address. Everything counts in pixels of the sheet, whose corner is 0, 0. */
 (() => {
   const sheet = $('sheet'), told = $('told'), undo = $('undo'), redo = $('redo'), anew = $('anew'), lip = $('lip'), lead = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true}), rim = Object.assign(document.createElement('div'), {className: 'rim', hidden: true});
-  const side = sheet.width = sheet.height = Math.max(240, Math.min(480, Math.floor(sheet.parentElement.clientWidth)));
+  const side = sheet.width = sheet.height = Math.max(240, Math.min(480, Math.floor(sheet.parentElement.clientWidth) - 6));     // 3 pixels on each side are for its frame
   const paper = sheet.getContext('2d'), image = paper.createImageData(side, side), bytes = image.data, cells = new Uint32Array(bytes.buffer);
   const cell = rgb => new Uint32Array(Uint8Array.of(...rgb, 255).buffer)[0], WHITE = cell([255, 255, 255]), KEPT = 20;
   const REACH = {pencil: .99, brush: 6, eraser: 8};     // half of how wide each of them draws
   const steps = [], ahead = [], at = {x: side >> 1, y: side >> 1};
-  let tool = 'pencil', ink = [27, 27, 27], line = null, finger = null, lent = null;
+  let tool = 'pencil', ink = [27, 27, 27], line = null, finger = null, lent = null, seen = [0, 0], dressed = '';
   const tell = text => { told.textContent = text; };
   const show = () => paper.putImageData(image, 0, 0);
   const hex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -80,6 +80,7 @@
     const [x, y] = p.map(Math.floor);
     if (x < 0 || y < 0 || x >= side || y >= side) return;
     if (lent) lent.used = true;
+    if (tool === 'color-picker') { tell(DOES[tool](y * side + x)); return; }     // it reads, and changes nothing
     const before = cells.slice(), said = DOES[tool](y * side + x);
     step(before); show(); tell(said);
   }
@@ -94,15 +95,17 @@
   function around(p) {
     const reach = REACH[tool], scale = sheet.clientWidth / side; rim.hidden = !(reach > 1); if (rim.hidden) return;
     if (!rim.isConnected) sheet.after(rim);
-    const [x, y] = middle(p).map(v => (v - reach) * scale + 'px'); rim.style.width = rim.style.height = reach * 2 * scale + 'px'; rim.style.left = x; rim.style.top = y;
+    const [x, y] = middle(p).map((v, i) => (v - reach) * scale + [sheet.offsetLeft, sheet.offsetTop][i] + 'px'); rim.style.width = rim.style.height = reach * 2 * scale + 'px'; rim.style.left = x; rim.style.top = y;
   }
   const gone = () => { lead.hidden = rim.hidden = true; };
   /* The pointer as a picture, for a finger and for the keyboard: [x, y] is the point that clicks. */
   function follow([x, y]) {
+    seen = [x, y];
     if (!lead.isConnected) sheet.after(lead);
     const scale = sheet.clientWidth / side, [hx, hy] = point(tool);
-    lead.hidden = false; lead.width = lead.height = state.size; put(lead, s => picture(tool, s));
-    lead.style.left = x * scale - hx + 'px'; lead.style.top = y * scale - hy + 'px';
+    lead.hidden = false;
+    if (dressed !== tool) { dressed = tool; lead.width = lead.height = state.size; put(lead, s => picture(tool, s)); }
+    lead.style.left = sheet.offsetLeft + x * scale - hx + 'px'; lead.style.top = sheet.offsetTop + y * scale - hy + 'px';
     around([x, y]);
   }
   /* The sheet stands on a whole pixel of the page wherever the text above it ends: Firefox and Safari give a mouse in whole pixels,
@@ -111,6 +114,7 @@
     holder.style.translate = '';
     const b = sheet.getBoundingClientRect(), [x, y] = [b.left + scrollX, b.top + scrollY];
     holder.style.translate = `${Math.round(x) - x}px ${Math.round(y) - y}px`;
+    if (!lead.hidden) follow(seen);     // a sheet of another width has the same point elsewhere
   };
   new ResizeObserver(straight).observe(document.body);
   const place = e => { const b = sheet.getBoundingClientRect(), [x, y] = tip(e); return [(x - b.left) * side / b.width, (y - b.top) * side / b.height]; };
@@ -175,7 +179,7 @@
     if (e.target.name === 'tool') { tool = sheet.dataset.cursor = e.target.value; tell(facts.said[tool].join('. ')); }
     if (e.target.name === 'ink') ink = e.target.value.match(/\w\w/g).map(v => parseInt(v, 16));
   });
-  document.addEventListener('worn', () => { if (!lead.hidden) follow([at.x, at.y]); });
+  document.addEventListener('worn', () => { dressed = ''; if (!lead.hidden) follow(seen); });
   // A browser that kept the choices of the visit before starts anew too.
   for (const i of $('draw').querySelectorAll('input')) i.checked = i.defaultChecked;
   cells.fill(WHITE); show(); ready();

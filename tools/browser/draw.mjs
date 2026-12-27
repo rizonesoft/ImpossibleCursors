@@ -1,13 +1,17 @@
 /* The sheet of paper: each of the seven tools by mouse, pen, finger and keyboard, each at both widths and in light and dark, with
    one and with two pixels to one. What counts is the pixels of the sheet at known points, and the pointer that is worn there. */
+import {readFile} from 'node:fs/promises';
+
 const DARK = [27, 27, 27], BLUE = [0, 136, 255], PINK = [255, 92, 138], YELLOW = [255, 200, 0], WHITE = [255, 255, 255];
-const WAYS = ['mouse', 'keyboard', 'touch', 'pen'], WIDTHS = [1280, 390], SCHEMES = ['light', 'dark'];
+const WAYS = ['mouse', 'touch', 'keyboard', 'pen'], WIDTHS = [1280, 390], SCHEMES = ['light', 'dark'];
+
+const REPO = new URL('../../', import.meta.url), spots = async set => JSON.parse(await readFile(new URL(`cursors/${set}/src/hotspots.json`, REPO))).hotspots;
 
 export async function draw({browser, engine, address, say}) {
   const looks = WAYS.map((way, i) => WIDTHS.flatMap((width, k) => SCHEMES.map((scheme, n) => [way, width, scheme, (i + k + n) % 2 + 1])));
   const one = async ([way, width, colorScheme, deviceScaleFactor]) => {
     const context = await browser.newContext({viewport: {width, height: 1000}, colorScheme, deviceScaleFactor, hasTouch: way === 'touch'}), page = await context.newPage();
-    const wrong = text => say(`${engine}: the sheet by ${way} at ${width} ${colorScheme}: ${text}`);
+    const wrong = text => say(`${engine}: the sheet by ${way} at ${width} ${colorScheme}: ${text}`, context);
     page.on('pageerror', e => wrong(e.message));
     await page.goto(address, {waitUntil: 'load'});
     // The pictures of the seven at the size that is worn are all that the sheet may ask for, each by its own name.
@@ -77,7 +81,8 @@ export async function draw({browser, engine, address, say}) {
     const soft = await at(100, 165);
     await sees('the brush', [100, 160, PINK], [100, 158, PINK], [100, 168, WHITE], [100, 151, WHITE]);
     if (soft.join() === PINK.join() || soft.join() === WHITE.join()) wrong(`the edge of the brush is hard: ${soft}`);
-    await tool('color-picker'); await go([[100, 165]]);
+    await tool('color-picker'); await page.evaluate(() => { const c = document.getElementById('sheet').getContext('2d'), put = c.putImageData; window.puts = 0; c.putImageData = function (...a) { window.puts++; return put.apply(this, a); }; });
+    await go([[100, 165]]); if (await page.evaluate(() => window.puts)) wrong('the picker paints the sheet again');
     if (!await page.locator('#picked').isChecked() || !(await page.locator('label:has(#picked)').isVisible())) wrong('a colour that was mixed is not shown as the ink');
     await choose('ink', '#FF5C8A'); await choose('ink', await page.locator('#picked').inputValue()); await tool('dot'); await go([[180, 20]]); await sees('the picked ink, taken again', [180, 20, soft]); await press('#undo');
     await tool('eraser'); await go([[80, 60], [80, 100]]);
@@ -97,6 +102,9 @@ export async function draw({browser, engine, address, say}) {
     // Each letter takes its tool while the sheet has the focus, and the ring is as wide as what the tool covers.
     await sheet.focus(); const letters = await page.locator('#tools label').evaluateAll(l => l.map(n => [n.querySelector('kbd').textContent, n.querySelector('input').value]));
     if (letters.length !== 7 || new Set(letters.map(l => l[0])).size !== 7) wrong(`the letters of the tools are ${letters}`);
+    if (await page.locator('#tools label').evaluateAll(l => l.some(n => n.querySelector('input').getAttribute('aria-keyshortcuts') !== n.querySelector('kbd').textContent))) wrong('a screen reader does not hear the letter of a tool');
+    const frame = await sheet.evaluate(s => { const c = getComputedStyle(s); return [c.borderRadius, c.boxShadow.includes('inset'), parseFloat(c.outlineOffset) < 0]; });
+    if (frame.join() !== '0px,false,false') wrong(`the frame lies over the paper: ${frame}`);
     for (const [letter, name] of letters) { await page.keyboard.press(letter.toLowerCase()); await wears(name); }
     if (way === 'mouse' || way === 'keyboard') for (const [letter, wide] of [['b', 12], ['e', 16], ['p', 0]]) {
       await sheet.focus(); await page.keyboard.press(letter); let x = 100, y = 180;
@@ -158,6 +166,24 @@ export async function draw({browser, engine, address, say}) {
         await sees('a finger at the end of the sheet', [x, y, YELLOW]);
       }
     }
+    if (way === 'touch') {     // new pictures while a finger draws leave the pointer where the finger has it, and moving it asks for none
+      await tool('pencil');
+      const moved = await madeUp(() => sheet.evaluate(async s => {
+        const b = s.getBoundingClientRect(), ghost = s.parentElement.querySelector('.ghost'), send = (type, x, y) => s.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x, clientY: b.top + y + 54}));
+        send('pointerdown', 100, 100); const from = ghost.getBoundingClientRect().left; document.dispatchEvent(new Event('worn')); const jump = ghost.getBoundingClientRect().left - from;
+        let sets = 0; const o = new MutationObserver(l => { sets += l.length; }); o.observe(ghost, {attributeFilter: ['src', 'srcset']}); for (const x of [110, 120, 130]) send('pointermove', x, 100); await new Promise(r => setTimeout(r)); o.disconnect(); send('pointerup', 130, 100);
+        return [jump, sets];
+      }));
+      if (moved.join() !== '0,0') wrong(`new pictures move the pointer of a finger by ${moved[0]}, and three moves ask for ${moved[1]} pictures`);
+    }
+    if (way === 'keyboard' && width === 1280) {     // a narrower window takes the pointer of the keyboard along
+      await sheet.focus(); for (let i = 0; i < 24; i++) await page.keyboard.press('ArrowRight');
+      const [x] = (await told()).split(', ').map(Number), stands = () => sheet.evaluate((s, x) => { const b = s.getBoundingClientRect(), r = s.parentElement.querySelector('.rim').getBoundingClientRect(); return (r.left + r.right) / 2 - b.left - (x + 1) * b.width / s.width; }, x);
+      await page.keyboard.press('b'); const wide = await stands(); await page.setViewportSize({width: 390, height: 1000});
+      if (!await page.waitForFunction(() => document.getElementById('sheet').getBoundingClientRect().width < 380, null, {timeout: 5000}).catch(() => null)) wrong('the sheet does not get narrower');
+      await page.waitForTimeout(200); const slim = await stands(); if (Math.abs(wide) > .6 || Math.abs(slim) > .6) wrong(`the pointer of the keyboard is off by ${wide}, and in a narrower window by ${slim}`);
+      await page.setViewportSize({width, height: 1000});
+    }
     if (asked.length || await kept() !== first) wrong(`something of a drawing left the page: ${asked[0] ?? await kept()}`);
     await page.reload({waitUntil: 'load'}); await sees('a new visit', [10, 200, WHITE], [40, 100, WHITE]); await off(true, true);
     const heading = () => page.locator('#all h2').textContent();
@@ -177,20 +203,22 @@ export async function draw({browser, engine, address, say}) {
     // Another set keeps what is on the sheet, and its tool is there again.
     await page.locator('label:has([name=set][value=mac])').click(); await wears('dot', 'mac'); await sees('the sheet after another set', [20, 30, YELLOW], [side - 161, 100, PINK]);
     if (way === 'touch') for (const set of ['windows-11', 'mac', 'desktop']) for (const [size, more] of [[24, ''], [48, ''], [128, ''], [32, '&colour=yellow&edge=bold'], [64, '&colour=yellow&edge=bold']]) {
-      await page.goto(`${address}/?set=${set}&size=${size}${more}`, {waitUntil: 'load'}); await page.waitForFunction(() => document.getElementById('sheet').style.cursor || getComputedStyle(document.getElementById('sheet')).cursor.includes('url'));
-      // The pointer above the finger is put on the sheet as it is seen. The mark of its tip in the files is the one that tests/test_colours.py checks.
-      for (const name of ['pencil', 'eraser', 'dot']) {
+      await page.goto(`${address}/?set=${set}&size=${size}${more}`, {waitUntil: 'load'}); await page.waitForFunction(own => { const c = getComputedStyle(document.getElementById('sheet')).cursor; return c.includes('url') && c.includes('/png/') !== own; }, !!more);
+      // Where the tip of each is comes from its drawing, and not from the page. With the bold edge a drawing has one more unit on each side.
+      const drawn = await spots(set), by = more && size >= 48 ? 1 : 0;
+      for (const name of ['pencil', 'brush', 'eraser', 'fill', 'color-picker', 'rotate', 'dot']) {
         await choose('tool', name);
-        const off = await madeUp(() => sheet.evaluate((s, name) => {
-          const b = s.getBoundingClientRect(), send = (type, x, y) => s.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x, clientY: b.top + y + 54})), worn = getComputedStyle(s).cursor.match(/\)\s*([\d.]+) ([\d.]+)/)?.slice(1).map(Number);
+        const off = await madeUp(() => sheet.evaluate((s, tip) => {
+          const b = s.getBoundingClientRect(), send = (type, x, y) => s.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x, clientY: b.top + y + 54}));
           send('pointerdown', 100, 100); const g = s.parentElement.querySelector('.ghost').getBoundingClientRect(); send('pointercancel', 100, 100);
-          return worn ? [g.left + worn[0] - b.left - 100, g.top + worn[1] - b.top - 100] : [NaN, NaN];
-        }, name));
+          return [g.left + tip[0] - b.left - 100, g.top + tip[1] - b.top - 100];
+        }, drawn[name].map(v => (v + by + .5) * size / (32 + 2 * by))));
         if (!(Math.hypot(...off) <= 1.5)) wrong(`the ${name} of ${set} at ${size}${more} is off by ${off} above the finger`);
       }
+      await choose('ink', '#FF5C8A'); await go([[90, 90]]); await sees(`the dot of ${set} at ${size}${more}`, [90, 90, PINK], [91, 90, WHITE], [89, 90, WHITE]);
     }
     await context.close();
   };
-  /* The windows of Firefox share one mouse, so there one look comes after the other. In the other two the ways go side by side. */
-  await Promise.all((engine === 'firefox' ? [looks.flat()] : looks).map(async lane => { for (const look of lane) await one(look); }));
+  /* The windows of Firefox share one mouse, so there one look comes after the other. In the other two there are two side by side, and never two with a mouse. */
+  await Promise.all((engine === 'firefox' ? [looks.flat()] : [looks.slice(0, 2).flat(), looks.slice(2).flat()]).map(async lane => { for (const look of lane) await one(look); }));
 }

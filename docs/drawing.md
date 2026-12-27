@@ -15,6 +15,7 @@ One pixel of a pointer is where the click goes: the tip of the arrow, the end of
 - **It can be seen.** Every picture is looked at on white, black, light grey and dark grey, at every size.
 - **It is the same everywhere.** The Windows, Linux and PNG files are read back and compared pixel by pixel.
 - **It stands still.** While a pointer moves, the point that clicks does not.
+- **The dot leaves its neighbours free.** Its middle is one pixel of the 32 that a drawing is wide. A picture of 64 px is for a screen at 200 percent, where a pixel of a program is two wide, and so is the middle. Nothing lies over what is beside it. Who sets a larger pointer on a screen at 100 percent gets a larger middle too, so that it can be seen.
 - **It has all its names.** Programs ask for a pointer under 59 names, and each leads to one of the 25 drawings. Nine more names lead to the seven pointers for drawing.
 - **It installs.** GitHub installs and removes each set on clean machines with Windows, GNOME and Plasma and checks every file and setting.
 

@@ -228,14 +228,14 @@ def build(site):
     def group(g, title):
         mine = [n for n in order if cursors[n]["group"] == g]
         having = [t for t in sets if all(n in held[t] for n in mine)]
-        note = "" if len(having) == len(sets) else "".join(f'<p data-lacks="{t}" hidden>The set {escape(s["title"])} has none of these, because Adwaita is taken as it is. A program shows its crosshair in their place.</p>' for t, s in sets.items() if t not in having)
+        note = "" if len(having) == len(sets) else "".join(f'<p data-lacks="{t}" hidden>The set {escape(s["title"])} has none of these, and a program shows its crosshair in their place.</p>' for t, s in sets.items() if t not in having)
         return f'<section><h3>{escape(title)}</h3>{note}<div class="grid"{f""" data-has="{" ".join(having)}" """ if note else ""}>{"".join(map(tile, mine))}</div></section>'
     import markdown
     # The script starts when curl has all of it. It ends itself, so what comes after it runs only when it is empty or cut.
     command = """sh -c 's=$(curl -fL https://cursors.impossibleos.co/install.sh) && sh -c "$s$(printf "\\nexit 1")" - $0 || exit 1' """ + START
     values = dict(command=escape(command), start=escape(sets[START]["title"]), copy=site.icons["copy"], version=version.name, day=version.day, notes=markdown.markdown(version.notes), releases=f"{site.repository}/releases", sets="".join(first("set", t, s["title"], t == START) for t, s in sets.items()), sizes="".join(first("size", s, f"{s} px", s == 32) for s in sorted({s for sizes in has.values() for s in sizes if s <= WORN})), line=escape(sets[START]["line"]), count=len(cursors),
                   colours=first("colour", "", "Original", True) + "".join(tint(n, c) for n, c in listed["colours"].items()),
-                  groups="".join(group(g, t) for g, t in listed["groups"]), tools="".join(f'<label><input type="radio" name="tool" value="{n}" data-key="{KEYS[n]}"{" checked" if n == some[0] else ""}><span>{shown(n, f' data-shown="{n}"')}</span>{escape(cursors[n]["title"])}<kbd aria-hidden="true">{KEYS[n].upper()}</kbd></label>' for n in some),
+                  groups="".join(group(g, t) for g, t in listed["groups"]), tools="".join(f'<label><input type="radio" name="tool" value="{n}" data-key="{KEYS[n]}" aria-keyshortcuts="{KEYS[n].upper()}"{" checked" if n == some[0] else ""}><span>{shown(n, f' data-shown="{n}"')}</span>{escape(cursors[n]["title"])}<kbd aria-hidden="true">{KEYS[n].upper()}</kbd></label>' for n in some),
                   inks="".join(f'<label><input type="radio" name="ink" value="{value}"{" checked" if i == 0 else ""}><i style="--f:{value}"></i>{title}</label>' for i, (title, value) in enumerate(INKS)),
                   takes="".join(f'<article><h3>{escape(s["title"])}</h3><p>{escape(s["line"])} {escape(s["licence"])}.</p>{take(t, "windows.zip", "For Windows")}{take(t, "linux.tar.gz", "For Linux")}{take(t, "png.zip", "Pictures, all sizes")}</article>' for t, s in sets.items()))
     text = (root / "site/index.html").read_text()
