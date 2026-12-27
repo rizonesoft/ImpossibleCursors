@@ -8,6 +8,8 @@ const WAYS = ['mouse', 'touch', 'keyboard', 'pen'], WIDTHS = [1280, 390], SCHEME
 const REPO = new URL('../../', import.meta.url), spots = async set => JSON.parse(await readFile(new URL(`cursors/${set}/src/hotspots.json`, REPO))).hotspots;
 
 const DOORS = [['IDBFactory', 'open'], ['CacheStorage', 'open'], ['StorageManager', 'getDirectory'], ['StorageBucketManager', 'open'], ['ServiceWorkerContainer', 'register'], ['CookieStore', 'set'], ['CookieStore', 'delete']];
+/* While the visitor leaves, each way to send something counts as well, and what is counted then stands in the name of the window, which the next page still has. */
+const SENDS = [['Navigator', 'sendBeacon'], ['XMLHttpRequest', 'send'], ['Window', 'fetch']];
 
 export async function draw({browser, engine, address, say}) {
   const looks = WAYS.map((way, i) => WIDTHS.flatMap((width, k) => SCHEMES.map((scheme, n) => [way, width, scheme, (i + k + n) % 2 + 1])));
@@ -16,15 +18,16 @@ export async function draw({browser, engine, address, say}) {
     /* Nothing can be written into a store that was never opened, whatever does the writing later. So each door to one is counted from the start of
        the page: a database, a cache, files, a bucket, a cookie, and a worker, which could open them unseen. To reach the storage of words at all is such a door too, so something that is written
        and taken away again is seen as well. The header reads the theme there once while the page loads, and that is all that is allowed. */
-    await page.addInitScript(doors => {
-      window.opened = [];
+    await page.addInitScript(([doors, sends]) => {
+      window.opened = []; const note = what => { window.opened.push(what); if (window.leaves) window.name += what + ' '; };
+      for (const [one, name] of sends) { const on = one === 'Window' ? window : window[one].prototype, does = on[name]; on[name] = function (...given) { if (window.leaves) note(name); return does.apply(this, given); }; }
       for (const [one, name] of doors) if (window[one]?.prototype[name]) {
-        const does = window[one].prototype[name]; window[one].prototype[name] = function (...given) { window.opened.push(`${one}.${name}`); return does.apply(this, given); };
+        const does = window[one].prototype[name]; window[one].prototype[name] = function (...given) { note(`${one}.${name}`); return does.apply(this, given); };
       }
-      for (const one of ['localStorage', 'sessionStorage']) { const own = Object.getOwnPropertyDescriptor(window, one); Object.defineProperty(window, one, {...own, get() { window.opened.push(one); return own.get.call(window); }}); }
-      const cookie = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie'); Object.defineProperty(Document.prototype, 'cookie', {...cookie, set(text) { window.opened.push('cookie'); cookie.set.call(this, text); }});
-      for (const one of ['Worker', 'SharedWorker']) if (window[one]) window[one] = new Proxy(window[one], {construct(does, given) { window.opened.push(one); return new does(...given); }});
-    }, DOORS);
+      for (const one of ['localStorage', 'sessionStorage']) { const own = Object.getOwnPropertyDescriptor(window, one); Object.defineProperty(window, one, {...own, get() { note(one); return own.get.call(window); }}); }
+      const cookie = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie'); Object.defineProperty(Document.prototype, 'cookie', {...cookie, set(text) { note('cookie'); cookie.set.call(this, text); }});
+      for (const one of ['Worker', 'SharedWorker', 'WebSocket', 'EventSource', 'RTCPeerConnection']) if (window[one]) window[one] = new Proxy(window[one], {construct(does, given) { note(one); return new does(...given); }});
+    }, [DOORS, SENDS]);
     const wrong = text => say(`${engine}: the sheet by ${way} at ${width} ${colorScheme}: ${text}`, context);
     page.on('pageerror', e => wrong(e.message));
     await page.goto(address, {waitUntil: 'load'});
@@ -32,8 +35,8 @@ export async function draw({browser, engine, address, say}) {
     const pictures = new Set(['windows-11', 'linux'].flatMap(set => [32, 64].flatMap(size => ['pencil', 'brush', 'eraser', 'fill', 'color-picker', 'rotate', 'dot', 'crosshair', 'arrow', 'hand'].map(name => `/png/${set}/${size}/${name}.png`))));
     const real = engine === 'chromium' && (way === 'touch' || way === 'pen') && await context.newCDPSession(page);     // a finger and a pen of the browser itself
     const sheet = page.locator('#sheet'), side = await sheet.evaluate(s => s.width), told = () => page.locator('#told').textContent();
-    const kept = () => page.evaluate(async () => { const before = window.opened.length, all = JSON.stringify([location.href, name, history.state, document.cookie, {...localStorage}, {...sessionStorage}, (await indexedDB.databases()).map(d => d.name), await caches.keys()]); window.opened.length = before; return all; }), first = await kept(), asked = [];
-    page.on('request', r => { const u = new URL(r.url()); if (r.method() !== 'GET' || r.postData() || u.origin !== new URL(address).origin || u.search || !pictures.has(u.pathname)) asked.push(`${r.method()} ${r.url()}`); });
+    const kept = () => page.evaluate(async () => { const before = window.opened.length, all = JSON.stringify([location.href, name, history.state, document.cookie, {...localStorage}, {...sessionStorage}, (await indexedDB.databases()).map(d => d.name), await caches.keys()]); window.opened.length = before; return all; }), first = await kept(), asked = []; let leaves = false;
+    page.on('request', r => { const u = new URL(r.url()); if (r.method() !== 'GET' || r.postData() || u.origin !== new URL(address).origin || (leaves ? u.search.length > 90 : u.search || !pictures.has(u.pathname))) asked.push(`${r.method()} ${r.url()}`); });
     /* A made up pointer cannot be held, so for as long as WORK sends some the sheet holds none. A real one after it is held again. */
     const madeUp = async work => { await sheet.evaluate(s => { s.setPointerCapture = () => {}; }); try { return await work(); } finally { await sheet.evaluate(s => { delete s.setPointerCapture; }); } };
     const at = (x, y) => sheet.evaluate((s, [x, y]) => [...s.getContext('2d').getImageData(x, y, 1, 1).data.slice(0, 3)], [x, y]);
@@ -111,8 +114,8 @@ export async function draw({browser, engine, address, say}) {
     await sees('after a third', [150, 60, WHITE]);
     if (way === 'keyboard') { await sheet.focus(); await page.keyboard.press('Control+y'); } else await press('#redo');
     await sees('one step forward', [150, 60, YELLOW], [80, 116, BLUE]); await forth(false); await press('#redo'); await press('#redo'); await forth(true); await press('#undo'); await press('#undo'); await press('#undo'); await sees('and back again', [150, 60, WHITE]);
-    await go([[200, 20]]); await forth(true);
-    await press('#undo'); await forth(false);
+    await go([[200, 20]]); await forth(true); await press('#redo'); await sees('Redo after something new', [200, 20, YELLOW], [150, 60, WHITE]);
+    await press('#undo'); await forth(false); await tool('color-picker'); await go([[80, 116]]); await forth(false); await choose('ink', '#FFC800');     // to pick an ink is nothing new on the sheet
     // Each letter takes its tool while the sheet has the focus, and the ring is as wide as what the tool covers.
     await sheet.focus(); const letters = await page.locator('#tools label').evaluateAll(l => l.map(n => [n.querySelector('kbd').textContent, n.querySelector('input').value]));
     if (letters.length !== 7 || new Set(letters.map(l => l[0])).size !== 7) wrong(`the letters of the tools are ${letters}`);
@@ -134,15 +137,31 @@ export async function draw({browser, engine, address, say}) {
       await sheet.focus(); await page.keyboard.down('i'); await wears('color-picker');
       if (way === 'mouse') await go([[80, 116]]); else await page.keyboard.press('Enter');
       await page.keyboard.up('i'); await wears('dot'); if (await told() !== `The ink is now #${way === 'mouse' ? '0088FF' : 'FFFFFF'}. Dot again.`) wrong(`after a lent picker it says ${await told()}`);
-      await page.keyboard.press('i'); await wears('color-picker');
+      // The focus goes away while the letter is still down: what was lent comes back all the same, and the next press is one of the dot.
+      await sheet.focus(); await page.keyboard.down('i'); if (way === 'mouse') await go([[80, 116]]); else await page.keyboard.press('Enter');
+      await page.locator('#undo').focus(); await wears('dot'); await page.keyboard.up('i'); await wears('dot'); await go([[210, 40]]); if (!(await told()).startsWith('One pixel is set')) wrong(`after a lent tool that lost the focus it says ${await told()}`); await press('#undo');
+      await sheet.focus(); await page.keyboard.press('i'); await wears('color-picker');
+    }
+    if (way === 'keyboard') {     // with Tab alone: from the tools to the sheet, a line, and out again on both sides
+      await page.locator('#tools input:checked').focus(); const here = () => page.evaluate(() => { const a = document.activeElement; return a.id && a.type !== 'radio' ? a.id : a.name ?? a.tagName; }), path = [];
+      await page.keyboard.press('Tab'); path.push(await here()); const inked = await page.locator('#inks input:checked').inputValue(); await page.keyboard.press('ArrowLeft'); if (await page.locator('#inks input:checked').inputValue() === inked) wrong('an arrow key takes no other ink');
+      for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); path.push(await here()); }
+      if (path.join() !== 'ink,undo,redo,anew,sheet') wrong(`Tab goes through ${path}`);
+      const ring = await sheet.evaluate(s => { const c = getComputedStyle(s); return s.matches(':focus-visible') && c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 2 && parseFloat(c.outlineOffset) >= 0; }); if (!ring) wrong('the focus on the sheet is not seen');
+      await page.keyboard.press('p'); await page.keyboard.press('Enter'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter'); if (await told() !== 'A line is drawn.' || await page.locator('#told').getAttribute('role') !== 'status') wrong(`a line by keyboard is told as ${await told()}`);
+      await page.keyboard.press('Shift+Tab'); path.push(await here()); await page.keyboard.press('Tab'); path.push(await here()); await page.keyboard.press('Tab'); path.push(await here());
+      if (path.slice(5, 7).join() !== 'anew,sheet' || path[7] === 'sheet') wrong(`from the sheet Tab goes to ${path.slice(5)}`);
+      await press('#undo'); await choose('tool', 'color-picker');
     }
     if (way === 'mouse') {     // a letter under a mouse that stands still shows the ring at once
       await sheet.focus(); const b = await sheet.boundingBox(), wide = () => sheet.evaluate(s => s.parentElement.querySelector('.rim').getBoundingClientRect().width); await page.mouse.move(b.x + 150, b.y + 150);
       for (const [letter, want] of [['b', 12], ['e', 16], ['p', 0], ['b', 12]]) { await page.keyboard.press(letter); if (Math.abs(await wide() - want) > .1) wrong(`under a mouse that stands still the ring of ${letter} is ${await wide()} wide`); }
     }
     await choose('ink', '#FFC800'); await choose('tool', 'dot');
-    await press('#anew'); await go([[30, 30]]); await press('#undo'); await off(true, false); await press('#anew'); await off(true, true); await forth(true); await go([[30, 30]]);
-    await press('#anew'); await off(true, true); await forth(true); await sees('an empty sheet', [80, 116, WHITE], [100, 160, WHITE]);
+    const forget = async () => { await press('#anew'); await press('#anew'); await off(true, true); await forth(true); };     // once empties the sheet, and on an empty one it forgets the steps
+    await forget(); await go([[30, 30]]); await press('#undo'); await off(true, false); await press('#anew'); await off(true, true); await forth(true); await go([[30, 30]]);
+    await press('#anew'); await sees('an empty sheet', [30, 30, WHITE], [80, 116, WHITE], [100, 160, WHITE]); await off(false, false); await press('#undo'); await sees('Start again, taken back', [30, 30, YELLOW]); await press('#redo'); await sees('and done again', [30, 30, WHITE]);
+    await forget();
     if (way !== 'keyboard') {     // twenty steps go back, and not one more
       for (let i = 0; i < 21; i++) await go([[10 + 5 * i, 200]]);
       for (let i = 0; i < 22; i++) await press('#undo');
@@ -175,7 +194,7 @@ export async function draw({browser, engine, address, say}) {
         send('pointerdown', 100, 100); send('pointermove', 130, 110); const g = s.parentElement.querySelector('.ghost').getBoundingClientRect(), [hx, hy] = facts.spots['windows-11'].pencil[facts.sizes['windows-11'].indexOf(32)]; send('pointerup', 130, 110);
         return [g.left + hx - b.left - 130, g.top + hy - b.top - 110, +!s.parentElement.querySelector('.ghost').hidden];
       }));
-      if (Math.hypot(...gap) > 1.5) wrong(`the pencil above the finger is off by ${gap}`);
+      if (Math.hypot(...gap) > .02) wrong(`the pencil above the finger is off by ${gap}`);
     }
     if (way === 'touch') {     // the lowest line and the corners are within reach of a finger
       await tool('dot'); await sheet.scrollIntoViewIfNeeded(); await page.locator('#lip').scrollIntoViewIfNeeded();
@@ -220,7 +239,22 @@ export async function draw({browser, engine, address, say}) {
       }, DOORS);
       if (!there.pop() || seen.join() !== there.join() || seen.length < 10) wrong(`of the doors ${there} these were counted: ${seen}`);
     }
-    await page.reload({waitUntil: 'load'}); await sees('a new visit', [10, 200, WHITE], [40, 100, WHITE]); await off(true, true);
+    // The visitor goes to the page of a pointer, comes back and loads the page again: nothing of the drawing goes with it, or is left.
+    const does = () => page.evaluate(() => window.name), leave = async work => {
+      await tool('dot'); await choose('ink', '#FFC800'); await go([[10, 200]]); await sees('before the visitor leaves', [10, 200, YELLOW]);
+      await page.evaluate(() => { window.leaves = true; }); leaves = true; await work(); await page.waitForLoadState('load'); if (await does()) wrong(`while the visitor leaves the page does ${await does()}`);
+    };
+    await leave(async () => { await page.locator('.grid a[data-cursor=hand]').click(); await page.waitForURL(u => u.pathname.includes('/cursors/')); });
+    await page.goBack({waitUntil: 'load'}); await page.waitForFunction(() => document.getElementById('sheet'));
+    // A browser may keep the page itself for the way back, and then the drawing is still on it. Else the page is new, and so is the sheet.
+    const same = await page.evaluate(() => { const was = window.leaves; window.leaves = false; return !!was; }); await sees('back again', [10, 200, same ? YELLOW : WHITE]); if (!same) await off(true, true);
+    await leave(() => page.reload({waitUntil: 'load'})); await sees('a new visit', [10, 200, WHITE], [40, 100, WHITE]); await off(true, true); await forth(true);
+    if (asked.length || await kept() !== first) wrong(`something of a drawing left with the visitor: ${asked[0] ?? await kept()}`);
+    if (way === 'mouse' && width === 1280 && colorScheme === 'light') {     // PLANTED: a page that sends and stores while the visitor leaves
+      await page.evaluate(() => { window.leaves = true; addEventListener('pagehide', () => { navigator.sendBeacon('/none', 'x'); localStorage.setItem('there', 'x'); localStorage.removeItem('there'); fetch('/none', {method: 'POST', body: 'x', keepalive: true}).catch(() => {}); }); });
+      await page.reload({waitUntil: 'load'}); const seen = await page.evaluate(() => { const n = window.name; window.name = ''; return n; }); if (seen !== 'sendBeacon localStorage localStorage fetch ') wrong(`of what a page does while it is left this was counted: ${seen}`);
+    }
+    leaves = false;
     const heading = () => page.locator('#all h2').textContent();
     if (await heading() !== 'All 32 pointers') wrong(`the heading says ${await heading()}`);
     // The Linux set has none of the seven: it says so, and its crosshair draws.
@@ -240,16 +274,20 @@ export async function draw({browser, engine, address, say}) {
     if (way === 'touch') for (const set of ['windows-11', 'mac', 'desktop']) for (const [size, more] of [[24, ''], [48, ''], [128, ''], [32, '&colour=yellow&edge=bold'], [64, '&colour=yellow&edge=bold']]) {
       await page.goto(`${address}/?set=${set}&size=${size}${more}`, {waitUntil: 'load'}); await page.waitForFunction(own => { const c = getComputedStyle(document.getElementById('sheet')).cursor; return c.includes('url') && c.includes('/png/') !== own; }, !!more);
       // Where the tip of each is comes from its drawing, and not from the page. With the bold edge a drawing has one more unit on each side.
-      const drawn = await spots(set), by = more && size >= 48 ? 1 : 0;
+      const drawn = await spots(set), by = more && size >= 48 ? 1 : 0, tipOf = name => drawn[name].map(v => (v + by + .5) * size / (32 + 2 * by));
+      const stands = tip => madeUp(() => sheet.evaluate((s, tip) => {
+        const b = s.getBoundingClientRect(), send = (type, x, y) => s.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x, clientY: b.top + y + 54}));
+        send('pointerdown', 100.7, 100.3); const g = s.parentElement.querySelector('.ghost').getBoundingClientRect(); send('pointercancel', 100.7, 100.3);
+        const own = getComputedStyle(s).cursor.match(/\) ([\d.]+) ([\d.]+),/).slice(1).map(Number);
+        return [100 - g.left + b.left, 100 - g.top + b.top].flatMap((hot, i) => [hot - own[i], tip[i] - own[i] - .5]);
+      }, tip)), beside = ([x, far, y, low]) => !([x, y].every(v => Math.abs(v) < .02) && [far, low].every(v => Math.abs(v) < .53));
       for (const name of ['pencil', 'brush', 'eraser', 'fill', 'color-picker', 'rotate', 'dot']) {
         await choose('tool', name);
-        const off = await madeUp(() => sheet.evaluate((s, tip) => {
-          const b = s.getBoundingClientRect(), send = (type, x, y) => s.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x, clientY: b.top + y + 54}));
-          send('pointerdown', 100, 100); const g = s.parentElement.querySelector('.ghost').getBoundingClientRect(); send('pointercancel', 100, 100);
-          return [g.left + tip[0] - b.left - 100, g.top + tip[1] - b.top - 100];
-        }, drawn[name].map(v => (v + by + .5) * size / (32 + 2 * by))));
-        if (!(Math.hypot(...off) <= 1.5)) wrong(`the ${name} of ${set} at ${size}${more} is off by ${off} above the finger`);
+        // The pixel that clicks is the one that a mouse would have, it lies on the pixel 100, 100 that is touched, and the tip of the drawing lies in it.
+        const off = await stands(tipOf(name)); if (beside(off)) wrong(`the ${name} of ${set} at ${size}${more} is off by ${off} above the finger`);
       }
+      // PLANTED: a picture that stands one pixel beside its place has to be found.
+      const bent = await page.addStyleTag({content: '.ghost{margin-left:1px}'}), moved = await stands(tipOf('rotate')); await bent.evaluate(n => n.remove()); await choose('tool', 'dot'); if (!beside(moved)) wrong(`a pointer that stands one pixel beside its place is not found: ${moved}`);
       await choose('ink', '#FF5C8A'); await go([[90, 90]]); await sees(`the dot of ${set} at ${size}${more}`, [90, 90, PINK], [91, 90, WHITE], [89, 90, WHITE]);
     }
     await context.close();

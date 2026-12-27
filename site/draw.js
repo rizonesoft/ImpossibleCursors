@@ -105,7 +105,7 @@
     const scale = sheet.clientWidth / side, [hx, hy] = point(tool);
     lead.hidden = false;
     if (dressed !== tool) { dressed = tool; lead.width = lead.height = state.size; put(lead, s => picture(tool, s)); }
-    lead.style.left = sheet.offsetLeft + x * scale - hx + 'px'; lead.style.top = sheet.offsetTop + y * scale - hy + 'px';
+    lead.style.left = sheet.offsetLeft + Math.floor(x * scale) - hx + 'px'; lead.style.top = sheet.offsetTop + Math.floor(y * scale) - hy + 'px';     // a finger is between two pixels, a pointer never
     around([x, y]);
   }
   /* The sheet stands on a whole pixel of the page wherever the text above it ends: Firefox and Safari give a mouse in whole pixels,
@@ -163,17 +163,23 @@
   function hold(input) { const shown = !lead.hidden; input.checked = true; input.dispatchEvent(new Event('change', {bubbles: true})); if (shown) follow([at.x, at.y]); }
   sheet.addEventListener('keyup', e => {
     if (!lent || e.key.toLowerCase() !== lent.key) return;
+    giveBack();
+  });
+  function giveBack() {
     const {from, used} = lent; lent = null;
     if (used) { const said = told.textContent; hold(document.querySelector(`#tools [value="${from}"]`)); tell(`${said} ${facts.said[tool][0]} again.`); }
-  });
+  }
   const name = () => facts.said[tool][0].toLowerCase();
   sheet.addEventListener('focus', () => { if (sheet.matches(':focus-visible') && finger === null) follow([at.x, at.y]); });
-  sheet.addEventListener('blur', () => { lent = null; if (finger === null) { end(); gone(); } });
+  sheet.addEventListener('blur', () => { if (lent) giveBack(); if (finger === null) { end(); gone(); } });
 
   function back() { loose(); if (!steps.length) return; ahead.push(cells.slice()); cells.set(steps.pop()); show(); ready(); tell('The last step is taken back.'); }
   function forth() { loose(); if (!ahead.length) return; steps.push(cells.slice()); cells.set(ahead.pop()); show(); ready(); tell('The step is there again.'); }
   undo.addEventListener('click', back); redo.addEventListener('click', forth);
-  anew.addEventListener('click', () => { if (anew.getAttribute('aria-disabled') === 'true') return; loose(); steps.length = ahead.length = 0; cells.fill(WHITE); show(); ready(); tell('The sheet is empty.'); });
+  anew.addEventListener('click', () => { if (anew.getAttribute('aria-disabled') === 'true') return; loose();
+    const before = cells.slice(); cells.fill(WHITE); show();
+    if (step(before)) tell('The sheet is empty. Undo brings the drawing back.'); else { steps.length = ahead.length = 0; ready(); tell('The sheet is empty, and nothing of it is kept.'); }
+  });
   $('draw').addEventListener('change', e => {
     loose(); rim.hidden = true;
     if (e.target.name === 'tool') { tool = sheet.dataset.cursor = e.target.value; tell(facts.said[tool].join('. ')); }
