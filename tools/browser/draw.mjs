@@ -43,6 +43,7 @@ export async function draw({browser, engine, address, say}) {
           : real.send('Input.dispatchMouseEvent', {type: {down: 'mousePressed', move: 'mouseMoved', up: 'mouseReleased'}[type], ...to(p), button: 'left', buttons: type === 'up' ? 0 : 1, clickCount: 1, pointerType: 'pen'});
         await send('down', points[0]); for (const p of all.slice(1)) await send('move', p); await send('up', points.at(-1));
       } else if (way === 'touch' && points.length === 1) {     // a real finger, which these two can put down and lift, and not move
+        if (await sheet.evaluate(s => Object.hasOwn(s, 'setPointerCapture'))) wrong('a real finger meets the made up way to hold a pointer');
         await sheet.evaluate(s => { s.dataset.held = 0; s.addEventListener('gotpointercapture', () => { s.dataset.held = 1; }, {once: true}); });
         const b = await sheet.boundingBox(); await page.touchscreen.tap(b.x + points[0][0] + .5, b.y + points[0][1] + 54.5);
         if (await sheet.getAttribute('data-held') !== '1') wrong('the sheet does not hold the finger');
