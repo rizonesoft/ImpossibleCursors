@@ -1,13 +1,13 @@
 /* The sheet of paper, on which each pointer for drawing does its work. What is drawn stands in this page alone: it is never sent,
    never stored and never written into the address. Everything counts in pixels of the sheet, whose corner is 0, 0. */
 (() => {
-  const sheet = $('sheet'), told = $('told'), undo = $('undo'), redo = $('redo'), anew = $('anew'), lead = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true}), rim = Object.assign(document.createElement('div'), {className: 'rim', hidden: true});
+  const sheet = $('sheet'), told = $('told'), undo = $('undo'), redo = $('redo'), anew = $('anew'), lip = $('lip'), lead = Object.assign(new Image(), {className: 'ghost', alt: '', hidden: true}), rim = Object.assign(document.createElement('div'), {className: 'rim', hidden: true});
   const side = sheet.width = sheet.height = Math.max(240, Math.min(480, Math.floor(sheet.parentElement.clientWidth)));
   const paper = sheet.getContext('2d'), image = paper.createImageData(side, side), bytes = image.data, cells = new Uint32Array(bytes.buffer);
   const cell = rgb => new Uint32Array(Uint8Array.of(...rgb, 255).buffer)[0], WHITE = cell([255, 255, 255]), KEPT = 20;
   const REACH = {pencil: .99, brush: 6, eraser: 8};     // half of how wide each of them draws
   const steps = [], ahead = [], at = {x: side >> 1, y: side >> 1};
-  let tool = 'pencil', ink = [27, 27, 27], line = null, finger = null;
+  let tool = 'pencil', ink = [27, 27, 27], line = null, finger = null, lent = null;
   const tell = text => { told.textContent = text; };
   const show = () => paper.putImageData(image, 0, 0);
   const hex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -42,7 +42,7 @@
   }
   /* 2, 12 and 16 pixels are even, so they lie around the corner that ends the pixel under the tip. */
   const middle = p => p.map(v => Math.floor(v) + 1);
-  function begin(p) { line = {old: cells.slice(), before: bytes.slice(), much: new Float32Array(side * side)}; mark(middle(p)); }
+  function begin(p) { if (lent) lent.used = true; line = {old: cells.slice(), before: bytes.slice(), much: new Float32Array(side * side)}; mark(middle(p)); }
   function end() {
     if (!line) return;
     const {old} = line; line = null;
@@ -79,6 +79,7 @@
   function press(p) {
     const [x, y] = p.map(Math.floor);
     if (x < 0 || y < 0 || x >= side || y >= side) return;
+    if (lent) lent.used = true;
     const before = cells.slice(), said = DOES[tool](y * side + x);
     step(before); show(); tell(said);
   }
@@ -113,13 +114,17 @@
   };
   new ResizeObserver(straight).observe(document.body);
   const place = e => { const b = sheet.getBoundingClientRect(), [x, y] = tip(e); return [(x - b.left) * side / b.width, (y - b.top) * side / b.height]; };
-  sheet.addEventListener('pointerdown', e => {
+  function down(e) {
     if (finger !== null || e.button || !e.isPrimary) return;
     end(); lead.hidden = true; around(place(e));
     finger = e.pointerId; sheet.setPointerCapture(finger);
     if (e.pointerType === 'touch') follow(place(e));
     if (tool in REACH) begin(place(e)); else if (e.pointerType !== 'touch') press(place(e));
-  });
+  }
+  sheet.addEventListener('pointerdown', down);
+  /* The tip stands above a finger, so for the lowest lines the finger starts below the sheet. */
+  lip.hidden = !('ontouchstart' in window || navigator.maxTouchPoints);
+  lip.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') down(e); });
   sheet.addEventListener('pointermove', e => {
     if (e.pointerId !== finger) { if (finger === null) { lead.hidden = true; around(place(e)); } return; }
     if (e.pointerType === 'touch') follow(place(e)); else around(place(e));
@@ -136,7 +141,7 @@
     const far = e.shiftKey ? 1 : 8, way = {ArrowLeft: [-far, 0], ArrowRight: [far, 0], ArrowUp: [0, -far], ArrowDown: [0, far]}[e.key];
     const key = e.key.toLowerCase(), held = e.ctrlKey || e.metaKey, one = !held && !e.altKey && document.querySelector(`#tools [data-key="${CSS.escape(key)}"]`);
     if (held && (key === 'z' || key === 'y')) { e.preventDefault(); key === 'y' || e.shiftKey ? forth() : back(); return; }
-    if (one) { e.preventDefault(); const shown = !lead.hidden; one.checked = true; one.dispatchEvent(new Event('change', {bubbles: true})); if (shown) follow([at.x, at.y]); return; }
+    if (one) { e.preventDefault(); if (!e.repeat) { const from = tool; hold(one); lent = from === tool ? null : {key, from, used: false}; } return; }
     if (e.ctrlKey || e.metaKey || e.altKey || !way && e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
     if (finger !== null) return;
@@ -149,9 +154,16 @@
     }
     follow([at.x, at.y]);
   });
+  /* A letter takes its tool. When the tool did something while the letter was held, the one before comes back with the letter let go. */
+  function hold(input) { const shown = !lead.hidden; input.checked = true; input.dispatchEvent(new Event('change', {bubbles: true})); if (shown) follow([at.x, at.y]); }
+  sheet.addEventListener('keyup', e => {
+    if (!lent || e.key.toLowerCase() !== lent.key) return;
+    const {from, used} = lent; lent = null;
+    if (used) { const said = told.textContent; hold(document.querySelector(`#tools [value="${from}"]`)); tell(`${said} ${facts.said[tool][0]} again.`); }
+  });
   const name = () => facts.said[tool][0].toLowerCase();
   sheet.addEventListener('focus', () => { if (sheet.matches(':focus-visible') && finger === null) follow([at.x, at.y]); });
-  sheet.addEventListener('blur', () => { if (finger === null) { end(); gone(); } });
+  sheet.addEventListener('blur', () => { lent = null; if (finger === null) { end(); gone(); } });
 
   function back() { loose(); if (!steps.length) return; ahead.push(cells.slice()); cells.set(steps.pop()); show(); ready(); tell('The last step is taken back.'); }
   function forth() { loose(); if (!ahead.length) return; steps.push(cells.slice()); cells.set(ahead.pop()); show(); ready(); tell('The step is there again.'); }

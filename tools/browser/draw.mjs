@@ -14,7 +14,7 @@ export async function draw({browser, engine, address, say}) {
     const pictures = new Set(['windows-11', 'linux'].flatMap(set => [32, 64].flatMap(size => ['pencil', 'brush', 'eraser', 'fill', 'color-picker', 'rotate', 'dot', 'crosshair', 'arrow', 'hand'].map(name => `/png/${set}/${size}/${name}.png`))));
     const real = engine === 'chromium' && (way === 'touch' || way === 'pen') && await context.newCDPSession(page);     // a finger and a pen of the browser itself
     const sheet = page.locator('#sheet'), side = await sheet.evaluate(s => s.width), told = () => page.locator('#told').textContent();
-    const kept = () => page.evaluate(() => JSON.stringify([location.href, document.cookie, {...localStorage}, {...sessionStorage}])), first = await kept(), asked = [];
+    const kept = () => page.evaluate(async () => JSON.stringify([location.href, document.cookie, {...localStorage}, {...sessionStorage}, (await indexedDB.databases()).map(d => d.name), await caches.keys()])), first = await kept(), asked = [];
     page.on('request', r => { const u = new URL(r.url()); if (r.method() !== 'GET' || r.postData() || u.origin !== new URL(address).origin || u.search || !pictures.has(u.pathname)) asked.push(`${r.method()} ${r.url()}`); });
     const at = (x, y) => sheet.evaluate((s, [x, y]) => [...s.getContext('2d').getImageData(x, y, 1, 1).data.slice(0, 3)], [x, y]);
     const sees = async (what, ...points) => { for (const [x, y, want] of points) { const got = await at(x, y); if (got.join() !== want.join()) wrong(`${what}: at ${x}, ${y} is ${got}, not ${want}`); } };
@@ -57,6 +57,7 @@ export async function draw({browser, engine, address, say}) {
     const wears = async (name, set = 'windows-11') => { const got = await sheet.evaluate(s => getComputedStyle(s).cursor); if (!got.includes(`/png/${set}/32/${name}.png`)) wrong(`it wears ${got.slice(0, 90)}, not ${name}`); };
     const off = async (undo, anew) => { const got = await page.evaluate(() => ['undo', 'anew'].map(i => document.getElementById(i).getAttribute('aria-disabled')).join()); if (got !== `${undo},${anew}`) wrong(`Undo and Start again are off: ${got}, not ${undo},${anew}`); };
     const press = id => way === 'keyboard' ? page.locator(id).press('Enter') : page.locator(id).click({force: true});
+    const forth = async want => { if (await page.locator('#redo').getAttribute('aria-disabled') !== String(want)) wrong(`Redo is ${want ? 'on' : 'off'} and should not be`); };
     const tool = async name => { await choose('tool', name); await wears(name); };
 
     if (!await page.waitForFunction(() => { const b = document.getElementById('sheet').getBoundingClientRect(); return [b.left + scrollX, b.top + scrollY].every(v => Math.abs(v - Math.round(v)) < .02); }, null, {timeout: 5000}).catch(() => null)) wrong('the sheet stands between two pixels');
@@ -76,6 +77,7 @@ export async function draw({browser, engine, address, say}) {
     if (soft.join() === PINK.join() || soft.join() === WHITE.join()) wrong(`the edge of the brush is hard: ${soft}`);
     await tool('color-picker'); await go([[100, 165]]);
     if (!await page.locator('#picked').isChecked() || !(await page.locator('label:has(#picked)').isVisible())) wrong('a colour that was mixed is not shown as the ink');
+    await choose('ink', '#FF5C8A'); await choose('ink', await page.locator('#picked').inputValue()); await tool('dot'); await go([[180, 20]]); await sees('the picked ink, taken again', [180, 20, soft]); await press('#undo');
     await tool('eraser'); await go([[80, 60], [80, 100]]);
     await sees('the eraser, 16 pixels wide', [line + 32, 80, WHITE], [line + 47, 80, WHITE], [line + 31, 80, BLUE], [line + 48, 80, BLUE]);
     await tool('dot'); await choose('ink', '#FFC800'); await go([[150, 60]]);
@@ -87,9 +89,9 @@ export async function draw({browser, engine, address, say}) {
     if (way === 'keyboard') { await sheet.focus(); await page.keyboard.press('Control+z'); } else await press('#undo');
     await sees('after a third', [150, 60, WHITE]);
     if (way === 'keyboard') { await sheet.focus(); await page.keyboard.press('Control+y'); } else await press('#redo');
-    await sees('one step forward', [150, 60, YELLOW], [80, 116, BLUE]); await press('#undo'); await sees('and back again', [150, 60, WHITE]);
-    await go([[200, 20]]); if (await page.locator('#redo').getAttribute('aria-disabled') !== 'true') wrong('after a new step there is still one to go forward to');
-    await press('#undo');
+    await sees('one step forward', [150, 60, YELLOW], [80, 116, BLUE]); await forth(false); await press('#redo'); await press('#redo'); await forth(true); await press('#undo'); await press('#undo'); await press('#undo'); await sees('and back again', [150, 60, WHITE]);
+    await go([[200, 20]]); await forth(true);
+    await press('#undo'); await forth(false);
     // Each letter takes its tool while the sheet has the focus, and the ring is as wide as what the tool covers.
     await sheet.focus(); const letters = await page.locator('#tools label').evaluateAll(l => l.map(n => [n.querySelector('kbd').textContent, n.querySelector('input').value]));
     if (letters.length !== 7 || new Set(letters.map(l => l[0])).size !== 7) wrong(`the letters of the tools are ${letters}`);
@@ -100,8 +102,18 @@ export async function draw({browser, engine, address, say}) {
       const ring = await sheet.evaluate(s => { const r = s.parentElement.querySelector('.rim'), b = s.getBoundingClientRect(), c = r?.getBoundingClientRect(); return !r || r.hidden ? [0] : [c.width, c.left + c.width / 2 - b.left, c.top + c.height / 2 - b.top]; });
       if (Math.abs(ring[0] - wide) > .1 || wide && (Math.abs(ring[1] - x - 1) > .6 || Math.abs(ring[2] - y - 1) > .6)) wrong(`the ring of ${letter} is ${ring}, not ${wide} around ${x}, ${y}`);
     }
-    await choose('tool', 'dot');
-    await press('#anew'); await off(true, true); await sees('an empty sheet', [80, 116, WHITE], [100, 160, WHITE]);
+    const ring = await sheet.evaluate(s => { const c = getComputedStyle(s.parentElement.querySelector('.rim') ?? s); return [c.borderTopColor, c.boxShadow]; });
+    if (way === 'mouse' && (ring[0] !== 'rgb(255, 255, 255)' || !ring[1].startsWith('rgb(27, 27, 27)'))) wrong(`the ring is ${ring}, which does not show on every colour`);
+    // A letter works on the sheet alone, and one that is held while its tool works only lends it.
+    await choose('tool', 'dot'); await page.locator('#undo').focus(); await page.keyboard.press('b'); await wears('dot');
+    if (way === 'mouse' || way === 'keyboard') {
+      await sheet.focus(); await page.keyboard.down('i'); await wears('color-picker');
+      if (way === 'mouse') await go([[80, 116]]); else await page.keyboard.press('Enter');
+      await page.keyboard.up('i'); await wears('dot'); if (await told() !== 'The ink is now #0088FF. Dot again.') wrong(`after a lent picker it says ${await told()}`);
+      await page.keyboard.press('i'); await wears('color-picker');
+    }
+    await choose('ink', '#FFC800'); await choose('tool', 'dot');
+    await press('#anew'); await off(true, true); await forth(true); await sees('an empty sheet', [80, 116, WHITE], [100, 160, WHITE]);
     if (way !== 'keyboard') {     // twenty steps go back, and not one more
       for (let i = 0; i < 21; i++) await go([[10 + 5 * i, 200]]);
       for (let i = 0; i < 22; i++) await press('#undo');
@@ -136,6 +148,13 @@ export async function draw({browser, engine, address, say}) {
       });
       if (Math.hypot(...gap) > 1.5) wrong(`the pencil above the finger is off by ${gap}`);
     }
+    if (way === 'touch') {     // the lowest line and the corners are within reach of a finger
+      await tool('dot'); await sheet.scrollIntoViewIfNeeded(); await page.locator('#lip').scrollIntoViewIfNeeded();
+      for (const [x, y] of [[2, side - 1], [side - 1, side - 1], [side - 1, 0], [0, 0]]) {
+        const b = await sheet.boundingBox(), p = {x: b.x + x + .5, y: b.y + y + 54.5};
+        await page.touchscreen.tap(p.x, p.y); await sees('a finger at the end of the sheet', [x, y, YELLOW]);
+      }
+    }
     if (asked.length || await kept() !== first) wrong(`something of a drawing left the page: ${asked[0] ?? await kept()}`);
     await page.reload({waitUntil: 'load'}); await sees('a new visit', [10, 200, WHITE], [40, 100, WHITE]); await off(true, true);
     const heading = () => page.locator('#all h2').textContent();
@@ -145,6 +164,28 @@ export async function draw({browser, engine, address, say}) {
     if (await heading() !== 'All 25 pointers') wrong(`with the Linux set the heading says ${await heading()}`);
     if (!await page.locator('#draw [data-lacks=linux]').isVisible() || !await page.locator('#all [data-lacks=linux]').isVisible() || await page.locator('.grid [data-cursor=pencil]').isVisible()) wrong('with the Linux set it does not say why the group is not there');
     await go([[40, 40], [120, 40]]); await sees('the crosshair of Linux', [80, line, DARK]);
+    const linux = async (name, ...points) => { await choose('tool', name); await wears('crosshair', 'linux'); await go(points); };
+    await choose('ink', '#0088FF'); await linux('fill', [10, 10]); await sees('the bucket with Linux', [200, 200, BLUE], [80, line, DARK]);
+    await linux('eraser', [80, 60], [80, 100]); await sees('the eraser with Linux', [80, 80, WHITE], [100, 80, BLUE]);
+    await choose('ink', '#FF5C8A'); await linux('brush', [60, 160], [140, 160]); await sees('the brush with Linux', [100, 160, PINK]);
+    await linux('color-picker', [200, 200]); if (await told() !== 'The ink is now #0088FF.') wrong(`with Linux the picker says ${await told()}`);
+    await linux('rotate', [100, 100]); await sees('the turned sheet with Linux', [side - 161, 100, PINK]);
+    await choose('ink', '#FFC800'); await linux('dot', [20, 30]); await sees('the dot with Linux', [20, 30, YELLOW]);
+    // Another set keeps what is on the sheet, and its tool is there again.
+    await page.locator('label:has([name=set][value=mac])').click(); await wears('dot', 'mac'); await sees('the sheet after another set', [20, 30, YELLOW], [side - 161, 100, PINK]);
+    if (way === 'touch') for (const set of ['windows-11', 'mac', 'desktop']) for (const [size, more] of [[24, ''], [48, ''], [128, ''], [32, '&colour=yellow&edge=bold'], [64, '&colour=yellow&edge=bold']]) {
+      await page.goto(`${address}/?set=${set}&size=${size}${more}`, {waitUntil: 'load'}); await page.waitForFunction(() => document.getElementById('sheet').style.cursor || getComputedStyle(document.getElementById('sheet')).cursor.includes('url'));
+      // The pointer above the finger is put on the sheet as it is seen. The mark of its tip in the files is the one that tests/test_colours.py checks.
+      for (const name of ['pencil', 'eraser', 'dot']) {
+        await choose('tool', name);
+        const off = await sheet.evaluate((s, name) => {
+          const b = s.getBoundingClientRect(), send = (type, x, y) => s.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x, clientY: b.top + y + 54})), worn = getComputedStyle(s).cursor.match(/\)\s*([\d.]+) ([\d.]+)/)?.slice(1).map(Number);
+          s.setPointerCapture = () => {}; send('pointerdown', 100, 100); const g = s.parentElement.querySelector('.ghost').getBoundingClientRect(); send('pointercancel', 100, 100); delete s.setPointerCapture;
+          return worn ? [g.left + worn[0] - b.left - 100, g.top + worn[1] - b.top - 100] : [NaN, NaN];
+        }, name);
+        if (!(Math.hypot(...off) <= 1.5)) wrong(`the ${name} of ${set} at ${size}${more} is off by ${off} above the finger`);
+      }
+    }
     await context.close();
   };
   /* The windows of Firefox share one mouse, so there one look comes after the other. In the other two the ways go side by side. */
