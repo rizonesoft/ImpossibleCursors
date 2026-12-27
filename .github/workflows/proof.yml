@@ -1,0 +1,52 @@
+name: Proof
+
+# The website of a branch proof-..., in each browser, before its commit goes to main: the same build and the same check as in
+# pages.yml, and nothing is published. For a computer that is too busy to run three browsers itself.
+on:
+  push:
+    branches: ["proof-**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: ${{ matrix.engine }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    env:
+      ENGINES: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: python3 -m pip install --quiet -r requirements.txt
+      - name: Build
+        run: .github/drawn.sh python3 tools/website.py --out build/site
+      - run: tools/common/browser/install.sh ${{ matrix.engine }}
+      - run: node tools/common/browser/check.mjs build/site --all
+      - if: matrix.engine == 'chromium' && !cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: SHA256SUMS
+          path: build/site/download/SHA256SUMS
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: traces-${{ matrix.engine }}
+          path: build/trace-*.zip
+          if-no-files-found: ignore

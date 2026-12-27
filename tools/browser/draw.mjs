@@ -1,11 +1,11 @@
-/* The sheet of paper: each of the seven tools by mouse, pen, finger and keyboard, at both widths, in light and dark, with one and
-   with two pixels to one. What counts is the pixels of the sheet at known points, and the pointer that is worn there. */
+/* The sheet of paper: each of the seven tools by mouse, pen, finger and keyboard, each at both widths and in light and dark, with
+   one and with two pixels to one. What counts is the pixels of the sheet at known points, and the pointer that is worn there. */
 const DARK = [27, 27, 27], BLUE = [0, 136, 255], PINK = [255, 92, 138], YELLOW = [255, 200, 0], WHITE = [255, 255, 255];
-const WAYS = {mouse: [1280, 'light', 1], keyboard: [1280, 'dark', 2], touch: [390, 'dark', 2], pen: [390, 'light', 1]};
+const WAYS = ['mouse', 'keyboard', 'touch', 'pen'], WIDTHS = [1280, 390], SCHEMES = ['light', 'dark'], AT_ONCE = 4;
 
 export async function draw({browser, engine, address, say}) {
-  const looks = Object.entries(WAYS).flatMap(([way, [width, scheme, density]]) => [[way, width, scheme, density], [way, width === 390 ? 1280 : 390, scheme === 'dark' ? 'light' : 'dark', 3 - density]]);
-  for (const [way, width, colorScheme, deviceScaleFactor] of looks) {
+  const looks = WAYS.flatMap((way, i) => WIDTHS.flatMap((width, k) => SCHEMES.map((scheme, n) => [way, width, scheme, (i + k + n) % 2 + 1])));
+  const one = async ([way, width, colorScheme, deviceScaleFactor]) => {
     const context = await browser.newContext({viewport: {width, height: 1000}, colorScheme, deviceScaleFactor, hasTouch: way === 'touch'}), page = await context.newPage();
     const wrong = text => say(`${engine}: the sheet by ${way} at ${width} ${colorScheme}: ${text}`);
     page.on('pageerror', e => wrong(e.message));
@@ -42,7 +42,9 @@ export async function draw({browser, engine, address, say}) {
         const send = (type, p) => way === 'touch' ? real.send('Input.dispatchTouchEvent', {type: {down: 'touchStart', move: 'touchMove', up: 'touchEnd'}[type], touchPoints: type === 'up' ? [] : [to(p)]})
           : real.send('Input.dispatchMouseEvent', {type: {down: 'mousePressed', move: 'mouseMoved', up: 'mouseReleased'}[type], ...to(p), button: 'left', buttons: type === 'up' ? 0 : 1, clickCount: 1, pointerType: 'pen'});
         await send('down', points[0]); for (const p of all.slice(1)) await send('move', p); await send('up', points.at(-1));
-      } else await sheet.evaluate((s, [points, kind]) => {
+      } else if (way === 'touch' && points.length === 1) {     // a real finger, which these two can put down and lift, and not move
+        const b = await sheet.boundingBox(); await page.touchscreen.tap(b.x + points[0][0] + .5, b.y + points[0][1] + 54.5);
+      } else await sheet.evaluate((s, [points, kind]) => {     // LIMIT: Playwright has no finger that moves and no pen for Firefox and WebKit. There the mouse proves the capture.
         s.setPointerCapture = () => {}; const b = s.getBoundingClientRect(), send = (type, [x, y], id = 5) => s.dispatchEvent(new PointerEvent(type, {pointerType: kind, pointerId: id, isPrimary: id === 5, button: 0, bubbles: true, cancelable: true, clientX: b.left + x + .5, clientY: b.top + y + .5 + (kind === 'touch' ? 54 : 0)}));
         send('pointerdown', points[0]); send('pointerdown', [5, 5], 6); send('pointermove', [30, 30], 6); send('pointerup', [30, 30], 6);     // a second finger changes nothing
         for (const p of points.slice(1)) send('pointermove', p);
@@ -126,5 +128,6 @@ export async function draw({browser, engine, address, say}) {
     if (!await page.locator('#draw [data-lacks=linux]').isVisible() || !await page.locator('#all [data-lacks=linux]').isVisible() || await page.locator('.grid [data-cursor=pencil]').isVisible()) wrong('with the Linux set it does not say why the group is not there');
     await go([[40, 40], [120, 40]]); await sees('the crosshair of Linux', [80, line, DARK]);
     await context.close();
-  }
+  };
+  await Promise.all(Array.from({length: AT_ONCE}, async () => { while (looks.length) await one(looks.shift()); }));
 }
