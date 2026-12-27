@@ -43,12 +43,14 @@ export async function draw({browser, engine, address, say}) {
           : real.send('Input.dispatchMouseEvent', {type: {down: 'mousePressed', move: 'mouseMoved', up: 'mouseReleased'}[type], ...to(p), button: 'left', buttons: type === 'up' ? 0 : 1, clickCount: 1, pointerType: 'pen'});
         await send('down', points[0]); for (const p of all.slice(1)) await send('move', p); await send('up', points.at(-1));
       } else if (way === 'touch' && points.length === 1) {     // a real finger, which these two can put down and lift, and not move
+        await sheet.evaluate(s => { s.dataset.held = 0; s.addEventListener('gotpointercapture', () => { s.dataset.held = 1; }, {once: true}); });
         const b = await sheet.boundingBox(); await page.touchscreen.tap(b.x + points[0][0] + .5, b.y + points[0][1] + 54.5);
+        if (await sheet.getAttribute('data-held') !== '1') wrong('the sheet does not hold the finger');
       } else await sheet.evaluate((s, [points, kind]) => {     // LIMIT: Playwright has no finger that moves and no pen for Firefox and WebKit. There the mouse proves the capture.
         s.setPointerCapture = () => {}; const b = s.getBoundingClientRect(), send = (type, [x, y], id = 5) => s.dispatchEvent(new PointerEvent(type, {pointerType: kind, pointerId: id, isPrimary: id === 5, button: 0, bubbles: true, cancelable: true, clientX: b.left + x + .5, clientY: b.top + y + .5 + (kind === 'touch' ? 54 : 0)}));
         send('pointerdown', points[0]); send('pointerdown', [5, 5], 6); send('pointermove', [30, 30], 6); send('pointerup', [30, 30], 6);     // a second finger changes nothing
         for (const p of points.slice(1)) send('pointermove', p);
-        send('pointerup', points.at(-1));
+        send('pointerup', points.at(-1)); delete s.setPointerCapture;     // a made up pointer cannot be held, a real one after it is
       }, [points, way]);
     };
     const wears = async (name, set = 'windows-11') => { const got = await sheet.evaluate(s => getComputedStyle(s).cursor); if (!got.includes(`/png/${set}/32/${name}.png`)) wrong(`it wears ${got.slice(0, 90)}, not ${name}`); };
