@@ -34,8 +34,15 @@ jobs:
         with:
           python-version: "3.13"
       - run: python3 -m pip install --quiet -r requirements.txt
+      # What a look before this one had fetched when it broke off. Each file is checked again by its Git digest, so an old or a wrong cache costs nothing.
+      - uses: actions/cache/restore@v6
+        with:
+          path: build/drift/kept
+          key: drift-kept-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: drift-kept-
       - id: sources
         name: Compare with the sources and repair
+        timeout-minutes: 25     # less than the job has, so what was fetched until then is still kept
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -47,6 +54,13 @@ jobs:
           if [ -s build/drift/paths ]; then git add --pathspec-from-file=build/drift/paths; fi
           git diff --cached --binary > build/drift/repair.patch
           if [ -s build/drift/repair.patch ]; then echo repaired=yes >> "$GITHUB_OUTPUT"; fi
+      - if: always()     # nothing left: that is kept too, or the next look would get the files of an older one again
+        run: mkdir -p build/drift/kept && if [ -z "$(ls build/drift/kept)" ]; then echo nothing > build/drift/kept/none; fi
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: build/drift/kept
+          key: drift-kept-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Build
         run: .github/drawn.sh python3 tools/website.py --out build/site
       - id: website
@@ -60,7 +74,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: drift
-          path: build/drift
+          path: |
+            build/drift
+            !build/drift/kept
           if-no-files-found: ignore
 
   # Only git and the program of the starting commit run here: it says whether each path belongs to a row that is repaired.
