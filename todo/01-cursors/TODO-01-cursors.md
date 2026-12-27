@@ -337,6 +337,8 @@ Programs of the family that draw and edit need more than the 25. Their answers a
 
 **Corrected 2026-12-26 (before it is built):** the count of 25 stands in the checks, the archives, the website and the documents, so a second group needs one place that says who has it. `catalogue.json` gets `more`: the seven names and the sets that have them, `windows-11`, `mac` and `desktop`. Everything else reads that list and no tool counts for itself. The 25 and their 59 names stay the ones that every set has, so one set still takes the place of another.
 
+**Corrected 2026-12-27 (second chain of reviews):** the section has a surface, and its first round was asked without the look at the design. The seven pointers, the sheet and the release 1.5.1 stand, and the letters, Redo and the ring came after them. The first record is `docs/reviews/01-cursors/D01-T01-s9-chain1.md`, and this chain looks at the whole section again, the design included.
+
 **Names:** `pencil`, `brush`, `eraser`, `fill`, `color-picker`, `rotate` and `dot`. For Linux they also answer to the older names of the same thing: `draft` for the pencil, as KDE asks for it, and `exchange` for the rotating arrow, as X does. A program that asks a set without them, as Linux, has to name the crosshair as its second choice, and `docs/use.md` shows how.
 
 **The points that click:** the tip of the pencil, the brush and the picker, the lowest point of the paint that leaves the bucket, the middle of the eraser's edge, the middle of the rotating arrow and of the dot. The dot is one that can be seen on every ground: a fill, an edge of the other colour, and nothing over the pixel beside it.
