@@ -16,6 +16,8 @@ export async function draw({browser, engine, address, say}) {
     const sheet = page.locator('#sheet'), side = await sheet.evaluate(s => s.width), told = () => page.locator('#told').textContent();
     const kept = () => page.evaluate(async () => JSON.stringify([location.href, document.cookie, {...localStorage}, {...sessionStorage}, (await indexedDB.databases()).map(d => d.name), await caches.keys()])), first = await kept(), asked = [];
     page.on('request', r => { const u = new URL(r.url()); if (r.method() !== 'GET' || r.postData() || u.origin !== new URL(address).origin || u.search || !pictures.has(u.pathname)) asked.push(`${r.method()} ${r.url()}`); });
+    /* A made up pointer cannot be held, so for as long as WORK sends some the sheet holds none. A real one after it is held again. */
+    const madeUp = async work => { await sheet.evaluate(s => { s.setPointerCapture = () => {}; }); try { return await work(); } finally { await sheet.evaluate(s => { delete s.setPointerCapture; }); } };
     const at = (x, y) => sheet.evaluate((s, [x, y]) => [...s.getContext('2d').getImageData(x, y, 1, 1).data.slice(0, 3)], [x, y]);
     const sees = async (what, ...points) => { for (const [x, y, want] of points) { const got = await at(x, y); if (got.join() !== want.join()) wrong(`${what}: at ${x}, ${y} is ${got}, not ${want}`); } };
     const choose = async (name, value) => { const input = page.locator(`#draw [name=${name}][value="${value}"]`); if (way === 'keyboard') await input.focus(), await page.keyboard.press('Space'); else await page.locator(`#draw label:has([name=${name}][value="${value}"])`).click(); };
@@ -47,12 +49,12 @@ export async function draw({browser, engine, address, say}) {
         await sheet.evaluate(s => { s.dataset.held = 0; s.addEventListener('gotpointercapture', () => { s.dataset.held = 1; }, {once: true}); });
         const b = await sheet.boundingBox(); await page.touchscreen.tap(b.x + points[0][0] + .5, b.y + points[0][1] + 54.5);
         if (await sheet.getAttribute('data-held') !== '1') wrong('the sheet does not hold the finger');
-      } else await sheet.evaluate((s, [points, kind]) => {     // LIMIT: Playwright has no finger that moves and no pen for Firefox and WebKit. There the mouse proves the capture.
-        s.setPointerCapture = () => {}; const b = s.getBoundingClientRect(), send = (type, [x, y], id = 5) => s.dispatchEvent(new PointerEvent(type, {pointerType: kind, pointerId: id, isPrimary: id === 5, button: 0, bubbles: true, cancelable: true, clientX: b.left + x + .5, clientY: b.top + y + .5 + (kind === 'touch' ? 54 : 0)}));
+      } else await madeUp(() => sheet.evaluate((s, [points, kind]) => {     // LIMIT: Playwright has no finger that moves and no pen for Firefox and WebKit. There the mouse proves the capture.
+        const b = s.getBoundingClientRect(), send = (type, [x, y], id = 5) => s.dispatchEvent(new PointerEvent(type, {pointerType: kind, pointerId: id, isPrimary: id === 5, button: 0, bubbles: true, cancelable: true, clientX: b.left + x + .5, clientY: b.top + y + .5 + (kind === 'touch' ? 54 : 0)}));
         send('pointerdown', points[0]); send('pointerdown', [5, 5], 6); send('pointermove', [30, 30], 6); send('pointerup', [30, 30], 6);     // a second finger changes nothing
         for (const p of points.slice(1)) send('pointermove', p);
-        send('pointerup', points.at(-1)); delete s.setPointerCapture;     // a made up pointer cannot be held, a real one after it is
-      }, [points, way]);
+        send('pointerup', points.at(-1));
+      }, [points, way]));
     };
     const wears = async (name, set = 'windows-11') => { const got = await sheet.evaluate(s => getComputedStyle(s).cursor); if (!got.includes(`/png/${set}/32/${name}.png`)) wrong(`it wears ${got.slice(0, 90)}, not ${name}`); };
     const off = async (undo, anew) => { const got = await page.evaluate(() => ['undo', 'anew'].map(i => document.getElementById(i).getAttribute('aria-disabled')).join()); if (got !== `${undo},${anew}`) wrong(`Undo and Start again are off: ${got}, not ${undo},${anew}`); };
@@ -109,7 +111,7 @@ export async function draw({browser, engine, address, say}) {
     if (way === 'mouse' || way === 'keyboard') {
       await sheet.focus(); await page.keyboard.down('i'); await wears('color-picker');
       if (way === 'mouse') await go([[80, 116]]); else await page.keyboard.press('Enter');
-      await page.keyboard.up('i'); await wears('dot'); if (await told() !== 'The ink is now #0088FF. Dot again.') wrong(`after a lent picker it says ${await told()}`);
+      await page.keyboard.up('i'); await wears('dot'); if (await told() !== `The ink is now #${way === 'mouse' ? '0088FF' : 'FFFFFF'}. Dot again.`) wrong(`after a lent picker it says ${await told()}`);
       await page.keyboard.press('i'); await wears('color-picker');
     }
     await choose('ink', '#FFC800'); await choose('tool', 'dot');
@@ -126,10 +128,10 @@ export async function draw({browser, engine, address, say}) {
       await sees('a line that ends beside the sheet', [3, line + 60, YELLOW], [60, 150, WHITE], [60, 180, WHITE]); await press('#undo');
     }
     if (way !== 'keyboard') {
-      const kind = way, by = way === 'touch' ? 54 : 0, hand = moves => sheet.evaluate((s, [moves, kind, by]) => {
-        s.setPointerCapture = () => {}; const b = s.getBoundingClientRect();
+      const kind = way, by = way === 'touch' ? 54 : 0, hand = moves => madeUp(() => sheet.evaluate((s, [moves, kind, by]) => {
+        const b = s.getBoundingClientRect();
         for (const [type, x, y] of moves) if (type === 'press') document.querySelector(x).click(); else s.dispatchEvent(new PointerEvent(type, {pointerType: kind, pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x + .5, clientY: b.top + y + .5 + by}));
-      }, [moves, kind, by]);
+      }, [moves, kind, by]));
       // A line that the browser takes away is ended, and the next one does not begin at it.
       await tool('pencil'); await hand([['pointerdown', 20, 100], ['pointermove', 60, 100], ['pointercancel', 60, 100], ['pointermove', 60, 180]]);
       await sees('a line that was taken away', [40, 100, YELLOW], [60, 150, WHITE]); await off(false, false);
@@ -141,11 +143,11 @@ export async function draw({browser, engine, address, say}) {
     }
     if (way === 'touch') {     // the tip stands above the finger, where it draws
       await tool('pencil');
-      const gap = await sheet.evaluate(s => {
+      const gap = await madeUp(() => sheet.evaluate(s => {
         const b = s.getBoundingClientRect(), facts = JSON.parse(document.getElementById('facts').textContent), send = (type, x, y) => s.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x, clientY: b.top + y + 54}));
         send('pointerdown', 100, 100); send('pointermove', 130, 110); const g = s.parentElement.querySelector('.ghost').getBoundingClientRect(), [hx, hy] = facts.spots['windows-11'].pencil[facts.sizes['windows-11'].indexOf(32)]; send('pointerup', 130, 110);
         return [g.left + hx - b.left - 130, g.top + hy - b.top - 110, +!s.parentElement.querySelector('.ghost').hidden];
-      });
+      }));
       if (Math.hypot(...gap) > 1.5) wrong(`the pencil above the finger is off by ${gap}`);
     }
     if (way === 'touch') {     // the lowest line and the corners are within reach of a finger
@@ -178,11 +180,11 @@ export async function draw({browser, engine, address, say}) {
       // The pointer above the finger is put on the sheet as it is seen. The mark of its tip in the files is the one that tests/test_colours.py checks.
       for (const name of ['pencil', 'eraser', 'dot']) {
         await choose('tool', name);
-        const off = await sheet.evaluate((s, name) => {
+        const off = await madeUp(() => sheet.evaluate((s, name) => {
           const b = s.getBoundingClientRect(), send = (type, x, y) => s.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, clientX: b.left + x, clientY: b.top + y + 54})), worn = getComputedStyle(s).cursor.match(/\)\s*([\d.]+) ([\d.]+)/)?.slice(1).map(Number);
-          s.setPointerCapture = () => {}; send('pointerdown', 100, 100); const g = s.parentElement.querySelector('.ghost').getBoundingClientRect(); send('pointercancel', 100, 100); delete s.setPointerCapture;
+          send('pointerdown', 100, 100); const g = s.parentElement.querySelector('.ghost').getBoundingClientRect(); send('pointercancel', 100, 100);
           return worn ? [g.left + worn[0] - b.left - 100, g.top + worn[1] - b.top - 100] : [NaN, NaN];
-        }, name);
+        }, name));
         if (!(Math.hypot(...off) <= 1.5)) wrong(`the ${name} of ${set} at ${size}${more} is off by ${off} above the finger`);
       }
     }
