@@ -1,0 +1,158 @@
+{
+  "ref": "D01 T01 \u00a77",
+  "title": "Installer that asks once and can be undone",
+  "implementation_sha": "bb6ebaae22e72f04c884d6abf92059278b096e40",
+  "date": "2026-12-27",
+  "reviews": [
+    {
+      "round": 1,
+      "report": "docs/reviews/01-cursors/D01-T01-s7.md",
+      "verdict": "fixed",
+      "writer_model": "claude-opus-5-6"
+    }
+  ],
+  "checks": [
+    "GitHub Tests 52069828511 on 1.4.13, tests/install_linux.sh and tests/install_windows.ps1 -> passed"
+  ],
+  "completion": {
+    "report": "docs/reviews/01-cursors/D01-T01-s7.md",
+    "verdict": "completed",
+    "candidate": "0aad5d787358d6145416011d3a94a2601327b24c",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "filed": [],
+    "writer_model": "claude-opus-5-6"
+  },
+  "rounds_spent": 1,
+  "round_cap": 33,
+  "plan": {
+    "report": "docs/reviews/01-cursors/D01-T01-s7.md",
+    "candidate": "c51cc7b2115ac73747f21abf54c6294af8f8fb73",
+    "reviewer": "astra",
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "lenses": [
+      "plan"
+    ],
+    "writer_model": "claude-opus-5-6"
+  },
+  "schedule_sha": "c51cc7b2115ac73747f21abf54c6294af8f8fb73",
+  "schedule": {
+    "policy": "three-pass",
+    "pass_cap": 33,
+    "blocking": [
+      "P1",
+      "P2"
+    ],
+    "finding_classes": true,
+    "recurrence_cap": 3,
+    "replan_cap": 2,
+    "threat_model": true,
+    "plan": {
+      "effort": "medium",
+      "lenses": [
+        "plan"
+      ]
+    },
+    "rounds": [
+      {
+        "effort": "medium",
+        "lenses": [
+          "adversarial",
+          "integration",
+          "source-defect",
+          "consistency",
+          "quality",
+          "optimization",
+          "design"
+        ]
+      }
+    ],
+    "completion": {
+      "effort": "low",
+      "lenses": [
+        "plan-delivery",
+        "record",
+        "excellence"
+      ]
+    },
+    "reconciliation": {
+      "effort": "low",
+      "lenses": [
+        "adversarial",
+        "integration",
+        "plan-delivery",
+        "record"
+      ]
+    },
+    "lenses": {
+      "thread-safety": "Which state is reached from two threads (UI, worker, callback, timer) without one lock or atomic owning it, and which lock order, wait, cancellation or teardown can deadlock or run after its owner is gone?",
+      "memory-safety": "Which pointer, reference, view, handle or iterator can outlive what it refers to, and which size, index or cast is trusted unchecked?"
+    }
+  },
+  "passes_spent": 15,
+  "pass_cap": 33,
+  "writer_model": "claude-opus-5-6",
+  "reconciliations": [
+    {
+      "run": "2026-12-26T14:25:12Z",
+      "candidate": "62af318561bf722876f7cba11168334462406956",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-26T20:11:44Z",
+      "candidate": "b0c67ba867697bb32ac68da2b2aa0b49e9e84a94",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-26T21:26:06Z",
+      "candidate": "96d69f56acad3603891f8aba02494bebcde3f092",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-26T22:26:50Z",
+      "candidate": "dc517142d45bdb43cdcb52521c3fe87c5088a883",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-26T23:42:56Z",
+      "candidate": "c4f81c698d131ee033708365ed00011ee902b144",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-27T01:16:57Z",
+      "candidate": "1fa1fb398da41e2877e9ba3e837e8992b141da88",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-27T02:24:25Z",
+      "candidate": "bcd47e5d97ea5a6914f4bd951091fd85f420cdfe",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-27T03:05:11Z",
+      "candidate": "90c17cb423dcc052963486af9c8f87213d86361b",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-27T04:05:08Z",
+      "candidate": "968e7921186ad2fc34b0f42125ba440cef9b758d",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-27T05:32:22Z",
+      "candidate": "b8b87a34ca990f602a3b44c09a11c41565c5e24c",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-27T06:00:51Z",
+      "candidate": "9382f664d5a4781268e869bbde9e70c88ea3a393",
+      "writer_model": "claude-opus-5-6"
+    },
+    {
+      "run": "2026-12-27T06:40:22Z",
+      "candidate": "0aad5d787358d6145416011d3a94a2601327b24c",
+      "writer_model": "claude-opus-5-6"
+    }
+  ]
+}

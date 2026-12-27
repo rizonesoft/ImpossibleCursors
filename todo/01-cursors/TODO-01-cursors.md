@@ -39,7 +39,7 @@ title: "TODO-01 -- Impossible Cursors"
 | 4 | §4 | Rest of the sizes of Windows | §2 | [x] |
 | 5 | §5 | Linux set drawn here | §4 | [x] |
 | 6 | §6 | Pointers for people who lose sight of them | §4 | [x] |
-| 7 | §7 | Installer that asks once and can be undone | §2 | [ ] |
+| 7 | §7 | Installer that asks once and can be undone | §2 | [x] |
 | 8 | §8 | Pointer of your own colour, made on the page | §6 | [ ] |
 | 9 | §9 | Pointers for a pen, a touch pad and drawing | §5, §7 | [ ] |
 | 10 | §10 | Picture for shared links on GitHub | -- | [ ] |
@@ -287,9 +287,12 @@ Extracting a folder, finding Install and choosing a scheme are four steps too ma
 - [x] Give Linux one command that fetches a set, compares it with its checksum, installs it and selects it, as packages of other sets do: `curl -fsSL --create-dirs -o ~/.cache/impossible-cursors.sh https://cursors.impossibleos.co/install.sh && sh ~/.cache/impossible-cursors.sh desktop`. It is the same script; a name of one of the four sets means to fetch, and it takes the archive and its line of `SHA256SUMS` from the website. A coloured set comes from the page and has the script inside. Done when: the command, pasted into a clean container, makes Desktop the chosen theme, and every one of the four names works; a website that does not answer, an archive that does not fit, a download that breaks off, a script cut in half, a path or a link out of the folder and an unknown name change nothing and exit 1; and `--remove desktop` needs no network. (Found by the completion review of §5.) Cheaper substitute: a download, a folder and an extraction by hand.
 - [x] Rewrite `docs/use.md`, the website and `README.md` around them, with the way for administrators and the way by hand below. Done when: each step was followed once as written, and `tools/browser/product.mjs` finds the way to install and the command at both widths, light and dark, by keyboard and without the script, copies the command and says so. Cheaper substitute: old steps beside new ones.
 - [x] Give out 1.4.1 after its commit is green: `CHANGELOG.md`, `SHA256SUMS`, the limits with their reasons. Done when: the release is on GitHub and read back, the live website has the same bytes, and the page "Impossible Cursors progress" shows the way to install. Cheaper substitute: files that nobody gets.
-- [ ] Commit: `install: one step on, one step back`
+- [x] Commit: `install: one step on, one step back`
 
 **Test checkpoint:** `.github/workflows/cursor-install.yml` is green for all sets on Windows and Linux and red when one file is changed.
+
+> **Verified:** 2026-12-27 | §7 | bb6ebaae22e72f04c884d6abf92059278b096e40
+> **Review:** `docs/reviews/d01-t01-s7.json`
 
 ## 8. Pointer of your own colour, made on the page
 

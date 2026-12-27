@@ -32,7 +32,7 @@ Sections: 3 | Checklist items: 25
 | ------ | ---------- | ------------------------------------------ | ----- | ----- |
 | [x]    | D01 T01 §5 | Linux set drawn here                       | none  | 8     |
 | [x]    | D01 T01 §6 | Pointers for people who lose sight of them | none  | 9     |
-| [ ]    | D01 T01 §7 | Installer that asks once and can be undone | none  | 8     |
+| [x]    | D01 T01 §7 | Installer that asks once and can be undone | none  | 8     |
 
 ### Phase 3: Made by the visitor and for programs
 
@@ -52,6 +52,6 @@ Sections: 1 | Checklist items: 2
 | ------ | ----------- | ---------------------------------- | -------- | ----- |
 | [ ]    | D01 T01 §10 | Picture for shared links on GitHub | operator | 2     |
 
-Progress: 5/11 verified sections, 2 ready to run now.
+Progress: 6/11 verified sections, 3 ready to run now.
 
-Checklist: 43/67 items completed (includes Commit items).
+Checklist: 44/67 items completed (includes Commit items).
