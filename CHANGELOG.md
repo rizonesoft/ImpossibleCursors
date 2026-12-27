@@ -4,6 +4,10 @@ Every version has all its sets, for Windows, for Linux and as pictures. [All rel
 
 ## 1.4.13 (2026-12-27)
 
+- In GNOME a failed question about the theme of the desktop itself is no longer taken for the answer that none was chosen. The installer says so, and a theme that you chose stays.
+
+## 1.4.12 (2026-12-27)
+
 - The installers look again just before each thing that they write or delete, a file or a setting. What you or another program changed there in the meantime stays, and they name it.
 - In Windows a scheme with the name of ours that comes while the installer waits for your answer stops it, and nothing is written over.
 - When a list of files changed while the Windows installer was copying, it could take its own pointers for yours. It knows them from before the copying now, so yours always come back.

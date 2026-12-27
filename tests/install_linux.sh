@@ -315,8 +315,13 @@ done
 # The same for the program that tells the theme of the desktop itself, when it was chosen, from none: dconf, and gjs where that is not.
 dconf_file() { if [ -e "$XDG_CONFIG_HOME/dconf/user" ]; then tr '\0' ' ' < "$XDG_CONFIG_HOME/dconf/user"; fi; }
 deep() { [ "$(dconf_file)" = "$held" ]; }
+without() {     # each folder of the PATH that has program $1, once more without it
+  local dir path='' n=0 dirs; IFS=: read -ra dirs <<< "$PATH"
+  for dir in "${dirs[@]}"; do if [ -x "$dir/$1" ]; then n=$((n + 1)); mkdir "$work/plain$n"; ln -s "$dir/"* "$work/plain$n/"; rm "$work/plain$n/$1"; dir=$work/plain$n; fi; path=$path:$dir; done
+  PATH=${path#:}; hash -r
+}
 for tool in dconf gjs; do
-  if [ $tool = gjs ]; then mv "$work/bin/dconf" "$work/dconf"; if command -v dconf > /dev/null; then break; fi; fi
+  if [ $tool = gjs ]; then without dconf; is 'dconf is still found' [ -z "$(command -v dconf || true)" ]; fi
   for start in none Adwaita; do
     if [ $start = none ]; then unset_ gnome; else choose gnome Adwaita; fi; held=$(dconf_file); act=": > '$XDG_CONFIG_HOME/deep'"
     sh -c "$act"; run 1 sh "$mac/install.sh"; rm "$XDG_CONFIG_HOME/deep"; is "$tool gives no answer, $start: it is not told" says 'cannot be read'; is "$tool gives no answer, $start: it chose" deep; run 0 sh "$mac/install.sh" --remove
@@ -324,7 +329,7 @@ for tool in dconf gjs; do
     run 0 sh "$mac/install.sh"; late="gsettings $(if [ $start = none ]; then echo reset; else echo set; fi) *"; late 1 sh "$mac/install.sh" --remove; rm "$XDG_CONFIG_HOME/deep"; is "$tool stops to answer in a removal, $start" whole Impossible-Mac
     choose gnome Impossible-Mac; run 0 sh "$mac/install.sh" --remove; is "$tool stops to answer in a removal, $start: it did not go back" deep
   done
-done; [ -e "$work/bin/dconf" ] || mv "$work/dconf" "$work/bin/dconf"
+done
 choose gnome "$other"; kept 'a desktop without an answer'; ready
 fi
 if part install; then
