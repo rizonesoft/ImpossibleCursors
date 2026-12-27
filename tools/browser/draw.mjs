@@ -153,8 +153,9 @@ export async function draw({browser, engine, address, say}) {
     if (way === 'touch') {     // the lowest line and the corners are within reach of a finger
       await tool('dot'); await sheet.scrollIntoViewIfNeeded(); await page.locator('#lip').scrollIntoViewIfNeeded();
       for (const [x, y] of [[2, side - 1], [side - 1, side - 1], [side - 1, 0], [0, 0]]) {
-        const b = await sheet.boundingBox(), p = {x: b.x + x + .5, y: b.y + y + 54.5};
-        await page.touchscreen.tap(p.x, p.y); await sees('a finger at the end of the sheet', [x, y, YELLOW]);
+        const b = await sheet.boundingBox();     // Chromium rounds a touch on the last column to beside the sheet, so there the finger starts further in and slides, as a person aims
+        if (real) await go([[Math.max(8, Math.min(side - 9, x)), y], [x, y]]); else await page.touchscreen.tap(b.x + x + .5, b.y + y + 54.5);
+        await sees('a finger at the end of the sheet', [x, y, YELLOW]);
       }
     }
     if (asked.length || await kept() !== first) wrong(`something of a drawing left the page: ${asked[0] ?? await kept()}`);
