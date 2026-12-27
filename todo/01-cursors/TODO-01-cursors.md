@@ -251,8 +251,6 @@ Many people cannot find a thin pointer on a bright page. Windows has black, inve
 
 ## 7. Installer that asks once and can be undone
 
-> **Started:** 2026-12-26T05:01Z
-
 Extracting a folder, finding Install and choosing a scheme are four steps too many. One file should do it and undo it.
 
 **Phase:** 2

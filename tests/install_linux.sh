@@ -1,6 +1,7 @@
 #!/bin/bash
 # Installs and removes packed themes as a person does, and compares every file and the setting.
 #   tests/install_linux.sh <folder with extracted themes> <build of the website> [gnome|plasma]
+# PART=gnome, plasma, faults, late, install, removal or web in front of it runs that part alone; without it all of them run side by side.
 # With a desktop: its own tools and its running compositor. Without: small stand-ins for both, in a home of its own.
 set -Eeuo pipefail
 trap 'echo "WRONG: stopped at line $LINENO: $BASH_COMMAND. It said: ${said:-}" >&2' ERR
