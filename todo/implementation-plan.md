@@ -41,7 +41,7 @@ Sections: 3 | Checklist items: 16
 | Status | Reference   | Deliverable                                  | Needs | Items |
 | ------ | ----------- | -------------------------------------------- | ----- | ----- |
 | [ ]    | D01 T01 §8  | Pointer of your own colour, made on the page | none  | 5     |
-| [ ]    | D01 T01 §9  | Pointers for a pen, a touch pad and drawing  | none  | 7     |
+| [x]    | D01 T01 §9  | Pointers for a pen, a touch pad and drawing  | none  | 7     |
 | [ ]    | D01 T01 §11 | Install a set in Plasma with the mouse alone | none  | 4     |
 
 ### Phase 99: Manual, operator only
@@ -53,6 +53,6 @@ Sections: 2 | Checklist items: 5
 | [ ]    | D01 T01 §10 | Picture for shared links on GitHub    | operator | 2     |
 | [ ]    | D01 T01 §12 | Sheet with widths and a precise cross | operator | 3     |
 
-Progress: 6/12 verified sections, 3 ready to run now.
+Progress: 7/12 verified sections, 2 ready to run now.
 
-Checklist: 44/70 items completed (includes Commit items).
+Checklist: 51/70 items completed (includes Commit items).
