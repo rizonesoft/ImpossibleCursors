@@ -31,15 +31,7 @@ jobs:
       - name: Make a ready colour, one of nobody's list and an inverted set as the pages of the website make them
         run: |
           sudo chown -R "$(id -u)" build
-          own='"look": {"fill": "#7A2BE2", "edge": "#FFFFFF", "wide": 2}, "names": {"title": "Mac, #7A2BE2 with an extra bold edge in #FFFFFF", "id": "mac-7a2be2-ffffff-2", "theme": "Mac 7A2BE2 FFFFFF 2", "line": ""}'
-          node tests/make.mjs build/site/parts mac build/site/download '[
-            {"kind": "windows.zip", "file": "mac-7a2be2-ffffff-2-windows.zip", '"$own"'},
-            {"kind": "linux.tar.gz", "file": "mac-7a2be2-ffffff-2-linux.tar.gz", '"$own"'},
-            {"kind": "windows.zip", "file": "mac-white-windows.zip", "look": {"fill": "#FFFFFF", "edge": "#000000", "wide": false},
-             "names": {"title": "Mac, white with a black edge", "id": "mac-white", "theme": "Mac White", "line": ""}}]'
-          node tests/make.mjs build/site/parts desktop build/site/download '[
-            {"kind": "windows.zip", "file": "desktop-inverted-0-windows.zip", "look": {"invert": true, "wide": 0},
-             "names": {"title": "Desktop, inverted", "id": "desktop-inverted-0", "theme": "Desktop Inverted 0", "line": ""}}]'
+          tests/make_own.sh build/site
       - uses: actions/upload-artifact@v7
         with:
           name: windows-archives
@@ -90,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        desktop: [rules, gnome, plasma]
+        desktop: [rules, gnome, plasma, mouse]
     steps:
       - uses: actions/checkout@v7
         with:

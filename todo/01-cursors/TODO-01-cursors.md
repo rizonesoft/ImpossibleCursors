@@ -409,6 +409,8 @@ GitHub has no way for a program to set the picture that is shown when somebody s
 
 ## 11. Install a set in Plasma with the mouse alone
 
+> **Started:** 2026-12-27T14:40Z
+
 The command of §7 needs a terminal. Plasma has "Install from File..." in its settings for cursors, and its guide says that it takes a theme that was downloaded, but nobody has tried it with our archive.
 
 **Phase:** 3
@@ -416,17 +418,22 @@ The command of §7 needs a terminal. Plasma has "Install from File..." in its se
 **Surface:** no
 **Threat model:** Plasma 6 in a container that is thrown away. The archive is one that this repository made, and Plasma extracts it with its own rules. Nobody's own pointer is changed by the test.
 
+**Corrected 2026-12-27 (plan review), what is tried:** tried first in Plasma 6.7.6. The page is called "Pointers" and stands under "Colors & Themes". The test takes its words from the guide, so what a person reads is what is clicked. What can go wrong is a part of it: a second installation, a download that was cut off, a full disk, a cancelled choice and settings that cannot be written. Everything runs as a person without rights of an administrator. Plasma says "Theme installed successfully" on a full disk, and nothing at all when it cannot write its settings: we cannot repair that, so the guide says how to see it and what to do. Its preview had two empty places for our sets, because it asks for two pointers by older names. The archives got 15 of those names in 1.6.0.
+
 **Build order:**
 
 1. Try it in a running Plasma. Done when: the theme is chosen and shown.
 2. Say it in the guide. Done when: the guide and the website name the way.
 
-- [ ] Install the archive "For Linux" through "Install from File..." of the settings for cursors in a running Plasma 6, with clicks alone, and choose it. Done when: a test in `tests/desktops` does it for one plain and one coloured set, KWin opens the files of the set, and removing it with the button of Plasma leaves no file. Cheaper substitute: a sentence that nobody tried. (Found by the completion review of §7.)
-- [ ] Say it in `docs/use.md` and beside the command on the website, with no word of a terminal. Done when: the words are those that Plasma shows, and the browser check finds them at 1280 and 390. Cheaper substitute: a link to the guide of KDE.
-- [ ] Measure both ways of Plasma from the first click to the new pointer, that of "Install from File..." and that of our command, on the same machine and three times each. Done when: `docs/quality/install.md` has both times and the steps that were done, in the place of the row that says "not measured". Cheaper substitute: steps that were counted in a guide.
+- [ ] Install the archive "For Linux" through "Install from File…" of the page "Pointers" in a running Plasma 6, with clicks alone, and choose it. Done when: `tests/desktops/plasma_mouse.py` does it for Desktop and for a set in a colour that `tests/make_own.sh` made as the website does. The files are those of the archive, nothing changes before "Apply", then the setting has the set and the screen shows its arrow pixel by pixel, also in a new session. Without "Apply" the test fails. Cheaper substitute: a sentence that nobody tried. (Found by the completion review of §7.)
+- [ ] Go back with the mouse. Done when: the same test chooses the set from before, the standard one and one that was chosen earlier, removes ours with the bin, and finds the setting, the screen and every other set as they were, also in a new session. Cheaper substitute: a deleted folder.
+- [ ] Try what can go wrong. Done when: the test cancels the choice of a file, installs twice with "Cancel" and with "Overwrite", takes half an archive, a disk that is full and settings that cannot be written, and each time the pointer from before stays and the guide says what Plasma shows. Cheaper substitute: the way that works.
+- [ ] Say it in `docs/use.md` and beside the command on both pages of the website, with no word of a terminal. Done when: the words in bold are those that the test clicks, `tests/test_site.py` finds the same ones on the pages, and the browser check finds them at 1280 and 390, in light and dark, with the name that Plasma shows for a plain and a coloured set, and without scripts. Cheaper substitute: a link to the guide of KDE.
+- [ ] Measure both ways of Plasma from the first click to the new pointer, on the same machine, three times each, from the same beginning to the same end. Done when: `docs/quality/install.md` has the six times, the steps that were done and what is still worse than the other way, in the place of the row with 0.6 to 0.7 seconds, which had no window in it. Cheaper substitute: steps that were counted in a guide.
+- [ ] Fill the preview of Plasma. Done when: every archive for Linux answers to the names that Plasma and Qt ask for, and `tests/test_site.py` names them. Cheaper substitute: two empty places.
 - [ ] Commit: `docs: a set in Plasma without a terminal`
 
-**Test checkpoint:** `bash tests/install_linux_all.sh build/site plasma` exits 0.
+**Test checkpoint:** `bash tests/make_own.sh build/site && bash tests/install_linux_all.sh build/site mouse` exits 0, and `ENGINES=chromium node tools/common/browser/check.mjs build/site` exits 0.
 
 ## 12. Sheet with widths and a precise cross
 

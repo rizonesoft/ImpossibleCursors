@@ -253,13 +253,18 @@ export default async function ({browser, engine, address, say, folder, shots}) {
     const said = await at.waitForFunction(() => document.querySelector('#install [data-said]')?.dataset.said, null, {timeout: 5000}).then(h => h.jsonValue(), () => 'nothing');
     if (said !== 'Copied' || await at.evaluate(() => window.taken) !== line + 'desktop' || !await at.locator('.sr[role=status]', {hasText: 'Copied'}).count()) say(`${engine}: at ${width} Enter on the button says ${said} and copies ${await at.evaluate(() => window.taken)}`);
     if (!await way.getByText('Double-click Install').isVisible() || await at.evaluate(() => document.documentElement.scrollWidth) > width) say(`${engine}: at ${width} the way to install is not there or is too wide`);
+    // The way with the mouse names the set as Plasma does, also in a colour, and its link leads to the place that helps.
+    const mouse = way.locator('#plasma'), named = () => at.textContent('#plasma-set');
+    if (await named() !== 'Impossible Desktop' || !await mouse.getByText('Install from File…').isVisible() || /terminal|sh |\.sh/.test(await mouse.innerText())) say(`${engine}: at ${width} the way with the mouse says ${await mouse.innerText()}`);
+    await at.goto(address + '/?set=mac&colour=yellow', {waitUntil: 'load'}); if (await named() !== 'Impossible Mac Yellow') say(`${engine}: in yellow the set for Plasma is called ${await named()}`);
     if (shots && engine === 'chromium') await way.screenshot({path: join(shots, `install-${width}-${light}.png`)});
+    await mouse.locator('a').click(); await at.waitForURL('**/docs/use/#**'); if (!await at.evaluate(() => document.querySelector(':target')?.textContent.includes('Plasma'))) say(`${engine}: at ${width} the help for Plasma leads to ${at.url()}`);
     await own.close();
   }
   for (const [width, colorScheme] of [[1280, 'light'], [390, 'dark']]) {
   const without = await browser.newContext({javaScriptEnabled: false, viewport: {width, height: 844}, colorScheme}), dry = await without.newPage(); await dry.goto(address, {waitUntil: 'load'});
   if (!await dry.locator('#way').isVisible() || !(await dry.textContent('#way')).endsWith(' windows-11') || await dry.locator('#install button').isVisible()) say(`${engine}: at ${width} without the script the command is ${await dry.textContent('#way')}`);
-  if ((await dry.locator('#install').boundingBox()).width > width || !await dry.getByText('Double-click Install').isVisible()) say(`${engine}: at ${width} without the script the way to install is too wide or not there`);
+  if ((await dry.locator('#install').boundingBox()).width > width || !await dry.getByText('Double-click Install').isVisible() || !await dry.locator('#plasma').isVisible() || await dry.textContent('#plasma-set') !== 'Impossible Windows 11') say(`${engine}: at ${width} without the script the way to install is too wide or not there`);
   await without.close(); }
   // To the page of a pointer and back, and nothing that was chosen is lost. What a copy button did is seen.
   await page.click('.grid a[data-cursor=hand]'); await page.waitForURL('**/cursors/hand/**');

@@ -23,7 +23,7 @@ For a larger pointer open "Settings", "Accessibility", "Mouse pointer and touch"
 
 ## How do I install a set in Linux?
 
-In GNOME or KDE Plasma, paste this into a terminal:
+In GNOME or KDE Plasma, paste this into a terminal. For Plasma there is also [a way with the mouse alone](#how-do-i-install-a-set-in-plasma-with-the-mouse).
 
 ```
 sh -c 's=$(curl -fL https://cursors.impossibleos.co/install.sh) && sh -c "$s$(printf "\nexit 1")" - $0 || exit 1' desktop
@@ -44,6 +44,22 @@ Did you download "For Linux" yourself? Extract it and start the script inside:
 ```
 tar xzf impossible-cursors-*-desktop-linux.tar.gz && sh Impossible-Desktop/install.sh
 ```
+
+## How do I install a set in Plasma with the mouse?
+
+1. Download "For Linux" and leave the file as it is: Plasma extracts it.
+2. Open System Settings and go to **Colors & Themes**, then **Pointers**. Older versions call this page "Cursors".
+3. Press **Install from File…**, choose the file and press **Open**.
+4. Choose the new set and press **Apply**.
+
+To go back, choose the set that you had before, **Breeze Dark** if you never changed it, and press **Apply**. Then move over our set, press the bin **Remove pointer theme** and press **Apply** again. Your other sets stay as they are.
+
+What if something goes wrong?
+
+- "The file is not a valid icon theme archive": the download was cut off. Fetch it again.
+- Plasma asks whether to overwrite a theme: you have this set already. "Cancel" leaves it as it is, and "Overwrite" puts the new version in its place.
+- The new set has no pictures, although Plasma says "Theme installed successfully": the disk was full. Make room, remove the set with the bin and install it again.
+- The pointer does not change after **Apply**: Plasma could not write its settings, and it does not say so. The pointer that you had stays. Look at who owns the file `~/.config/kcminputrc`.
 
 ## What does the installer change?
 

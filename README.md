@@ -68,7 +68,7 @@
 ## How do I install one?
 
 1. Download a set for Windows or Linux on [the website](https://cursors.impossibleos.co/#take).
-2. In Windows extract it and double-click `Install`. In Linux [one command](docs/use.md#how-do-i-install-a-set-in-linux) fetches a set and selects it. Both need no administrator, and both bring back the pointers you had.
+2. In Windows extract it and double-click `Install`. In Linux [one command](docs/use.md#how-do-i-install-a-set-in-linux) fetches a set and selects it, and Plasma can do it [with the mouse alone](docs/use.md#how-do-i-install-a-set-in-plasma-with-the-mouse). All need no administrator, and you can go back to the pointers you had.
 3. For a website or a program take one pointer from its own page, with the line of code to copy.
 
 ## What makes them different?
@@ -78,7 +78,7 @@
 - **Drawn, not enlarged.** In the sets that are drawn here 256 pixels are as sharp as 24, for fine screens and for everybody who needs a large pointer.
 - **In six colours.** Windows 11, Mac and Desktop also come in yellow, black, white, green, pink and orange, with a bold edge if you like, for everybody who loses a thin pointer on a bright page. [Try yellow](https://cursors.impossibleos.co/?colour=yellow).
 - **Or in your own.** [The maker](https://cursors.impossibleos.co/make/) puts a set in any fill and edge, says when a choice is hard to see, and has a pointer for Windows that inverts what is behind it.
-- **Installed before you do.** GitHub installs and removes each set on clean machines with Windows, GNOME and Plasma and checks every file and setting.
+- **Installed before you do.** GitHub installs and removes each set on clean machines with Windows, GNOME and Plasma, there with the command and with the mouse, and checks every file and setting.
 
 ## What is in this repository?
 

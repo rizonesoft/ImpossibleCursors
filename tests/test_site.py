@@ -190,6 +190,18 @@ class Site(Pages):
         for name, folder in held.items():
             self.assertRegex(script, rf"(?m)^ +{name}\) name=\$word theme={folder} ;;$")
 
+    def test_the_way_with_the_mouse_has_the_same_words_in_the_guide_and_on_the_website(self):
+        # tests/desktops/plasma_mouse.py clicks the words in bold of the guide in a running Plasma.
+        guide = (ROOT / "docs/use.md").read_text().split("## How do I install a set in Plasma with the mouse?\n")[1].split("\nWhat if something goes wrong?")[0]
+        words = lambda text, bold: [w for w in re.findall(bold, text) if w != "Breeze Dark"]
+        there, back = guide.split("\nTo go back, ")
+        for page in ("index.html", "make/index.html"):
+            way = self.files[page].decode().split('<section id="plasma">')[1].split("</section>")[0]
+            to, fro = way.split("<p>To go back, ")
+            self.assertEqual([w.replace("&amp;", "&") for w in words(to, r"<b>(.+?)</b>")], words(there, r"\*\*(.+?)\*\*"))
+            self.assertEqual(set(words(fro, r"<b>(.+?)</b>")), set(words(back, r"\*\*(.+?)\*\*")))
+        self.assertIn(' id="how-do-i-install-a-set-in-plasma-with-the-mouse"', self.files["docs/use/index.html"].decode())
+
     LICENCES = {"windows-11": {"LICENSE.txt": "LICENSE"}, "mac": {"LICENSE.txt": "LICENSE"}, "desktop": {"LICENSE.txt": "LICENSE"}, "linux": {"COPYING": "cursors/COPYING", "AUTHORS.txt": None}}
 
     def test_the_archive_for_linux_is_a_whole_theme(self):

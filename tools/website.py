@@ -241,7 +241,7 @@ def build(site):
                   takes="".join(f'<article><h3>{escape(s["title"])}</h3><p>{escape(s["line"])} {escape(s["licence"])}.</p>{take(t, "windows.zip", "For Windows")}{take(t, "linux.tar.gz", "For Linux")}{take(t, "png.zip", "Pictures, all sizes")}</article>' for t, s in sets.items()))
     def filled(file, values):
         text = (root / "site" / file).read_text()
-        for part in ("desktop", "all"):         # what two pages have
+        for part in ("desktop", "all", "plasma"):         # what two pages have
             text = text.replace("{{" + part + "}}\n", (root / f"site/{part}.html").read_text())
         for name, value in values.items():
             text = text.replace("{{" + name + "}}", str(value))
