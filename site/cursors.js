@@ -21,7 +21,7 @@ const looks = window.looks ?? {
   write(p) { if (state.colour) { p.set('colour', state.colour); if (state.bold) p.set('edge', 'bold'); } },
   back: () => document.querySelector('[name=colour]:checked').focus(),
 };
-const choice = () => looks.choice(), turns = () => !!(tinted && choice()?.invert);     // turns: what is behind the pointer, which a browser cannot do with its own
+const choice = () => looks.choice(), turns = () => !!tinted && choice()?.invert;     // turns: what is behind the pointer, which a browser cannot do with its own
 /* Not every set has the pointers for drawing. As in a program, the crosshair is the second choice. */
 const own = name => name in facts.spots[state.set] ? name : 'crosshair';
 const picture = (name, size, frame, plain) => tinted && !plain ? tinted[size][name].steps[frame ?? 0] : `/png/${state.set}/${size}/${own(name)}${frame === undefined ? '' : '.' + String(frame).padStart(2, '0')}.png`;
@@ -136,6 +136,8 @@ function address(to) {
   if (Date.now() - wrote > 500) write(); else rest = setTimeout(write, 250);
 }
 addEventListener('pagehide', write);
+/* The name of a set in Linux, without the word that each begins with: Mac, Mac Yellow, Mac 7A2BE2 FFFFFF 2. */
+const themed = (title, c) => c ? `${title} ${c.theme ?? c.id}`.replace(/(^|[ -])[a-z]/g, l => l.toUpperCase()).replaceAll('-', ' ') : title;
 function wear() {
   fit();
   const sizes = [state.size, fine()].filter(Boolean), own = !!choice() && !!facts.parts[state.set];
@@ -150,6 +152,7 @@ function wear() {
   document.documentElement.style.setProperty('--s', state.size + 'px');
   if ($('way')) $('way').textContent = document.querySelector('#install [data-copy]').dataset.copy = $('way').textContent.replace(/[\w-]+$/, state.set);
   if ($('way')) { $('way-set').textContent = facts.titles[state.set]; $('way-colour').hidden = !own; }
+  if ($('plasma-set')) $('plasma-set').textContent = `Impossible ${themed(facts.titles[state.set], own && !choice().invert ? choice() : null)}`;
   if ($('line')) { $('line').textContent = facts.lines[state.set]; $('line').hidden = !!tinted; }     // it tells of the original colours
   const p = new URLSearchParams(), g = document.querySelector('[name=ground]:checked').value;
   if (state.set !== facts.sets[0]) p.set('set', state.set);
@@ -302,8 +305,7 @@ async function make(one) {
   cancel.addEventListener('click', () => { ready(); got.textContent = 'Cancelled. Your colour is still chosen.'; button.focus(); });
   one.run = run; button.setAttribute('aria-disabled', 'true'); label(one, 'Making it', c.short); got.replaceChildren('This takes some seconds. It is made here, in your browser.', so, row, cancel); row.append(done, much); tell(0);
   try {
-    const big = text => text.replace(/(^|[ -])[a-z]/g, l => l.toUpperCase()).replaceAll('-', ' ');
-    const bytes = await (await maker(set)).archive(kind, c, {title: `${title}, ${c.long}`, id, theme: big(`${title} ${c.theme ?? c.id}`), line: `The ${title} set in ${c.long}`}, () => one.run !== run, tell);
+    const bytes = await (await maker(set)).archive(kind, c, {title: `${title}, ${c.long}`, id, theme: themed(title, c), line: `The ${title} set in ${c.long}`}, () => one.run !== run, tell);
     const sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
     if (one.run !== run) return;
     const link = Object.assign(document.createElement('a'), {href: URL.createObjectURL(new Blob([bytes])), download: facts.file.replace('SET', id).replace('KIND', kind)});
