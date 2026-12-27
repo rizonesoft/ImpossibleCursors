@@ -267,10 +267,17 @@ export default async function ({browser, engine, address, say, folder, shots}) {
     await mouse.locator('a').click(); await at.waitForURL('**/docs/use/#**'); if (!await at.evaluate(() => document.querySelector(':target')?.textContent.includes('Plasma'))) say(`${engine}: at ${width} the help for Plasma leads to ${at.url()}`);
     await own.close();
   }
-  for (const [width, colorScheme] of [[1280, 'light'], [390, 'dark']]) {
+  for (const width of [1280, 390]) for (const colorScheme of ['light', 'dark']) {
   const without = await browser.newContext({javaScriptEnabled: false, viewport: {width, height: 844}, colorScheme}), dry = await without.newPage(); await dry.goto(address, {waitUntil: 'load'});
   if (!await dry.locator('#way').isVisible() || !(await dry.textContent('#way')).endsWith(' windows-11') || await dry.locator('#install button').isVisible()) say(`${engine}: at ${width} without the script the command is ${await dry.textContent('#way')}`);
-  if ((await dry.locator('#install').boundingBox()).width > width || !await dry.getByText('Double-click Install').isVisible() || !await dry.locator('#plasma').isVisible() || await dry.textContent('#plasma-set') !== 'Impossible Windows 11') say(`${engine}: at ${width} without the script the way to install is too wide or not there`);
+  if ((await dry.locator('#install').boundingBox()).width > width || !await dry.getByText('Double-click Install').isVisible()) say(`${engine}: at ${width} without the script the way to install is too wide or not there`);
+  // The way for Plasma is whole on both pages that have it, and nothing of it is cut off or drawn in the colour of its ground.
+  for (const page of ['/', '/make/']) {
+    await dry.goto(address + page, {waitUntil: 'load'});
+    const way = dry.locator('#plasma'), all = await way.locator('h3,li,p,b,a,span').all(), seen = await Promise.all(all.map(async part => { const b = await part.boundingBox(); return await part.isVisible() && b && b.x >= 0 && b.x + b.width <= width; }));
+    const words = await way.locator('b').allTextContents(), paint = await way.locator('li').first().evaluate(e => { let g = e; while (g && getComputedStyle(g).backgroundColor === 'rgba(0, 0, 0, 0)') g = g.parentElement; return [getComputedStyle(e).color, g && getComputedStyle(g).backgroundColor]; });
+    if (all.length < 12 || seen.includes(false) || words.join() !== 'Colors & Themes,Pointers,Install from File…,Open,Apply,Apply,Remove pointer theme,Apply' || await dry.textContent('#plasma-set') !== 'Impossible Windows 11' || paint[0] === paint[1]) say(`${engine}: ${page} at ${width} ${colorScheme} without a script: of the way for Plasma ${seen.filter(Boolean).length} of ${all.length} parts are seen, its words are ${words}, in ${paint}`);
+  }
   await without.close(); }
   // To the page of a pointer and back, and nothing that was chosen is lost. What a copy button did is seen.
   await page.click('.grid a[data-cursor=hand]'); await page.waitForURL('**/cursors/hand/**');

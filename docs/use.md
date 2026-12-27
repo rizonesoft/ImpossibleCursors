@@ -50,7 +50,7 @@ tar xzf impossible-cursors-*-desktop-linux.tar.gz && sh Impossible-Desktop/insta
 1. Download "For Linux" and leave the file as it is: Plasma extracts it.
 2. Open System Settings and go to **Colors & Themes**, then **Pointers**. Older versions call this page "Cursors".
 3. Press **Install from File…**, choose the file and press **Open**.
-4. Choose the new set and press **Apply**.
+4. Remember which set you have now: you need its name to go back. Then choose the new set and press **Apply**.
 
 To go back, choose the set that you had before, **Breeze Dark** if you never changed it, and press **Apply**. Then move over our set, press the bin **Remove pointer theme** and press **Apply** again. Your other sets stay as they are.
 

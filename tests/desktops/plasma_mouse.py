@@ -231,17 +231,16 @@ def way(kind, before, apply=True):
     file, folder, title = fetched(kind)
     start(); page()
     old = before or (STANDARD, 'breeze_cursors')
-    click(old[0], 'list item'); click(APPLY); time.sleep(1)
-    check(f'{old[0]} is chosen first', theme() == old[1])
-    first = look()
-    if not before:       # whoever never chose one has no setting, and a container without the settings of a distribution then shows another arrow
-        stop(); (HOME / '.config/kcminputrc').unlink(); start(); page()
+    if before:
+        click(old[0], 'list item'); click(APPLY); time.sleep(1)
+    check(f'{old[0]} is chosen first' if before else 'nothing was ever chosen', theme() == old[1] and (before or not (HOME / '.config/kcminputrc').exists()))
+    first = look()       # what this person had, before anything of ours is there
     others = files(ICONS)
     choose(file)
     check('Plasma says that it is installed', says('Theme installed successfully.'))
     check('the files are those of the archive', files(folder) == packed(LOADS / file))
     click(title, 'list item')
-    check('without Apply nothing changes', theme() == (before[1] if before else '') and not wears(folder, 1))
+    check('without Apply nothing changes', theme() == old[1] and not wears(folder, 1))
     if apply:
         click(APPLY)
     check('the screen shows the arrow of the set', wears(folder))
@@ -278,7 +277,7 @@ def failure(kind):
         data = (LOADS / file).read_bytes()
         (LOADS / file).write_bytes(data[:len(data) // 2])
     start(); page()
-    old = look()
+    old, was = look(), theme()
     if CASE == 'cancel':
         choose(file, 'Cancel')
         check('nothing is installed', not folder.exists())
@@ -297,9 +296,9 @@ def failure(kind):
         config = HOME / '.config'
         (config / 'kcminputrc').touch(); (config / 'kcminputrc').chmod(0o400); config.chmod(0o500)
         click(title, 'list item'); click(APPLY); time.sleep(2)
-        check('Apply could not write, and the setting is as before', theme() == '' and not wears(folder, 1))
+        check('Apply could not write, and the setting is as before', theme() == was and not wears(folder, 1))
         config.chmod(0o700); (config / 'kcminputrc').chmod(0o600)
-    check('the pointer is the one from before', theme() == '')
+    check('the pointer is the one from before', theme() == was)
     check('and the screen shows it', look() == old)
 
 
