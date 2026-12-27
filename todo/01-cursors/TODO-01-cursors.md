@@ -322,6 +322,8 @@ With the colour in the drawing, a visitor can have any colour, not only the read
 
 ## 9. Pointers for a pen, a touch pad and drawing
 
+> **Started:** 2026-12-27T07:06Z
+
 Programs of the family that draw and edit need more than the 25. Their answers and plans, read on 2026-12-26, name seven: a pencil (Impossible OS calls it a pen), a brush, an eraser, a bucket for the fill, a colour picker, a rotating arrow and a precise dot. Nobody asks for a hand with a note.
 
 **Phase:** 3
