@@ -176,7 +176,10 @@ function Clear-Work($id) {
   }
 }
 
-function Move-Over($from, $to) {
+function Move-Over($from, $to, $sum) {
+  # SUM: what lay there when it was looked at, nothing for a free place. Something else that came since then is not ours, and stays.
+  $is = if (Test-Path -LiteralPath $to) { if (Test-Plain $to) { Get-Sum $to } else { 'other' } }
+  if ("$is" -ne "$sum") { throw "$to is not as it was when this began, so it is left as it is. Move it away and start again." }
   if (Test-Path -LiteralPath $to) { [IO.File]::Replace($from, $to, [NullString]::Value) } else { [IO.File]::Move($from, $to) }
 }
 
@@ -218,10 +221,10 @@ function Get-Known($folder) {
 }
 
 function Get-Own($folder) {
-  # Of a folder that is there: own, the files that its lists name and that are as they say, and other, all the rest. Without a
+  # Of a folder that is there: own, the files that its lists name and that are as they say, their sums, and other, all the rest. Without a
   # list every file is another's, also one with the bytes of ours.
   $known = Get-Known $folder
-  $own = @(); $other = @()
+  $own = @(); $other = @(); $sums = @{}
   foreach ($file in @(Get-ChildItem -LiteralPath $folder -Force)) {
     $name = $file.Name
     if ($file.PSIsContainer -or (Test-Link $file.FullName)) { $other += $name }
@@ -229,18 +232,21 @@ function Get-Own($folder) {
     elseif ($known.ContainsKey($name) -and $known[$name] -contains (Get-Sum $file.FullName)) { $own += $name }
     else { $other += $name }
   }
-  @{ own = $own; other = $other }
+  foreach ($name in $own) { $sums[$name] = Get-Sum (Join-Path $folder $name) }
+  @{ own = $own; other = $other; sums = $sums }
 }
 
 # --- what was there before ---
 
 function Read-Record {
+  $script:Seen = ''     # the sum of the record as it was read, for the one that is written over it
   if (!(Test-Path -LiteralPath $Record)) { return @{ pointers = @{}; schemes = @{} } }
   $held = @{ pointers = @{}; schemes = @{} }
   $names = { param($row) @($row.PSObject.Properties | ForEach-Object Name | Sort-Object) -join ' ' }
   try {
     if (!(Test-Plain $Record)) { throw 'not ours' }
-    $said = [IO.File]::ReadAllText($Record) | ConvertFrom-Json
+    $bytes = [IO.File]::ReadAllBytes($Record); $script:Seen = Get-SumOf $bytes
+    $said = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
     if ((& $names $said) -cne 'pointers schemes') { throw 'not ours' }
     foreach ($part in 'pointers', 'schemes') {
       foreach ($row in @($said.$part)) {
@@ -262,7 +268,7 @@ function Save-Record($held) {
   }
   $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $said -Depth 5))
   $work = New-Work 'record' ([Text.Encoding]::ASCII.GetBytes("$(Get-SumOf $bytes)  before.json`n")); $new = Join-Path $work 'before.json'
-  Write-New $new $bytes; Move-Over $new $Record     # the old one stays until the new one is whole
+  Write-New $new $bytes; Move-Over $new $Record $Seen     # the old one stays until the new one is whole
   Clear-Work 'record'
 }
 
@@ -303,6 +309,21 @@ function Get-Line($set) {
 
 # --- the two ways ---
 
+function Get-State($set) {
+  # What is there now, or why nothing can be installed beside it. It is asked before the question and once more after it, because
+  # nobody knows how long an answer takes and what happens until then.
+  $to = $set.folder
+  foreach ($folder in $Root, $to) { if (Test-Link $folder) { throw "$folder is a link to another place. Nothing was changed." } }
+  $there = $null
+  if (Test-Path -LiteralPath $to) {
+    $there = Get-Own $to
+    if ($there.other) { throw "In $to there is something that this program did not put there: $($there.other -join ', '). Move it away and start again. Nothing was changed." }
+  }
+  $app = Get-Line $set
+  if ($app.is -eq 'foreign') { throw "Another program has a line of this name in Installed apps: HKEY_CURRENT_USER\$($app.path). Nothing was changed." }
+  @{ there = $there; app = $app; old = Read-Value $Schemes $set.scheme; used = Get-Used; held = Read-Record }
+}
+
 function Install-Set($from) {
   $set = Get-Set $from
   $files = Read-List (Join-Path $from $List)
@@ -313,27 +334,19 @@ function Install-Set($from) {
     if ((Get-Sum $path) -ne $files[$name]) { throw "$name is not as it was made. Download the set again." }
   }
   $to = $set.folder
-  foreach ($folder in $Root, $to) { if (Test-Link $folder) { throw "$folder is a link to another place. Nothing was changed." } }
-  $there = $null
-  if (Test-Path -LiteralPath $to) {
-    $there = Get-Own $to
-    if ($there.other) { throw "In $to there is something that this program did not put there: $($there.other -join ', '). Move it away and start again. Nothing was changed." }
-  }
-  $app = Get-Line $set
-  if ($app.is -eq 'foreign') { throw "Another program has a line of this name in Installed apps: HKEY_CURRENT_USER\$($app.path). Nothing was changed." }
+  $now = Get-State $set
   $paths = [ordered]@{}
   foreach ($role in $Roles.Keys) { $paths[$role] = @{ kind = 'ExpandString'; value = Join-Path $to $Roles[$role] } }
   $scheme = @{ kind = 'ExpandString'; value = @($paths.Values | ForEach-Object { $_.value }) -join ',' }
-  $old = Read-Value $Schemes $set.scheme
-  $used = Get-Used
-  $held = Read-Record
 
-  Write-Host "You use $(Get-Title $used) now. This installs $($set.title) and uses it, only for you."
-  if ($old -and !(Test-Inside $old $to)) { Write-Host "There is a scheme '$($set.scheme)' already. It is kept, and comes back when you remove this set." }
+  Write-Host "You use $(Get-Title $now.used) now. This installs $($set.title) and uses it, only for you."
+  if ($now.old -and !(Test-Inside $now.old $to)) { Write-Host "There is a scheme '$($set.scheme)' already. It is kept, and comes back when you remove this set." }
   if (!$Yes) {
     $answer = Read-Host 'Go on? [Y/n]'
     if ($answer -and $answer -notmatch '^\s*(y|yes)?\s*$') { Write-Host 'Nothing was changed.'; return }
+    $now = Get-State $set
   }
+  $there = $now.there; $app = $now.app; $old = $now.old; $used = $now.used; $held = $now.held
 
   # step: the files, first all of them in a folder of their own. Their list comes first, so after a power cut each is still known.
   [void][IO.Directory]::CreateDirectory($Root)
@@ -357,9 +370,9 @@ function Install-Set($from) {
 
   # step: the files take their places
   if ($from.TrimEnd('\') -ne $to) {
-    foreach ($name in $files.Keys) { Move-Over (Join-Path $work $name) (Join-Path $to $name) }
-    if ($there) { foreach ($name in $there.own) { if (!$files.ContainsKey($name) -and $name -ne $List) { Remove-Item -LiteralPath (Join-Path $to $name) -Force -ErrorAction SilentlyContinue } } }
-    Move-Over (Join-Path $work $List) (Join-Path $to $List)
+    foreach ($name in $files.Keys) { Move-Over (Join-Path $work $name) (Join-Path $to $name) $(if ($there) { $there.sums[$name] }) }
+    if ($there) { foreach ($name in $there.own) { if (!$files.ContainsKey($name) -and $name -ne $List -and (Get-Sum (Join-Path $to $name)) -eq $there.sums[$name]) { Remove-Item -LiteralPath (Join-Path $to $name) -Force -ErrorAction SilentlyContinue } } }
+    Move-Over (Join-Path $work $List) (Join-Path $to $List) $(if ($there) { $there.sums[$List] })
     Clear-Work $set.id
   }
 
@@ -417,7 +430,7 @@ function Remove-Set($from) {
   # step: the record, after the last set
   if (Test-Path -LiteralPath $Root) {
     $left = @(Get-ChildItem -LiteralPath $Root -Directory -Force | Where-Object { $_.FullName -ne $to -and !$_.Name.StartsWith('.') -and (Test-Path -LiteralPath (Join-Path $_.FullName $List)) })
-    if (!$left) { Remove-Item -LiteralPath $Record -Force -ErrorAction SilentlyContinue }
+    if (!$left) { if ($Seen -and (Test-Plain $Record) -and (Get-Sum $Record) -eq $Seen) { Remove-Item -LiteralPath $Record -Force } }
     elseif ($held.schemes.ContainsKey($set.scheme)) { $held.schemes.Remove($set.scheme); Save-Record $held }
   }
 

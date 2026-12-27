@@ -180,6 +180,20 @@ for name in lock before list owner staged; do
     case $name in lock | before) rm -r "${own:?}" ;; list) rm -r "${to:?}" ;; *) rm -r "$(dirname "$at")" ;; esac; kept "$name, $kind"
   done
 done
+# A file of a person that comes while the script writes, on a free place and in the place of one of ours, stays as well.
+mkdir -p "$work/late"; printf '#!/bin/sh\n%s "$@" || exit 1\ncase "$*" in *"$LATE") echo mine > "$MINE"; echo yes > "%s/came" ;; esac\n' "$(command -v cp)" "$work" > "$work/late/cp"; chmod +x "$work/late/cp"
+for name in before default; do
+  case $name in before) at=$own/before late=/before ;; *) at=$to/cursors/default late=/cursors/zoom-in ;; esac
+  for there in no yes; do
+    if [ $there = yes ]; then run 0 sh "$mac/install.sh"; else rm -f "$work/whole"; fi
+    if [ $there$name = yesbefore ]; then choose gnome "$other"; fi     # so that it is written again
+    if [ $there = yes ]; then cp "$at" "$work/whole"; fi
+    rm -f "$work/came"; LATE=$late MINE=$at PATH=$work/late:$PATH run 1 sh "$mac/install.sh"; is "nothing came late, $name $there" [ -s "$work/came" ]
+    is "$name that came late was written over, ours there before: $there" [ "$(cat "$at")" = mine ]; rm "$at"
+    if [ $there = yes ]; then cp "$work/whole" "$at"; fi
+    run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; kept "$name that came late, $there"
+  done
+done
 mkdir -p "$icons/.Impossible-Mac.abcdef" "$XDG_STATE_HOME/impossible-cursors/.before.abcdef"; for mine in "$icons/.Impossible-Mac.abcdef" "$XDG_STATE_HOME/impossible-cursors/.before.abcdef"; do echo mine > "$mine/before"; echo mine > "$mine/owner"; done; echo mine > "$XDG_STATE_HOME/impossible-cursors/lock"; held=$(tree)
 run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is 'a folder or a file of a person beside ours was changed' [ "$(tree)" = "$held" ]; is 'the file lock of a person was changed' [ "$(cat "$XDG_STATE_HOME/impossible-cursors/lock")" = mine ]
 rm -r "${icons:?}/.Impossible-Mac.abcdef" "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'names of ours beside the sets'

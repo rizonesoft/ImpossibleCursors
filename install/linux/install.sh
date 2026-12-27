@@ -147,11 +147,13 @@ by_hand() {
 
 remembered() { [ -f "$state/before" ] && grep -q "^$1$tab" "$state/before"; }
 before() { sed -n "s/^$1$tab//p" "$state/before"; }
+# Whether the record is still as remember read it. Another one that came since then is not ours to write over.
+as_it_was() { if [ -s "$tmp/was" ]; then is_our before "$state/before" && cmp -s "$tmp/was" "$state/before"; else [ ! -e "$state/before" ] && [ ! -L "$state/before" ]; fi; }
 remember() {
-  is_free before "$state/before" && : > "$tmp/before" || return 1
-  if [ -f "$state/before" ]; then grep -v "^$1$tab" "$state/before" > "$tmp/before"; [ $? -le 1 ] || return 1; fi     # 1: no other line
+  is_free before "$state/before" && : > "$tmp/before" && : > "$tmp/was" || return 1
+  if [ -f "$state/before" ]; then cp "$state/before" "$tmp/was" && grep -v "^$1$tab" "$tmp/was" > "$tmp/before"; [ $? -le 1 ] || return 1; fi     # 1: no other line
   { printf '%s\t%s\n' "$1" "$2" >> "$tmp/before" && say "$(sha256sum < "$tmp/before" | cut -c1-64)  before" > "$tmp/one"; } || return 1
-  own_folder "$state" before "$tmp/one" && write "$tmp/before" "$made/before" && mv "$made/before" "$state/before" && clear_folders "$state" before
+  own_folder "$state" before "$tmp/one" && write "$tmp/before" "$made/before" && as_it_was && mv "$made/before" "$state/before" && clear_folders "$state" before
 }
 
 # --- files ---
@@ -289,7 +291,9 @@ install_set() {
     { mkdir -p "$to/cursors" && lists "$to" && own_folder "$icons" "$theme" "$from/$list" && mkdir "$made/cursors"; } || fail "$to cannot be written."
     in_order "$from" || fail 'There is no room for the work of this script. Nothing was changed.'
     while read -r name; do write "$from/$name" "$made/$name" || fail "$name was not written. Is the disk full? The pointers are as they were."; done < "$tmp/files"
-    # step: they take their places
+    # step: they take their places, when nothing of somebody else came there in the meantime
+    foreign=$(others "$to") || fail "$to cannot be read. The pointers are as they were."
+    if [ -n "$foreign" ]; then clear_folders "$icons" "$theme"; fail "In $to something changed while the files were written: $(say "$foreign" | tr '\n' ' '). Move it away and start again. The pointers are as they were."; fi
     while read -r name; do mv -f "$made/$name" "$to/$name" || fail "$name was not written. Start this again."; done < "$tmp/files"
     cut -c67- "$tmp/lists" | sort -u | grep -vxF -f "$tmp/files" > "$tmp/gone"
     while read -r name; do rm -f "${to:?}/${name:?}"; done < "$tmp/gone"
