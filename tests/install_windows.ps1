@@ -204,8 +204,39 @@ try {
   }
   $theirs = Join-Path $root ".$One.$('a' * 32)"; [void][IO.Directory]::CreateDirectory($theirs); foreach ($name in 'owner.txt', 'last', 'files.sha256') { Set-Content -LiteralPath (Join-Path $theirs $name) 'mine' }
   Is 'A folder of a person stops it' ((Start-Installer $first) -eq 0 -and (Start-Installer $first -Remove) -eq 0); Is 'A folder of a person was changed' (@(Get-ChildItem -LiteralPath $theirs | Where-Object { (Get-Content -LiteralPath $_.FullName) -eq 'mine' }).Count -eq 3)
-  $theirs = Join-Path $root 'before.json'; Set-Content -LiteralPath $theirs 'mine'
-  Is 'It wrote over a record of a person' ((Start-Installer $first) -eq 1 -and $said -like '*before.json*' -and (Start-Installer $first -Remove) -eq 1 -and (Get-Content -LiteralPath $theirs) -eq 'mine'); Remove-Item -LiteralPath $root -Recurse; Same 'names of ours beside the sets' $before (Read-All)
+  Remove-Item -LiteralPath $root -Recurse; Same 'names of ours beside the sets' $before (Read-All)
+  # Each name that this program gives a file, where a person has something of that name: empty, foreign, ours and more in it, a link to
+  # a whole one, and a folder. It stays as it is through an install and a removal. A link needs a right that not every user has.
+  $whole = Join-Path $work 'whole'
+  function As-Is($path) { $it = Get-Item -LiteralPath $path -Force; "$($it.Attributes) " + $(if ($it.PSIsContainer) { @(Get-ChildItem -LiteralPath $path -Force).Count } else { (Get-FileHash -LiteralPath $path).Hash }) + ' ' + (Get-FileHash -LiteralPath $whole).Hash }
+  foreach ($name in 'record', 'list', 'owner', 'staged') {
+    foreach ($kind in 'empty', 'foreign', 'mixed', 'link', 'folder') {
+      $ends = 1; $removed = 1; $more = "`r`nmine"
+      switch ($name) {
+        'record' { $at = Join-Path $root 'before.json'; [void][IO.Directory]::CreateDirectory($root); [IO.File]::WriteAllText($whole, '{"pointers": [], "schemes": []}'); $more = $null }
+        'list' { $at = Join-Path $installed 'files.sha256'; [void][IO.Directory]::CreateDirectory($installed); [IO.File]::Copy((Join-Path $first 'files.sha256'), $whole, $true); $removed = 0 }
+        default {
+          Is 'The run was not cut off' ((Start-Installer $first -Line $cut) -eq 77); Remove-Item -LiteralPath $installed -Recurse; $ends = 0; $removed = 0
+          $left = @(Get-ChildItem -LiteralPath $root -Directory -Force | Where-Object Name -like '.*')[0].FullName; $at = Join-Path $left $(if ($name -eq 'owner') { 'owner.txt' } else { 'files.sha256' })
+          [IO.File]::Copy($at, $whole, $true); [IO.File]::Delete($at)
+        }
+      }
+      $held = [IO.File]::ReadAllText($whole)
+      switch ($kind) {
+        'empty' { [IO.File]::WriteAllText($at, '') }
+        'foreign' { [IO.File]::WriteAllText($at, 'mine') }
+        'mixed' { [IO.File]::WriteAllText($at, $(if ($more) { $held + $more } else { '{"pointers": [], "schemes": [], "mine": 1}' })) }
+        'link' { try { [void](New-Item -ItemType SymbolicLink -Path $at -Target $whole -ErrorAction Stop) } catch { Write-Host "No right to make a link: $name is not tried behind one."; $at = $null } }
+        'folder' { [void][IO.Directory]::CreateDirectory($at) }
+      }
+      if ($at) {
+        $was = As-Is $at
+        Is "$name, ${kind}: the install" ((Start-Installer $first) -eq $ends -and (As-Is $at) -eq $was)
+        Is "$name, ${kind}: the removal" ((Start-Installer $first -Remove) -eq $removed -and (As-Is $at) -eq $was)
+      }
+      Remove-Item -LiteralPath $root -Recurse -Force; Same "$name, $kind" $before (Read-All)
+    }
+  }
   # Pointers of a person in a folder beside ours come back.
   $personal = Join-Path $root 'Personal\arrow.cur'; [void][IO.Directory]::CreateDirectory((Split-Path $personal)); Copy-Item -LiteralPath (Join-Path $first 'arrow.cur') -Destination $personal
   $held = Get-Role 'Arrow'; Set-Role 'Arrow' $personal; $own = Read-All; [void](Start-Installer $first); Confirm-Installed $One; [void](Start-Installer $first -Remove); Same 'pointers of a person beside ours' $own (Read-All)

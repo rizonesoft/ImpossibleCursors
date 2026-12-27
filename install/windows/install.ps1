@@ -100,9 +100,15 @@ function Read-List($path) {
   $files
 }
 
+function Test-Plain($path) {
+  # A file that can be ours at all: before.json, files.sha256 and owner.txt are never a link, a folder or empty. Then the whole file is read,
+  # and one line or one name of somebody else in it is enough: it stays, and nothing is written over it.
+  (Test-Path -LiteralPath $path -PathType Leaf) -and !(Test-Link $path) -and (Get-Item -LiteralPath $path -Force).Length -gt 0
+}
+
 function Test-List($path) {
   # Whether a file is the list of one of our sets: its name alone does not say that.
-  if (!(Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+  if (!(Test-Plain $path)) { return $false }
   try { $files = Read-List $path } catch { return $false }
   !@(@($Roles.Values) + 'install.inf', 'install.ps1' | Where-Object { !$files.ContainsKey($_) })
 }
@@ -134,7 +140,7 @@ function New-Work($id, $listed) {
 function Get-Said($path, $id) {
   # The sum in the owner.txt of a folder, when it is as New-Work writes it.
   $file = Join-Path $path 'owner.txt'
-  if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Test-Link $file)) { return '' }
+  if (!(Test-Plain $file)) { return '' }
   $text = [IO.File]::ReadAllText($file)
   if ($text -cmatch ' by the list ([0-9a-f]{64}), ' -and $text -ceq (Get-Owner $path $id $Matches[1])) { return $Matches[1] }
   ''
@@ -143,7 +149,7 @@ function Get-Said($path, $id) {
 function Read-Work($path, $id) {
   # {name: sum} of the list in such a folder, when it is the one that its owner.txt names.
   $file = Join-Path $path $List; $sum = Get-Said $path $id
-  if ($sum -and (Test-Path -LiteralPath $file -PathType Leaf) -and !(Test-Link $file) -and (Get-Sum $file) -eq $sum) { return (Read-Known $file) }
+  if ($sum -and (Test-Plain $file) -and (Get-Sum $file) -eq $sum) { return (Read-Known $file) }
   $null
 }
 
@@ -231,10 +237,18 @@ function Get-Own($folder) {
 function Read-Record {
   if (!(Test-Path -LiteralPath $Record)) { return @{ pointers = @{}; schemes = @{} } }
   $held = @{ pointers = @{}; schemes = @{} }
-  try { $said = [IO.File]::ReadAllText($Record) | ConvertFrom-Json; [void]$said.pointers; [void]$said.schemes } catch { throw "$Record is not a file of this program, and it should say which pointers you had. Move it away and start again. Nothing was changed." }
-  foreach ($part in 'pointers', 'schemes') {
-    foreach ($row in @($said.$part)) { $held[$part][$row.name] = if ($row.there) { @{ kind = $row.kind; value = $row.value } } else { $null } }
-  }
+  $names = { param($row) @($row.PSObject.Properties | ForEach-Object Name | Sort-Object) -join ' ' }
+  try {
+    if (!(Test-Plain $Record)) { throw 'not ours' }
+    $said = [IO.File]::ReadAllText($Record) | ConvertFrom-Json
+    if ((& $names $said) -cne 'pointers schemes') { throw 'not ours' }
+    foreach ($part in 'pointers', 'schemes') {
+      foreach ($row in @($said.$part)) {
+        if ((& $names $row) -cnotin 'name there', 'kind name there value') { throw 'not ours' }
+        $held[$part][$row.name] = if ($row.there) { @{ kind = $row.kind; value = $row.value } } else { $null }
+      }
+    }
+  } catch { throw "$Record is not a file of this program, and it should say which pointers you had. Move it away and start again. Nothing was changed." }
   $held
 }
 

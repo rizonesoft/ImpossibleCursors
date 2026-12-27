@@ -25,16 +25,36 @@ tidy() {
   rmdir "$state" 2>/dev/null || true
 }
 
+# --- whose file it is ---
+
+# This script gives four files a name: lock, before, files.sha256 and owner. Such a name alone says nothing: whether file $2 is
+# ours is asked here, of the whole file and before each write and each removal. A link, a folder, an empty file, one that cannot
+# be read and one with a single line of somebody else are not ours.
+is_our() {
+  [ -f "$2" ] && [ ! -L "$2" ] && [ -s "$2" ] || return 1
+  case $1 in
+    lock) form='install\.sh 0*[1-9][0-9]*' most=1 ;;
+    before) form="(gnome|plasma)$tab.*" most=2 ;;
+    list) form='[0-9a-f]{64}  (cursors/)?[A-Za-z0-9_+][A-Za-z0-9._+-]*' most=9999 ;;
+    owner) form='Impossible Cursors writes .* by the list [0-9a-f]{64}, and takes it away again' most=1 ;;
+  esac
+  [ "$(wc -l < "$2")" -le $most ] || return 1
+  LC_ALL=C grep -qvxE "$form" "$2" 2> /dev/null; [ $? = 1 ]     # 1: no other line. 2: it cannot be read
+}
+# Whether the place $2 is free for our file, or has it already.
+is_free() { { [ ! -e "$2" ] && [ ! -L "$2" ]; } || is_our "$1" "$2"; }
+
 # --- one at a time ---
 
-# The number of the run that wrote its line into the lock. A file there without such a line, also an empty one, is not ours: it is
-# held as well as any other, and nothing is written into it or taken away.
-holder() { if [ ! -L "$state/lock" ]; then sed -n 's/^install\.sh 0*\([1-9][0-9]*\)$/\1/p' "$state/lock" 2> /dev/null; fi; }
+# The number of the run that wrote its line into the lock. A file there that is not ours is held as well as any other, and nothing
+# is written into it or taken away.
+holder() { if is_our lock "$state/lock"; then sed 's/^install\.sh 0*//' "$state/lock"; fi; }
 line() { printf 'install.sh %010d\n' $$; }     # always as long, so the next run writes over it and the file is never empty
 # Each program that this script starts for a file holds the lock with it. So after a kill the lock is held until the last of them
 # has ended its work, and that is waited for. Only a run whose line names a program that is gone is waited for: when it is still
 # there, or when no line says who holds the lock, this one ends at once.
 lock() {
+  if { [ -e "$state/lock" ] || [ -L "$state/lock" ]; } && [ ! -f "$state/lock" ]; then fail "$state/lock is not a file. Move it away and start again. Nothing was changed."; fi
   last=$(($(date +%s) + 5))
   until mkdir -p "$state" && { (set -C; line > "$state/lock") 2> /dev/null || [ -f "$state/lock" ]; } &&
         exec 9>> "$state/lock" && flock -n 9 && [ /proc/self/fd/9 -ef "$state/lock" ]; do
@@ -128,7 +148,7 @@ by_hand() {
 remembered() { [ -f "$state/before" ] && grep -q "^$1$tab" "$state/before"; }
 before() { sed -n "s/^$1$tab//p" "$state/before"; }
 remember() {
-  : > "$tmp/before" || return 1
+  is_free before "$state/before" && : > "$tmp/before" || return 1
   if [ -f "$state/before" ]; then grep -v "^$1$tab" "$state/before" > "$tmp/before"; [ $? -le 1 ] || return 1; fi     # 1: no other line
   { printf '%s\t%s\n' "$1" "$2" >> "$tmp/before" && say "$(sha256sum < "$tmp/before" | cut -c1-64)  before" > "$tmp/one"; } || return 1
   own_folder "$state" before "$tmp/one" && write "$tmp/before" "$made/before" && mv "$made/before" "$state/before" && clear_folders "$state" before
@@ -151,10 +171,10 @@ own_folder() {
 # The sum in the line of folder $1 for $2, when it is such a line and nothing else.
 said() {
   sum=$(sed -n '1s/^.* by the list \([0-9a-f]\{64\}\), and .*$/\1/p' "$1/owner" 2> /dev/null)
-  [ -n "$sum" ] && [ ! -L "$1/owner" ] && owner "$1" "$2" "$sum" | cmp -s - "$1/owner"
+  [ -n "$sum" ] && is_our owner "$1/owner" && owner "$1" "$2" "$sum" | cmp -s - "$1/owner"
 }
 # Whether the list in folder $1 is the one that its line names, after said.
-listed() { [ -f "$1/$list" ] && [ ! -L "$1/$list" ] && [ "$(sha256sum < "$1/$list" | cut -c1-64)" = "$sum" ] && sound "$1/$list"; }
+listed() { is_our list "$1/$list" && [ "$(sha256sum < "$1/$list" | cut -c1-64)" = "$sum" ]; }
 # The folders of $2 in $1 that say so, or that are empty.
 own_folders() {
   for one in "$1/.$2."??????; do
@@ -179,13 +199,10 @@ clear_folders() {
 unfinished() { [ -n "$(own_folders "$icons" "$theme")" ]; }
 no_link() { for one in "$1" "$1/cursors"; do if [ -L "$one" ]; then fail "$one is a link to another place. Nothing was changed."; fi; done; }
 
-# Whether each line of a list is a sum and a plain name in the theme or in its cursors/.
-sound() { [ -s "$1" ] && ! grep -qvE '^[0-9a-f]{64}  (cursors/)?[A-Za-z0-9_+][A-Za-z0-9._+-]*$' "$1"; }
-
 # The first pointer that a list does not name although each set has it.
 lacks() { for one in $needed; do grep -qxE "[0-9a-f]{64}  cursors/$one" "$1" || { say "$one"; return; }; done; }
 # Whether a file is the list of one of our sets: its name alone does not say that.
-is_list() { sound "$1" && [ -z "$(lacks "$1")" ]; }
+is_list() { is_our list "$1" && [ -z "$(lacks "$1")" ]; }
 ours() { is_theme "$1" && is_list "$icons/$1/$list"; }
 
 # Writes into $tmp/lists what is known of folder $1: its own list, and that of a run that was cut off.
@@ -207,7 +224,7 @@ others() {
 foreign() {
   (cd "$1" && find . -type f -exec sha256sum {} + > "$tmp/raw" && sed 's|  \./|  |' "$tmp/raw" > "$tmp/sums" &&
    find . -type l -exec sh -c 'for f; do printf "%s\t%s\n" "${f#./}" "$(readlink "$f")"; done' sh {} + > "$tmp/links" &&
-   find . ! -type d > "$tmp/raw" && sed 's|^\./||' "$tmp/raw" > "$tmp/all") || return 1
+   find . ! -path . ! \( -type d -path ./cursors \) > "$tmp/raw" && sed 's|^\./||' "$tmp/raw" > "$tmp/all") || return 1
   awk -v list="$2" '
     FILENAME == ARGV[1] { said[$0]; next }
     FILENAME == ARGV[2] { if ($0 in said) good[substr($0, 67)]; next }
@@ -254,7 +271,7 @@ download() {
 install_set() {
   theme=$(basename "$from"); to=$icons/$theme; where=$(desktop); old=
   { is_theme "$theme" && [ -f "$from/index.theme" ]; } || fail 'There is no set beside this script. Name one: windows-11, mac, desktop or linux.'
-  sound "$from/$list" || fail 'The list of files of this set is damaged. Download it again. Nothing was changed.'
+  is_our list "$from/$list" || fail 'The list of files of this set is damaged. Download it again. Nothing was changed.'
   if [ -n "$(find "$from" -type l -exec readlink {} + | grep /)" ]; then fail 'A name in this set leads out of its folder. Nothing was changed.'; fi
   name=$(lacks "$from/$list"); if [ -n "$name" ]; then fail "This set has no pointer $name. Download it again. Nothing was changed."; fi
   whole "$from" || fail 'A file of this set is missing or is not as it was made. Download it again. Nothing was changed.'
@@ -334,7 +351,7 @@ remove_set() {
 # What was there before is needed as long as one of ours is installed.
 forget() {
   for folder in "$icons"/Impossible-*; do if [ -f "$folder/$list" ]; then return; fi; done
-  rm -f "${state:?}/before"
+  if is_our before "$state/before"; then rm -f "${state:?}/before"; fi
 }
 
 main() {
@@ -355,9 +372,9 @@ main() {
   trap tidy EXIT; trap 'exit 1' HUP INT TERM
   { tmp=$(mktemp -d) && mkdir -p "$state"; } || fail "$state cannot be written. Nothing was changed."
   lock || fail 'This script is still at work in another window. Nothing was changed.'
-  if [ -e "$state/before" ]; then
-    if [ ! -r "$state/before" ]; then fail "$state/before cannot be read, and it says which pointers you had. Nothing was changed."; fi
-    if grep -qvE "^(gnome|plasma)$tab" "$state/before"; then fail "$state/before is not a file of this script. Move it away and start again. Nothing was changed."; fi
+  if [ -e "$state/before" ] || [ -L "$state/before" ]; then
+    if [ -e "$state/before" ] && [ ! -r "$state/before" ]; then fail "$state/before cannot be read, and it says which pointers you had. Nothing was changed."; fi
+    if ! is_our before "$state/before"; then fail "$state/before is not a file of this script. Move it away and start again. Nothing was changed."; fi
   fi
   clear_folders "$state" before || fail "$state cannot be written. Nothing was changed."
   from=$(cd "$(dirname "$0")" && pwd -P)

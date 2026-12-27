@@ -158,15 +158,30 @@ for one in files.sha256 owner shut; do
   held=$(cd "$left" && find . -type f -printf '%p %s %i %m\n' | sort)
   rm -r "${to:?}"; run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is "a file was taken by a changed $one" [ "$(cd "$left" && find . -type f -printf '%p %s %i %m\n' | sort)" = "$held" ]; rm -rf "${left:?}"; kept "a changed $one"
 done
-# A file called lock is ours only with our line in it: an empty one stays, and one behind a link is not written to.
-mkdir -p "$XDG_STATE_HOME/impossible-cursors"; : > "$XDG_STATE_HOME/impossible-cursors/lock"; held=$(tree); run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is 'an empty lock of a person is gone' [ "$(tree)" = "$held" ]
-for mine in '' 'install.sh 1'; do
-  printf '%s' "$mine" > "$work/mine"; ln -sf "$work/mine" "$XDG_STATE_HOME/impossible-cursors/lock"; run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove
-  is 'a file behind a link called lock was changed' [ "$(cat "$work/mine"; readlink "$XDG_STATE_HOME/impossible-cursors/lock")" = "$mine$work/mine" ]
-done; rm -r "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'a lock of a person'
+# Each name that this script gives a file, where a person has something of that name: empty, foreign, ours and a line more, a link to a
+# whole one, and a folder. It stays as it is through an install and a removal.
+as_is() { find "$1" -printf '%p %y %l\n' | sort; find "$1" -type f -exec sha256sum {} +; cat "$work/whole"; }
+theirs() {
+  case $2 in empty) : > "$1" ;; foreign) echo mine > "$1" ;; mixed) { cat "$work/whole"; echo mine; } > "$1" ;; link) ln -s "$work/whole" "$1" ;; folder) mkdir "$1" ;; esac
+}
+own=$XDG_STATE_HOME/impossible-cursors
+for name in lock before list owner staged; do
+  for kind in empty foreign mixed link folder; do
+    ends=0
+    case $name in
+      lock) at=$own/lock; mkdir -p "$own"; echo 'install.sh 1' > "$work/whole"; if [ $kind = folder ]; then ends=1; fi ;;
+      before) at=$own/before; mkdir -p "$own"; printf 'gnome\tOther\n' > "$work/whole"; ends=1 ;;
+      list) at=$to/files.sha256; mkdir -p "$to"; cp "$mac/files.sha256" "$work/whole"; ends=1 ;;
+      owner | staged) copies; rm -r "${to:?}"; at=$(echo "$icons/".Impossible-Mac.*)/owner; if [ $name = staged ]; then at=${at%/*}/files.sha256; fi; mv "$at" "$work/whole" ;;
+    esac
+    theirs "$at" $kind; held=$(as_is "$at"); removed=$ends; if [ "$name$kind" = listfolder ]; then removed=0; fi     # a set without a file is what a removal left
+    run $ends sh "$mac/install.sh"; is "$name, $kind: an install changed it" [ "$(as_is "$at")" = "$held" ]
+    run $removed sh "$mac/install.sh" --remove; is "$name, $kind: a removal changed it" [ "$(as_is "$at")" = "$held" ]
+    case $name in lock | before) rm -r "${own:?}" ;; list) rm -r "${to:?}" ;; *) rm -r "$(dirname "$at")" ;; esac; kept "$name, $kind"
+  done
+done
 mkdir -p "$icons/.Impossible-Mac.abcdef" "$XDG_STATE_HOME/impossible-cursors/.before.abcdef"; for mine in "$icons/.Impossible-Mac.abcdef" "$XDG_STATE_HOME/impossible-cursors/.before.abcdef"; do echo mine > "$mine/before"; echo mine > "$mine/owner"; done; echo mine > "$XDG_STATE_HOME/impossible-cursors/lock"; held=$(tree)
 run 0 sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is 'a folder or a file of a person beside ours was changed' [ "$(tree)" = "$held" ]; is 'the file lock of a person was changed' [ "$(cat "$XDG_STATE_HOME/impossible-cursors/lock")" = mine ]
-echo mine > "$XDG_STATE_HOME/impossible-cursors/before"; run 1 sh "$mac/install.sh"; run 1 sh "$mac/install.sh" --remove; is 'a file before of a person was changed' [ "$(cat "$XDG_STATE_HOME/impossible-cursors/before")" = mine ]
 rm -r "${icons:?}/.Impossible-Mac.abcdef" "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'names of ours beside the sets'
 # A set that is not whole.
 for case in missing name changed list path link both; do
@@ -217,7 +232,7 @@ mkdir "$work/few"; for tool in sh basename dirname cat sha256sum awk mktemp mkdi
 run 1 env PATH="$work/few" sh "$mac/install.sh"; is 'a missing program is not told' says 'the program flock'; kept 'no flock'
 # A second run beside the first.
 lock=$XDG_STATE_HOME/impossible-cursors/lock; mkdir -p "$XDG_STATE_HOME/impossible-cursors"; (exit 0) & gone=$!; wait $gone
-for mine in '' "install.sh $gone"; do      # held by who knows whom: refused at once. By the last program of a run that is gone: waited for, 5 seconds
+for mine in '' "install.sh $gone"$'\n'; do      # held by who knows whom: refused at once. By the last program of a run that is gone: waited for, 5 seconds
   printf '%s' "$mine" > "$lock"; (flock 9; sleep 9) 9>> "$lock" & sleep .5; began=$SECONDS; run 1 sh "$mac/install.sh"; is 'two at once' says 'another window'; took=$((SECONDS - began))
   if [ -n "$mine" ]; then is 'the last program of a run was not waited for' [ $took -ge 4 ]; else is 'it waited for a lock without a line' [ $took -lt 4 ]; fi; wait $!
 done; rm -r "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'two at once'

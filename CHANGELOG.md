@@ -2,6 +2,11 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
+## 1.4.9 (2026-12-27)
+
+- The installers write over or delete a file with one of their own names only when all of it is theirs. An empty file, one with a line of yours in it, a link and a folder stay as they are, in Windows and in Linux.
+- The Linux installer names an empty folder that lies in the place of one of its files, and changes nothing.
+
 ## 1.4.8 (2026-12-27)
 
 - In a folder that a cut-off run left, the installers delete only a file that has the checksum of their list. Every other file there stays, also an empty one and one behind a link.
