@@ -1,10 +1,10 @@
 /* The sheet of paper: each of the seven tools by mouse, pen, finger and keyboard, each at both widths and in light and dark, with
    one and with two pixels to one. What counts is the pixels of the sheet at known points, and the pointer that is worn there. */
 const DARK = [27, 27, 27], BLUE = [0, 136, 255], PINK = [255, 92, 138], YELLOW = [255, 200, 0], WHITE = [255, 255, 255];
-const WAYS = ['mouse', 'keyboard', 'touch', 'pen'], WIDTHS = [1280, 390], SCHEMES = ['light', 'dark'], AT_ONCE = 4;
+const WAYS = ['mouse', 'keyboard', 'touch', 'pen'], WIDTHS = [1280, 390], SCHEMES = ['light', 'dark'];
 
 export async function draw({browser, engine, address, say}) {
-  const looks = WAYS.flatMap((way, i) => WIDTHS.flatMap((width, k) => SCHEMES.map((scheme, n) => [way, width, scheme, (i + k + n) % 2 + 1])));
+  const looks = WAYS.map((way, i) => WIDTHS.flatMap((width, k) => SCHEMES.map((scheme, n) => [way, width, scheme, (i + k + n) % 2 + 1])));
   const one = async ([way, width, colorScheme, deviceScaleFactor]) => {
     const context = await browser.newContext({viewport: {width, height: 1000}, colorScheme, deviceScaleFactor, hasTouch: way === 'touch'}), page = await context.newPage();
     const wrong = text => say(`${engine}: the sheet by ${way} at ${width} ${colorScheme}: ${text}`);
@@ -129,5 +129,5 @@ export async function draw({browser, engine, address, say}) {
     await go([[40, 40], [120, 40]]); await sees('the crosshair of Linux', [80, line, DARK]);
     await context.close();
   };
-  await Promise.all(Array.from({length: AT_ONCE}, async () => { while (looks.length) await one(looks.shift()); }));
+  await Promise.all(looks.map(async lane => { for (const look of lane) await one(look); }));     // the windows of Firefox share one mouse, so a way is never there twice
 }
