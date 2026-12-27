@@ -90,3 +90,11 @@
 - Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
 - Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `install.sh` there is that of the repository.
 - GitHub's Windows installed and removed every set as a person without the rights of an administrator, in both PowerShells, in the same run.
+
+## 1.5.1, on 2026-12-27
+
+[The release](https://github.com/rizonesoft/ImpossibleCursors/releases/tag/v1.5.1) is commit ab27027, whose tests are green in run [52091470836](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/52091470836). 1.5.0 was named in the list of changes and never given out, because the dot changed after it.
+
+- Downloaded here with `gh release download`: `sha256sum -c SHA256SUMS` says OK twelve times, and the list is that of the tag.
+- Each of the twelve archives of <https://cursors.impossibleos.co/> equals the one of the release byte by byte, and `install.sh` there is that of the repository.
+- Clean Windows, macOS and Ubuntu downloaded, checked and opened all twelve in run [52094993612](https://github.com/rizonesoft/ImpossibleCursors/actions/runs/52094993612). Ubuntu could not reach github.com for two minutes at first, and its second try is green. The step tries five times since then.

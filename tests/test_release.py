@@ -265,7 +265,9 @@ class Publishing(unittest.TestCase):
 
 
 class Opened(unittest.TestCase):
-    """The step of release.yml that fetches the files on Linux and macOS, up to where it opens them."""
+    """The step of release.yml that fetches the files on Linux and macOS, up to where it opens them.
+
+    Its curl is one that a slow network ends unless it is told to try again, as at the release of 1.5.1."""
     NAMES = [f"impossible-cursors-1.0.0-{s}-{k}" for s in ("windows-11", "mac", "desktop", "linux") for k in ("windows.zip", "linux.tar.gz", "png.zip")]
     OTHER = "impossible-cursors-1.1.0-mac-png.zip"
 
@@ -280,8 +282,8 @@ class Opened(unittest.TestCase):
             for name, data in files.items():
                 (store / name).write_bytes(b"other" if name == spoil else data)
             (store / "SHA256SUMS").write_text("".join(change(changes.sums({n: files[n] for n in self.NAMES}).decode().splitlines(keepends=True))))
-            return subprocess.run(["bash", "-e", "-c", 'curl() { cp "$STORE/${2##*/}" .; }\n' + step], cwd=here, capture_output=True, text=True, timeout=60,
-                                  env=os.environ | {"STORE": str(store), "FROM": "https://nowhere.invalid", "TAG": "v1.0.0", "RUNNER_OS": "Linux"} | known)
+            return subprocess.run(["bash", "-e", "-c", 'curl() { [[ "$*" = *"--retry "*"--retry-all-errors"*"--connect-timeout "* ]] || return 28; cp "$STORE/${@: -1:1}" .; }\n' + step], cwd=here, capture_output=True, text=True, timeout=60,
+                                  env=os.environ | {"STORE": str(store), "FROM": ".", "TAG": "v1.0.0", "RUNNER_OS": "Linux"} | known)
 
     def test_each_archive_with_its_checksum(self):
         done = self.run_step()

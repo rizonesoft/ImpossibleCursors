@@ -38,7 +38,7 @@ jobs:
           apt-get update -q
           DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends ca-certificates curl git librsvg2-bin python3 python3-pip
           # The gh of this distribution is 2.46 and does not know --slurp, which came with 2.48.
-          curl -fsSL -o "$RUNNER_TEMP/gh.tar.gz" https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$RUNNER_TEMP/gh.tar.gz" https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz
           echo "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e  $RUNNER_TEMP/gh.tar.gz" | sha256sum -c
           tar -xzf "$RUNNER_TEMP/gh.tar.gz" -C /usr/local --strip-components=1
           gh --version
@@ -77,11 +77,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          Invoke-WebRequest "$env:FROM/SHA256SUMS" -OutFile SHA256SUMS
+          Invoke-WebRequest "$env:FROM/SHA256SUMS" -OutFile SHA256SUMS -MaximumRetryCount 5 -RetryIntervalSec 10
           $names = Get-Content SHA256SUMS | ForEach-Object { ($_ -split "  ")[1] }
           $want = foreach ($set in -split $env:SETS) { foreach ($kind in -split $env:KINDS) { "impossible-cursors-$($env:TAG.Substring(1))-$set-$kind" } }
           if (Compare-Object $names $want -CaseSensitive) { throw "not the archives of this version: $names" }
-          foreach ($name in $names) { Invoke-WebRequest "$env:FROM/$name" -OutFile $name }
+          foreach ($name in $names) { Invoke-WebRequest "$env:FROM/$name" -OutFile $name -MaximumRetryCount 5 -RetryIntervalSec 10 }
           $said = Get-ChildItem impossible-cursors-* -File | ForEach-Object {
             "$($_.Name) $((Get-Content SHA256SUMS) -contains "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)")"
           }
@@ -96,11 +96,12 @@ jobs:
           }
       - if: runner.os != 'Windows'
         run: |
-          curl -fsSLO "$FROM/SHA256SUMS"
+          fetch() { curl -fsSLO --retry 5 --retry-all-errors --connect-timeout 20 "$FROM/$1"; }     # one machine could not reach GitHub for two minutes
+          fetch SHA256SUMS
           want=$(for set in $SETS; do for kind in $KINDS; do echo "impossible-cursors-${TAG#v}-$set-$kind"; done; done)
           test "$(cut -d" " -f3- SHA256SUMS | sort)" = "$(sort <<< "$want")"
           test "$(grep -cE "^[0-9a-f]{64}  i" SHA256SUMS)" -eq "$(wc -l <<< "$want")"     # a line that is no checksum is only a warning below
-          while read -r digest name; do curl -fsSLO "$FROM/$name"; done < SHA256SUMS
+          while read -r digest name; do fetch "$name"; done < SHA256SUMS
           if [ "$RUNNER_OS" = macOS ]; then shasum -a 256 --check SHA256SUMS; else sha256sum --check SHA256SUMS; fi
           for f in impossible-cursors-*; do
             mkdir "out-$f"
