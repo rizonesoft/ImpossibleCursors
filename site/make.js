@@ -192,8 +192,8 @@ const makeSet = (() => {
       for (const size of sizes) {
         wanted(stop);
         const all = Object.entries(await pictures(look, size, only, stop, step)).flatMap(([name, list]) => list.map((pixels, i) => [name, i, pixels]));
-        const under = [];
-        for (const [name, i, pixels] of all) { under.push(Promise.resolve(look.invert ? mono(pixels, size) : png(pixels, size)).then(file => { ((made[name] ??= [])[i] ??= {})[size] = file; step(size, 1 / all.length); })); await rest(stop); }
+        const under = [];     // the names stand in the order of the drawings, whichever picture is packed first
+        for (const [name, i, pixels] of all) { const steps = made[name] ??= []; under.push(Promise.resolve(look.invert ? mono(pixels, size) : png(pixels, size)).then(file => { (steps[i] ??= {})[size] = file; step(size, 1 / all.length); })); await rest(stop); }
         await Promise.all(under);
       }
       return made;
