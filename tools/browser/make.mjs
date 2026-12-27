@@ -102,8 +102,8 @@ export async function make({browser, engine, address, say, folder}) {
     if (way === 'mouse') {     // colours that a hand only passes are not made to the end
       const ends = await page.evaluate(async () => { const m = await maker('mac'), real = m.pictures, ends = []; m.pictures = (...a) => { const run = real(...a); run.then(() => ends.push('made'), e => ends.push(e.message)); return run; };
         const field = document.querySelector('#fill [type=color]'); for (const c of ['#101010', '#202020', '#303030']) { field.value = c; field.dispatchEvent(new Event('input')); await new Promise(go => setTimeout(go)); } field.dispatchEvent(new Event('change'));
-        while (!ends.includes('made')) await new Promise(go => setTimeout(go, 50)); m.pictures = real; return ends.join(); });
-      if (!ends.includes('not wanted any more') || !ends.endsWith('made')) wrong(`of three colours in a row were: ${ends}`);
+        while (ends.length < 3) await new Promise(go => setTimeout(go, 50)); m.pictures = real; return ends.join(); });
+      if (!ends.includes('not wanted any more') || !ends.includes('made')) wrong(`of three colours in a row were: ${ends}`);
       await press('#undo');
     }
     await press('.from button[value=""]'); await told('the look of the set itself');
