@@ -2,7 +2,7 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
-## 1.4.7 (2026-12-27)
+## 1.4.8 (2026-12-27)
 
 - In a folder that a cut-off run left, the installers delete only a file that has the checksum of their list. Every other file there stays, also an empty one and one behind a link.
 - The command for Linux starts its script only when all of it has arrived, and an empty or cut answer is a failure that it tells.

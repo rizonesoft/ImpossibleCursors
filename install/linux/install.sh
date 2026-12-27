@@ -32,13 +32,15 @@ tidy() {
 holder() { if [ ! -L "$state/lock" ]; then sed -n 's/^install\.sh 0*\([1-9][0-9]*\)$/\1/p' "$state/lock" 2> /dev/null; fi; }
 line() { printf 'install.sh %010d\n' $$; }     # always as long, so the next run writes over it and the file is never empty
 # Each program that this script starts for a file holds the lock with it. So after a kill the lock is held until the last of them
-# has ended its work, and that is waited for. A run that is still there is never waited for: then this one ends.
+# has ended its work, and that is waited for. Only a run whose line names a program that is gone is waited for: when it is still
+# there, or when no line says who holds the lock, this one ends at once.
 lock() {
   last=$(($(date +%s) + 5))
   until mkdir -p "$state" && { (set -C; line > "$state/lock") 2> /dev/null || [ -f "$state/lock" ]; } &&
         exec 9>> "$state/lock" && flock -n 9 && [ /proc/self/fd/9 -ef "$state/lock" ]; do
     run=$(holder)
-    if [ "$(date +%s)" -gt $last ] || { [ -n "$run" ] && [ "$run" != $$ ] && kill -0 "$run" 2> /dev/null; }; then return 1; fi
+    if [ "$(date +%s)" -gt $last ]; then return 1; fi
+    if [ -n "$run" ]; then if [ "$run" != $$ ] && kill -0 "$run" 2> /dev/null; then return 1; fi; elif ! flock -n 9; then return 1; fi
     sleep .1
   done
   held=yes
@@ -368,4 +370,5 @@ main() {
   fi
 }
 
-{ main "$@"; exit; }     # the last sign of the script: without it nothing here runs
+# The last sign of the script closes this: without it nothing here runs.
+{ main "$@"; exit; }

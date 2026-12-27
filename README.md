@@ -14,7 +14,7 @@
 [![Tests](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/tests.yml)
 [![Site](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/pages.yml)
 [![Drift](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml/badge.svg?branch=main)](https://github.com/rizonesoft/ImpossibleCursors/actions/workflows/drift.yml)
-[![Version: 1.4.7](https://img.shields.io/badge/Version-1.4.7-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
+[![Version: 1.4.8](https://img.shields.io/badge/Version-1.4.8-0078D4)](https://github.com/rizonesoft/ImpossibleCursors/releases)
 [![Sets: 4](https://img.shields.io/badge/Sets-4-0078D4)](https://cursors.impossibleos.co/)
 [![Pointers: 25 in each set](https://img.shields.io/badge/Pointers-25%20in%20each%20set-0078D4)](https://cursors.impossibleos.co/)
 [![Sizes: 24 to 256 px](https://img.shields.io/badge/Sizes-24%20to%20256%20px-0078D4)](https://cursors.impossibleos.co/)
@@ -23,7 +23,7 @@
 <!-- /made:badges -->
 
 <!-- made:family -->
-[Impossible OS](https://impossibleos.co/) · [Impossible SDK](https://sdk.impossibleos.co/) · [Impossible Brand](https://brand.impossibleos.co/) · [Impossible Icons](https://icons.impossibleos.co/) · [Impossible Wallpapers](https://wallpapers.impossibleos.co/) · [Impossible Sounds](https://sounds.impossibleos.co/) · [Impossible Fonts](https://fonts.impossibleos.co/) · [Impossible Iodine](https://iodine.impossibleos.co/) · [Minesweeper](https://minesweeper.impossibleos.co/) · [Screensavers](https://screensavers.impossibleos.co/)
+[Impossible OS](https://impossibleos.co/) · [Impossible SDK](https://sdk.impossibleos.co/) · [Impossible Brand](https://brand.impossibleos.co/) · [Impossible Icons](https://icons.impossibleos.co/) · [Impossible Wallpapers](https://wallpapers.impossibleos.co/) · [Impossible Sounds](https://sounds.impossibleos.co/) · [Impossible Fonts](https://fonts.impossibleos.co/) · [Impossible Iodine](https://iodine.impossibleos.co/) · [Calculator](https://calculator.impossibleos.co/) · [Minesweeper](https://minesweeper.impossibleos.co/) · [Screensavers](https://screensavers.impossibleos.co/)
 <!-- /made:family -->
 
 </div>

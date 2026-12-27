@@ -216,12 +216,20 @@ done
 mkdir "$work/few"; for tool in sh basename dirname cat sha256sum awk mktemp mkdir rm rmdir; do ln -s "$(command -v $tool)" "$work/few/$tool"; done
 run 1 env PATH="$work/few" sh "$mac/install.sh"; is 'a missing program is not told' says 'the program flock'; kept 'no flock'
 # A second run beside the first.
-mkdir -p "$XDG_STATE_HOME/impossible-cursors"; (flock 9; sleep 9) 9> "$XDG_STATE_HOME/impossible-cursors/lock" & sleep .5; run 1 sh "$mac/install.sh"; is 'two at once' says 'another window'; wait $!; rm -r "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'two at once'
+lock=$XDG_STATE_HOME/impossible-cursors/lock; mkdir -p "$XDG_STATE_HOME/impossible-cursors"; (exit 0) & gone=$!; wait $gone
+for mine in '' "install.sh $gone"; do      # held by who knows whom: refused at once. By the last program of a run that is gone: waited for, 5 seconds
+  printf '%s' "$mine" > "$lock"; (flock 9; sleep 9) 9>> "$lock" & sleep .5; began=$SECONDS; run 1 sh "$mac/install.sh"; is 'two at once' says 'another window'; took=$((SECONDS - began))
+  if [ -n "$mine" ]; then is 'the last program of a run was not waited for' [ $took -ge 4 ]; else is 'it waited for a lock without a line' [ $took -lt 4 ]; fi; wait $!
+done; rm -r "${XDG_STATE_HOME:?}/impossible-cursors"; kept 'two at once'
 # A first run that is still at work, and is done within the time that a killed one is waited for: the second one ends at once.
 mkdir -p "$work/late"; printf '#!/bin/sh\ncase "$*" in *cursors/zoom-in*) sleep 3 ;; esac\nexec %s "$@"\n' "$(command -v cp)" > "$work/late/cp"; chmod +x "$work/late/cp"
-(PATH=$work/late:$PATH exec sh "$mac/install.sh" > /dev/null 2>&1) & first=$!; until grep -q "^install.sh 0*$first\$" "$XDG_STATE_HOME/impossible-cursors/lock" 2> /dev/null; do sleep .05; done
-for way in '' --remove; do began=$(date +%s%N); run 1 sh "$mac/install.sh" $way; is 'a second run is not told' says 'another window'; is 'a second run waited for the first' [ $(($(date +%s%N) - began)) -lt 2000000000 ]; done
-wait $first; is 'the first run did not end well beside the second' whole Impossible-Mac; run 0 sh "$mac/install.sh" --remove; kept 'a second run beside the first'
+for empty in '' yes; do      # also beside an empty file of a person, in which no line says who is at work
+  if [ $empty ]; then mkdir -p "${lock%/*}"; : > "$lock"; fi
+  (PATH=$work/late:$PATH exec sh "$mac/install.sh" > /dev/null 2>&1) & first=$!; until [ -d "$(echo "$icons/".Impossible-Mac.*)" ]; do sleep .05; done
+  for way in '' --remove; do began=$(date +%s%N); run 1 sh "$mac/install.sh" $way; is 'a second run is not told' says 'another window'; is 'a second run waited for the first' [ $(($(date +%s%N) - began)) -lt 2000000000 ]; done
+  wait $first; is 'the first run did not end well beside the second' whole Impossible-Mac; run 0 sh "$mac/install.sh" --remove
+  if [ $empty ]; then is 'the empty file of a person is gone' [ -f "$lock" -a ! -s "$lock" ]; rm -r "${lock%/*}"; fi; kept 'a second run beside the first'
+done
 # The script is killed while a program of it still works on a file: the next run waits for that program and is not refused.
 mkdir -p "$work/late"; printf '#!/bin/sh\ncase "$*" in *cursors/zoom-in*) kill -9 $PPID; sleep 2; exit 1 ;; esac\nexec %s "$@"\n' "$(command -v cp)" > "$work/late/cp"; chmod +x "$work/late/cp"
 { (PATH=$work/late:$PATH sh "$mac/install.sh" > /dev/null 2>&1) || true; } 2> /dev/null
@@ -230,10 +238,11 @@ is 'the run was not killed' [ -d "$(echo "$icons/".Impossible-Mac.*)" ]; run 0 s
 printf '#!/bin/sh\nsleep 20 > /dev/null 2>&1 & echo $! >> "%s"\nexec %s "$@"\n' "$work/services" "$(command -v gsettings)" > "$work/late/gsettings"; chmod +x "$work/late/gsettings"; rm "$work/late/cp"
 run 0 env PATH="$work/late:$PATH" sh "$mac/install.sh"; run 0 sh "$mac/install.sh" --remove; is 'no service was left' [ -s "$work/services" ]; kill $(cat "$work/services") 2> /dev/null || true; kept 'a service that stays'
 ready; fi
+# Each command adds a line to the count: two of them run at once in a pipe, and a number that one writes is lost to the other.
 # A power cut after each command that changes something: the theme that is chosen is there, and the same command goes on.
 mkdir "$work/cut"
-for tool in cp mv rm rmdir mkdir gsettings; do printf '#!/bin/sh\nn=$(($(cat "$CUT" 2> /dev/null || echo 0) + 1)); echo $n > "$CUT"\nif [ $n -gt "$AT" ]; then kill -9 $(cat "$CUT.pid"); exit 1; fi\nexec "%s" "$@"\n' "$(command -v $tool)" > "$work/cut/$tool"; done; chmod +x "$work/cut/"*
-cut_at() { { AT=$1; shift; rm -f "$work/n"; CUT=$work/n AT=$AT PATH=$work/cut:$PATH sh -c 'echo $$ > "$CUT.pid"; exec sh "$@"' sh "$@" 9>&- || true; [ "$(cat "$work/n" 2> /dev/null || echo 0)" -gt "$AT" ]; } > /dev/null 2>&1; }
+for tool in cp mv rm rmdir mkdir gsettings; do printf '#!/bin/sh\necho >> "$CUT"; n=$(wc -l < "$CUT")\nif [ $n -gt "$AT" ]; then kill -9 $(cat "$CUT.pid"); exit 1; fi\nexec "%s" "$@"\n' "$(command -v $tool)" > "$work/cut/$tool"; done; chmod +x "$work/cut/"*
+cut_at() { { AT=$1; shift; : > "$work/n"; CUT=$work/n AT=$AT PATH=$work/cut:$PATH sh -c 'echo $$ > "$CUT.pid"; exec sh "$@"' sh "$@" 9>&- || true; [ "$(wc -l < "$work/n")" -gt "$AT" ]; } > /dev/null 2>&1; }
 steady() { local t; t=$(now gnome); case $t in Impossible-*) is "$1: the chosen theme has no files" [ -s "$icons/$t/cursors/default" ] ;; esac; }
 if part install; then
 for ((at = 0; at < 400; at += (at < 12 || at > 125 ? 1 : 17))); do
@@ -289,12 +298,14 @@ grep -v mac "$work/sums" > "$sums"; run 1 get mac; kept 'no checksum'; cp "$work
 lines=$(wc -l < "$site/install.sh"); size=$(wc -c < "$site/install.sh")
 # The command of the website starts nothing and ends with 1 when its script is empty or cut anywhere, whether curl fails with it or
 # says that all is well, and also when curl fails after the last byte: the line itself runs, with such a curl.
-mkdir "$work/part"; printf '#!/bin/sh\ncat "%s"; exit $ENDS\n' "$work/half.sh" > "$work/part/curl"; chmod +x "$work/part/curl"
+# It answers with a cut only for the script and is curl for the rest, and it writes down each call: a second one is a script that started.
+mkdir "$work/part"; printf '#!/bin/sh\necho "$*" >> "%s"\ncase "$*" in */install.sh) cat "%s"; exit $ENDS ;; esac\nexec "%s" "$@"\n' "$work/calls" "$work/half.sh" "$(command -v curl)" > "$work/part/curl"; chmod +x "$work/part/curl"
 command_ends() {
   for ends in 18 0; do
     if [ $ends = 0 ] && [ "$(($(wc -c < half.sh) + 1))" -ge "$size" ]; then continue; fi     # with or without its last line end it is whole
-    local code=0; ENDS=$ends PATH=$work/part:$PATH get mac > /dev/null 2>&1 || code=$?
-    [ $code = 1 ] || wrong "the command with a script cut at $1 and a curl that ends with $ends ends with $code, not 1"; count=$((count + 1))
+    local code=0; : > "$work/calls"; ENDS=$ends PATH=$work/part:$PATH get mac > /dev/null 2>&1 || code=$?
+    [ $code = 1 ] || wrong "the command with a script cut at $1 and a curl that ends with $ends ends with $code, not 1"
+    [ "$(wc -l < "$work/calls")" = 1 ] || wrong "the script cut at $1 started, with a curl that ends with $ends"; count=$((count + 2))
   done
 }
 half() { command_ends "$1"; if sh half.sh mac > /dev/null 2>&1 || sh -s mac < half.sh > /dev/null 2>&1; then wrong "a script cut at $1 ends with 0"; fi; count=$((count + 1)); }

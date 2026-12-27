@@ -22,7 +22,7 @@ import wincursor
 import xcursor
 from PIL import Image
 from common import shell
-from common.test_common import Drift, Pages     # noqa: F401  the tests of the site kit
+from common.test_common import Archive, Container, Drift, Newest, Pages     # noqa: F401  the tests of the site kit
 
 ROOT = shell.ROOT
 FIVE, NINE = (24, 32, 48, 64, 96), (24, 32, 40, 48, 64, 96, 128, 192, 256)
