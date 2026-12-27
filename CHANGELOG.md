@@ -2,7 +2,7 @@
 
 Every version has all its sets, for Windows, for Linux and as pictures. [All releases](https://github.com/rizonesoft/ImpossibleCursors/releases) keeps the older ones.
 
-## 1.5.0 (2026-12-27)
+## 1.5.1 (2026-12-27)
 
 - Seven new pointers for programs that draw: pencil, brush, eraser, fill, color-picker, rotate and dot, in Windows 11, Mac and Desktop. They have the same nine sizes, colours and downloads as the 25. The Linux set keeps the pointers of Adwaita and has none of them.
 - The website has a sheet of paper to try them on, with a mouse, a pen, a finger or the keyboard. What you draw stays on the page.
