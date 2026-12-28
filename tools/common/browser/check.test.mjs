@@ -28,9 +28,13 @@ function repository(inner, product = 'export default async () => {};') {
 /* A check ends with everything it started: at the limit, and when this test ends early. Each browser is a group of its own, so the tree is walked. */
 const running = new Set(), stop = top => {
   if (process.platform === 'win32') { try { execFileSync('taskkill', ['/pid', String(top), '/t', '/f'], {stdio: 'ignore'}); } catch {} return; }
-  const pairs = execFileSync('ps', ['-Ao', 'pid=,ppid='], {encoding: 'utf8'}).trim().split('\n').map(line => line.trim().split(/ +/).map(Number)), tree = [top];
-  for (const one of tree) tree.push(...pairs.filter(([, parent]) => parent === one).map(([pid]) => pid));
-  for (const pid of tree) try { process.kill(pid, 'SIGKILL'); } catch {}
+  const tree = new Set(), send = (pid, signal) => { try { process.kill(pid, signal); } catch {} };
+  for (let fresh = [top]; fresh.length;) {     // each is halted before its children are looked for, so none can start another unseen
+    fresh.forEach(pid => { tree.add(pid); send(pid, 'SIGSTOP'); });
+    const pairs = execFileSync('ps', ['-Ao', 'pid=,ppid='], {encoding: 'utf8'}).trim().split('\n').map(line => line.trim().split(/ +/).map(Number));
+    fresh = pairs.filter(([pid, parent]) => tree.has(parent) && !tree.has(pid)).map(([pid]) => pid);
+  }
+  tree.forEach(pid => send(pid, 'SIGKILL'));
 };
 process.on('exit', () => running.forEach(stop));
 for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.on(signal, () => process.exit(code));
@@ -68,14 +72,17 @@ test('a fault is told of the context it is found in, not of the last one', async
   for (const name of names) { assert.match(err, new RegExp(`${name}: of the first on / at 500 dark`)); assert.ok(holds(trace(root, name), 'the first step')); assert.ok(!holds(trace(root, name), 'the second step')); }
 });
 
-test('each context with a fault keeps its own trace, five at most, and those of the run before are gone', async () => {
+test('each context with a fault keeps its own trace, five at most, and only those of the run before are gone', async () => {
   const root = repository('', "export default async ({browser, address, engine, say}) => { for (let n = 1; n < 8; n++) { const c = await browser.newContext(), page = await c.newPage(); await page.goto(address); await page.evaluate(w => w, `step number ${n}`); if (n !== 2) { say(`${engine}: fault ${n}`, c); say(`${engine}: again ${n}`, c); } await c.close(); } };");
-  mkdirSync(join(root, 'build'), {recursive: true}); for (const name of names) writeFileSync(trace(root, name, 9), 'old');
+  mkdirSync(join(root, 'build'), {recursive: true}); for (const name of names) for (const n of [5, 9, 'baseline']) writeFileSync(trace(root, name, n), 'old');
   const {err} = await check(root);
   for (const name of names) {
+    for (const n of [9, 'baseline']) assert.equal(readFileSync(trace(root, name, n), 'utf8'), 'old', 'a file that is not of the check stays');
     for (const [n, step] of [[1, 1], [2, 3], [3, 4], [4, 5], [5, 6]]) { assert.ok(holds(trace(root, name, n), `step number ${step}`)); assert.match(err, new RegExp(` ${name}: fault ${step} on .*\\n +npx playwright show-trace .*trace-${name}-${n}[.]zip`)); }
-    assert.ok(!existsSync(trace(root, name, 6))); assert.ok(!existsSync(trace(root, name, 9))); assert.match(err, /1 more pages with a fault keep no trace/);
+    assert.ok(!existsSync(trace(root, name, 6))); assert.match(err, /1 more pages with a fault keep no trace/);
   }
+  await check(root, {TRACES: '6'});
+  for (const name of names) { assert.ok(holds(trace(root, name, 6), 'step number 7')); assert.equal(readFileSync(trace(root, name, 'baseline'), 'utf8'), 'old'); }
 });
 
 test('a context that cannot be closed keeps its place, and no other page is named for it', async () => {
@@ -109,12 +116,14 @@ test('a step that never ends is a fault after the limit, and so the run ends', a
   for (const name of names) assert.match(err, new RegExp(`FAIL ${name} on / at 1280 light: Error: tools/browser/product.mjs takes longer than 3 seconds`));
 });
 
-test('a check that is stopped at its limit leaves nothing running, not even what is a group of its own', async () => {
-  const root = repository('', "import {spawn} from 'node:child_process'; import {writeFileSync} from 'node:fs'; export default async ({browser}) => { await browser.newPage(); const one = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], {detached: true, stdio: 'ignore'}); writeFileSync(new URL('../../build/started', import.meta.url), String(one.pid)); await new Promise(() => setInterval(() => {}, 1000)); };"), {status} = await check(root, {ENGINES: names[0]}, () => existsSync(join(root, 'build/started')) && readFileSync(join(root, 'build/started'), 'utf8') !== '');
-  assert.equal(status, process.platform === 'win32' ? 1 : null, 'it was stopped');
-  const pid = Number(readFileSync(join(root, 'build/started'), 'utf8'));
-  for (let n = 0; n < 50; n++) { try { process.kill(pid, 0); } catch { return; } await new Promise(go => setTimeout(go, 100)); }
-  process.kill(pid); assert.fail('what it started is still there');
+test('a check that is stopped at its limit leaves nothing running, not even what starts more in groups of its own', async () => {
+  const more = "let n = 0; const {spawn} = require('node:child_process'); setInterval(() => { if (n++ < 300) spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)', process.argv[1]], {detached: true, stdio: 'ignore'}); }, 5); setTimeout(() => process.exit(), 60000);";
+  const root = repository('', `import {spawn} from 'node:child_process'; import {writeFileSync} from 'node:fs'; export default async ({browser}) => { await browser.newPage(); const mark = process.argv[1]; spawn(process.execPath, ['-e', ${JSON.stringify(more)}, mark], {detached: true, stdio: 'ignore'}); await new Promise(go => setTimeout(go, 400)); writeFileSync(new URL('../../build/started', import.meta.url), ''); await new Promise(() => setInterval(() => {}, 1000)); };`);
+  const left = () => execFileSync('ps', ['-Ao', 'pid=,args='], {encoding: 'utf8'}).split('\n').filter(line => line.includes(root)).map(line => parseInt(line, 10));
+  const {status} = await check(root, {ENGINES: names[0]}, () => existsSync(join(root, 'build/started')) && (assert.ok(left().length > 2, 'there is something to stop'), true));
+  assert.equal(status, null, 'it was stopped');
+  for (let n = 0; n < 50; n++) { if (!left().length) return; await new Promise(go => setTimeout(go, 100)); }
+  const stay = left(); stay.forEach(pid => process.kill(pid, 'SIGKILL')); assert.fail(`${stay.length} processes it started are still there`);
 });
 
 test('the small screen is one to touch, with two pixels to one', async () => {

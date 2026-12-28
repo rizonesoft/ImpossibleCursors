@@ -5,6 +5,9 @@
   const show = open => { tools.classList.toggle('open', open); menu.setAttribute('aria-expanded', open); };
   menu.addEventListener('click', () => show(!tools.classList.contains('open')));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && tools.classList.contains('open')) { show(false); menu.focus(); } });
+  // WORKAROUND: WebKit forgets :focus-visible when an arrow key goes on in a row of radio buttons, so the page says itself that a key came last.
+  addEventListener('keydown', e => { if (/^(Arrow|Tab)/.test(e.key)) root.dataset.keys = ''; }, true);
+  addEventListener('pointerdown', () => delete root.dataset.keys, true);
   document.getElementById('theme').addEventListener('click', () => {
     root.dataset.theme = night() ? 'light' : 'dark';
     try { localStorage.setItem('im-theme', root.dataset.theme); } catch {}
